@@ -12,7 +12,7 @@ import type { HeroModel } from "../../../components/briefing/mc-briefing-hero/mc
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import { campaignPagePicture } from "../../../ui/campaign-chrome.js";
-import { coverOf, sourcePicture } from "./pictures.js";
+import { sourcePicture } from "./pictures.js";
 
 const PANEL_TOP = 0.3;
 
@@ -53,8 +53,7 @@ function pictureOf(campaignId: string, nodeId: string, leases: PictureLeases): P
     const held = sourcePicture(leases, campaignPagePicture(campaignId, panelArt.name));
     if (held) return held;
   }
-  const cover = campaignBoxArt(campaignId, nodeId);
-  return sourcePicture(leases, cover, coverOf((cover as { focus?: { x?: number; y?: number } } | null)?.focus));
+  return sourcePicture(leases, campaignBoxArt(campaignId, nodeId));
 }
 
 export function heroModelOf(

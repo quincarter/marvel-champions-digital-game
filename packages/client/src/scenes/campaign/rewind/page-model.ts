@@ -3,14 +3,14 @@
  * (`view/campaign-rewind-model.ts`, which owns what the log kept and what it struck). The page and its elements render this and decide nothing.
  */
 import type { HintGlyph } from "@mc/ui";
-import { campaignBoxArt } from "../../../campaign/box-art.js";
+import { campaignCoverArt, campaignVillainArt } from "../../../campaign/box-art.js";
 import { villainIn } from "../../../campaign/campaign-text.js";
 import { issueStoryFor, storyFor, type ComicBeatRef, type ComicPage } from "../../../campaign/story.js";
 import type { RewindPageModel, RewindPanelModel } from "../../../components/rewind/rewind.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
-import { campaignPagePicture, villainPicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
+import { campaignPagePicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
 import {
   rewindActionLabelOf,
   rewindHeadlineOf,
@@ -58,7 +58,7 @@ export const printedPagePicture = (
   campaignId: string,
   nodeId: string,
   panel: LastPanelCrop | null = panelOf(campaignId, nodeId),
-) => (panel ? campaignPagePicture(campaignId, panel.file) : campaignBoxArt(campaignId));
+) => (panel ? campaignPagePicture(campaignId, panel.file) : campaignCoverArt(campaignId));
 
 export interface RewindPageInput {
   readonly frame: CampaignFrame;
@@ -97,7 +97,11 @@ export function rewindPageModelOf(input: RewindPageInput): RewindPageModel {
   // A page-based box (GMW) tears its Rewind photo from the issue's own last-read page instead of the scenario's plain villain portrait —
   // detected from the story's own data (`pages`/`comicBeats`), never `campaignId`, so a box with no pages (MC10) is untouched.
   const panel = panelOf(campaignId, input.nodeId);
-  const portrait = sourcePicture(input.leases, villainPicture(input.nodeId), { x: 0.5, y: 0.2, centered: true });
+  const portrait = sourcePicture(input.leases, campaignVillainArt(campaignId, input.nodeId), {
+    x: 0.5,
+    y: 0.2,
+    centered: true,
+  });
   // The villain's own picture wins whenever the scenario has one (the owner, 2026-10-31); the last-read panel is only the fallback.
   const panelPicture = !portrait && panel ? campaignPagePicture(campaignId, panel.file) : null;
   const held = panelPicture ? sourcePicture(input.leases, panelPicture) : null;

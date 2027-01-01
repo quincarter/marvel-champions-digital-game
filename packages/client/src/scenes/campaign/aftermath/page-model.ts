@@ -11,14 +11,14 @@ import type {
   AftermathPickerModel,
   AftermathStoryModel,
 } from "../../../components/aftermath/aftermath.types.js";
-import { campaignBoxArt } from "../../../campaign/box-art.js";
+import { campaignBoxArt, campaignVillainArt } from "../../../campaign/box-art.js";
 import { issueNumberOf, issueStoryFor } from "../../../campaign/story.js";
 import { villainIn } from "../../../campaign/campaign-text.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession, campaignService } from "../../../session.js";
-import { artboardPicture, campaignPagePicture, villainPicture } from "../../../ui/campaign-chrome.js";
+import { artboardPicture, campaignPagePicture } from "../../../ui/campaign-chrome.js";
 import { campaignAccentOf } from "../../../view/campaign-accent.js";
 import type { CampaignMomentModel } from "../../../view/campaign-moment/moment.types.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
@@ -230,7 +230,11 @@ function storyOf(state: AftermathState, leases: PictureLeases, phone: boolean): 
     });
   }
   // A panel with no picture of its own shows the villain's.
-  picture ??= sourcePicture(leases, villainPicture(nodeId), { x: 0.5, y: 0.25, centered: true });
+  picture ??= sourcePicture(leases, campaignVillainArt(record.campaignId as string, nodeId), {
+    x: 0.5,
+    y: 0.25,
+    centered: true,
+  });
   if (phone && !art && !story.villain) return null;
   const line = story.aftermath;
   return {

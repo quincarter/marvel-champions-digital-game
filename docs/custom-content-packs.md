@@ -1344,7 +1344,8 @@ literal card ids and campaign sets resolve, that the definition is plain JSON, a
 `art.cover` is the campaign's picture on every campaign screen: whole on The Saga and the cover page, faded behind the
 others. Use an upright full-page picture that fills its frame, like the official boxes' (the store's `cover` is the place for
 a picture of the box itself); it may be one of the story's comic pages. A campaign without one shows its last scenario's
-villain picture (`pictures.villain`), else its first letter.
+villain picture (`pictures.villain`), else its first letter. The pages about one issue show that issue's villain, by the
+same `pictures.villain` of its scenario's pack.
 
 **Story comic pages (#1227).** A `story` may carry `comic`, the campaign told as comic pages in the comic reader, the way
 the base boxes show `art/campaigns/<id>/pages/`. It is a list of groups, each a point in the campaign and its pages in

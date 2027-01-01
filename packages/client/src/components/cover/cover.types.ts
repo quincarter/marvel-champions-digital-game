@@ -46,7 +46,7 @@ export interface CoverActionsModel {
 
 export interface CoverPageModel {
   readonly phone: boolean;
-  /** The box's own cover art, else its final villain's; null: the plain ink. */
+  /** The box's own cover art, else its final villain's; null: the plain ink, with the `glyph` if there is one. */
   readonly art: PictureSource | null;
   /** The big faint letter on the ink while there is no picture to show; empty for none. */
   readonly glyph: string;

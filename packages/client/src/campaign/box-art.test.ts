@@ -1,108 +1,123 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { campaignDefinitionOf } from "@mc/cards";
 import type { PackManifest } from "@mc/content";
+import type { PackCampaign } from "@mc/mod-sdk";
+import sample from "../../../../content-packs/sample-scenario/campaigns/sample-scenario-crisis.json";
 
-const h = vi.hoisted(() => ({
-  entry: null as null | { campaign: { art?: { cover?: string } }; pack: { id: string } },
-  scenarioIds: ["demo-first", "demo-last"],
-}));
 vi.mock("../art/campaign-art.js", () => ({
   CAMPAIGN_ART: {},
-  campaignCoverFor: (_art: unknown, id: string) => (id === "covered" ? { key: "cover", url: "covered.jpg" } : null),
+  campaignCoverFor: (_art: unknown, id: string) => (id === "gmw" ? { key: "cover", url: "gmw.jpg" } : null),
 }));
 vi.mock("../art/scenario-art.js", () => ({
   ART_CATALOG: {
-    scenarios: new Map(["base-first", "base-last"].map((id) => [id, { villain: [{ key: id, url: `${id}.jpg` }] }])),
+    scenarios: new Map(
+      ["rhino", "crossbones", "red-skull"].map((id) => [id, { villain: [{ key: id, url: `${id}.jpg` }] }]),
+    ),
   },
 }));
-vi.mock("./pack-campaigns.js", () => ({
-  packCampaignEntryOf: (_packs: unknown, id: string) => (id === "demo-campaign" ? (h.entry ?? undefined) : undefined),
-  campaignRecordIn: (_packs: unknown, id: string) =>
-    id === "covered" || id === "uncovered"
-      ? { scenarioIds: ["base-first", "base-last"] }
-      : id === "demo-campaign" && h.entry
-        ? { scenarioIds: h.scenarioIds }
-        : undefined,
-}));
 vi.mock("../content/pool.js", () => ({
-  currentScenarios: () => [
-    { id: "demo-first", villainCardId: "x.demo.01" },
-    { id: "demo-last", villainCardId: "x.demo.02" },
-  ],
+  currentScenarios: () => [{ id: "sample-scenario-clockwork", villainCardId: "x.demo.01" }],
 }));
 
 import { resetPackArt, setPackArt, type PackArtStore } from "../art/pack-art.js";
-import { campaignBoxArt, campaignCoverArt } from "./box-art.js";
+import { setLoadedPacks } from "../packs/pack-registry.js";
+import type { PackRuntime } from "../packs/pack-runtime.js";
+import { campaignBoxArt, campaignCoverArt, campaignVillainArt } from "./box-art.js";
+import { issueScenarioIdOf, rememberRunPack } from "./pack-campaigns.js";
 
+/** The repo's sample campaign: issue "clockmaker" plays the pack's own scenario, and "street-fight" plays Rhino. */
+const ID = sample.id;
+const COVER = "art/cover.webp";
+const VILLAIN = "art/villain.webp";
+const runtime = (cover?: string): PackRuntime =>
+  ({
+    id: "demo",
+    name: "Demo",
+    version: "1.0.0",
+    campaigns: [{ ...(sample as unknown as PackCampaign), ...(cover ? { art: { cover } } : {}) }],
+  }) as unknown as PackRuntime;
 const manifest = {
   schema: 1,
   id: "demo",
   version: "1.0.0",
   kind: "campaign",
   languages: { base: "en", available: ["en"] },
-  pictures: { villain: { "x.demo.01": "art/first.webp", "x.demo.02": "art/last.webp" } },
-  files: ["art/cover.webp", "art/first.webp", "art/last.webp"].map((path) => ({ path, bytes: 1, sha256: "" })),
+  pictures: { villain: { "x.demo.01": VILLAIN } },
+  files: [COVER, VILLAIN].map((path) => ({ path, bytes: 1, sha256: "" })),
 } as unknown as PackManifest;
-const store: PackArtStore = { objectUrl: async (id, path) => `blob:${id}/${path}`, revoke: () => undefined };
 
-beforeEach(() => {
-  vi.useFakeTimers();
-  setPackArt([manifest], store);
-});
+/** Loads the pack, with the files its store can read. */
+function load(cover?: string, readable: readonly string[] = [COVER, VILLAIN]): void {
+  const store: PackArtStore = {
+    objectUrl: async (id, path) => (readable.includes(path) ? `blob:${id}/${path}` : undefined),
+    revoke: () => undefined,
+  };
+  setLoadedPacks([runtime(cover)]);
+  setPackArt([manifest], store, [], new Map(), new Map(), new Map([["demo", cover ? [cover] : []]]));
+}
+const read = () => vi.advanceTimersByTimeAsync(200);
+
+beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
-  h.entry = null;
-  h.scenarioIds = ["demo-first", "demo-last"];
+  setLoadedPacks([]);
   resetPackArt();
   vi.useRealTimers();
 });
-/** The picture once its file is read: the first ask starts the read. */
-const settled = async (): Promise<string | undefined> => {
-  campaignBoxArt("demo-campaign");
-  await vi.advanceTimersByTimeAsync(200);
-  return campaignBoxArt("demo-campaign")?.url;
-};
 
-describe("campaignBoxArt for a pack campaign", () => {
-  it("is the cover its pack lists, and nothing else flashes up while that is read", async () => {
-    h.entry = { campaign: { art: { cover: "art/cover.webp" } }, pack: { id: "demo" } };
-    expect(campaignBoxArt("demo-campaign")).toBeNull();
-    expect(await settled()).toBe("blob:demo/art/cover.webp");
+describe("a pack campaign's pictures", () => {
+  it("the box is its cover, and nothing else flashes up while that is read", async () => {
+    load(COVER);
+    expect(campaignBoxArt(ID)).toBeNull();
+    expect(campaignBoxArt(ID, "street-fight")).toBeNull();
+    await read();
+    expect(campaignBoxArt(ID)?.url).toBe(`blob:demo/${COVER}`);
+    expect(campaignBoxArt(ID, "street-fight")?.url).toBe(`blob:demo/${COVER}`);
   });
 
-  it("is the final scenario's villain when the pack lists no cover", async () => {
-    h.entry = { campaign: {}, pack: { id: "demo" } };
-    expect(await settled()).toBe("blob:demo/art/last.webp");
+  it("the box without a cover is its last villain, and an issue's own on a page about one", async () => {
+    load();
+    await read();
+    expect(campaignBoxArt(ID)?.url).toBe("rhino.jpg");
+    expect(campaignBoxArt(ID, "clockmaker")?.url).toBe(`blob:demo/${VILLAIN}`);
   });
 
-  it("is nothing once the pack is gone", async () => {
-    expect(await settled()).toBeUndefined();
+  it("a cover that cannot be read gives way to the villain", async () => {
+    load(COVER, [VILLAIN]);
+    await read();
+    expect(campaignBoxArt(ID)?.url).toBe("rhino.jpg");
   });
 
-  it("is the base game's villain when the pack's campaign ends on a base scenario", () => {
-    h.entry = { campaign: {}, pack: { id: "demo" } };
-    h.scenarioIds = ["demo-first", "base-last"];
-    expect(campaignBoxArt("demo-campaign")?.url).toBe("base-last.jpg");
+  it("an issue's villain is its scenario's, whatever the issue is called", async () => {
+    load(COVER);
+    await read();
+    expect(campaignVillainArt(ID, "clockmaker")?.url).toBe(`blob:demo/${VILLAIN}`);
+    expect(campaignVillainArt(ID, "street-fight")?.url).toBe("rhino.jpg");
   });
 
-  it("is an issue's own villain on a screen about that issue, but only without a cover", async () => {
-    h.entry = { campaign: {}, pack: { id: "demo" } };
-    campaignBoxArt("demo-campaign", "demo-first");
-    await vi.advanceTimersByTimeAsync(200);
-    expect(campaignBoxArt("demo-campaign", "demo-first")?.url).toBe("blob:demo/art/first.webp");
-    h.entry = { campaign: { art: { cover: "art/cover.webp" } }, pack: { id: "demo" } };
-    await settled();
-    expect(campaignBoxArt("demo-campaign", "demo-first")?.url).toBe("blob:demo/art/cover.webp");
+  it("a run keeps the villains the base game has once its pack is removed", () => {
+    expect(campaignBoxArt(ID)).toBeNull();
+    rememberRunPack({ id: "demo", name: "Demo", version: "1.0.0", packs: [runtime(COVER)] }, ID);
+    expect(campaignBoxArt(ID)?.url).toBe("rhino.jpg");
+    expect(campaignVillainArt(ID, "street-fight")?.url).toBe("rhino.jpg");
   });
 });
 
-describe("campaignBoxArt for an official box", () => {
-  it("is the box's cover, else its final scenario's villain", () => {
-    expect(campaignBoxArt("covered")?.url).toBe("covered.jpg");
-    expect(campaignBoxArt("uncovered")?.url).toBe("base-last.jpg");
-    expect(campaignBoxArt("uncovered", "base-first")?.url).toBe("base-first.jpg");
+describe("an official box's pictures", () => {
+  it("the box is its cover, else its last villain", () => {
+    expect(campaignBoxArt("gmw")?.url).toBe("gmw.jpg");
+    expect(campaignBoxArt("trors")?.url).toBe("red-skull.jpg");
+    expect(campaignBoxArt("trors", "crossbones")?.url).toBe("crossbones.jpg");
   });
 
-  it("has no villain standing in where only the cover is asked for", () => {
-    expect(campaignCoverArt("covered")?.url).toBe("covered.jpg");
-    expect(campaignCoverArt("uncovered")).toBeNull();
+  it("no villain stands in where only the cover is asked for", () => {
+    expect(campaignCoverArt("gmw")?.url).toBe("gmw.jpg");
+    expect(campaignCoverArt("trors")).toBeNull();
   });
+});
+
+it("names the issue's scenario, and none while the issue is still to pick", () => {
+  const trors = campaignDefinitionOf("trors")!;
+  expect(issueScenarioIdOf(trors, "crossbones")).toBe("crossbones");
+  expect(issueScenarioIdOf(trors, null)).toBeNull();
+  expect(issueScenarioIdOf(null, "crossbones")).toBeNull();
 });

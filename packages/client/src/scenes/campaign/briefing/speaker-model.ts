@@ -4,19 +4,18 @@
  * over the box own cover; a voice with no picture gets its initial, never somebody else face.
  */
 import { artLanguageNow } from "../../../art/art-source.js";
-import { campaignCoverArt } from "../../../campaign/box-art.js";
+import { campaignCoverArt, campaignVillainArt } from "../../../campaign/box-art.js";
 import { briefingLineIn } from "../../../campaign/briefing-text.js";
 import { villainIn } from "../../../campaign/campaign-text.js";
 import { lineForRoster } from "../../../campaign/story.js";
 import type { SpeakerModel } from "../../../components/briefing/mc-briefing-speaker/mc-briefing-speaker.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
-import { villainPicture } from "../../../ui/campaign-chrome.js";
 import { briefingSpeakerOf } from "../../../view/campaign-briefing-speaker.js";
 import { localizedNameOf } from "../../../view/card-names.js";
 import type { BriefingState } from "./context.js";
 import { briefingTextIn } from "./copy.js";
 import { cardOfName } from "./names.js";
-import { coverOf, heroFace, sourcePicture } from "./pictures.js";
+import { heroFace, sourcePicture } from "./pictures.js";
 
 /** A speaker named in the story data, in the player language: the villain table, else a card of that name own Spanish name. */
 function speakerNameIn(name: string): string {
@@ -44,12 +43,10 @@ export function speakerModelOf(state: BriefingState, leases: PictureLeases): Spe
   );
   let picture = null;
   if (speaker.villainScenarioId) {
-    picture = sourcePicture(leases, villainPicture(speaker.villainScenarioId));
+    picture = sourcePicture(leases, campaignVillainArt(record.campaignId as string, speaker.villainScenarioId));
   } else if (speaker.heroIdentityId) {
     const cover = campaignCoverArt(record.campaignId as string);
-    picture =
-      heroFace(leases, speaker.heroIdentityId) ??
-      sourcePicture(leases, cover, coverOf((cover as { focus?: { x?: number; y?: number } } | null)?.focus));
+    picture = heroFace(leases, speaker.heroIdentityId) ?? sourcePicture(leases, cover);
   }
   return {
     portrait: { picture, initial: !speaker.heroIdentityId && speaker.initial ? speaker.initial : null },

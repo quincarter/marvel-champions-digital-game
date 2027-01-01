@@ -11,7 +11,6 @@ vi.mock("../briefing/pictures.js", () => ({
 vi.mock("../../../ui/campaign-chrome.js", () => ({
   villainPicture: () => ({ key: "v" }),
 }));
-vi.mock("../../../campaign/campaign-service.js", () => ({ CAMPAIGN_RECORDS: { aoa: { scenarioIds: ["a", "b"] } } }));
 
 const { unlocksPageModelOf } = await import("./page-model.js");
 const { campaignFrameOf } = await import("../../../view/campaign-frame.js");

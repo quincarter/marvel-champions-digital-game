@@ -7,18 +7,13 @@
  * anywhere or after a few seconds (`OverlayMotion`, no auto-dismiss under reduced motion — the same contract
  * `scenes/villain-phase.ts`'s own "REDUCED MOTION" section documents).
  */
+import { campaignVillainArt } from "../../campaign/box-art.js";
 import Phaser from "phaser";
 import { comicTextIn } from "../../campaign/comic-text-es.js";
 import { t } from "../../i18n/translate.js";
 import { onTap } from "../../ui/tap.js";
 import { issueStoryFor, storyFor, type ComicBeatRef, type ComicPage } from "../../campaign/story.js";
-import {
-  campaignFrame,
-  campaignPagePicture,
-  drawPicture,
-  speechBubble,
-  villainPicture,
-} from "../../ui/campaign-chrome.js";
+import { campaignFrame, campaignPagePicture, drawPicture, speechBubble } from "../../ui/campaign-chrome.js";
 import { ensurePictureLoaded } from "../../art/pictures.js";
 import { onLanguageChange } from "../../language-change.js";
 import { beatVillainName } from "../../view/campaign-beat-model.js";
@@ -251,7 +246,9 @@ export class CampaignBeatOverlay extends Phaser.Scene {
     const splashBg = this.add.rectangle(local.x, local.y, local.width, local.height, surface.ink.hex).setOrigin(0, 0);
     const splashImage = panelCrop
       ? drawStagePanelPicture(this, this.#data.campaignId, panelCrop, local, () => this.#draw())
-      : drawPicture(this, villainPicture(this.#data.scenarioId), local, () => this.#draw(), { focusY: 0.3 });
+      : drawPicture(this, campaignVillainArt(this.#data.campaignId, this.#data.scenarioId), local, () => this.#draw(), {
+          focusY: 0.3,
+        });
     const border = this.add.graphics();
     border.lineStyle(4, surface.ink.hex, 1).strokeRect(local.x, local.y, local.width, local.height);
 

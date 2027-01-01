@@ -3,6 +3,7 @@
  * (`view/campaign-finale-model.ts`, which owns the stats, the hero lines and the page crop) and the box's story. The page and its elements
  * render this and decide nothing.
  */
+import { campaignVillainArt } from "../../../campaign/box-art.js";
 import type { HintGlyph } from "@mc/ui";
 import { crewLineForSeat, storyFor } from "../../../campaign/story.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
@@ -10,7 +11,7 @@ import type { FinalePageModel, FinalePanelModel } from "../../../components/fina
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
-import { campaignPagePicture, villainPicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
+import { campaignPagePicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
 import { finaleHeroLineFor, finaleSpreadCropFor, type FinaleView } from "../../../view/campaign-finale-model.js";
 import { finaleRunModelOf } from "../../../view/finale-run-stats-model.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
@@ -128,7 +129,11 @@ export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
     grid = {
       villain: {
         key: "villain",
-        picture: sourcePicture(input.leases, villainPicture(input.lastNodeId), { x: 0.5, y: 0.2, centered: true }),
+        picture: sourcePicture(input.leases, campaignVillainArt(campaignId, input.lastNodeId), {
+          x: 0.5,
+          y: 0.2,
+          centered: true,
+        }),
         line: story?.villainLine ?? "",
         speaker: "",
         focusY: 0.2,

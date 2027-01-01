@@ -1,17 +1,17 @@
 /**
- * A campaign box's own picture, the one every campaign screen shows: whole on the Cover and the Saga, faded behind the
- * Briefing, Roster, Dossier, Market and Aftermath. One rule for the base game's boxes and a pack's (Mod Store) campaign,
- * so a pack campaign is never blank on a screen that only asked for the base game's art.
+ * A campaign's pictures, by one rule for the base game's boxes and a pack's (Mod Store) campaign, so a pack campaign is
+ * never blank on a screen that only asked for the base game's art. The box's own is the one every campaign screen shows: whole on the Cover and the Saga, faded behind the
+ * Briefing, Roster, Dossier, Market and Aftermath. An issue's villain is the other.
  */
 import type { ArtSource } from "../art/art-source.js";
 import { shownPicture } from "../art/art-url.js";
 import { CAMPAIGN_ART, campaignCoverFor } from "../art/campaign-art.js";
-import { packFileArt, packHasPicture, packPictureFor } from "../art/pack-art.js";
+import { packFileArt, packFileExpected, packHasPicture, packPictureFor } from "../art/pack-art.js";
 import type { Picture } from "../art/pictures.js";
 import { ART_CATALOG } from "../art/scenario-art.js";
 import { currentScenarios } from "../content/pool.js";
 import { loadedPacks } from "../packs/pack-registry.js";
-import { campaignRecordIn, packCampaignEntryOf } from "./pack-campaigns.js";
+import { campaignRecordIn, issueScenarioIdOf, packCampaignEntryOf, shownPackCampaign } from "./pack-campaigns.js";
 
 /**
  * The box's own cover: `art/campaigns/<id>/cover.*`, or the `art.cover` file a pack campaign lists. Null when there is
@@ -25,14 +25,27 @@ export function campaignCoverArt(campaignId: string): Picture | ArtSource | null
 }
 
 /**
- * The box's cover, else the villain of `scenarioId`: the campaign's final scenario, unless a screen about one issue names
- * its own. While a pack's cover is still being read this is null, so no other picture flashes up before it.
+ * The box's cover, else a villain: the one of the issue at `nodeId` on a screen about one issue (never another's, which
+ * would give away who comes later), else the campaign's last. While a pack's cover is still being read this is null, so
+ * no other picture flashes up before it.
  */
-export function campaignBoxArt(campaignId: string, scenarioId?: string): Picture | ArtSource | null {
+export function campaignBoxArt(campaignId: string, nodeId?: string): Picture | ArtSource | null {
   const cover = campaignCoverArt(campaignId);
-  if (cover || packCoverOf(campaignId)) return cover;
-  const villainOf = scenarioId ?? campaignRecordIn(loadedPacks(), campaignId)?.scenarioIds.at(-1);
-  return villainOf === undefined ? null : villainArt(villainOf as string);
+  const listed = packCoverOf(campaignId);
+  if (cover || (listed && packFileExpected(listed.packId, listed.path))) return cover;
+  if (nodeId !== undefined) return campaignVillainArt(campaignId, nodeId);
+  const campaign = shownPackCampaign(campaignId)?.record ?? campaignRecordIn([], campaignId);
+  const finale = campaign?.scenarioIds.at(-1);
+  return finale === undefined ? null : villainArt(finale as string);
+}
+
+/**
+ * The villain of the issue at `nodeId`, whole: the base game's picture of its scenario, or the one the scenario's pack
+ * gives its villain (`pictures.villain`). `nodeId` may be a scenario's own id (a story speaker's portrait).
+ */
+export function campaignVillainArt(campaignId: string, nodeId: string): Picture | ArtSource | null {
+  const definition = shownPackCampaign(campaignId)?.definition ?? null;
+  return villainArt(issueScenarioIdOf(definition, nodeId) ?? nodeId);
 }
 
 /** The cover file a loaded pack lists for its campaign, or null. */
