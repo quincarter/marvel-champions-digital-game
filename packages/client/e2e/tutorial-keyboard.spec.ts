@@ -86,13 +86,9 @@ test("the keys alone answer Spider-Sense and choose a defender in the villain ph
     );
     await page.keyboard.press("Enter");
   };
-  const reaches = (step: string): Promise<unknown> =>
-    waitFor(async () => (await guideStepId(page)) === step || null, step, 30000);
-
-  await press("__mcVillainPhaseDebug", "guide-primary");
-  await reaches("spider-sense");
+  // No "Got it" first: the lesson follows the player's own answer.
   await press("__mcVillainPhaseDebug", "interrupt:");
-  await reaches("declare-defender");
+  await waitFor(async () => (await guideStepId(page)) === "declare-defender" || null, "the defend question", 30000);
   await press("__mcChoiceDebug", "option:i4");
   await press("__mcChoiceDebug", "confirm");
   // Black Cat takes the whole hit and is defeated.

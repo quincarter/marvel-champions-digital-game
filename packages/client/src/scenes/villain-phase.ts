@@ -3211,7 +3211,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         continueRect: () => (finished ? layout.footer : null),
         skipRect: () => layout.skip,
         flipRect: () => stops.get("flip")?.rect ?? null,
-        focusKey: () => this.#route?.focused ?? null,
       };
     }
 
@@ -4843,6 +4842,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         panelRect: () => panel,
         presentation: () => this.#presentation,
         useRect: () => layout.interrupt?.use ?? null,
+        focusKey: () => this.#route?.focused ?? null,
         nextRect: () => stops.get("next")?.rect ?? null,
         heldBoostId: () => heldBoost,
         logTexts: () => log.map((line) => line.text),
