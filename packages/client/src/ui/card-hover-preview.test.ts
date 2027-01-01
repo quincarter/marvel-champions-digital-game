@@ -7,6 +7,9 @@ const table = vi.hoisted(() => ({
   instance: null as null | Record<string, unknown>,
   icons: [] as { glyph: string; label: string }[],
   note: null as string | null,
+  /** The one player who may look at the card, when only one may, and the seats whose own cards this device sees. */
+  looker: null as string | null,
+  seen: [] as string[],
 }));
 
 // The popover is driven without Phaser's runtime: a scene of plain emitters, and stubs for what paints.
@@ -46,8 +49,22 @@ vi.mock("@mc/engine", async (original) => ({
 }));
 vi.mock("../view/inspect-model.js", () => ({
   cardInspectModel: () => ({ art: null }),
-  inspectModel: () => ({ hidden: false, art: null, icons: table.icons, balancedNote: table.note, name: "Minion" }),
+  inspectModel: (
+    _game: unknown,
+    _id: unknown,
+    _legal: unknown,
+    _acting: unknown,
+    _deps: unknown,
+    { seesAs = () => false }: { seesAs?: (seat: string) => boolean } = {},
+  ) => ({
+    hidden: table.looker !== null && !seesAs(table.looker),
+    art: null,
+    icons: table.icons,
+    balancedNote: table.note,
+    name: "Minion",
+  }),
 }));
+vi.mock("../scenes/hand-privacy-here.js", () => ({ handVisibleHere: (seat: string) => table.seen.includes(seat) }));
 
 import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
@@ -321,6 +338,24 @@ describe("the card popover in a small window", () => {
     wait();
     expect(hover.shownKey).toBe(id);
     hover.destroy();
+  });
+
+  it("opens a card one player may look at where the device sees that player's cards, whoever must act (29008)", () => {
+    const screen = { x: 0, y: 0, width: 960, height: 540 };
+    const deck = { x: 400, y: 200, width: 90, height: 126 };
+    const shownFor = (looker: string, seen: string[]): string | null => {
+      Object.assign(table, { looker, seen });
+      const { scene, rest } = tableScene(960, 540, at([deck]));
+      const hover = new HoverPreview(scene, { area: () => screen, hits: () => [{ id, rect: deck }] });
+      rest(445, 260);
+      const shown = hover.shownKey;
+      hover.destroy();
+      Object.assign(table, { looker: null, seen: [] });
+      return shown;
+    };
+    // The seat that must act is p1 throughout.
+    expect(shownFor("p2", ["p2"])).toBe(id);
+    expect(shownFor("p1", ["p2"])).toBeNull();
   });
 
   it("opens nothing for the card that takes a clicked card's place", () => {

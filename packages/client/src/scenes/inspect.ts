@@ -82,11 +82,11 @@ import {
   showsPrintedSide,
   sideStepShowing,
   sideToggleOf,
-  viewOf,
   type NamedSide,
   type Subject,
 } from "./inspect/subject.js";
-import { handVisibleHere } from "./hand-privacy-here.js";
+import { cardsSeenKey, handVisibleHere } from "./hand-privacy-here.js";
+import { viewOf } from "./table-card-model.js";
 import { SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 import type { RulesSceneData } from "./rules.js";
@@ -236,7 +236,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       if (this.sys.isActive()) this.#rebuild();
     });
     // A room's player can show or hide their hand, and with it a deck only they may look through, with no move made.
-    const shown = (): string => (store.state.game?.players ?? []).map((seat) => handVisibleHere(seat.playerId)).join();
+    const shown = (): string => cardsSeenKey(store.state.game);
     let shownNow = shown();
     const offRoom = onRoomState(() => {
       if (shown() === shownNow) return;

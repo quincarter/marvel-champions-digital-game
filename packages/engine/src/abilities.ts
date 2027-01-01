@@ -3021,9 +3021,10 @@ export type RuleSpec =
   /**
    * "Until the end of the round, you may look at the top card of the encounter deck at any time." (Sector Scan;
    * docs/phase7-wave5.md §3.28): each player `player` names may read the face of the top card of the encounter deck
-   * (the active villain's, as every "the encounter deck" effect reads it). Changes no game state; read only by
-   * `faceVisible` for that player's own view, so it never shows the card to another player (RRG 1.8 "Look,
-   * Looked-At", p. 27). Carried by `applyRuleUntil`, which freezes `player` to the resolving player.
+   * (`effectEncounterDeckId`: the active villain's, or that player's own side's with two teams). Changes no game state;
+   * read only by `playersWhoMayLookAt`, which `faceVisible` asks for that player's own view, so it never shows the card to
+   * another player (RRG 1.8 "Look, Looked-At", p. 27). Carried by `applyRuleUntil`, which freezes `player` to the
+   * resolving player.
    */
   | { readonly kind: "mayLookAtTopOfEncounterDeck"; readonly player: PlayerRef; readonly while?: Predicate }
   /**
