@@ -13,10 +13,13 @@ import { McButton, fitText } from "../../ui/widgets.js";
 import { sourceFocusKey } from "../../view/guide-source-override.js";
 import type { Rect } from "../../view/layout.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
+import { ASKER_SIZE } from "../../view/asked-box-layout.js";
+import { askerPicture } from "../asked-box/asker.js";
 import { drawFormBox } from "./form-box.js";
 import { drawPromptBox, type BarTone } from "./prompt-box.js";
 import { pickSpecsOf, registerPickMore } from "./pick-hints.js";
 import type { BoardDrawContext } from "./context.js";
+import type { BoxWarning } from "./selection.js";
 import type {
   AbilityChoiceView,
   AllianceHelpView,
@@ -30,6 +33,20 @@ import type {
 
 /** The source bar is a button row plus one line of consequence under each button. */
 export const SOURCE_BAR_NOTE = 18;
+
+/** "Guard: you can't attack Rhino … Cancel / Pay anyway": only a table with a prompt box asks it (`askInBox`). */
+export function drawWarningBox(ctx: BoardDrawContext, rect: Rect, warning: BoxWarning): void {
+  const { controller } = ctx;
+  drawPromptBox(ctx, rect, {
+    title: warning.title,
+    lines: warning.sentence
+      .split(/\n+/)
+      .filter(Boolean)
+      .map((text) => ({ text })),
+    primary: { label: warning.confirmLabel, key: "warning", onClick: () => controller.confirmWarning() },
+    cancel: { label: warning.cancelLabel, onClick: () => controller.cancel() },
+  });
+}
 
 /**
  * "Play Spiritual Meditation? — Play it / Decline", over the hand, for a card that costs nothing.
@@ -433,11 +450,17 @@ export function drawAbilityBar(
 ): void {
   const { scene, controller } = ctx;
   if (tone === "box") {
+    const card = "card" in choice ? choice.card : null;
+    const words = "words" in choice ? choice.words : [];
     drawPromptBox(ctx, rect, {
-      coversHand: true,
-      title: t("board.bar.whichOne"),
+      // A card in play is asked about with the hand in view, as every question beside its card is.
+      coversHand: card === null,
+      title: card?.name ?? t("board.bar.whichOne"),
+      ...(card ? askerPicture(ctx, card, ASKER_SIZE.foot.width) : {}),
+      lines: words.map((text) => ({ text })),
       choices: choice.options.map((option, index) => ({
-        button: { label: `${index + 1} ${option.label}`, onClick: () => pick(index) },
+        // Only the answers a digit key gives (`choiceSlotOf`) wear their number.
+        button: { label: index < 3 ? `${index + 1} ${option.label}` : option.label, onClick: () => pick(index) },
       })),
       cancel: { label: t("common.cancel"), onClick: () => controller.cancel() },
     });

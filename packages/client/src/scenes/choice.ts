@@ -2952,6 +2952,11 @@ export class ChoiceOverlay extends Phaser.Scene {
       selected: this.#selected,
       scroll: this.#optionScroll,
       press,
+      stepper: (area, entry) => {
+        const under = this.children.list.length;
+        this.#drawReportStepper(area, entry, reportStepperLayout(area, entry.quickPicks.length));
+        return this.children.list.slice(under);
+      },
       inspect: (card) => this.#inspectSource(card),
       primary,
       decline,
@@ -2970,6 +2975,16 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#heldSource = box.asker;
     this.#padPeek = peek.onClick;
     this.#route = [];
+    for (const control of box.number ? reportControlsOf(box.number) : []) {
+      const stop: ChoiceFocusTarget = { kind: "report", control };
+      const key = choiceFocusKey(stop);
+      const rect = this.#focusRects.get(key);
+      // One row on a short screen does not hold every quick number.
+      if (!rect) continue;
+      this.#route = [...this.#route, stop];
+      this.#focusRects.set(key, { ...rect, y: rect.y + drawn.numberOffset });
+      if (drawn.region) this.#scrolledRows.set(key, 1);
+    }
     for (const option of drawn.options) {
       const stop: ChoiceFocusTarget = { kind: "option", optionId: option.optionId };
       this.#route = [...this.#route, stop];

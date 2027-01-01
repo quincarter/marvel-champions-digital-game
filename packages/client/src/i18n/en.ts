@@ -2343,6 +2343,7 @@ export const en = {
   "refusal.basic.notNow": "not available right now",
   "handUse.action": "Action",
   "handUse.costs": "costs {cost}",
+  "handUse.read": "Read the card",
   "drag.attack": "Attack {name}",
   "drag.thwart": "Thwart {name}",
   "drag.cantAttack": "Can't attack {name}",

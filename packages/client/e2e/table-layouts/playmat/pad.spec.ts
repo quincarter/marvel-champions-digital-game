@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, focusRect, hasText, pressKey, settle, trackPageErrors, waitFor } from "../../helpers.js";
+import {
+  activeScenes,
+  focusRect,
+  hasText,
+  pressKey,
+  settle,
+  trackPageErrors,
+  waitFor,
+  warnedInBox,
+} from "../../helpers.js";
 import { PAD, glyphIn, installPad, padHold, padTap, padWake } from "../../pad-e2e-helpers.js";
 import { installWave6Helpers } from "../../wave6-helpers-a.js";
 import { gameFacts } from "../../wave6-helpers-b.js";
@@ -117,7 +126,7 @@ for (const size of PAD_SIZES)
 async function turnIsOver(page: Page, confirm: () => Promise<void>, decline: () => Promise<void>): Promise<void> {
   await waitFor(async () => {
     const scenes = await activeScenes(page);
-    if (scenes.includes("EndTurnConfirmOverlay")) await confirm();
+    if (await warnedInBox(page)) await confirm();
     else if (scenes.includes("ChoiceOverlay")) await decline();
     await settle(page);
     return (await facts(page)).phase !== "player" ? true : null;
@@ -228,11 +237,8 @@ test("P confirms in the docked villain phase, and the ring and key strip step as
     const scenes = await running(page);
     const asked = await prompt();
     if (asked === "declareDefender" && scenes.includes("VillainPhaseOverlay")) return true;
-    if (scenes.includes("EndTurnConfirmOverlay")) {
-      // Past Keep playing to End turn.
-      await pressKey(page, "ArrowRight");
-      await pressKey(page, "ArrowRight");
-      await page.keyboard.press("Space");
+    if (await warnedInBox(page)) {
+      await page.keyboard.press("p");
     } else if (asked !== null && asked !== "declareDefender") {
       // "Discard any cards?" with none picked: its Confirm waits, so this is its Decline key (G), not P.
       await page.keyboard.press("g");

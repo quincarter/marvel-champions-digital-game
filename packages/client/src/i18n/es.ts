@@ -2378,6 +2378,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "refusal.basic.notNow": "no disponible ahora mismo",
   "handUse.action": "Acción",
   "handUse.costs": "cuesta {cost}",
+  "handUse.read": "Leer la carta",
   "drag.attack": "Atacar a {name}",
   "drag.thwart": "Intervenir en {name}",
   "drag.cantAttack": "No se puede atacar a {name}",

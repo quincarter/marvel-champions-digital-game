@@ -13,6 +13,7 @@ import { appSession } from "../../session.js";
 import { defaultSettings } from "../../settings.js";
 import {
   CROWD_CONTROL,
+  ENERGY_CHANNEL,
   HYDRA_MERCENARY,
   LAW_DIVISION,
   MARK_V_HELMET,
@@ -20,6 +21,7 @@ import {
   ROCKET_BOOTS,
   startAbilityDragGame,
   startLawDivisionGame,
+  startTwoActionsGame,
   TAC_TEAM,
 } from "../../store/dev-ability-drag-game.js";
 import { codeOf } from "../../store/dev-game-steps.js";
@@ -40,13 +42,16 @@ class NoopWorker {
 let store: SessionStore;
 let controller: BoardController;
 let guiding = false;
+let inBox = true;
+const inspected = vi.fn();
 
 const host = (): BoardControllerHost => ({
   model: (): BoardModel | null => ({ hand: [] }) as unknown as BoardModel,
   marks: (): Highlights | null => ({ playable: new Set() }) as unknown as Highlights,
   smallScreen: (): boolean => false,
   redraw: (): void => {},
-  inspect: vi.fn(),
+  inspect: (id) => inspected(id),
+  usesCardsInBox: () => inBox,
   confirmEndTurn: vi.fn(),
   holdOn: vi.fn(),
   guideStepActive: () => guiding,
@@ -305,4 +310,66 @@ test("nothing is dragged while a guide step talks the player through it", () => 
   guiding = true;
   expect(controller.dragsFrom(the(POWERED_GAUNTLETS))).toBe(false);
   expect(controller.dragStart(the(POWERED_GAUNTLETS))).toBeNull();
+});
+
+describe("a tap on a card in play with an ability to use", () => {
+  beforeEach(() => {
+    inBox = true;
+    inspected.mockClear();
+  });
+
+  test("asks on the table, with the card and its words, and uses nothing yet", () => {
+    const dispatch = vi.spyOn(store, "dispatch");
+    controller.onCharacterTap(the(ROCKET_BOOTS));
+    const asked = controller.handUseChoice()!;
+    expect(asked.card?.name).toBe("Rocket Boots");
+    expect(asked.words).toEqual([expect.stringMatching(/^Hero Action: .*Aerial/)]);
+    expect(asked.options.map((option) => option.kind)).toEqual(["ability", "read"]);
+    expect(inspected).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  test("the first answer uses it, the last one reads the card", async () => {
+    const boots = the(ROCKET_BOOTS);
+    controller.onCharacterTap(boots);
+    await controller.chooseHandUse(1);
+    expect(inspected).toHaveBeenCalledWith(boots);
+    expect(controller.selection.kind).toBe("idle");
+    controller.onCharacterTap(boots);
+    await controller.chooseHandUse(0);
+    // Its cost is the next thing asked, as from Inspect.
+    expect(controller.selection.kind).toBe("paying");
+  });
+
+  test("a second tap puts the question away", () => {
+    controller.onCharacterTap(the(ROCKET_BOOTS));
+    expect(controller.tapInMode(the(ROCKET_BOOTS))).toBe(true);
+    expect(controller.selection.kind).toBe("idle");
+  });
+
+  test("another card is pressed as if nothing was asked", () => {
+    controller.onCharacterTap(the(ROCKET_BOOTS));
+    expect(controller.tapInMode(rhino())).toBe(false);
+    expect(controller.selection.kind).toBe("idle");
+  });
+
+  test("with two abilities to use, the words of each are numbered as its answer", async () => {
+    await startTwoActionsGame(store);
+    controller.onCharacterTap(the(ENERGY_CHANNEL));
+    const { words, options } = controller.handUseChoice()!;
+    expect(options.map((option) => option.kind)).toEqual(["ability", "ability", "read"]);
+    expect(words).toEqual([
+      expect.stringMatching(/^1: Action: Spend X/),
+      expect.stringMatching(/^2: Hero Action .*Discard/),
+    ]);
+  });
+
+  test("a card with nothing to use opens to read, as does every card where the table does not ask", () => {
+    controller.onCharacterTap(rhino());
+    expect(inspected).toHaveBeenCalledWith(rhino());
+    inBox = false;
+    controller.onCharacterTap(the(ROCKET_BOOTS));
+    expect(inspected).toHaveBeenLastCalledWith(the(ROCKET_BOOTS));
+    expect(controller.selection.kind).toBe("idle");
+  });
 });

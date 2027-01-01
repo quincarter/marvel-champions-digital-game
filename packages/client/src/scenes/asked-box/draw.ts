@@ -28,6 +28,8 @@ import {
   type AskedAnchor,
 } from "../../view/asked-box-layout.js";
 import type { ChoiceSourcePanel } from "../../view/choice-source-panel.js";
+import type { ReportNumberEntry } from "../../view/report-fact-entry.js";
+import { reportStepperHeight } from "../../view/report-stepper-layout.js";
 import { paintYellowBox, YELLOW_TINT } from "../yellow-box.js";
 import { drawHeldCard } from "../setup-table/held-card.js";
 import { paintAsker } from "./asker.js";
@@ -47,6 +49,8 @@ export interface AskedDrawInput {
   readonly selected: readonly string[];
   readonly scroll: VariableListScroll;
   readonly press: (optionId: string) => void;
+  /** Draws the number stepper at `area` and returns what it drew; its stops are its own. */
+  readonly stepper: (area: Rect, entry: ReportNumberEntry) => Phaser.GameObjects.GameObject[];
   readonly inspect: (card: ChoiceSourcePanel) => void;
   /** The forward button, filled red. */
   readonly primary: AskedButton | null;
@@ -73,6 +77,8 @@ export interface AskedDrawn {
   readonly askerScrolls: boolean;
   /** Each answer's button, with its row in the scrolling part. */
   readonly options: readonly { readonly optionId: string; readonly rect: Rect; readonly row: number }[];
+  /** How far down the stepper moved once the box had its height. */
+  readonly numberOffset: number;
   readonly region: McScrollRegion | null;
   /** Cards whose pictures move with the scrolling part. */
   readonly scrolledCards: readonly InstanceId[];
@@ -166,6 +172,15 @@ export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
   const rows: { row: BoxRow; rect: Rect; index: number }[] = [];
   const heights: number[] = [top];
   let index = 0;
+  let number: Rect | null = null;
+  if (box.number) {
+    // A short screen keeps the table in view: the steps and the quick numbers share one row.
+    const height = frame.short ? hit.primary : reportStepperHeight(rowWidth, box.number.quickPicks.length);
+    number = { x: rowX, y: top, width: rowWidth, height };
+    parts.push(...input.stepper(number, box.number));
+    heights.push(number.height + ASKED_GAP);
+    top += number.height + ASKED_GAP;
+  }
   for (const row of box.rows) {
     index += 1;
     const card = row.kind === "option" ? row.card : null;
@@ -251,7 +266,7 @@ export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
       hover(asker.instanceId, slot);
     }
   }
-  const rowsEnd = box.rows.length > 0 ? top - ASKED_GAP : top - ASKED_GAP * 2;
+  const rowsEnd = number || box.rows.length > 0 ? top - ASKED_GAP : top - ASKED_GAP * 2;
   const content = Math.max(rowsEnd, column && picture ? picture.height - header : 0, 0);
 
   const placed = askedFoot(frame.x, frame.width, foot.length);
@@ -344,6 +359,7 @@ export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
     options: rows.flatMap(({ row, rect: at, index: rowIndex }) =>
       row.kind === "option" ? [{ optionId: row.optionId, rect: { ...at, y: at.y + viewport.y }, row: rowIndex }] : [],
     ),
+    numberOffset: viewport.y,
     region,
     scrolledCards,
     spareCards: spare,

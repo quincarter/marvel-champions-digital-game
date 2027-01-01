@@ -85,3 +85,17 @@ export async function startLawDivisionGame(store: SessionStore): Promise<void> {
   await take(store, "endTurn");
   await nextTurn(store);
 }
+
+export const ENERGY_CHANNEL = "01018";
+
+/** Captain Marvel in hero form with Energy Channel, which has two Actions to use: charge it, or discard it to attack. */
+export async function startTwoActionsGame(store: SessionStore): Promise<void> {
+  await store.start({
+    ...ABILITY_DRAG_CONFIG,
+    players: [{ starterDeckId: "core-captain-marvel-leadership" }],
+    stack: { players: { 0: ids(ENERGY_CHANNEL, ENERGY, GENIUS, STRENGTH) }, encounter: ids(HARD_TO_KEEP_DOWN) },
+  });
+  await play(store, ENERGY_CHANNEL, []);
+  await take(store, "changeForm");
+  await nextTurn(store);
+}

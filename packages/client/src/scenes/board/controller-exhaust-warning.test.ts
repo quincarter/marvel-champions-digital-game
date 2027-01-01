@@ -13,7 +13,7 @@ import { appSession } from "../../session.js";
 import { defaultSettings } from "../../settings.js";
 import type { BoardModel } from "../../view/board-model.js";
 import type { Highlights } from "../../view/highlights.js";
-import { BoardController, type BoardControllerHost } from "./controller.js";
+import { BoardController, WARNING_REST_MS, type BoardControllerHost } from "./controller.js";
 
 vi.mock("../../view/exhaust-before-defense.js", () => ({
   exhaustBeforeDefenseOf: () => ({ heroName: "Hercules", cardName: "Protect Humanity", sentence: "warn" }),
@@ -44,6 +44,7 @@ class NoopWorker {
 
 class StubStore {
   state: SessionStore["state"];
+  seatChanges = 0;
   readonly dispatch = vi.fn(async (_command: Command) => {});
   constructor(state: SessionStore["state"]) {
     this.state = state;
@@ -142,5 +143,77 @@ describe("BoardController stunned warning (#1589)", () => {
     const cancel: ConfirmExhaust = (_title, _sentence, _label, _onConfirm, onCancel) => onCancel();
     await send(new BoardController(host(cancel)));
     expect(stub.dispatch).not.toHaveBeenCalled();
+  });
+});
+
+describe("a warning in the yellow box", () => {
+  /** A host whose warnings go to the controller's own box, as the Board's do on a table of loose cards. */
+  function boxed(): BoardController {
+    const controller: BoardController = new BoardController(
+      host((title, sentence, confirmLabel, onConfirm, onCancel) =>
+        controller.askInBox({ title, sentence, confirmLabel, cancelLabel: "Cancel", onConfirm, onCancel }),
+      ),
+    );
+    return controller;
+  }
+
+  test("waits in the box, and its yes sends the command once", async () => {
+    const stub = install();
+    const controller = boxed();
+    const sent = send(controller);
+    expect(controller.warning()).toMatchObject({ title: "Exhaust Hercules?", sentence: "warn" });
+    expect(stub.dispatch).not.toHaveBeenCalled();
+    // The second press of a double tap comes too soon to have read it.
+    controller.confirmWarning();
+    expect(controller.warning()).not.toBeNull();
+    vi.spyOn(performance, "now").mockReturnValue(performance.now() + WARNING_REST_MS);
+    controller.confirmWarning();
+    controller.confirmWarning();
+    await sent;
+    vi.restoreAllMocks();
+    expect(controller.warning()).toBeNull();
+    expect(stub.dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(["cancel", "reset"] as const)("%s puts it away with nothing sent", async (way) => {
+    const stub = install();
+    const controller = boxed();
+    const sent = send(controller);
+    controller[way]();
+    await sent;
+    expect(controller.warning()).toBeNull();
+    expect(stub.dispatch).not.toHaveBeenCalled();
+  });
+
+  test("read-only and another question in its place back out of it too", async () => {
+    const stub = install();
+    const controller = boxed();
+    const first = send(controller);
+    const second = send(controller);
+    await first;
+    controller.setReadOnly(true);
+    await second;
+    expect(stub.dispatch).not.toHaveBeenCalled();
+  });
+
+  test("another seat shown takes it away", async () => {
+    const stub = install();
+    const controller = boxed();
+    const sent = send(controller);
+    controller.dropOtherSeatsWarning();
+    expect(controller.warning()).not.toBeNull();
+    stub.seatChanges++;
+    controller.dropOtherSeatsWarning();
+    await sent;
+    expect(controller.warning()).toBeNull();
+    expect(stub.dispatch).not.toHaveBeenCalled();
+  });
+
+  test("a press on a card does not answer it", () => {
+    install();
+    const controller = boxed();
+    void send(controller);
+    expect(controller.tapInMode(game.players[0]!.hand[0]!)).toBe(true);
+    expect(controller.warning()).not.toBeNull();
   });
 });

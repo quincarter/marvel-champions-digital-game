@@ -238,3 +238,13 @@ describe("a row of the mode's own", () => {
     expect(layout.rect.height - without.rect.height).toBeLessThanOrEqual(62 - hit.target);
   });
 });
+
+describe("a picture taller than the words beside it", () => {
+  it("lies wholly over the choices", () => {
+    const options = { count: 2, minWidth: 130, note: 0 };
+    const layout = promptBoxLayout(BOX, { title: 20, lines: [14], options, buttons: [96], lead: 64, leadHeight: 78 });
+    for (const option of layout.options) expect(option.y).toBeGreaterThanOrEqual(layout.title.y + 78);
+    for (const part of parts(layout)) expect(inside(part, layout.rect)).toBe(true);
+    for (const option of layout.options) expect(rectsOverlap(option, layout.buttons[0]!)).toBe(false);
+  });
+});

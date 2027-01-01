@@ -674,6 +674,14 @@ export async function clickHandCard(page: Page, code: string): Promise<Rect> {
   return clickFocus(page, `card:${id}`);
 }
 
+/** True while a table of loose cards asks a warning ("End your turn?") in its yellow box; `bar:0` is its yes. */
+export const warnedInBox = (page: Page): Promise<boolean> =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __mcBoardDebug?: { selectionKind(): string } }).__mcBoardDebug?.selectionKind() ===
+      "warned",
+  );
+
 /**
  * Presses End turn on the board until the game has reacted (the end-turn confirm, a decision sheet or the villain
  * phase is up), then answers the end-turn confirm if one came. Waits on those states, so a hint that does or does not
@@ -682,7 +690,10 @@ export async function clickHandCard(page: Page, code: string): Promise<Rect> {
 export async function pressEndTurn(page: Page): Promise<void> {
   const reacted = async (): Promise<boolean> => {
     const scenes = await activeScenes(page);
-    return ["EndTurnConfirmOverlay", "ChoiceOverlay", "VillainPhaseOverlay"].some((s) => scenes.includes(s));
+    return (
+      ["EndTurnConfirmOverlay", "ChoiceOverlay", "VillainPhaseOverlay"].some((s) => scenes.includes(s)) ||
+      (await warnedInBox(page))
+    );
   };
   await pressUntil(page, () => clickFocus(page, "basic:endTurn"), reacted, "End turn is pressed");
   if (await isSceneUp(page, "EndTurnConfirmOverlay")) {
@@ -691,6 +702,13 @@ export async function pressEndTurn(page: Page): Promise<void> {
       () => clickText(page, "End turn", { sceneKey: "EndTurnConfirmOverlay" }),
       async () => !(await isSceneUp(page, "EndTurnConfirmOverlay")),
       "the end-turn confirm is answered",
+    );
+  } else if (await warnedInBox(page)) {
+    await pressUntil(
+      page,
+      () => clickFocus(page, "bar:0"),
+      async () => !(await warnedInBox(page)),
+      "the end-turn question is answered in the yellow box",
     );
   }
 }
