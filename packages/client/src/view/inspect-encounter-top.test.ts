@@ -58,6 +58,12 @@ describe("Inspect on the encounter deck's top card (§3.28)", () => {
 
     const someoneElse = inspectModel(withLook(playerId("elsewhere")), top, null, me, CORE_DEPS);
     expect(someoneElse.hidden).toBe(true);
+    // "At any time" (29008): on a teammate's turn too, and the seat that must act decides nothing.
+    const acting = playerId("elsewhere");
+    const sheet = (seer: PlayerId, turn: PlayerId) =>
+      inspectModel(withLook(me), top, null, turn, CORE_DEPS, { seesAs: (seat) => seat === seer });
+    expect(sheet(me, acting).hidden).toBe(false);
+    expect(sheet(acting, me).hidden).toBe(true);
     // Only the top card.
     const second = activeEncounterDeck(state).deck[1]!;
     expect(inspectModel(withLook(me), second, null, me, CORE_DEPS).hidden).toBe(true);

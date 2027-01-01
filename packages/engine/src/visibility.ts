@@ -92,7 +92,7 @@ import {
   playerCardOwnerOf,
 } from "./query.js";
 import type { EncounterDeckId, InstanceId, PlayerId } from "./ids.js";
-import { activeRules, rulePlayers, shownDeckTop, shownEncounterTop } from "./select.js";
+import { activeRules, effectEncounterDeckId, rulePlayers, shownDeckTop, shownEncounterTop } from "./select.js";
 import type { GameState, ZoneId } from "./state.js";
 
 /** Whose eyes: the player looking, and the deps that let their per-player permissions (rules on cards) be read. */
@@ -156,30 +156,30 @@ export function lookedAtBy(state: GameState, viewer: PlayerId): readonly Instanc
 }
 
 /**
- * "You may look at the top card of the encounter deck at any time" (`RuleSpec mayLookAtTopOfEncounterDeck`,
- * docs/phase7-wave5.md §3.28): the card is the active encounter deck's top card and one of the viewer's rules says so.
+ * The players who may look at `id` in a closed deck at any time, when a rule gives that to them alone: the owner of a
+ * deck they may look through (Daredevil's Sense deck, `mayLookThroughSeparateDeck`), or each player a "you may look at
+ * the top card of the encounter deck at any time" rule names (Sector Scan, `RuleSpec mayLookAtTopOfEncounterDeck`,
+ * docs/phase7-wave5.md §3.28) while `id` is on top of that rule's encounter deck, its own side's with two teams
+ * (`effectEncounterDeckId`, MC56 p. 16). Empty for any other card. "At any time" is on anyone's turn,
+ * so a client asks this rather than which seat must act.
  */
-const viewerMayLookAtEncounterTop = (
-  state: GameState,
-  id: InstanceId,
-  view: ViewerContext | TableContext | undefined,
-): boolean => {
-  if (!view || !("viewer" in view) || activeEncounterDeck(state).deck[0] !== id) return false;
-  return activeRules(state, view.deps, "mayLookAtTopOfEncounterDeck").some((active) =>
-    rulePlayers(state, active.rule, active).includes(view.viewer),
+export function playersWhoMayLookAt(state: GameState, deps: EngineDeps, id: InstanceId): readonly PlayerId[] {
+  const zone = locateCard(state, id);
+  if (zone?.kind === "separateDeck") {
+    return mayLookThroughSeparateDeck(state, zone.playerId, zone.playerId, zone.name) ? [zone.playerId] : [];
+  }
+  if (zone?.kind !== "encounterDeck") return [];
+  const deckId = encounterDeckToppedBy(state, id);
+  if (deckId === undefined) return [];
+  const rules = activeRules(state, deps, "mayLookAtTopOfEncounterDeck").filter(
+    (active) => effectEncounterDeckId(state, active.context) === deckId,
   );
-};
+  return [...new Set(rules.flatMap((active) => [...rulePlayers(state, active.rule, active)]))];
+}
 
-/**
- * "You can look through it at any time" (MC60 p. 26, Daredevil's Sense deck; `mayLookThroughSeparateDeck`): every card
- * of the deck is open to its owner and to no other player. With no viewer named it stays closed.
- */
-const viewerMayLookThrough = (
-  state: GameState,
-  ownerId: PlayerId,
-  name: string,
-  view: ViewerContext | TableContext | undefined,
-): boolean => view !== undefined && "viewer" in view && mayLookThroughSeparateDeck(state, view.viewer, ownerId, name);
+/** `playersWhoMayLookAt` names the viewer. With no viewer named the card stays closed. */
+const viewerMayLookAt = (state: GameState, id: InstanceId, view: ViewerContext | TableContext | undefined): boolean =>
+  view !== undefined && "viewer" in view && playersWhoMayLookAt(state, view.deps, id).includes(view.viewer);
 
 /**
  * "Play with the top card of your deck faceup" (`RuleSpec topOfDeckFaceup`, docs/phase7-wave8.md §3.48): the card is
@@ -251,18 +251,14 @@ export function faceVisible(state: GameState, id: InstanceId, view?: ViewerConte
       return (
         instance.faceup ||
         offeredFromDeck(state, id, view) ||
-        viewerMayLookAtEncounterTop(state, id, view) ||
+        viewerMayLookAt(state, id, view) ||
         shownOnTopOfEncounterDeck(state, id, view)
       );
     case "deck":
       return instance.faceup || offeredFromDeck(state, id, view) || shownOnTopOfDeck(state, id, zone.playerId, view);
     case "separateDeck":
       // Its top card can be faceup by its own rules (the Invocation deck), which `faceup` already says.
-      return (
-        instance.faceup ||
-        offeredFromDeck(state, id, view) ||
-        viewerMayLookThrough(state, zone.playerId, zone.name, view)
-      );
+      return instance.faceup || offeredFromDeck(state, id, view) || viewerMayLookAt(state, id, view);
     case "scenarioDeck":
       // A scenario deck's card is seen only while a look offers it ("look at the top card of the show deck", Erratic
       // Teleportation, `mojo` 39019; docs/phase7-wave6.md §3.66).

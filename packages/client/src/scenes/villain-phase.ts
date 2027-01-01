@@ -940,7 +940,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           return hoverCardHitsOf(this).map((hit) => ({
             ...hit,
             hidden:
-              !game || perspectiveId === null || inspectModel(game, hit.id, null, perspectiveId, gameDeps()).hidden,
+              !game ||
+              perspectiveId === null ||
+              inspectModel(game, hit.id, null, perspectiveId, gameDeps(), { seesAs: handVisibleHere }).hidden,
           }));
         },
         shown: () => this.#hover?.shownKey ?? null,

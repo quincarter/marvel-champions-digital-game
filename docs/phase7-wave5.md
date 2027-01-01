@@ -991,7 +991,9 @@ missing op goes here.
 > { player, while? }`; `faceVisible` takes an optional `ViewerContext { viewer, deps }` (exported), and the active
 > encounter deck's top card is face-visible only to a viewer the rule covers (RRG 1.8 "Look", p. 27). Callers with no
 > viewer (log names, `preview()`) keep it hidden. **DSL:** `mayLookAtTopOfEncounterDeckUntil(until, player = you)`.
-> **Client:** Inspect passes the seat's viewer; the board's pile image still shows the back.
+> **Client:** the card sheet and the hover popover read the card as a player `playersWhoMayLookAt` names, where this
+> device sees that player's own cards (`handVisibleHere`, which a room that shares hands opens), whoever must act. With
+> two teams it is the looking player's own side's deck (MC56 p. 16); the board's pile image still shows the back.
 
 Sector Scan: "Until the end of the round, you may look at the top card of the encounter deck at any time." **Plan:** a
 lasting `RuleSpec mayLookAtTopOfEncounterDeck { player }` read by `visibility.ts` for that player's view; no game state

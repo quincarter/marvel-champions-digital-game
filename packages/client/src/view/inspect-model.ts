@@ -42,6 +42,7 @@ import {
   maxHitPoints,
   offeredByOpenChoice,
   playCostOf,
+  playersWhoMayLookAt,
   printedCostOf,
   printedResources,
   remainingHitPoints,
@@ -91,7 +92,6 @@ import { inactiveKeywordNote } from "./keyword-tags.js";
 import {
   attachedLinks,
   hitPointFloorNote,
-  lookThroughDeckOf,
   placementNotes,
   resourceIconNote,
   scenarioAreaNotes,
@@ -380,11 +380,11 @@ export interface InspectModel {
 }
 
 /**
- * Whose eyes the sheet reads a card through. A card only one player may look at (the encounter deck's top card under a
- * "you may look at the top card of the encounter deck" rule, docs/phase7-wave5.md §3.28) shows its face to the seat
- * that is up and nowhere else. A card the open decision offers is read by the player it belongs to (the engine's rule),
- * whoever's seat is up. A deck its owner may look through at any time is read as its owner, where this device sees
- * their cards, and as no one elsewhere: the seat that must act may be another player's, here or in a room (#1834).
+ * Whose eyes the sheet reads a card through. A card the open decision offers is read by the player it belongs to (the
+ * engine's rule), whoever's seat is up. A card only some players may look at at any time (`playersWhoMayLookAt`: the
+ * encounter deck's top card under Sector Scan, a deck its owner may look through) is read as one of them, where this
+ * device sees their cards, and as no one elsewhere: the seat that must act may be another player's, here or in a room
+ * (#1834). Any other card is read by the seat that is up.
  */
 export function inspectViewOf(
   state: GameState,
@@ -396,9 +396,10 @@ export function inspectViewOf(
   if (offeredByOpenChoice(state, instanceId)) {
     return { viewer: state.pendingChoice?.playerId ?? perspectiveId, deps };
   }
-  const deck = lookThroughDeckOf(state, instanceId);
-  if (!deck) return { viewer: perspectiveId, deps };
-  return seesAs(deck.owner) ? { viewer: deck.owner, deps } : { deps };
+  const lookers = playersWhoMayLookAt(state, deps, instanceId);
+  if (lookers.length === 0) return { viewer: perspectiveId, deps };
+  const viewer = lookers.find(seesAs);
+  return viewer ? { viewer, deps } : { deps };
 }
 
 export function inspectModel(
