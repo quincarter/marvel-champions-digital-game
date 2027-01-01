@@ -33,6 +33,7 @@ vi.mock("./motion-picture.js", () => ({
     },
   },
 }));
+vi.mock("./power.js", () => ({ playPower: () => null, readyPowers: () => undefined, releasePowers: () => undefined }));
 vi.mock("../../../ui/rex.js", () => ({ setMask: () => undefined }));
 vi.mock("../../../session.js", () => ({ appSession: () => ({ settings: session, store }) }));
 vi.mock("../../../view/loose-campaign-changes.js", () => ({

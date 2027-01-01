@@ -69,6 +69,7 @@ import type { Place } from "../../../view/loose-motion-special.js";
 import { MotionClock } from "../../../view/motion-clock.js";
 import { clampedProgress, cubicBezier, easeBoth, lerp } from "../../../view/motion-math.js";
 import { fitsPictures } from "../../../view/motion-picture-rules.js";
+import { powerClip } from "../../../view/power-clips.js";
 import { handArrivalsFrom } from "../../../view/travel.js";
 import { closingBoxes } from "./closing-boxes.js";
 import { STONE_DECK } from "../../../view/loose-campaign-changes.js";
@@ -78,6 +79,7 @@ import { keepDiscardPile } from "../../../view/held-piles.js";
 import { pileKey, type BoardFrame } from "../context.js";
 import { characterCardFlight } from "./character-card-flight.js";
 import { slidOut } from "../../../view/character-card.js";
+import { playPower, readyPowers, releasePowers } from "./power.js";
 import { drawCampaign } from "./motion-campaign.js";
 import { isHitSound, NOTHING_OPEN, shareSounds, type MotionCue, type OpenSounds } from "../../../view/motion-sounds.js";
 import type { SoundEffect } from "../../../view/sound-effects.js";
@@ -409,6 +411,9 @@ export class LooseMotion {
       this.#calling = false;
       return null;
     }
+    // Ready well before the first attack: the opening hands are kept first.
+    if (appSession().settings.reducedMotion) releasePowers(this.#scene);
+    else readyPowers(this.#scene, game, landing.model?.perspectiveId ?? null);
     const campaign = stale || !landing.game ? null : campaignChanges(landing.game, game, gameDeps(), this.#calling);
     this.#calling = campaign?.calling ?? false;
     let plan = planLooseMotion({
@@ -427,6 +432,14 @@ export class LooseMotion {
         return { id, traits: traitsOf(game, id), name: currentName(game, id) ?? "" };
       },
       cardId: (id) => getInstance(game, id)?.cardId ?? null,
+      power: (id, tone) => {
+        const { role, playerId } = cardFacts(game, landing.game, id);
+        const seat = game.players.find((player) => player.playerId === playerId);
+        const identityId = (seat && getInstance(game, seat.identity.instanceId)?.cardId) ?? null;
+        const card = cardOf(game, id);
+        const signature = !!card && "aspect" in card && card.aspect === `hero:${identityId}`;
+        return powerClip({ role, cardId: getInstance(game, id)?.cardId ?? null, identityId, signature }, tone);
+      },
       onSide: (id) => landing.frame.sideShapes.has(id),
       seat: landing.model?.perspectiveId ?? null,
       deckOf: (id) => {
@@ -651,6 +664,7 @@ export class LooseMotion {
     this.#cued = Number.POSITIVE_INFINITY;
     this.#openSounds = NOTHING_OPEN;
     this.#drop();
+    releasePowers(this.#scene);
     this.#owed = false;
     this.#then = null;
     this.dropped = null;
@@ -811,7 +825,7 @@ export class LooseMotion {
     for (const act of this.#plan?.acts ?? []) {
       if (act.kind === "wash") continue;
       const ids = act.kind === "burst" ? [act.target] : [act.card];
-      if ((act.kind === "lunge" || act.kind === "throw") && act.target) ids.push(act.target);
+      if ((act.kind === "lunge" || act.kind === "throw" || act.kind === "power") && act.target) ids.push(act.target);
       if (act.kind === "form" && act.source) ids.push(act.source);
       if (act.kind === "travel") for (const end of [act.from, act.to]) if (end.kind === "card") ids.push(end.id);
       for (const id of ids) {
@@ -1131,6 +1145,7 @@ export class LooseMotion {
   #draw(act: MotionAct): void {
     const still = appSession().settings.reducedMotion;
     if (act.kind === "burst") return this.#burst(act, still);
+    if (act.kind === "power") return this.#power(act);
     if (act.kind === "form" || act.kind === "turn" || act.kind === "travel" || act.kind === "wash")
       return drawSpecial(this.#special(still), act);
     if (act.kind !== "lunge" && act.kind !== "throw" && act.kind !== "spend" && act.kind !== "defeat")
@@ -1218,19 +1233,24 @@ export class LooseMotion {
     this.#throw(act, from);
   }
 
-  #throw(act: Extract<MotionAct, { kind: "throw" }>, source: Rect | null): void {
+  /** Where a card is held up over the table: a played event lower than one only being shown, over a desktop's hand. */
+  #heldUpRect(played: boolean): Rect {
     const { width, height } = this.#scene.scale.gameSize;
     const tall = Math.round(Math.max(150, Math.min(300, height * 0.32, (width * 0.4) / CARD_ASPECT)));
-    // A played event is held lower than a card only being shown: just over the hand on a desktop.
-    const played = act.from === "hand" && (act.target !== null || act.pile === null);
     const phone = this.#formFactor === "phone";
     const middle = !played ? 0.46 : this.#formFactor === "desktop" ? 0.72 : phone ? 0.565 : 0.46;
-    const up: Rect = {
+    return {
       x: width / 2 - (tall * CARD_ASPECT) / 2,
       y: height * middle - tall / 2,
       width: tall * CARD_ASPECT,
       height: tall,
     };
+  }
+
+  #throw(act: Extract<MotionAct, { kind: "throw" }>, source: Rect | null): void {
+    const played = act.from === "hand" && (act.target !== null || act.pile === null);
+    const up = this.#heldUpRect(played);
+    const tall = up.height;
     const card = this.#card(act.card, up);
     const from = source ?? up;
     const fromScale = Math.max(MIN_CARD_H, from.height) / tall;
@@ -1386,6 +1406,22 @@ export class LooseMotion {
     const now = this.#frame;
     const offSide = this.#sided.has(id) && now && !now.sideShapes.has(id) ? now.hitRects.get(id) : undefined;
     return offSide ?? this.#rects.get(id);
+  }
+
+  /** From the card that used it, over the moving cards and under the numbers. */
+  #power(act: Extract<MotionAct, { kind: "power" }>): void {
+    const target = this.#struck(act.target);
+    if (!target) return;
+    const thrown = this.#plan!.acts.some(
+      (each) => each.kind === "throw" && each.card === act.card && each.from === "hand",
+    );
+    const source = this.#rects.get(act.card);
+    // A played event is held up over the table when its power gathers.
+    const from = thrown || !source ? centerOf(this.#heldUpRect(true)) : centerOf(source);
+    const played = playPower(this.#scene, act.clip, from, target);
+    if (!played) return;
+    for (const sprite of played.sprites) this.#add(sprite.setDepth(950));
+    this.#placers.push((now) => played.place(now - act.hit));
   }
 
   #burst(act: Extract<MotionAct, { kind: "burst" }>, still: boolean): void {

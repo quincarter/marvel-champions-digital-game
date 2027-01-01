@@ -17,6 +17,7 @@ const filled = vi.hoisted(() => [] as { x: number; y: number }[]);
 vi.mock("phaser", () => ({
   default: { Input: { Events: { POINTER_DOWN: "pointerdown" } }, Math: { Vector2: class {} } },
 }));
+vi.mock("./power.js", () => ({ playPower: () => null, readyPowers: () => undefined, releasePowers: () => undefined }));
 vi.mock("../../../ui/rex.js", () => ({ setMask: () => undefined }));
 vi.mock("../../../session.js", () => ({ appSession: () => ({ settings: session }) }));
 // Read off whole games (`loose-campaign-motion.test.ts`); these tables are too little of one.
