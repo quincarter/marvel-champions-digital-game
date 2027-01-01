@@ -44,6 +44,8 @@ export interface CoverModel {
   readonly canOpenDossier: boolean;
   readonly canOpenRun: boolean;
   readonly expertUnlocked: boolean;
+  /** Why the campaign may not be started again, won or not: it is switched off under Free picks (#1833). Else null. */
+  readonly closedReason: string | null;
   /** Null for a box with no Market (`walletFieldsOf` finds no currency/card-list pair, e.g. MC10) — the Cover
    * keeps its ISSUES button in that case instead of THE MARKET. */
   readonly market: CoverMarket | null;
@@ -70,6 +72,7 @@ export interface CoverModelInput {
   readonly record: CampaignRecord | null;
   readonly definition: CampaignDefinition | undefined;
   readonly expertUnlocked: boolean;
+  readonly closedReason?: string | null;
   readonly identityNameOf?: (id: CardId) => string;
 }
 
@@ -170,7 +173,8 @@ export function coverModelOf(input: CoverModelInput): CoverModel {
     canReadIssue,
     canOpenDossier,
     canOpenRun,
-    expertUnlocked: input.expertUnlocked,
+    expertUnlocked: input.expertUnlocked && !input.closedReason,
+    closedReason: input.closedReason ?? null,
     market: coverMarketOf(record, definition, identityNameOf),
     dossierSubtitle: dossierSubtitleOf(definition),
   };

@@ -51,7 +51,9 @@ export function featuredCopyOf(row: SagaVolumeRow): FeaturedCopy {
           tPlural("saga.sub.rosterIssues", row.totalIssues, { roster: row.rosterNames.join(" · ") }) +
           (row.adjustedWinKeepsNextSealed ? `\n${t("saga.sub.adjustedKeepsSealed", { next: n + 1 })}` : ""),
         hasPips: true,
-        foot: `${row.packNote ? `${row.packNote} ` : ""}${t("saga.foot.done")}`,
+        foot: row.closed
+          ? t("saga.sub.closed", { reason: row.lockReason ?? "" })
+          : `${row.packNote ? `${row.packNote} ` : ""}${t("saga.foot.done")}`,
       };
     case "live":
       return {
@@ -60,7 +62,9 @@ export function featuredCopyOf(row: SagaVolumeRow): FeaturedCopy {
           row.issueNumber !== null ? t("campaign.issueOf", { number: row.issueNumber, total: row.totalIssues }) : "",
         sub: row.rosterNames.join(" · "),
         hasPips: true,
-        foot: `${row.packNote ? `${row.packNote} ` : ""}${t("saga.foot.live")}`,
+        foot: row.closed
+          ? t("saga.sub.closed", { reason: row.lockReason ?? "" })
+          : `${row.packNote ? `${row.packNote} ` : ""}${t("saga.foot.live")}`,
       };
     case "fresh":
       return {
@@ -89,11 +93,13 @@ export function featuredCopyOf(row: SagaVolumeRow): FeaturedCopy {
           ? row.unlocked
             ? t("saga.sub.sealed.notBuilt", { number: n })
             : t("saga.sub.sealed.winPrevious", { previous: n - 1 })
-          : row.previousWonAdjustedOnly
-            ? t("saga.sub.sealed.adjusted", { previous: n - 1 })
-            : row.lockReason
-              ? t("saga.sub.sealed.reason", { reason: row.lockReason })
-              : t("saga.sub.sealed.default", { previous: n - 1 }),
+          : row.closed
+            ? t("saga.sub.closed", { reason: row.lockReason ?? "" })
+            : row.previousWonAdjustedOnly
+              ? t("saga.sub.sealed.adjusted", { previous: n - 1 })
+              : row.lockReason
+                ? t("saga.sub.sealed.reason", { reason: row.lockReason })
+                : t("saga.sub.sealed.default", { previous: n - 1 }),
         hasPips: false,
         foot: "",
       };
@@ -153,7 +159,7 @@ export function ctaOf(row: SagaVolumeRow, unlockPoints: number): SagaCta {
   }
 }
 
-export type SagaAltAction = "dossier" | "reread" | "startOver" | "newRun" | "expertRun";
+export type SagaAltAction = "dossier" | "reread" | "startOver" | "newRun" | "expertRun" | "unlock";
 
 export interface SagaAlt {
   readonly action: SagaAltAction;
@@ -170,12 +176,16 @@ export function altsOf(row: SagaVolumeRow, confirming: boolean): readonly SagaAl
     ];
   }
   if (row.status === "live") {
+    const dossier: SagaAlt = { action: "dossier", label: t("saga.alt.dossier"), enabled: row.hasDefinition };
+    // Switched off: the run under way may be finished, not begun again.
+    if (row.closed) return [dossier, { action: "unlock", label: t("saga.cta.unlockFree"), enabled: true }];
     return [
-      { action: "dossier", label: t("saga.alt.dossier"), enabled: row.hasDefinition },
+      dossier,
       { action: "startOver", label: confirming ? t("saga.alt.confirm") : t("saga.alt.startOver"), enabled: true },
     ];
   }
   if (row.status === "done") {
+    if (row.closed) return [{ action: "unlock", label: t("saga.cta.unlockFree"), enabled: true }];
     const alts: SagaAlt[] = [{ action: "newRun", label: t("saga.alt.newRun"), enabled: true }];
     if (row.wonStandard) alts.push({ action: "expertRun", label: t("saga.alt.expertRun"), enabled: true });
     return alts;

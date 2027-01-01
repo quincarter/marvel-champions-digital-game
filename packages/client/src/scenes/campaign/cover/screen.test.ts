@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   languageListeners: [] as (() => void)[],
 }));
 
+vi.mock("../../../progression/progression.js", () => ({ unlocks: () => ({ campaignClosed: () => false }) }));
 vi.mock("@mc/ui", () => ({}));
 vi.mock("../../../session.js", () => ({
   campaignService: () => ({

@@ -9,7 +9,7 @@
  */
 import { playableScenarioOffer, type PlayableScenarioOffer } from "@mc/cards";
 import type { Scenario } from "@mc/content";
-import { openBuilderBuildYourOwn, openBuilderOn } from "./civil-war-builder-model.js";
+import { openBuilderBuildYourOwn, openBuilderOn, type LeaderOpen } from "./civil-war-builder-model.js";
 import type { BuilderStep } from "./civil-war-builder-step.js";
 import type { Shelf } from "./roster-shelves.js";
 import { setCivilWarBlind, setMainSchemeStage, setModularSetIds, setScenario, type SetupDraft } from "./setup-draft.js";
@@ -67,12 +67,17 @@ export function builderTileShelfOf(
   return shelves.find((shelf) => shelf.items.some((s) => isCivilWarScenario(s, offerFor)))?.id ?? null;
 }
 
-/** The shelves with the "Build your own" tile at the head of the Civil War shelf. Every other shelf is untouched. */
+/**
+ * The shelves with the "Build your own" tile at the head of the Civil War shelf, once a leader on it is unlocked
+ * (`isOpen`): before, there is nothing to build with. Every other shelf is untouched.
+ */
 export function shelvesWithBuilderTile(
   shelves: readonly Shelf<Scenario>[],
+  isOpen: LeaderOpen = () => true,
   offerFor: OfferLookup = defaultOffer,
 ): readonly Shelf<RosterEntry>[] {
-  const tileShelf = builderTileShelfOf(shelves, offerFor);
+  const open = shelves.map((shelf) => ({ ...shelf, items: shelf.items.filter((s) => isOpen(s.id as string)) }));
+  const tileShelf = builderTileShelfOf(open, offerFor);
   return shelves.map((shelf) => (shelf.id === tileShelf ? { ...shelf, items: [BUILDER_TILE, ...shelf.items] } : shelf));
 }
 
@@ -122,19 +127,20 @@ export function forgetLastBuild(): void {
 
 /**
  * "Customize" opens on that scenario exactly as printed, at the review step. "Build your own" resumes the last build of
- * the session at the side step, or the first leader as printed when there is none.
+ * the session at the side step, or the first leader as printed when there is none. Neither is a leader `isOpen` refuses.
  */
 export function enterBuilder(
   kind: "customize" | "build",
   draft: SetupDraft,
   scenarioId: string,
+  isOpen: LeaderOpen = () => true,
   offerFor: OfferLookup = defaultOffer,
   remembered: RememberedBuild | null = lastBuild,
 ): BuilderEntry {
   if (kind === "customize") return openBuilderOn(draft, scenarioId);
-  if (remembered) return { draft: recallBuild(draft, remembered), step: 1 };
+  if (remembered && isOpen(remembered.scenarioId)) return { draft: recallBuild(draft, remembered), step: 1 };
   const offer = offerFor(scenarioId);
-  return offer ? openBuilderBuildYourOwn(draft, offer) : openBuilderOn(draft, scenarioId);
+  return offer ? openBuilderBuildYourOwn(draft, offer, isOpen) : openBuilderOn(draft, scenarioId);
 }
 
 /** Where Start leads: Take your seats with the draft (docs 2.10), or nowhere while the scenario is not in the pool. */
@@ -150,21 +156,18 @@ export function handoffOf(draft: SetupDraft, poolScenarioIds: ReadonlySet<string
 
 /** The Title's own row for the box (owner, 2026-10-13): directly under Campaign. */
 export const CIVIL_WAR_TITLE_LABEL = "Civil War!";
-/** The unlock wave of the Civil War box (`progression/unlocks.ts`). */
-export const CIVIL_WAR_CYCLE_ID = "cycle10";
 
 /**
- * The Title's "Civil War!" row: present once the box is open (`waveLock` null: the same wave lock that opens the Civil
- * War shelf on Scenario select) and a Civil War scenario is in the pool; absent, never disabled, before. Names the
- * leader the builder opens on when there is no remembered build.
+ * The Title's "Civil War!" row: present once a Civil War scenario in the pool is open (`lockOf` null, as its tile on
+ * Scenario select reads it); absent, never disabled, before. Names the leader the builder opens on when there is no
+ * remembered build: the first open one.
  */
 export function civilWarTitleEntryOf(
-  waveLock: string | null,
+  lockOf: (scenario: Scenario) => string | null,
   scenarios: readonly Scenario[],
   offerFor: OfferLookup = defaultOffer,
 ): { readonly scenarioId: string } | null {
-  if (waveLock !== null) return null;
-  const first = scenarios.find((s) => isCivilWarScenario(s, offerFor));
+  const first = scenarios.find((s) => lockOf(s) === null && isCivilWarScenario(s, offerFor));
   return first ? { scenarioId: first.id as string } : null;
 }
 
