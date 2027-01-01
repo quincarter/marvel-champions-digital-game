@@ -40,7 +40,7 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
         title: "Este es Rino",
         body:
           "Lo maneja el juego, no otra persona. El número grande es su Vida: ganas si la dejas a 0 dos veces, porque " +
-          "vuelve una vez como etapa II, más duro. ATQ es lo fuerte que pega. PLAN es lo rápido que avanza su plan.",
+          "vuelve una vez como etapa II, más duro. ATQ es lo fuerte que pega. PLA es lo rápido que avanza su plan.",
       },
       "table-scheme": {
         title: "Su plan",
@@ -123,7 +123,7 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
         body:
           "Como Spiderman puedes [[attack|atacar]], y la Gata Negra también. Cada ataque inflige tanto daño como el ATQ " +
           "de ese personaje y lo [[exhaustCost|agota]]. Con dos preparados, Atacar pregunta quién va primero, y el " +
-          "orden es cosa tuya: importa cuando uno pega mucho más fuerte que el otro, o tiene algo como Perforante, que " +
+          "orden es cosa tuya: importa cuando uno pega mucho más fuerte que el otro, o tiene algo como Penetrante, que " +
           "se salta la Dureza de un villano. Empieza con la Gata Negra: su ataque no tiene " +
           "[[consequentialDamage|daño derivado]].",
         tip: "Siempre eliges tú quién ataca primero.",
@@ -226,7 +226,7 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
       "why-keep-cards": {
         title: "¿Y por qué no pagar con Voltereta?",
         body:
-          "Podrías: cualquier carta puede pagar. Pero Voltereta hacia atrás evita todo el daño de un ataque, y Rino está " +
+          "Podrías: casi todas las cartas pueden pagar. Pero Voltereta hacia atrás evita todo el daño de un ataque, y Rino está " +
           "a punto de atacar. El poder de la justicia paga el doble para las cartas amarillas de Justicia, así que " +
           "valdrá más el próximo turno. Antes de pagar, piensa qué cartas echarás de menos.",
       },
@@ -237,8 +237,8 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
       "end-turn-again": {
         title: "Guárdate la Voltereta",
         body:
-          "No queda nada que merezca la pena jugar, así que termina el turno y quédate las dos cartas. Esta vez no " +
-          "tienes ningún aliado que te cubra. En su lugar tienes Voltereta hacia atrás.",
+          "No queda nada que merezca la pena jugar, así que termina el turno y quédate las dos cartas. Voltereta " +
+          "hacia atrás es tu respuesta a su próximo ataque: puede evitar el golpe entero.",
         short: "No descartes nada: quieres las dos.",
         doThis: "Termina el turno y quédate tus cartas",
       },
@@ -252,11 +252,11 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
         doThis: "Usa otra vez Sentido arácnido",
       },
       "take-the-hit": {
-        title: "No defiendas",
+        title: "Deja que venga",
         body:
           "Defender restaría 3 al golpe, pero Spiderman estaría [[exhaustCost|agotado]] todo tu próximo turno. " +
-          "Voltereta hacia atrás puede evitar el golpe entero y dejarlo preparado, así que no hace falta que defienda " +
-          "nadie.",
+          "Voltereta hacia atrás puede evitar el golpe entero y dejarlo preparado, así que no hace falta que se " +
+          "agote nadie.",
         short: "Elige Sin defensa: Voltereta parará el golpe y tú sigues preparado.",
         doThis: "Elige Sin defensa",
       },
@@ -271,9 +271,9 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
       "encounter-choice": {
         title: "Elige tu veneno",
         body:
-          "Muestra la carta de esta ronda: es Terrorista de Hydra, un esbirro que te hace elegir al llegar: 2 de daño para ti o 1 de Amenaza " +
-          "más. Tienes 10 de Vida y una forma de curarte, así que sufre el daño. Con menos Vida, o con más margen en el " +
-          "plan, elige lo otro.",
+          "Muestra la carta de esta ronda. Es Terrorista de Hydra, un esbirro que te hace elegir al llegar: 2 de daño " +
+          "para ti o 1 de Amenaza más. Tienes Vida de sobra y una forma de curarte, así que sufre el daño. Con menos " +
+          "Vida, o con más margen en el plan, elige lo otro.",
         short: "Tienes Vida de sobra y puedes curarte. Sufre los 2 de daño.",
         doThis: "Muestra la carta y sufre 2 de Daño",
       },
@@ -318,12 +318,14 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
         doThis: "Usa Sala de interrogatorios",
       },
       "attack-with-jessica": {
-        title: "Jessica contra Rino",
+        title: "Ahora, Jessica",
         body:
-          "Sin el Terrorista, todo va contra Rino. Jessica sufre 1 de [[consequentialDamage|daño derivado]] cada vez que " +
-          "ataca o interviene: es la pequeña marca bajo su ATQ. Los aliados se desgastan, así que úsalos mientras los " +
-          "tengas.",
+          "Jessica tiene su propio ataque. Primero los esbirros y, si no queda ninguno, pega a Rino. Sufre 1 de " +
+          "[[consequentialDamage|daño derivado]] cada vez que ataca o interviene: es la pequeña marca bajo su ATQ. Los " +
+          "aliados se desgastan, así que úsalos mientras los tengas.",
         doThis: "Ataca con Jessica Jones",
+        pickSource: "Elige a Jessica Jones",
+        pickTarget: "Elige a Terrorista de Hydra",
       },
     },
   },
@@ -332,7 +334,7 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
       "flip-back": {
         title: "Hora de volver a ser Peter",
         body:
-          "Spiderman ya ha hecho su parte, así que [[flip|cambia]] otra vez. Como Peter puedes curarte, robas hasta 6 y " +
+          "Cuando Spiderman ya haya actuado, [[flip|cambia]] otra vez. Como Peter puedes curarte, robas hasta 6 y " +
           "Rino hace avanzar su plan en vez de pegarte. El precio es más Amenaza, así que hazlo cuando el plan tenga " +
           "margen. Ahora lo tiene.",
         doThis: "Cambia a Peter Parker",
@@ -342,14 +344,14 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
         body:
           "La Tía May espera desde tu primer turno. Se [[exhaustCost|agota]] para curar a Peter hasta 4. Su carta dice " +
           "Acción de Alter ego, así que solo te ayuda mientras eres Peter.",
-        tip: "Peter también puede Recuperar para curarse 3, pero eso lo agota, y ya está cansado.",
+        tip: "Peter también puede Recuperar para curarse 3, pero eso lo agota. La Tía May no.",
         doThis: "Toca a la Tía May y pulsa su botón rojo",
       },
       "play-web-shooter": {
         title: "Prepara el próximo turno",
         body:
           "Científico está disponible otra vez: funciona una vez cada ronda. Úsalo para jugar Lanzarredes, una mejora que " +
-          "se queda en juego y ayuda a Spiderman a pagar cartas. Jugar pronto lo que se queda mejora todos tus turnos " +
+          "ayuda a Spiderman a pagar cartas tres veces. Jugar pronto lo que se queda mejora todos tus turnos " +
           "siguientes.",
         doThis: "Toca Lanzarredes para jugarla",
         doThisSmallScreen: "Toca Lanzarredes y luego Jugar",
@@ -363,7 +365,7 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
           "3. Quita de en medio a los esbirros y luego pega a Rino.\n" +
           "4. ¿Herido? Cambia a Peter y cúrate si el plan da margen.\n" +
           "5. Guárdate una carta para su turno.",
-        tip: "En cualquier orden y cuantas veces puedas pagar.",
+        tip: "En cualquier orden, y juega cuantas cartas puedas pagar.",
       },
     },
   },

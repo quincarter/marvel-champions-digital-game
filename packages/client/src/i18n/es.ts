@@ -4668,7 +4668,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "debrief.line.undefended":
     "Has encajado un golpe sin defender. La próxima vez puede pararlo un aliado, o tú agotándote.",
   "debrief.line.prevented":
-    "No ha defendido nadie y aun así no te ha hecho nada. Una carta guardada para su turno puede valer más que defender.",
+    "Nadie se ha agotado para defender y aun así no te ha hecho nada. Guardar una carta para su turno puede compensar.",
   "debrief.line.scheme":
     "El plan ha ganado Amenaza y no has intervenido. Merece la pena quitarla cuando pase de la mitad.",
   "debrief.line.paidExactly": "Has pagado justo {cost} por {name}: ningún recurso desperdiciado.",

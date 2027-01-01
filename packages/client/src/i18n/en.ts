@@ -4601,7 +4601,8 @@ export const en = {
   "debrief.logLocked": "The Log tab unlocks after lesson {n}.",
   "debrief.line.blocked": "You blocked with {name} — good call. That's what allies are for.",
   "debrief.line.undefended": "You took a hit without defending. An ally or exhausting yourself can soak it next time.",
-  "debrief.line.prevented": "Nobody defended and it still did nothing. A card kept for his turn can beat a defense.",
+  "debrief.line.prevented":
+    "Nobody exhausted to defend and it still did nothing. Keeping a card for his turn can pay off.",
   "debrief.line.scheme": "The scheme gained threat and you didn't thwart. Worth clearing once it's past halfway.",
   "debrief.line.paidExactly": "You paid exactly {cost} for {name} — no resources wasted.",
   "debrief.line.clean": "A clean round — nothing to flag.",

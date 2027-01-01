@@ -342,7 +342,7 @@ export class GuideController {
 
   /** Everything the Phaser adapter needs to draw this frame. */
   view(): GuideControllerView {
-    if (this.#isHeld()) {
+    if (!this.hidden && this.#isHeld()) {
       // Something is playing over the board and the guide has moved on underneath it: keep the last step on screen
       // (nothing at all if none was) until the board is waiting for the player again.
       const last = this.#lastShown;

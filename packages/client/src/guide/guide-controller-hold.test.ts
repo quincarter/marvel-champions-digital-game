@@ -143,6 +143,20 @@ describe("GuideController blocked", () => {
     expect(held.stripText).toBe("Done! Now watch the rest of the villain's turn");
   });
 
+  test("stopping during a hold takes the guide down at once", async () => {
+    let blocked = false;
+    const controller = new GuideController(
+      { lessons: [lesson], blocked: () => blocked, onComplete: () => undefined },
+      await observation(),
+    );
+    controller.view();
+    blocked = true;
+    controller.primary();
+    expect(controller.view().active).toBe(true);
+    controller.stop();
+    expect(controller.view().active).toBe(false);
+  });
+
   test("the finished panel is held too, and shows after the walkthrough ends", async () => {
     let blocked = false;
     const controller = new GuideController(

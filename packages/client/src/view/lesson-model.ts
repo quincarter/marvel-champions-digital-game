@@ -344,6 +344,10 @@ export function anyOf(...predicates: readonly LessonPredicate[]): LessonPredicat
   return (observation) => predicates.some((predicate) => predicate(observation));
 }
 
+export function allOf(...predicates: readonly LessonPredicate[]): LessonPredicate {
+  return (observation) => predicates.every((predicate) => predicate(observation));
+}
+
 export function not(predicate: LessonPredicate): LessonPredicate {
   return (observation) => !predicate(observation);
 }

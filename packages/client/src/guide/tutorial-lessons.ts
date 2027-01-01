@@ -24,6 +24,7 @@
  */
 import { abilityId, cardId } from "@mc/content";
 import {
+  allOf,
   anyOf,
   cardExhausted,
   cardInHand,
@@ -457,7 +458,7 @@ const EVENTS: Lesson = {
       copy: {
         title: "Why not pay with Backflip?",
         body:
-          "You could have: any card can pay. But Backflip stops all the damage from one attack, and Rhino is about to " +
+          "You could have: most cards can pay. But Backflip stops all the damage from one attack, and Rhino is about to " +
           "attack. The Power of Justice pays double for yellow Justice cards, so it's worth more next turn. Before you " +
           "pay, ask which cards you'll miss.",
       },
@@ -477,8 +478,8 @@ const ACTING_ON_HIS_TURN: Lesson = {
       copy: {
         title: "Hold on to Backflip",
         body:
-          "Nothing else is worth playing, so end the turn and keep both cards. This time you have no ally to hide " +
-          "behind. You have Backflip instead.",
+          "Nothing else is worth playing, so end the turn and keep both cards. Backflip is your answer to his next " +
+          "attack: it can stop the whole hit.",
         short: "Discard nothing: you want both of these.",
         doThis: "End turn and keep your cards",
       },
@@ -506,10 +507,10 @@ const ACTING_ON_HIS_TURN: Lesson = {
       overWalkthrough: true,
       anchor: { kind: "choice", id: "defend", pick: { kind: "noDefender" } },
       copy: {
-        title: "Don't defend",
+        title: "Let it come",
         body:
           "Defending would take 3 off the hit, but Spider-Man would be [[exhaustCost|exhausted]] for all of your next " +
-          "turn. Backflip can stop the whole hit and leave him ready, so nobody needs to defend.",
+          "turn. Backflip can stop the whole hit and leave him ready, so nobody has to exhaust.",
         short: "Pick No defense: Backflip will stop the hit, and you stay ready.",
         doThis: "Pick No defense",
       },
@@ -529,7 +530,8 @@ const ACTING_ON_HIS_TURN: Lesson = {
         doThis: "Use Backflip",
       },
       mode: "await",
-      completes: not(choiceOffers(BACKFLIP_INTERRUPT)),
+      // Backflip is only offered once the defend question is answered, so "not offered" alone could mean "not yet".
+      completes: allOf(declareDefenderResolved(), not(choiceOffers(BACKFLIP_INTERRUPT))),
     },
     {
       id: "encounter-choice",
@@ -538,9 +540,9 @@ const ACTING_ON_HIS_TURN: Lesson = {
       copy: {
         title: "Pick your poison",
         body:
-          "Flip this round's card: it's Hydra Bomber, a minion who makes you choose as he arrives: 2 damage to you, or 1 more threat. " +
-          "You have 10 health and a way to heal, so take the damage. With less health, or more room on the plan, pick " +
-          "the other.",
+          "Flip this round's card. It's Hydra Bomber, a minion who makes you choose as he arrives: 2 damage to you, or " +
+          "1 more threat. You have plenty of health and a way to heal, so take the damage. With less health, or more " +
+          "room on the plan, pick the other.",
         short: "You have plenty of health and can heal. Take the 2 damage.",
         doThis: "Flip the card, then take 2 damage",
       },
@@ -626,12 +628,14 @@ const MINIONS_AND_ALLIES: Lesson = {
       id: "attack-with-jessica",
       anchor: { kind: "action", id: "attack" },
       copy: {
-        title: "Jessica hits Rhino",
+        title: "Now Jessica",
         body:
-          "With the Bomber gone, everything goes at Rhino. Jessica takes 1 [[consequentialDamage|consequential damage]] " +
-          "each time she attacks or thwarts: that's the little mark under her ATK. Allies wear out, so use them while " +
-          "you have them.",
+          "Jessica has an attack of her own. Minions first, and with none left, hit Rhino. She takes 1 " +
+          "[[consequentialDamage|consequential damage]] each time she attacks or thwarts: that's the little mark under " +
+          "her ATK. Allies wear out, so use them while you have them.",
         doThis: "Attack with Jessica Jones",
+        pickSource: { code: JESSICA_JONES, doThis: "Pick Jessica Jones" },
+        pickTarget: { code: HYDRA_BOMBER, doThis: "Pick Hydra Bomber" },
       },
       mode: "await",
       completes: anyOf(not(cardInPlay(JESSICA_JONES)), cardExhausted(JESSICA_JONES), turnOver),
@@ -647,11 +651,13 @@ const BACK_TO_PETER: Lesson = {
     {
       id: "flip-back",
       anchor: { kind: "action", id: "flip" },
+      // Spider-Man can still be ready here, when Jessica took out the Bomber.
+      gate: ["attack", "thwart"],
       copy: {
         title: "Time to be Peter again",
         body:
-          "Spider-Man has done his part, so [[flip|flip]] back. As Peter you can heal, you draw up to 6, and Rhino " +
-          "schemes instead of hitting you. The price is more threat, so do it while the plan has room. Right now it does.",
+          "Once Spider-Man has acted, [[flip|flip]] back. As Peter you can heal, you draw up to 6, and Rhino schemes " +
+          "instead of hitting you. The price is more threat, so do it while the plan has room. Right now it does.",
         doThis: "Flip to Peter Parker",
       },
       mode: "await",
@@ -665,7 +671,7 @@ const BACK_TO_PETER: Lesson = {
         body:
           "Aunt May has waited since your first turn. She [[exhaustCost|exhausts]] to heal Peter for up to 4. Her card " +
           "says Alter-Ego Action, so she only helps while you're Peter.",
-        tip: "Peter can also Recover to heal 3, but that exhausts him, and he's tired already.",
+        tip: "Peter can also Recover to heal 3, but that exhausts him. Aunt May doesn't.",
         doThis: "Tap Aunt May, then her red button",
       },
       mode: "await",
@@ -677,8 +683,8 @@ const BACK_TO_PETER: Lesson = {
       copy: {
         title: "Build for next turn",
         body:
-          "Scientist is ready again: it works once every round. Use it to play Web-Shooter, an upgrade that stays in " +
-          "play and helps Spider-Man pay for cards. Playing things that stay early in the game makes every later turn " +
+          "Scientist is ready again: it works once every round. Use it to play Web-Shooter, an upgrade that helps " +
+          "Spider-Man pay for cards three times. Playing things that stay early in the game makes every later turn " +
           "better.",
         doThis: "Tap Web-Shooter to play it",
         doThisSmallScreen: "Tap Web-Shooter, then Play",
@@ -697,7 +703,7 @@ const BACK_TO_PETER: Lesson = {
           "3. Clear minions, then hit Rhino.\n" +
           "4. Hurt? Flip and heal while the plan has room.\n" +
           "5. Keep a card for his turn.",
-        tip: "You can do these in any order, and as often as you can pay for them.",
+        tip: "You can do these in any order, and play as many cards as you can pay for.",
       },
       mode: "acknowledge",
     },

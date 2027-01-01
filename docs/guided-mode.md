@@ -99,7 +99,7 @@ The phase 4 ground rules apply unchanged ([phase4-screen-gaps.md §0](phase4-scr
     - **Out of the game, every tutorial screen has Back** (hub, How to win, aspect pages), and the chooser has "No guide".
     - On desktop the side panel can also be collapsed, without stopping the lesson.
 11. **Tutorial progressive unlocks** (tiles D01/D03). The Log tab and the Log chip unlock after the last lesson. They
-    stay visible, dashed, with that lesson's number ("Lesson 11") as the reason. Flip is taught in lesson 2, so it's live from the start.
+    stay visible, dashed, with that lesson's number ("Lesson 11") as the reason. Flip is taught in lesson 4, so it's live from the start.
 
 12. **Resuming a half-finished tutorial** (owner, 2026-09-29). Continue on a saved guided tutorial game asks "Resume
     the tutorial at lesson N?" Yes fast-forwards a fresh tutorial game to that lesson's start (the hub's start-at-lesson
@@ -305,7 +305,7 @@ This one plays a whole round slowly, then two more that each add one idea.
 | 8   | Events             | Round 2                     | An exhausted hero can still play cards: Swinging Web Kick, and why to keep Backflip                                                         |
 | 9   | Acting on his turn | Round 2, villain phase      | Boost cards, leaving an attack undefended on purpose, Backflip in the interrupt window, and choosing for Hydra Bomber                       |
 | 10  | Minions and allies | Round 3                     | An engaged minion; Jessica Jones, one attack to defeat the Bomber, Interrogation Room's response, and an ally attack's consequential damage |
-| 11  | Back to Peter      | Round 3                     | Flip back, heal with Aunt May, play Web-Shooter, and the whole turn in four lines                                                           |
+| 11  | Back to Peter      | Round 3                     | Flip back, heal with Aunt May, play Web-Shooter, and the whole turn in five lines                                                           |
 
 - **Every step is a choice the player makes.** A `choice` anchor can carry a `pick` (a defender, no defender, a card's
   ability, or an option by number); `view/guide-choice-pick.ts` finds that option in the open question and the sheet
