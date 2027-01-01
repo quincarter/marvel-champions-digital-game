@@ -1363,9 +1363,10 @@ opens it, and opens once a run of this campaign has won that issue, or the campa
 
 `after` is an issue number, as in `comic` below. `credit` and `translations` are optional; `mc-pack validate --publish`
 needs `permission.languages` to cover each translation's language. Each `file` is a `.webp` picture of the pack, listed
-once here; it may also be one of the story's comic pages. A picture for an issue also opens once the campaign is won.
-The pictures are listed while the pack is on, and runs won before the pack listed them count. An adjusted run opens
-nothing, and the game's own extras still open only with its own campaigns. An older app leaves the list out.
+once here; it may also be one of the story's comic pages. A picture for an issue also opens once the campaign is won,
+but not by an issue whose own text ends the campaign as lost. The pictures are listed while the pack is on, and runs won
+before the pack listed them count. An adjusted run opens nothing, and the game's own extras still open only with its own
+campaigns. An older app leaves the list out.
 
 **Story comic pages (#1227).** A `story` may carry `comic`, the campaign told as comic pages in the comic reader, the way
 the base boxes show `art/campaigns/<id>/pages/`. It is a list of groups, each a point in the campaign and its pages in
