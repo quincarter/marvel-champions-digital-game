@@ -218,6 +218,7 @@ import {
   REVIEW_HANDLE_WIDTH,
   handleWords,
   SIDE_HANDLE_ROOM,
+  handleBandAbove,
   reviewHandleBand,
   reviewHandleRect,
   showReviewHandle,
@@ -8292,7 +8293,8 @@ export class BoardScene extends Phaser.Scene {
     const stackTop = id && this.#frame.sideStackTops.get(id);
     const tagFoot = id && this.#frame.sideTagFeet.get(id);
     const villain = side && stackTop && tagFoot ? { side, stackTop, tagFoot } : undefined;
-    const band = reviewHandleBand(layout.zones.playArea, layout.tableWindow, villain);
+    const open = reviewHandleBand(layout.zones.playArea, layout.tableWindow, villain);
+    const band = open && handleBandAbove(open, this.#frame.askStrip);
     if (!band) return null;
     const { top, bottom } = band;
     // Beside the docked log, not under it: the handle keeps to the table's own right edge.

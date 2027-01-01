@@ -2228,6 +2228,7 @@ export const en = {
   "board.bar.overpay.hint": "Overpay: {text}",
   "board.bar.overpay.met": "✓ Overpaid by {amount}: {text}",
   "board.bar.overpay.metShort": "✓ Overpaid by {amount}",
+  "board.bar.overpay.unmetShort": "Overpaying does something: see the card",
   "board.bar.overpay.any": "Overpaying does something for this card.",
   "board.bar.overpay.typed": "Overpaying with {type} does something for this card.",
   "board.bar.overpay.type.physical": "physical",

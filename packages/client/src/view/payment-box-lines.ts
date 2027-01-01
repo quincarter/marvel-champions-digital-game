@@ -19,7 +19,7 @@ export interface PaymentBoxLine {
   readonly short?: string;
 }
 
-const DROP = { instruction: 0, order: 1, counters: 2, helpers: 3, overpay: 4 } as const;
+const DROP = { overpay: 0, instruction: 1, order: 2, counters: 3, helpers: 4 } as const;
 
 const sentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
 
@@ -60,7 +60,7 @@ export function closedPaymentBoxLines(payment: PaymentView, smallScreen: boolean
 }
 
 /**
- * What overpaying does for the card: until met it goes after every word the payment itself needs. Met, it is the line
+ * What overpaying does for the card: until met it is the first thing a closed-up box leaves out. Met, it is the line
  * that says the picks overpay, so it stays.
  */
 export const overpayLines = (payment: Pick<PaymentView, "overpayHint">): PaymentBoxLine[] =>
@@ -68,12 +68,8 @@ export const overpayLines = (payment: Pick<PaymentView, "overpayHint">): Payment
     ? [
         {
           text: payment.overpayHint.text,
-          ...(payment.overpayHint.met
-            ? {
-                lit: true as const,
-                ...(payment.overpayHint.short === undefined ? {} : { short: payment.overpayHint.short }),
-              }
-            : { optional: DROP.overpay }),
+          ...(payment.overpayHint.short === undefined ? {} : { short: payment.overpayHint.short }),
+          ...(payment.overpayHint.met ? { lit: true as const } : { optional: DROP.overpay }),
         },
       ]
     : [];

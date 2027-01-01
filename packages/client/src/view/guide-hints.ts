@@ -355,7 +355,7 @@ export function flipDangerHint(
 /** The `PaymentView` fields `wastedPayHint` reads — never the whole mode, so a test can build just these. */
 export type WastedPayView = Pick<
   PaymentView,
-  "paid" | "required" | "choosesSpend" | "requirement" | "overpaid" | "spent" | "spendable"
+  "paid" | "required" | "choosesSpend" | "requirement" | "overpaid" | "spent" | "spendable" | "overpayHint"
 >;
 
 const poolTotal = (pool: ResourcePool): number => pool.physical + pool.mental + pool.energy + pool.wild;
@@ -457,7 +457,7 @@ export function wastedPayHint(
   payment: WastedPayView,
   given?: LegalActions,
 ): Hint | null {
-  const { paid, required, choosesSpend, requirement, overpaid, spent, spendable } = payment;
+  const { paid, required, choosesSpend, requirement, overpaid, spent, spendable, overpayHint } = payment;
   // The host's own list for this seat when the caller has it (computed off the main thread, issue #258); listing them
   // again here took over a second on a slow tablet. Listed at most once otherwise.
   let listed = given;
@@ -467,7 +467,9 @@ export function wastedPayHint(
   // counted against the player.
   const overpayOnly = poolTotal(sumPools([...spent.values()].filter((source) => source.overpayOnly)));
   const excess = overpaid - overpayOnly;
-  if (excess > 0) {
+  // Overpaying that does what the card says is no waste (#1827). The engine names no most a card can use, so more
+  // than that is not warned about either.
+  if (excess > 0 && !overpayHint?.met) {
     // What this payment spends, an X or a chosen size included: `required` is only the least that pays.
     const needed = paid - excess;
     return {

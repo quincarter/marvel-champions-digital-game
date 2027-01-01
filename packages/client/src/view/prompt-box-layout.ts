@@ -274,6 +274,42 @@ export function lineSteps<T extends { readonly optional?: number }>(lines: reado
   );
 }
 
+/** A line past this many wrapped rows reads as a column: it is said short instead. */
+const SHORT_PAST_LINES = 4;
+
+/** Whether a line with a short form says it: past a few wrapped rows, or in a box closing up for want of room. */
+export const saysShort = (wrappedRows: number, brief: boolean): boolean => brief || wrappedRows > SHORT_PAST_LINES;
+
+/** One way for a box to close up: what it says, how tightly, and where its title sits. */
+export interface CloseUpStep<T> {
+  readonly lines: readonly T[];
+  readonly oneLine: boolean;
+  readonly title: boolean;
+  /** Lines that have a short form say it. */
+  readonly brief: boolean;
+}
+
+/**
+ * The ways a box too tall for its room closes up, in the order tried: fewer lines; then only the needed ones in their
+ * short forms, wrapped and on one line each; and with a count, the same beside the title.
+ */
+export function closeUpSteps<T extends { readonly optional?: number }>(
+  lines: readonly T[],
+  counted: boolean,
+): CloseUpStep<T>[] {
+  const said = lineSteps(lines);
+  const needed = said[said.length - 1]!;
+  const tight = (title: boolean): CloseUpStep<T>[] => [
+    { lines: needed, oneLine: false, title, brief: true },
+    { lines: needed, oneLine: true, title, brief: true },
+  ];
+  return [
+    ...said.map((step) => ({ lines: step, oneLine: false, title: false, brief: false })),
+    ...tight(false),
+    ...(counted ? tight(true) : []),
+  ];
+}
+
 /** The most pips a payment shows; a dearer or open-ended cost reads as its count alone. */
 export const PROMPT_PIPS_MAX = 6;
 

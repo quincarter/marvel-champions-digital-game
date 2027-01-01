@@ -2261,6 +2261,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.bar.overpay.hint": "Pagar de más: {text}",
   "board.bar.overpay.met": "✓ Pagado de más: {amount}. {text}",
   "board.bar.overpay.metShort": "✓ Pagado de más: {amount}",
+  "board.bar.overpay.unmetShort": "Pagar de más hace algo: mira la carta",
   "board.bar.overpay.any": "Pagar de más hace algo en esta carta.",
   "board.bar.overpay.typed": "Pagar de más con un recurso {type} hace algo en esta carta.",
   "board.bar.overpay.type.physical": "físico",

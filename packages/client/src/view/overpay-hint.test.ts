@@ -30,7 +30,11 @@ describe("what the card says about overpaying", () => {
   };
 
   test.each(Object.entries(english))("%s in English", (id, sentence) => {
-    expect(overpayHint(card(id), ["total"], null, "en")).toEqual({ text: `Overpay: ${sentence}`, met: false });
+    expect(overpayHint(card(id), ["total"], null, "en")).toEqual({
+      text: `Overpay: ${sentence}`,
+      short: "Overpaying does something: see the card",
+      met: false,
+    });
   });
 
   test.each(["12011", "13012", "58003", "58004", "58005", "58012", "58018"])("%s in Spanish", (id) => {
@@ -38,6 +42,13 @@ describe("what the card says about overpaying", () => {
     const { text } = overpayHint(card(id), ["total"], null, "es");
     expect(text).toMatch(/^Pagar de más: .*pag\S* de más/i);
     expect(text).not.toMatch(/\[|Acción|Interrupción/);
+  });
+
+  test("unmet has a few words for a narrow box, in both languages", () => {
+    const short = () => overpayHint(card("12011"), ["total"], null, "en").short;
+    expect(short()).toBe("Overpaying does something: see the card");
+    useSpanish();
+    expect(short()).toBe("Pagar de más hace algo: mira la carta");
   });
 
   test("met is said in words and a check mark, not by color alone", () => {

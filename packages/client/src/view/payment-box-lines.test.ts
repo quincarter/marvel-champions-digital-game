@@ -49,10 +49,20 @@ describe("what a payment's closed-up box leaves out", () => {
 describe("the overpaying line", () => {
   const hinted = { ...payment, overpayHint: { text: "Overpay: If you overpaid for Firebird.", met: false } };
 
-  it("is the last thing a closed-up box leaves out, after every word the payment needs", () => {
+  it("is the first thing a closed-up box leaves out until met", () => {
     const steps = said(hinted);
-    expect(steps.at(-2)).toContain("Overpay: If you overpaid for Firebird.");
-    expect(steps.at(-1)).toEqual(["Still needs 1 physical.", "Overpaid by 1.", "Mr. Hollywood: only to overpay."]);
+    expect(steps[0]).toContain("Overpay: If you overpaid for Firebird.");
+    expect(steps[1]).not.toContain("Overpay: If you overpaid for Firebird.");
+    expect(steps[1]).toContain("Tap cards to spend.");
+    expect(steps[1]).toContain("Web-Shooter 3 → 2.");
+  });
+
+  it("carries its short words into a box with room, met or not", () => {
+    const unmet = { ...hinted, overpayHint: { ...hinted.overpayHint, short: "see the card" } };
+    expect(paymentBoxLines(unmet, "Spend 1.", false)).toContainEqual({
+      text: "Overpay: If you overpaid for Firebird.",
+      short: "see the card",
+    });
   });
 
   it("stays in a closed-up box once met: it is what says the picks overpay", () => {

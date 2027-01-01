@@ -8,12 +8,13 @@ import { flat } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import type { AbilityDefinition } from "./abilities.js";
 import type { Command } from "./commands.js";
+import { applyCommand } from "./engine.js";
 import type { InstanceId } from "./ids.js";
-import { legalActions, overpaidBy, paymentFor, tryPayment } from "./legal.js";
+import { effectPlayOverpay, legalActions, overpaidBy, paymentFor, tryPayment } from "./legal.js";
 import type { ValueSpec } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
-import { stubAlly, stubEvent, stubResource, stubVillain } from "./testing/fixtures.js";
+import { stubAlly, stubEvent, stubResource, stubSupport, stubVillain } from "./testing/fixtures.js";
 import { gameAtFirstTurn, P1 } from "./testing/wave3.js";
 
 const reads = (id: string, ...names: readonly string[]) =>
@@ -66,8 +67,14 @@ const CALLED_FREE = stubAlly({
   hp: 2,
   abilities: [OVERPAID_ON_ENTRY.ref],
 });
-const CARDS = [CALL, CALLED, CALLED_FREE, COSTED, FREE, TYPED, NONE, PHYSICAL, PHYSICAL_2, ENERGY, WILD];
-const deps = depsOf(TOTAL, ENERGY_READ, PAID, CALL_ACTION, OVERPAID_ON_ENTRY);
+/** Med Lab's shape (38028): an action that plays a card, its cost asked for as it does. */
+const LAB_ACTION = stubAbility("lab.action", {
+  trigger: { kind: "action" },
+  effects: [{ kind: "playFromHand", player: { kind: "controller" }, filter: { name: "costed" } }],
+} satisfies AbilityDefinition);
+const LAB = stubSupport({ id: "lab", cost: 0, abilities: [LAB_ACTION.ref] });
+const CARDS = [LAB, CALL, CALLED, CALLED_FREE, COSTED, FREE, TYPED, NONE, PHYSICAL, PHYSICAL_2, ENERGY, WILD];
+const deps = depsOf(TOTAL, ENERGY_READ, PAID, CALL_ACTION, OVERPAID_ON_ENTRY, LAB_ACTION);
 
 /** P1 at their first turn with exactly these cards in hand. */
 function table(ids: readonly (typeof COSTED.id)[]): { state: GameState; hand: InstanceId[] } {
@@ -192,5 +199,50 @@ describe("overpaidBy", () => {
       attachToInstanceId: null,
     } as const;
     expect(overpaidBy(state, command, deps)).toBeNull();
+  });
+});
+
+describe("a payment an effect asks for as it plays a card", () => {
+  function asked() {
+    const { state, hand } = table([LAB.id, COSTED.id, PHYSICAL.id, ENERGY.id]);
+    const [lab, costed, physical, energy] = hand as [InstanceId, InstanceId, InstanceId, InstanceId];
+    const run = (from: GameState, command: Command): GameState => {
+      const result = applyCommand(from, command, deps);
+      if (!result.ok) throw new Error(result.error.message);
+      return result.state;
+    };
+    let next = run(state, {
+      type: "playCard",
+      playerId: P1,
+      cardInstanceId: lab,
+      payment: [],
+      attachToInstanceId: null,
+    });
+    next = run(next, {
+      type: "useAbility",
+      playerId: P1,
+      cardInstanceId: lab,
+      abilityId: LAB_ACTION.ref.id,
+      payment: [],
+    });
+    const choose = (optionIds: readonly string[]) =>
+      run(next, {
+        type: "resolveChoice",
+        playerId: P1,
+        choiceId: next.pendingChoice!.choiceId,
+        selectedOptionIds: optionIds,
+      });
+    if (next.pendingChoice?.prompt.kind !== "spendResources") next = choose([costed]);
+    expect(next.pendingChoice?.prompt.kind).toBe("spendResources");
+    return { state: next, costed, paying: [`hand:${physical}`, `hand:${energy}`] as const };
+  }
+
+  it("reads that card, and counts what the picks would overpay without playing it", () => {
+    const { state, costed, paying } = asked();
+    const [physical] = paying;
+    expect(effectPlayOverpay(state, [], deps)).toMatchObject({ cardId: costed, reads: ["total"] });
+    expect(effectPlayOverpay(state, [physical], deps)?.overpaid.total).toBe(0);
+    expect(effectPlayOverpay(state, paying, deps)?.overpaid.total).toBe(1);
+    expect(state.pendingChoice?.prompt.kind).toBe("spendResources");
   });
 });

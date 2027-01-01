@@ -453,7 +453,6 @@ interface PaymentKey {
 const sameKey = (a: PaymentKey, b: PaymentKey): boolean =>
   a.payment === b.payment && a.playerId === b.playerId && a.version === b.version && a.game === b.game;
 
-/** Two verdicts the bar draws alike: the same Pay readiness, reason and coverage. */
 /** How many verdicts Pay waits through (a reply for a version the game moved past asks again) before giving up. */
 const JUDGE_RETRIES = 3;
 

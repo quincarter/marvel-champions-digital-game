@@ -44,7 +44,11 @@ export interface OverpaidAmount {
   readonly count: number;
 }
 
-const amountsRead = (reads: readonly OverpaidKind[], over: Readonly<Record<OverpaidKind, number>>): OverpaidAmount[] =>
+/** What of `over` the paid card reads, leaving out what is not overpaid at all. */
+export const overpaidAmounts = (
+  reads: readonly OverpaidKind[],
+  over: Readonly<Record<OverpaidKind, number>>,
+): OverpaidAmount[] =>
   (reads.includes("total") ? (["total"] as const) : reads)
     .map((kind) => ({ kind, count: over[kind] }))
     .filter((amount) => amount.count > 0);
@@ -133,7 +137,7 @@ export function judgePayment(
     query.overpayReads && (command?.type === "playCard" || command?.type === "useAbility")
       ? overpaidBy(state, command, deps, query.overpayCard)
       : null;
-  const met = over ? amountsRead(query.overpayReads!, over) : [];
+  const met = over ? overpaidAmounts(query.overpayReads!, over) : [];
   return {
     ...(met.length > 0 ? { overpayMet: met } : {}),
     command: attempt.ok ? attempt.command : null,

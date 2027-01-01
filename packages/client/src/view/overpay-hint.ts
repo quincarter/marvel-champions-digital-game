@@ -15,7 +15,7 @@ export interface OverpayHint {
   readonly text: string;
   /** The picks overpay at least 1 of what the card reads. */
   readonly met: boolean;
-  /** Once met: the count alone, for a box too narrow for the sentence. */
+  /** A few words, for a box too narrow for the sentence: met, the count alone. */
   readonly short?: string;
 }
 
@@ -89,5 +89,9 @@ export function overpayHint(
       met: true,
     };
   }
-  return { text: sentence === null ? text : t("board.bar.overpay.hint", { text }), met: false };
+  return {
+    text: sentence === null ? text : t("board.bar.overpay.hint", { text }),
+    short: t("board.bar.overpay.unmetShort"),
+    met: false,
+  };
 }

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { hit } from "../tokens.js";
 import { rectsOverlap, type Rect } from "./layout.js";
 import {
+  closeUpSteps,
+  saysShort,
   promptBoxLayout,
   promptPips,
   spreadBox,
@@ -236,5 +238,28 @@ describe("a row of the mode's own", () => {
       expect(rect.y + rect.height).toBeLessThanOrEqual(strip.y + strip.height);
     }
     expect(layout.rect.height - without.rect.height).toBeLessThanOrEqual(62 - hit.target);
+  });
+});
+
+describe("a box closing up", () => {
+  const lines = [{ text: "tap", optional: 1 }, { text: "owed" }];
+
+  it("says the needed lines short, wrapped and then on one line, before it covers the cards", () => {
+    const steps = closeUpSteps(lines, false);
+    expect(steps.map((step) => [step.lines.length, step.oneLine, step.brief])).toEqual([
+      [2, false, false],
+      [1, false, false],
+      [1, false, true],
+      [1, true, true],
+    ]);
+    const counted = closeUpSteps(lines, true).slice(steps.length);
+    expect(counted.map((step) => [step.title, step.brief])).toEqual([
+      [true, true],
+      [true, true],
+    ]);
+  });
+
+  it("says a short form past four rows, or in a brief step whatever the rows", () => {
+    expect([saysShort(4, false), saysShort(5, false), saysShort(1, true)]).toEqual([false, true, true]);
   });
 });

@@ -198,6 +198,7 @@ export {
   outstandingForcedActions,
   doubledPaymentSource,
   overpaidBy,
+  effectPlayOverpay,
   paymentFor,
   paymentSourceWith,
   sizedAtX,

@@ -109,7 +109,7 @@ import {
   type DelegableCostPart,
   type Payment,
 } from "./commands.js";
-import { createCtx, perilBarsTrigger, type Ctx } from "./ctx.js";
+import { clearChoice, createCtx, perilBarsTrigger, updateFrame, type Ctx } from "./ctx.js";
 import { areaCostReductionFor } from "./effects.js";
 import { applyCommand } from "./engine.js";
 import { attachCostCard, attachCostHosts, dealDamageCostChoices } from "./attach-cost.js";
@@ -136,7 +136,7 @@ import {
   mainSchemeStates,
   inClosedScenarioPlayArea,
 } from "./query.js";
-import { attachToHostCandidates, upgradeHostCandidates } from "./resolve/index.js";
+import { attachToHostCandidates, executeFrame, upgradeHostCandidates } from "./resolve/index.js";
 import {
   addPools,
   combineRequirements,
@@ -3903,6 +3903,38 @@ export function overpaidBy(
 ): Readonly<Record<OverpaidKind, number>> | null {
   const ctx = createCtx(state, deps);
   if (command.type === "playCard" ? playCard(ctx, command) : useAbility(ctx, command)) return null;
+  return overpaidAmounts(ctx, paidCardId);
+}
+
+/**
+ * For the payment an effect asks for while it plays a card (`EffectSpec playFromHand`, Med Lab 38028): what that card
+ * reads of an overpayment, and what these picks would overpay. The play is made on a copy of the state as far as the
+ * card's play frame and no further. Null for any other choice, or a card that reads nothing.
+ */
+export function effectPlayOverpay(
+  state: GameState,
+  selectedOptionIds: readonly string[],
+  deps: EngineDeps = DEFAULT_DEPS,
+): {
+  readonly cardId: InstanceId;
+  readonly reads: readonly OverpaidKind[];
+  readonly overpaid: Readonly<Record<OverpaidKind, number>>;
+} | null {
+  const choice = state.pendingChoice;
+  if (choice?.prompt.kind !== "spendResources" || choice.prompt.shortfall || choice.frameId === null) return null;
+  const frame = state.stack.find((entry) => entry.frameId === choice.frameId);
+  const cardId = frame && "bindings" in frame ? frame.bindings["_play.card"]?.[0] : undefined;
+  if (cardId === undefined) return null;
+  const reads = overpaidReads(state, deps, cardId);
+  if (reads.length === 0) return null;
+  const ctx = createCtx(state, deps);
+  clearChoice(ctx);
+  updateFrame(ctx, choice.frameId, (asking) => ({ ...asking, answer: selectedOptionIds }));
+  executeFrame(ctx);
+  return { cardId, reads, overpaid: overpaidAmounts(ctx, cardId) };
+}
+
+const overpaidAmounts = (ctx: Ctx, paidCardId: InstanceId): Readonly<Record<OverpaidKind, number>> => {
   const vars = playPaymentVars(ctx.state.stack, paidCardId);
   const of = (kind: OverpaidKind): number => vars[`overpaid.${kind}`] ?? 0;
   return {
@@ -3912,7 +3944,7 @@ export function overpaidBy(
     energy: of("energy"),
     wild: of("wild"),
   };
-}
+};
 
 /** A pick of cards to exhaust (`cardSetPickOf`) without those the cost paid for already takes. */
 function withoutTaken(pick: CardSetPick, taken: TakenCards): CardSetPick {
