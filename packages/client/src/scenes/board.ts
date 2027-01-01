@@ -7328,6 +7328,7 @@ export class BoardScene extends Phaser.Scene {
   /** What A does on the focused stop, for its legend: a card on the table with nothing to use there only opens. */
   #activateMeaning(): "Select" | "Inspect" {
     const focus = this.#focus;
+    if (focus?.kind === "encounterDeck") return "Inspect";
     if (focus?.kind !== "card" || this.#controller.selection.kind !== "idle") return "Select";
     if (this.#layout?.looseCards && this.#frame.cardActivate.has(focus.instanceId)) return "Select";
     return this.#controller.opensOnActivate(focus.instanceId) ? "Inspect" : "Select";
@@ -7573,7 +7574,7 @@ export class BoardScene extends Phaser.Scene {
     )
       this.children.moveBelow(this.#focusRing.graphics, tagLayer);
     // A payment tile that is a stop of its own reads as its card. A sheet's faces have their buttons beside them.
-    const onCard = focus.kind === "card" || (this.#barStopCard !== null && !this.#sheetUp);
+    const onCard = this.#readFocus()?.kind === "card" || (this.#barStopCard !== null && !this.#sheetUp);
     return onCard && this.#layout && glyphsFitTable(this.#layout) ? rect : null;
   }
 

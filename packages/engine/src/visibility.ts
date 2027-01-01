@@ -33,9 +33,12 @@
  *    the deck, dealt-card and set-aside arms read the open decision.
  *
  * **A look is one player's.** RRG 1.8 "Look, Looked-At" (p. 27): "only the player who is resolving the ability can
- * look at those cards". So while the open decision is a look (`ChoicePrompt lookAt` or `rearrange`), a named viewer
- * who is not the looking player sees none of its cards, in a deck or dealt. With no viewer named the deck arms keep
- * the table's answer (see "Whose eyes"). `lookedAtBy` lists the cards an open look shows a player.
+ * look at those cards". So a deck card an open decision offers is closed to a named viewer who is not the deciding
+ * player, whatever the decision asks: "look at the top 3 cards. Discard 1 of them" (Heimdall) is a pick, then an
+ * order, and a search lets "the player ... look at each of the cards in the searched area" (p. 39). With no viewer
+ * named the deck arms keep the table's answer (see "Whose eyes"). A dealt or boost card opens only to a look itself
+ * (`ChoicePrompt lookAt` or `rearrange`).
+ * `lookedAtBy` lists the cards an open look shows a player.
  *
  * This lives in the engine because two things need the same answer and must not fork: the client's card rendering
  * (`view/visibility.ts` delegates here) and `preview()`'s truncation rule, which is the thing that stops an outcome
@@ -52,11 +55,10 @@
  * such a card is face-visible only when a viewer is named and the permission is that viewer's.
  * Without a viewer (the log's card names, `preview()`'s truncation) the card stays hidden.
  *
- * A card a decision offers out of a set-aside area follows the same shape: with a viewer named it is visible to the
- * player the decision belongs to and to no other viewer (p. 27 again); with no viewer named (the table, the log,
- * `preview()`) it is visible, which is the answer the deck arms have always given for an offered card and the right
- * one while one human holds every seat. A client that draws for one seat names that seat; one that draws the open
- * decision's own sheet names the decision's player or the table.
+ * A card a decision offers out of a deck or a set-aside area follows the same shape: with a viewer named it is visible
+ * to the player the decision belongs to and to no other viewer (p. 27 again); with no viewer named (the table, the
+ * log, `preview()`) it is visible, which is the right answer while one human holds every seat. A client that draws for
+ * one seat names that seat; one that draws the open decision's own sheet names the decision's player or the table.
  *
  * **Hidden piles are nobody's.** A card in `GameState.hiddenPiles` (docs/phase7-wave9.md §3.29 (a); MC50 p. 5: put in
  * the envelope "**without looking at them**") is hidden from every player with no exception, and it is not an instance,
@@ -139,13 +141,6 @@ const offeredToViewer = (state: GameState, id: InstanceId, view: ViewerContext |
 /** The open decision is a look: its options are shown, not chosen among by what they are (p. 27). */
 const openLook = (state: GameState): boolean =>
   state.pendingChoice?.prompt.kind === "lookAt" || state.pendingChoice?.prompt.kind === "rearrange";
-
-/**
- * A deck card the open decision offers, as this viewer sees it: every offered card, unless the decision is a look and
- * the viewer named is not the player looking (RRG 1.8 "Look, Looked-At", p. 27).
- */
-const offeredFromDeck = (state: GameState, id: InstanceId, view: ViewerContext | TableContext | undefined): boolean =>
-  openLook(state) ? offeredToViewer(state, id, view) : offeredByOpenChoice(state, id);
 
 /**
  * The cards an open look is showing `viewer`: the looked-at cards for the player looking, and none for anyone else
@@ -256,19 +251,19 @@ export function faceVisible(state: GameState, id: InstanceId, view?: ViewerConte
     case "encounterDeck":
       return (
         instance.faceup ||
-        offeredFromDeck(state, id, view) ||
+        offeredToViewer(state, id, view) ||
         viewerMayLookAt(state, id, view) ||
         shownOnTopOfEncounterDeck(state, id, view)
       );
     case "deck":
-      return instance.faceup || offeredFromDeck(state, id, view) || shownOnTopOfDeck(state, id, zone.playerId, view);
+      return instance.faceup || offeredToViewer(state, id, view) || shownOnTopOfDeck(state, id, zone.playerId, view);
     case "separateDeck":
       // Its top card can be faceup by its own rules (the Invocation deck), which `faceup` already says.
-      return instance.faceup || offeredFromDeck(state, id, view) || viewerMayLookAt(state, id, view);
+      return instance.faceup || offeredToViewer(state, id, view) || viewerMayLookAt(state, id, view);
     case "scenarioDeck":
       // A scenario deck's card is seen only while a look offers it ("look at the top card of the show deck", Erratic
       // Teleportation, `mojo` 39019; docs/phase7-wave6.md §3.66).
-      return instance.faceup || offeredFromDeck(state, id, view);
+      return instance.faceup || offeredToViewer(state, id, view);
     case "dealtEncounter":
       // Facedown until revealed; a look shows it to the looking player alone (docs/phase7-wave9.md §3.12). No other
       // decision opens it: being passed or chosen as a facedown card does not turn it over.

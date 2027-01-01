@@ -92,6 +92,11 @@ test("Sector Scan: the encounter deck's top card opens on a teammate's turn", as
       await settle(page, { quietMs: 100, maxMs: 400 });
     }
     expect(await focused(), "Tab reaches the deck").toBe("encounterDeck");
+    await settle(page, { quietMs: 300, maxMs: 1500 });
+    expect(
+      await page.evaluate(() => (window as any).__mcBoardDebug.legendRect() !== null),
+      "the button hints stand beside the deck",
+    ).toBe(true);
     await page.keyboard.press("Enter");
     await sheetUp();
     await page.keyboard.press("Escape");

@@ -163,6 +163,16 @@ describe("faceVisible: a card removed from the game (FFG ruling, October 10, 202
   });
 });
 
+describe("faceVisible: a deck card an open decision offers", () => {
+  it("is open to the player deciding and to the table, not to another named viewer (RRG p. 27)", () => {
+    const state = start();
+    const top = activeEncounterDeck(state).deck[0]!;
+    expect(eyes(offering(state, P1, top), top)).toEqual({ none: true, table: true, p1: true, p2: false });
+    const mine = state.players[0]!.deck[0]!;
+    expect(eyes(offering(state, P1, mine), mine)).toEqual({ none: true, table: true, p1: true, p2: false });
+  });
+});
+
 describe("faceVisible: what stays closed", () => {
   it("an encounter deck card that no decision offers", () => {
     const state = start();

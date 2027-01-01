@@ -44,25 +44,30 @@ const withLook = (player: PlayerId): GameState => ({
 });
 
 describe("Inspect on the encounter deck's top card (§3.28)", () => {
-  test("a teammate's open look at it stays closed where the device does not see the teammate's cards (RRG p. 27)", () => {
-    const top = activeEncounterDeck(state).deck[0]!;
-    const teammate = playerId("teammate");
-    const looking = (from: GameState): GameState => ({
-      ...from,
-      pendingChoice: {
-        playerId: teammate,
-        prompt: { kind: "lookAt" },
-        options: [{ optionId: "top", ref: { kind: "card", instanceId: top } }],
-      } as unknown as GameState["pendingChoice"],
-    });
-    // The seat that must act is the teammate's.
-    const hidden = (game: GameState, sees: readonly PlayerId[]) =>
-      inspectModel(game, top, null, teammate, CORE_DEPS, { seesAs: (seat) => sees.includes(seat) }).hidden;
-    expect(hidden(looking(state), [me])).toBe(true);
-    expect(hidden(looking(state), [me, teammate])).toBe(false);
-    // Sector Scan's player still may look at it meanwhile.
-    expect(hidden(looking(withLook(me)), [me])).toBe(false);
-  });
+  // "Look at the top 3 cards of the encounter deck. Discard 1 of them and put the others back in any order"
+  // (Heimdall, 06020) asks a pick and then an order.
+  test.each(["lookAt", "chooseCards", "orderCards"])(
+    "a teammate's open look at it (%s) stays closed where the device does not see the teammate's cards (RRG p. 27)",
+    (kind) => {
+      const top = activeEncounterDeck(state).deck[0]!;
+      const teammate = playerId("teammate");
+      const looking = (from: GameState): GameState => ({
+        ...from,
+        pendingChoice: {
+          playerId: teammate,
+          prompt: { kind },
+          options: [{ optionId: "top", ref: { kind: "card", instanceId: top } }],
+        } as unknown as GameState["pendingChoice"],
+      });
+      // The seat that must act is the teammate's.
+      const hidden = (game: GameState, sees: readonly PlayerId[]) =>
+        inspectModel(game, top, null, teammate, CORE_DEPS, { seesAs: (seat) => sees.includes(seat) }).hidden;
+      expect(hidden(looking(state), [me])).toBe(true);
+      expect(hidden(looking(state), [me, teammate])).toBe(false);
+      // Sector Scan's player still may look at it meanwhile.
+      expect(hidden(looking(withLook(me)), [me])).toBe(false);
+    },
+  );
 
   test("is facedown by default", () => {
     const top = activeEncounterDeck(state).deck[0]!;
