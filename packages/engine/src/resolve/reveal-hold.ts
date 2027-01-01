@@ -21,11 +21,24 @@
  * once the reveal's steps are done (`Frame<"reveal">.heldToughness`). This supersedes the owner's answer 33A
  * (2026-10-12), which kept the tough card as the minion entered play, under the order of rules authority of CLAUDE.md
  * (the latest RRG first). A card put into play with no reveal in progress is unchanged (answer 38A).
+ *
+ * Retaliate is one as well (RRG 1.8 "Retaliate X", p. 38): a character attacked while a card is being revealed
+ * (Gang-Up, 01189) retaliates once the reveal's steps are done (`Frame<"reveal">.heldRetaliate`), and only if it and its
+ * attacker are still in play then (owner decision 2027-01-01, issue #1827). How much is read as it resolves
+ * (`heldRetaliateNow`).
+ *
+ * Held toughness, held retaliate and a revealed minion's quickstrike and teamwork are forced responses of one moment, so
+ * the first player orders them (RRG 1.8 "Forced", p. 20; "First Player", p. 19; "Simultaneous Resolution", p. 40) where
+ * the order can matter: the reveal frame's `keywords` stage (`stepRevealKeywords` in `reveal.ts`; `orderMatters` in
+ * `reveal-forced-order.ts`). A reveal inside another's step hands both outward as it finishes (`handHeldOutward`).
  */
 
 import { type Ctx, updateFrame } from "../ctx.js";
 import type { InstanceId } from "../ids.js";
-import type { StackFrame } from "../stack.js";
+import { enteredPlaySince } from "../entered-since.js";
+import { keywordTotal, losesKeyword } from "../keywords.js";
+import { cardsInPlay, lastingReaches } from "../select.js";
+import { currentActivationFrameId, type HeldRetaliate, type StackFrame } from "../stack.js";
 import type { GameState } from "../state.js";
 import type { TriggerEvent } from "../trigger-events.js";
 import type { Frame } from "./frames.js";
@@ -82,4 +95,97 @@ export function holdToughnessForReveal(ctx: Ctx, id: InstanceId): boolean {
     f.kind === "reveal" ? { ...f, heldToughness: [...(f.heldToughness ?? []), id] } : f,
   );
   return true;
+}
+
+/**
+ * Counts the attack resolving now among those made while a card is being revealed, and returns its number: from 1, over
+ * the whole of the outermost reveal, since what a reveal inside it holds ends up there. Null when no reveal is in progress.
+ */
+export function countAttackDuringReveal(ctx: Ctx): number | null {
+  const reveal = ctx.state.stack
+    .filter((f): f is Frame<"reveal"> => f.kind === "reveal" && HOLDING.has(f.stage))
+    .at(-1);
+  if (!reveal) return null;
+  const attack = currentActivationFrameId(ctx.state.stack);
+  const { count, last } = reveal.attacksMade ?? { count: 0, last: null };
+  if (attack !== null && attack === last) return count;
+  const attacksMade = { count: count + 1, last: attack };
+  updateFrame(ctx, reveal.frameId, (f): StackFrame => (f.kind === "reveal" ? { ...f, attacksMade } : f));
+  return attacksMade.count;
+}
+
+/** The damage a retaliating character deals to its attacker, `event` being the attack it answers. */
+export const retaliateDamage = (
+  event: Extract<TriggerEvent, { kind: "characterAttacked" }>,
+  amount: number,
+): TriggerEvent => ({
+  kind: "dealDamage",
+  targetInstanceId: event.attackerInstanceId,
+  amount,
+  sourceInstanceId: event.targetInstanceId,
+  fromAttack: false,
+  retaliate: true,
+});
+
+/**
+ * The retaliate the character attacked by `event` has "for this attack" alone: the lasting grants that end with the
+ * attack being made now (`grantKeywordUntil` with `until: "endOfAttack"`), none while it has lost retaliate.
+ */
+function retaliateForThisAttack(ctx: Ctx, id: InstanceId): number {
+  const attack = currentActivationFrameId(ctx.state.stack);
+  if (attack === null) return 0;
+  let granted = 0;
+  for (const effect of ctx.state.lastingEffects) {
+    if (effect.kind !== "keywordGrant" || effect.loses || effect.keyword.name !== "retaliate") continue;
+    if (effect.duration.kind !== "endOfEvent" || effect.duration.frameId !== attack) continue;
+    if (lastingReaches(ctx.state, effect, id, ctx.deps)) granted += effect.keyword.value;
+  }
+  return Math.min(granted, keywordTotal(ctx.state, id, "retaliate", ctx.deps));
+}
+
+/**
+ * The retaliate that answers `event` waits for the end of the reveal in progress (`Frame<"reveal">.heldRetaliate`).
+ * `attack`: its number (`countAttackDuringReveal`). False, with nothing done, when no reveal is in progress.
+ */
+export function holdRetaliateForReveal(
+  ctx: Ctx,
+  event: Extract<TriggerEvent, { kind: "characterAttacked" }>,
+  attack: number | null,
+): boolean {
+  if (!holdingReveal(ctx.state)) return false;
+  const forThisAttack = retaliateForThisAttack(ctx, event.targetInstanceId);
+  return holdRetaliates(ctx, [
+    { event, ...(forThisAttack > 0 ? { forThisAttack } : {}), ...(attack !== null ? { attack } : {}) },
+  ]);
+}
+
+/** Hands `held` to the reveal in progress. False, with nothing done, when there is none. */
+export function holdRetaliates(ctx: Ctx, held: readonly HeldRetaliate[]): boolean {
+  const reveal = holdingReveal(ctx.state);
+  if (!reveal) return false;
+  updateFrame(ctx, reveal.frameId, (f): StackFrame =>
+    f.kind === "reveal" ? { ...f, heldRetaliate: [...(f.heldRetaliate ?? []), ...held] } : f,
+  );
+  return true;
+}
+
+/**
+ * The damage a held retaliate would deal if it resolved now; 0 when it would not happen.
+ *
+ * The character must be in play to retaliate (RRG 1.8 "Retaliate X", p. 38) and its attacker to take the damage, each
+ * the same copy since the attack (`enteredPlaySince`; "Leaves Play", p. 27). The amount is what the character has now,
+ * not what it had when attacked: RRG 1.8 "Modifiers" (p. 29) recalculates a value whenever the game state changes, and a
+ * character retaliates if it has the keyword "during the window it triggers" (FFG rulings, November 14 and 19, 2024).
+ *
+ * A grant "for this attack" is added although it has expired, for that attack only (owner decision 2027-01-01, issue
+ * #1827): the retaliate answers that attack, so what the character was given for it counts. Lost with the keyword all
+ * the same ("'Loses'", p. 27).
+ */
+export function heldRetaliateNow(ctx: Ctx, held: HeldRetaliate): number {
+  const { event, forThisAttack = 0 } = held;
+  const inPlay = cardsInPlay(ctx.state);
+  const ids = [event.targetInstanceId, event.attackerInstanceId];
+  if (ids.some((id) => !inPlay.includes(id) || enteredPlaySince(event, id))) return 0;
+  if (losesKeyword(ctx.state, event.targetInstanceId, "retaliate", ctx.deps)) return 0;
+  return keywordTotal(ctx.state, event.targetInstanceId, "retaliate", ctx.deps) + forThisAttack;
 }
