@@ -177,13 +177,14 @@ describe("the performance test", () => {
   });
 
   it("gives the game back when a layout throws while drawing", async () => {
-    const { board, resize } = table();
+    const { board, launch, resize } = table();
     resize.on("resize", () => {
       if (layouts.inUse === "second") throw new Error("drawing failed");
     });
-    const run = runPerformanceTest(board).catch((error: Error) => error.message);
+    const run = runPerformanceTest(board);
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(await run).toBe("drawing failed");
+    await run;
+    expect((launch.mock.calls[0]![1] as { sentence: string }).sentence).toContain("drawing failed");
     expect(note()).toBeNull();
     expect(keyHeard()).toBe(true);
     expect(board.input.enabled).toBe(true);

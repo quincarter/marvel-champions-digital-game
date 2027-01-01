@@ -22,4 +22,11 @@ test("a screen's refresh rate reads through calls that came late", () => {
     .map((n) => Math.round((n * 1000) / 180));
   expect(Math.abs(refreshRateOf(calls) - 180)).toBeLessThanOrEqual(2);
   expect(refreshRateOf([])).toBe(0);
+  // A 60 Hz screen where most calls come a refresh late.
+  const late = Array.from({ length: 120 }, (_, n) => n)
+    .filter((n) => n % 2 === 0 || n % 10 === 1)
+    .map((n) => (n * 1000) / 60);
+  expect(refreshRateOf(late)).toBe(60);
+  // A browser that rounds the times, so that some calls share one.
+  expect(Number.isFinite(refreshRateOf([0, 0, 16, 16, 33, 33, 50]))).toBe(true);
 });

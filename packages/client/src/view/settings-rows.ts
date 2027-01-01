@@ -1803,7 +1803,7 @@ export function nextSettingsAfterRenderScale(settings: Settings, value: RenderSc
   return RENDER_SCALE_VALUES.includes(value) ? { ...settings, renderScale: value } : settings;
 }
 
-const frameRateLabels = (): Readonly<Record<FrameRate, string>> => ({
+export const frameRateLabels = (): Readonly<Record<FrameRate, string>> => ({
   screen: t("settings.frameRate.screen"),
   "60": "60 fps",
   "30": "30 fps",
@@ -1869,7 +1869,9 @@ export function hardwareAccelerationRowInfoOf(
   }
   if (shell.fixed) return { ...row, unavailable: t("settings.hardwareAcceleration.unsaved") };
   if (shell.unsaved) return { ...row, detail: t("settings.hardwareAcceleration.unsaved") };
-  return shell.failed ? { ...row, detail: t("settings.hardwareAcceleration.failed") } : row;
+  if (shell.failed) return { ...row, detail: t("settings.hardwareAcceleration.failed") };
+  const unanswered = shell.on && (shell.ask || !shell.active);
+  return unanswered ? { ...row, detail: t("settings.hardwareAcceleration.unanswered") } : row;
 }
 
 /** The performance test measures the table, so it needs a game of the player's own on it. */

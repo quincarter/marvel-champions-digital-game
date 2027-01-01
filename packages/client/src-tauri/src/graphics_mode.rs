@@ -13,13 +13,13 @@
 //! count goes back to none once the launch is known to work:
 //! - Until the player has said the picture looks right (the question over the first table, `graphics_mode_looks_right`),
 //!   only that answer does: a page can run its script behind a blank or broken window.
-//! - After that, drawing some frames is enough (`graphics_mode_drew`).
+//! - After that, leaving the title screen is enough (`graphics_mode_seen`): nobody finds their way through a blank one.
 //!
 //! That answer holds for the WebKit it was given for, so a new one is asked about again. Steam's Game Mode, which shows
 //! the window by a path of its own, keeps a choice and an answer of its own, in a file of its own.
 //!
-//! Two launches in a row that never got there send the next one back to the safe path for good. Two, because a player
-//! can also close the game before it has finished loading.
+//! Three launches in a row that never got there send the next one back to the safe path for good. Three, because a player
+//! can also close the game early, or only look at their decks before they have been asked.
 //!
 //! A player who set one of WebKit's variables for this themselves is left alone: nothing is set, marked or changed.
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -40,7 +40,7 @@ const FILE: &str = "graphics-mode";
 const GAME_MODE_FILE: &str = "graphics-mode-gamescope";
 
 /// Launches in a row that may fail before the next one goes back to the safe path.
-const TRIES: u8 = 2;
+const TRIES: u8 = 3;
 
 /// What the file says. No file, or one that can't be read, is `Off`: the path every version so far has used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,8 +87,8 @@ impl Saved {
     }
   }
 
-  /// The page drew: enough for a path the player has seen working, and no news about one they have not.
-  fn drew(self) -> Saved {
+  /// The player got past the title screen: enough for a path they have said works, and no news about another.
+  fn seen(self) -> Saved {
     match self {
       Saved::On { seen: true, .. } => Saved::On { seen: true, tries: 0 },
       other => other,
@@ -97,7 +97,7 @@ impl Saved {
 }
 
 /// What Settings shows: `on` is the player's choice, `active` what this launch draws with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphicsMode {
   pub on: bool,
@@ -108,6 +108,9 @@ pub struct GraphicsMode {
   pub from_env: Option<&'static str>,
   /// This launch draws the new way and the player has not said yet whether the picture looks right.
   pub ask: bool,
+  /// For the performance test's result: the WebKit in use, and whether Steam's Game Mode shows the window.
+  pub webkit: String,
+  pub game_mode: bool,
 }
 
 fn mode_of(saved: Saved, active: bool, from_env: Option<&'static str>) -> GraphicsMode {
@@ -117,6 +120,8 @@ fn mode_of(saved: Saved, active: bool, from_env: Option<&'static str>) -> Graphi
     failed: saved == Saved::Failed,
     from_env,
     ask: active && from_env.is_none() && matches!(saved, Saved::On { seen: false, tries } if tries > 0),
+    webkit: webkit(),
+    game_mode: crate::keep_awake::in_game_mode(),
   }
 }
 
@@ -244,11 +249,11 @@ fn settle(launch: Launch, path: &Path, after: fn(Saved) -> Saved) -> std::io::Re
   write(path, after(saved))
 }
 
-/// The page has drawn its first frames.
+/// The player has got past the title screen.
 #[tauri::command]
-pub fn graphics_mode_drew() {
+pub fn graphics_mode_seen() {
   if let (Some(launch), Some(path)) = (LAUNCH.get(), file()) {
-    let _ = settle(*launch, &path, Saved::drew);
+    let _ = settle(*launch, &path, Saved::seen);
   }
 }
 
@@ -303,8 +308,8 @@ mod tests {
       in_folder(if chosen == NEW { "crash-new" } else { "crash-seen" }, |path| {
         write(path, chosen).unwrap();
         assert!(start(path).active);
-        // One early close is no verdict.
-        assert!(start(path).active);
+        // An early close or two is no verdict.
+        assert!(start(path).active && start(path).active);
         assert!(!start(path).active);
         assert!(!start(path).active);
         let mode = mode_of(read(path), false, None);
@@ -314,13 +319,13 @@ mod tests {
   }
 
   #[test]
-  fn a_page_that_draws_behind_a_broken_picture_does_not_count_until_the_player_says_so() {
+  fn getting_around_does_not_count_until_the_player_says_the_picture_is_right() {
     in_folder("blank", |path| {
       write(path, NEW).unwrap();
-      for _ in 0..2 {
+      for _ in 0..TRIES {
         let launch = start(path);
         assert!(launch.active && mode_of(read(path), true, None).ask);
-        settle(launch, path, Saved::drew).unwrap();
+        settle(launch, path, Saved::seen).unwrap();
       }
       assert!(!start(path).active);
     });
@@ -336,7 +341,7 @@ mod tests {
       for _ in 0..5 {
         let launch = start(path);
         assert!(launch.active);
-        settle(launch, path, Saved::drew).unwrap();
+        settle(launch, path, Saved::seen).unwrap();
         assert_eq!(read(path), SEEN);
       }
     });
@@ -374,7 +379,7 @@ mod tests {
       write(path, SEEN).unwrap();
       let launch = start(path);
       write(path, Saved::Off).unwrap();
-      settle(launch, path, Saved::drew).unwrap();
+      settle(launch, path, Saved::seen).unwrap();
       assert_eq!(read(path), Saved::Off);
     });
   }

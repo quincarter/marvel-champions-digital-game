@@ -144,7 +144,7 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
       gamepad_bridge::gamepad_bridge_status,
       graphics_mode::graphics_mode,
       graphics_mode::set_graphics_mode,
-      graphics_mode::graphics_mode_drew,
+      graphics_mode::graphics_mode_seen,
       graphics_mode::graphics_mode_looks_right,
       hang_watchdog::hang_watchdog_beat,
       lan::lan_host_start,

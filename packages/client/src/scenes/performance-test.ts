@@ -21,7 +21,9 @@ import { holdRenderCheck } from "../ui/idle-render.js";
 import { realDrawingBufferSize } from "../ui/render-scale.js";
 import { probeWebgl } from "../ui/startup-watchdog.js";
 import { copyText } from "../ui/report-export.js";
+import { CLIENT_VERSION } from "../version.js";
 import { frameTimesOf, medianOf, refreshRateOf } from "../view/frame-times.js";
+import { frameRateLabels } from "../view/settings-rows.js";
 import type { EndTurnConfirmData } from "./end-turn-confirm.js";
 import { SCENES } from "./keys.js";
 import { holdAllInput, lockInput, releaseInput, silenceInput } from "./overlay/silenced-input.js";
@@ -116,10 +118,13 @@ async function deviceLine(game: Phaser.Game, hz: number): Promise<string> {
   return [
     `${Math.round(screen.width * devicePixelRatio)}x${Math.round(screen.height * devicePixelRatio)}, ${hz} Hz`,
     `${t("perf.drawn")} ${buffer.width}x${buffer.height}`,
-    `${t("settings.couchMode.title")} ${settings.couchMode}`,
+    `${t("settings.couchMode.title")} ${settings.couchMode === "off" ? t("settings.optionOff") : settings.couchMode}`,
     `${t("settings.hardwareAcceleration.title")} ${accelerated ? t("settings.toggleOn") : t("settings.toggleOff")}${shell?.fromEnv ? ` (${shell.fromEnv})` : ""}`,
-    `${t("settings.frameRate.title")} ${settings.frameRate}`,
+    `${t("settings.frameRate.title")} ${frameRateLabels()[settings.frameRate]}`,
     gl ? (probeWebgl()?.renderer ?? "WebGL") : "Canvas",
+    ...(shell?.webkit ? [`WebKit ${shell.webkit}`] : []),
+    ...(shell?.gameMode ? [t("perf.gameMode")] : []),
+    CLIENT_VERSION,
   ].join(" · ");
 }
 
@@ -182,6 +187,8 @@ export async function runPerformanceTest(board: Phaser.Scene): Promise<void> {
         applyScreenSettings(game, appSession().settings);
       }
     }
+  } catch (error) {
+    lines.push(t("perf.stopped", { reason: error instanceof Error ? error.message : String(error) }));
   } finally {
     // What holds the player out goes first: nothing below may keep them from the game.
     note.remove();

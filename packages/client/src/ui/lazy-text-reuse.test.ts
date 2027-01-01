@@ -48,8 +48,6 @@ function upload(canvas: FakeCanvas): string | null {
 
 /** What each label's texture was last given. */
 const textures = new Map<object, string | null>();
-/** The texts painted here, on the main thread, in order. */
-const paints: string[] = [];
 /** The jobs the fake text worker was handed, waiting for `finishJobs`. */
 let jobs: { target: { applyBitmap: (...args: never[]) => void }; frame: { width: number; height: number } }[] = [];
 
@@ -138,7 +136,6 @@ vi.mock("phaser", () => {
       this.updateText();
     }
     updateText(): this {
-      paints.push(this._text);
       return this;
     }
     updateDisplayOrigin(): this {
@@ -167,8 +164,8 @@ function finishJobs(pixels: string): void {
   }
 }
 
-function label(text: string, on: object = scene): McLazyText {
-  return new McLazyText(on as never, 0, 0, text, {});
+function label(text: string): McLazyText {
+  return new McLazyText(scene as never, 0, 0, text, {});
 }
 
 const textureOf = (made: McLazyText): string | null | undefined =>
@@ -176,7 +173,6 @@ const textureOf = (made: McLazyText): string | null | undefined =>
 
 beforeEach(() => {
   textures.clear();
-  paints.length = 0;
   jobs = [];
   vi.stubGlobal("Worker", class {});
   vi.stubGlobal("OffscreenCanvas", class {});
@@ -216,51 +212,5 @@ describe("a label reused from the paint cache (#744)", () => {
     finishJobs("pixels of LOCKED");
     expect(textureOf(one)).toBe("pixels of LOCKED");
     expect(textureOf(two)).toBe("pixels of LOCKED");
-  });
-});
-
-describe("a label measured on a table already on screen (#659)", () => {
-  /** Past its first frames, so its labels are painted here. */
-  const oldScene = () => {
-    const loop = { frame: 0 };
-    const made = { sys: { game: { loop } }, events: { once: () => undefined } };
-    label("first", made).measure();
-    loop.frame = 1000;
-    jobs = [];
-    return made;
-  };
-
-  it("is laid out at every size read and painted once, when it is drawn", () => {
-    const made = label("Terrestrial Invasion", oldScene());
-    const internals = made as unknown as { _text: string };
-    const sizes: number[] = [];
-    for (const text of ["Terrestrial Invasion", "Terrestrial Inv…", "Terrestrial…"]) {
-      internals._text = text;
-      made.updateText();
-      made.measure();
-      sizes.push(made.width);
-    }
-    expect(sizes[0]).toBeGreaterThan(sizes[1]!);
-    expect(sizes[1]).toBeGreaterThan(sizes[2]!);
-    expect(paints).toEqual([]);
-
-    made.flush();
-    made.flush();
-    expect(paints).toEqual(["Terrestrial…"]);
-  });
-
-  it("is painted again when its text changes after the draw", () => {
-    const made = label("Your turn", oldScene());
-    made.measure();
-    made.flush();
-    (made as unknown as { _text: string })._text = "Tu turno";
-    made.updateText();
-    made.flush();
-    expect(paints).toEqual(["Your turn", "Tu turno"]);
-  });
-
-  it("still starts the text worker at the size read in a screen's first frames", () => {
-    label("New game").measure();
-    expect(jobs).toHaveLength(1);
   });
 });

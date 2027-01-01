@@ -132,7 +132,7 @@ export function applyScreenSettings(game: Phaser.Game, settings: Settings): void
  * The issue report's "Display" line where the game draws past 1x: the buffer it draws, the choices in effect, and the
  * hardware check behind them. Empty elsewhere, so the report reads as it always did there.
  */
-export function displayLineOf(width: number, height: number): { readonly display?: string } {
+export function displayLineOf(width: number, height: number, webgl: boolean): { readonly display?: string } {
   const env = screenEnvironment();
   if (!drawsAtScreenDensity(env.search)) return {};
   const scale = currentRenderScale();
@@ -142,7 +142,7 @@ export function displayLineOf(width: number, height: number): { readonly display
   const summary = hardwareSummaryOf(hardware);
   const refresh = knownRefreshInfo();
   const shell = knownGraphicsMode();
-  const accelerated = shell ? shell.active : appSession().settings.hardwareAcceleration;
+  const accelerated = shell ? shell.active : webgl;
   return {
     display:
       `${Math.round(width * scale)}x${Math.round(height * scale)} at ${scale}x (devicePixelRatio ${env.devicePixelRatio}` +

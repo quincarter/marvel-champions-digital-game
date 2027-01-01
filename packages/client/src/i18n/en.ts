@@ -4386,6 +4386,8 @@ export const en = {
     "Draws the game with your graphics card. Turn it off only if the picture is broken: the game gets slower and loses some effects. Takes effect the next time the game opens.",
   "settings.hardwareAcceleration.detailLinux":
     "Draws the game window with your graphics card, which is smoother on a big screen. Turn it off if pictures look broken or blank. Steam's Game Mode and the desktop each keep their own choice. Takes effect the next time the game opens.",
+  "settings.hardwareAcceleration.unanswered":
+    "Takes effect the next time the game opens. Over the first table it asks whether the picture looks right. Without an answer it turns itself off again after three starts.",
   "settings.hardwareAcceleration.failed":
     "The game went back to the safe way, because it could not draw with this on, or closed before you said the picture looks right. You can turn it on to try again. Takes effect the next time the game opens.",
   "settings.hardwareAcceleration.fromEnv":
@@ -4465,6 +4467,8 @@ export const en = {
   "perf.detail": "Measures how smoothly this device draws the table. Takes about half a minute.",
   "perf.needsGame": "Open a game of your own first. The test measures its table.",
   "perf.notLoaded": "The test could not be loaded. Check your connection, or reload the game, and try again.",
+  "perf.stopped": "The test stopped early: {reason}",
+  "perf.gameMode": "Game Mode",
   "perf.copyFailed": "This could not be copied here. Take a photo of it instead.",
   "perf.run": "Run",
   "perf.running": "Testing {name}. Your game is not changed.",

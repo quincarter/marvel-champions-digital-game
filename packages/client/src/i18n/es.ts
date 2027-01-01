@@ -4450,6 +4450,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Dibuja el juego con tu tarjeta gráfica. Desactívala solo si la imagen se ve mal: el juego irá más lento y perderá algunos efectos. Se aplica la próxima vez que abras el juego.",
   "settings.hardwareAcceleration.detailLinux":
     "Dibuja la ventana del juego con tu tarjeta gráfica, lo que la hace más fluida en una pantalla grande. Desactívala si las imágenes se ven mal o en blanco. El modo Juego de Steam y el escritorio guardan cada uno su propia elección. Se aplica la próxima vez que abras el juego.",
+  "settings.hardwareAcceleration.unanswered":
+    "Se aplica la próxima vez que abras el juego. En la primera mesa te preguntará si la imagen se ve bien. Sin respuesta, se desactiva sola después de abrir el juego tres veces.",
   "settings.hardwareAcceleration.failed":
     "El juego volvió al modo seguro porque no pudo dibujar con esto activado o se cerró antes de que dijeras que la imagen se ve bien. Puedes activarlo para probar otra vez. Se aplica la próxima vez que abras el juego.",
   "settings.hardwareAcceleration.fromEnv":
@@ -4531,6 +4533,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "perf.detail": "Mide con qué fluidez dibuja la mesa este dispositivo. Tarda alrededor de medio minuto.",
   "perf.needsGame": "Abre antes una partida tuya. La prueba mide su mesa.",
   "perf.notLoaded": "No se pudo cargar la prueba. Comprueba la conexión, o recarga el juego, e inténtalo de nuevo.",
+  "perf.stopped": "La prueba se detuvo antes de tiempo: {reason}",
+  "perf.gameMode": "modo Juego",
   "perf.copyFailed": "Aquí no se pudo copiar. Hazle una foto.",
   "perf.run": "Iniciar",
   "perf.running": "Probando {name}. Tu partida no cambia.",

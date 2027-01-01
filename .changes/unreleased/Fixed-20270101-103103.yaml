@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'The table paints its labels once per redraw instead of again for every size it reads, so redrawing the table takes about 10% less time.'
-time: 2027-01-01T10:31:03.0000000-05:00

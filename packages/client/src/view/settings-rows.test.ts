@@ -1202,6 +1202,10 @@ describe("hardwareAccelerationRowInfoOf", () => {
     expect(failed.on).toBe(false);
     expect(failed.detail).not.toBe(fine.detail);
     expect(fine.unavailable).toBeUndefined();
+    // Turned on a moment ago, or not answered yet: the row says what comes next.
+    const before = hardwareAccelerationRowInfoOf(BASE, { ...shell, active: false }).detail;
+    expect(before).not.toBe(hardwareAccelerationRowInfoOf(BASE, shell).detail);
+    expect(hardwareAccelerationRowInfoOf(BASE, { ...shell, ask: true }).detail).toBe(before);
     const fromEnv = "WEBKIT_DISABLE_DMABUF_RENDERER";
     expect(hardwareAccelerationRowInfoOf(BASE, { ...shell, on: false, fromEnv }).unavailable).toBeTruthy();
     // Set to get out of a blank window: the switch must still turn off, or the window is blank again without it.

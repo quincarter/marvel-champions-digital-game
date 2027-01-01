@@ -15,6 +15,9 @@ export interface GraphicsMode {
   readonly fromEnv: string | null;
   /** This launch draws the new way, and the player has not said yet whether the picture looks right. */
   readonly ask: boolean;
+  readonly webkit?: string;
+  /** Steam's Game Mode shows the window. */
+  readonly gameMode?: boolean;
   /** The last press could not be saved (a folder the app can't write to). */
   readonly unsaved?: boolean;
   /** Nothing can be saved here at all. */
@@ -59,16 +62,12 @@ export async function saveGraphicsMode(on: boolean): Promise<void> {
 
 /** The player says the picture looks right, so the shell keeps drawing this way. */
 export async function graphicsLookRight(): Promise<void> {
-  known = await invokeShell<GraphicsMode | null>("graphics_mode_looks_right").catch(() => known);
+  known = await invokeShell<GraphicsMode | null>("graphics_mode_looks_right").catch(
+    () => known && { ...known, unsaved: true },
+  );
 }
 
-/** Tells the shell this launch draws, once `frames` frames have passed; it counts launches that never do. */
-export function confirmGraphicsDrew(frames = 30): void {
-  if (!runningInLinuxDesktopApp()) return;
-  let left = frames;
-  const next = (): void => {
-    if (--left > 0) requestAnimationFrame(next);
-    else void invokeShell("graphics_mode_drew").catch(() => {});
-  };
-  requestAnimationFrame(next);
+/** Tells the shell that the player has got past the title screen, so this launch shows something. */
+export function reportPictureSeen(): void {
+  void invokeShell("graphics_mode_seen").catch(() => {});
 }

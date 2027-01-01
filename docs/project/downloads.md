@@ -122,14 +122,14 @@ An install from the MSI on Windows asks for administrator rights when it install
 The Linux app runs on WebKitGTK, and a few environment variables change how it behaves. The app sets the first four
 itself when it starts, and only when you haven't set them, so a value of your own always wins.
 
-| Variable                             | Set by the app                                                     | What it does                                                                                                                                                                                                 |
-| ------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `PULSE_LATENCY_MSEC=90`              | Always on Linux                                                    | A longer audio buffer, so sound doesn't crackle under PipeWire (Steam Deck, Bazzite).                                                                                                                        |
-| `WEBKIT_DISABLE_DMABUF_RENDERER=1`   | On Linux, unless Hardware acceleration is on in Settings → Display | Turns off WebKit's DMA-BUF renderer, which drew corrupt or blank card textures on the Steam Deck and Bazzite, but makes a big window slower. Setting it yourself takes the switch's place.                   |
-| `WEBKIT_SKIA_ENABLE_CPU_RENDERING=1` | On Linux, when Hardware acceleration is on                         | Paints the page's 2D pictures, such as card labels, in main memory.                                                                                                                                          |
-| `GDK_BACKEND=x11,wayland`            | Always on Linux                                                    | Runs the window through X11 (XWayland on a Wayland desktop), falling back to Wayland where there is no X11: under Wayland the page could freeze when the screen slept. Set `GDK_BACKEND=wayland` to go back. |
-| `WEBKIT_DISABLE_COMPOSITING_MODE=1`  | No: set it yourself if needed                                      | Turns off WebKit's GPU compositing. Try it if the game flickers or draws wrongly on your GPU.                                                                                                                |
-| `G_MESSAGES_DEBUG=all`               | No: for reporting a problem                                        | Prints GTK and WebKit debug messages to the terminal.                                                                                                                                                        |
+| Variable                             | Set by the app                                                     | What it does                                                                                                                                                                                                                                          |
+| ------------------------------------ | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PULSE_LATENCY_MSEC=90`              | Always on Linux                                                    | A longer audio buffer, so sound doesn't crackle under PipeWire (Steam Deck, Bazzite).                                                                                                                                                                 |
+| `WEBKIT_DISABLE_DMABUF_RENDERER=1`   | On Linux, unless Hardware acceleration is on in Settings → Display | Turns off WebKit's DMA-BUF renderer, which drew corrupt or blank card textures on the Steam Deck and Bazzite, but makes a big window slower. Setting it yourself takes the switch's place. The Steam script takes it out of the launch options again. |
+| `WEBKIT_SKIA_ENABLE_CPU_RENDERING=1` | On Linux, when Hardware acceleration is on                         | Paints the page's 2D pictures, such as card labels, in main memory.                                                                                                                                                                                   |
+| `GDK_BACKEND=x11,wayland`            | Always on Linux                                                    | Runs the window through X11 (XWayland on a Wayland desktop), falling back to Wayland where there is no X11: under Wayland the page could freeze when the screen slept. Set `GDK_BACKEND=wayland` to go back.                                          |
+| `WEBKIT_DISABLE_COMPOSITING_MODE=1`  | No: set it yourself if needed                                      | Turns off WebKit's GPU compositing. Try it if the game flickers or draws wrongly on your GPU.                                                                                                                                                         |
+| `G_MESSAGES_DEBUG=all`               | No: for reporting a problem                                        | Prints GTK and WebKit debug messages to the terminal.                                                                                                                                                                                                 |
 
 To run the AppImage with an option, put it in front of the command in a terminal, for example:
 
@@ -147,10 +147,11 @@ seconds while its window is focused, and prints a `hang watchdog:` line to the t
 under Continue on the Title screen. `MC_DISABLE_HANG_WATCHDOG=1` turns this off.
 
 **If the window is blank or the cards look broken** after turning on Hardware acceleration: close the game and open it
-again. After two launches without an answer to "Does the picture look right?" it goes back to the safe way by itself. If
-it broke later, after a driver update for example, start the game once with `WEBKIT_DISABLE_DMABUF_RENDERER=1` as above,
-turn Hardware acceleration off in Settings → Display, then start it without. Steam's Game Mode and the desktop each keep
-their own choice, so turn it off in the one that is broken.
+again. After three starts without an answer to "Does the picture look right?" it goes back to the safe way by itself. So
+it does when it breaks later, after a driver update for example, once you have not got past the title screen three times
+in a row. To turn it off sooner, start the game once with `WEBKIT_DISABLE_DMABUF_RENDERER=1` as above, turn Hardware
+acceleration off in Settings → Display, then start it without. Steam's Game Mode and the desktop each keep their own
+choice, so turn it off in the one that is broken.
 
 **Reporting a freeze or crash on Linux:** run the game from a terminal with its output saved, then attach `mc-log.txt`
 to the issue. The last lines before the problem matter most.

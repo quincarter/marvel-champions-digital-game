@@ -10,7 +10,19 @@ vi.mock("@tauri-apps/api/core", () => ({
     return { on: true, active: true, failed: false, fromEnv: null, ask: shell.ask };
   },
 }));
-const { askAboutPictureOverTable } = await import("./graphics-check.js");
+const router = vi.hoisted(() => ({ scene: "Title", hear: (_change: unknown): void => {} }));
+vi.mock("../router/app-router.js", () => ({
+  appRouter: () => ({
+    current: { scene: router.scene },
+    onChange: (hear: (change: unknown) => void) => {
+      router.hear = hear;
+      return () => void (router.hear = () => {});
+    },
+  }),
+}));
+const { holdAllInput } = await import("./overlay/silenced-input.js");
+const { saveGraphicsMode } = await import("../platform/graphics-mode.js");
+const { watchPicture } = await import("./graphics-check.js");
 
 /** A game with these scenes running, lowest first. */
 function gameWith(running: string[]) {
@@ -31,7 +43,7 @@ describe("the question about the picture", () => {
 
   it("waits for a table with nothing over it, and asks there once", async () => {
     const { running, launch, game } = gameWith(["Title"]);
-    await askAboutPictureOverTable(game);
+    await watchPicture(game);
     await vi.advanceTimersByTimeAsync(20_000);
     running.splice(0, 1, "Board", "Choice");
     await vi.advanceTimersByTimeAsync(20_000);
@@ -41,9 +53,39 @@ describe("the question about the picture", () => {
     expect(launch).toHaveBeenCalledOnce();
   });
 
+  it("does not come up in the middle of a performance test", async () => {
+    const { launch, game } = gameWith(["Board"]);
+    const release = holdAllInput();
+    await watchPicture(game);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(launch).not.toHaveBeenCalled();
+    release();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(launch).toHaveBeenCalledOnce();
+  });
+
+  it("is dropped when the switch was turned off before the table came up", async () => {
+    const { running, launch, game } = gameWith(["Title"]);
+    await watchPicture(game);
+    shell.ask = false;
+    await saveGraphicsMode(false);
+    running[0] = "Board";
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("tells the shell once the player has gone on from Title, and not for reaching Title", async () => {
+    router.scene = "Boot";
+    await watchPicture(gameWith([]).game);
+    router.hear({ route: { scene: "Title" } });
+    expect(shell.said).toEqual([]);
+    router.hear({ route: { scene: "Decks" } });
+    await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
+  });
+
   it("keeps the new way only on a yes, and a no or backing out turns it off", async () => {
     const { launch, game } = gameWith(["Board"]);
-    await askAboutPictureOverTable(game);
+    await watchPicture(game);
     await vi.advanceTimersByTimeAsync(5000);
     const data = launch.mock.calls[0]![1] as EndTurnConfirmData;
     expect(shell.said).toEqual([]);
@@ -58,9 +100,9 @@ describe("the question about the picture", () => {
   it("asks nothing once answered, or off Linux", async () => {
     const { launch, game } = gameWith(["Board"]);
     shell.ask = false;
-    await askAboutPictureOverTable(game);
+    await watchPicture(game);
     Object.assign(shell, { ask: true, linux: false });
-    await askAboutPictureOverTable(game);
+    await watchPicture(game);
     await vi.advanceTimersByTimeAsync(20_000);
     expect(launch).not.toHaveBeenCalled();
   });

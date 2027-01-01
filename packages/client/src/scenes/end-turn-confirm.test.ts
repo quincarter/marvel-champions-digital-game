@@ -1,14 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 
-const begun = vi.hoisted(() => [] as boolean[]);
+interface Opened {
+  readonly route: { readonly onPause?: () => void };
+}
+const opened = vi.hoisted(() => [] as Opened[]);
 vi.mock("phaser", () => ({ default: { Scenes: { Events: { SHUTDOWN: "shutdown" } } } }));
-vi.mock("./overlay/overlay-scene.js", () => ({ OverlayScene: class {} }));
-// The box reads `startConfirms` once, in `begin`: with it, Start answers yes from anywhere.
-vi.mock("./overlay/confirm-scene.js", () => ({
-  ConfirmScene: class {
-    protected startConfirms = false;
-    protected begin(): void {
-      begun.push(this.startConfirms);
+vi.mock("@mc/ui", () => ({}));
+vi.mock("./overlay/overlay-scene.js", () => ({
+  OverlayScene: class {
+    protected openOverlay(options: Opened): void {
+      opened.push(options);
+    }
+    protected close(then: () => void): void {
+      then();
     }
   },
 }));
@@ -18,9 +22,13 @@ describe("the question box", () => {
   it("lets Start answer yes, except for a question that says it must not, and again for the next one", () => {
     // One scene asks every question: Phaser keeps it.
     const box = new EndTurnConfirmOverlay();
-    const question = { sentence: "?", from: "Title", onConfirm: () => {} };
+    const onConfirm = vi.fn();
+    const question = { sentence: "?", from: "Title", onConfirm };
     box.create({ ...question, startConfirms: false });
+    opened[0]!.route.onPause?.();
+    expect(onConfirm).not.toHaveBeenCalled();
     box.create(question);
-    expect(begun).toEqual([false, true]);
+    opened[1]!.route.onPause!();
+    expect(onConfirm).toHaveBeenCalledOnce();
   });
 });

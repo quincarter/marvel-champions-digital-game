@@ -1,34 +1,58 @@
 /**
  * The question on the first launch with hardware acceleration on in the Linux app: "Does the picture look right?". The
  * shell can't tell (a page runs its script behind a blank window too), so until the player says yes each launch counts
- * as a failed one, and after two the shell goes back to the safe way by itself (`src-tauri/src/graphics_mode.rs`).
+ * as a failed one, and after three the shell goes back to the safe way by itself (`src-tauri/src/graphics_mode.rs`).
  *
  * Asked over the first table, not on Title: what came out broken were the card pictures and labels on the game's
  * canvas, and Title shows none of it.
  */
 import type Phaser from "phaser";
 import { t } from "../i18n/translate.js";
-import { graphicsLookRight, readGraphicsMode, saveGraphicsMode } from "../platform/graphics-mode.js";
+import {
+  graphicsLookRight,
+  knownGraphicsMode,
+  readGraphicsMode,
+  reportPictureSeen,
+  saveGraphicsMode,
+} from "../platform/graphics-mode.js";
 import { runningInLinuxDesktopApp } from "../platform/linux-desktop.js";
+import { appRouter } from "../router/app-router.js";
 import { ALWAYS_UP_OVER_TITLE, titleIsTopScene } from "../view/sync-setup-prompt.js";
 import type { EndTurnConfirmData } from "./end-turn-confirm.js";
 import { SCENES } from "./keys.js";
+import { allInputHeld } from "./overlay/silenced-input.js";
 
 /** How long the table must have been up with nothing over it: time for its cards to be drawn and looked at. */
 const TABLE_UP_MS = 3000;
 const LOOK_EVERY_MS = 500;
 
-/** Waits for the first table with nothing over it and asks there, once a launch, when the shell says it is due. */
-export async function askAboutPictureOverTable(game: Phaser.Game): Promise<void> {
-  if (!runningInLinuxDesktopApp() || !(await readGraphicsMode())?.ask) return;
+/** Tells the shell once the player has gone from Title to another screen, and asks the question when it is due. */
+export async function watchPicture(game: Phaser.Game): Promise<void> {
+  if (!runningInLinuxDesktopApp()) return;
+  let onTitle = appRouter().current.scene === SCENES.title;
+  const stop = appRouter().onChange(({ route }) => {
+    if (onTitle && route.scene !== SCENES.title) {
+      stop();
+      reportPictureSeen();
+    }
+    onTitle = route.scene === SCENES.title;
+  });
+  if ((await readGraphicsMode())?.ask) askOverTable(game);
+}
+
+/** Waits for the first table with nothing over it, and asks there. */
+function askOverTable(game: Phaser.Game): void {
   let up = 0;
   const timer = setInterval(() => {
     const running = game.scene.getScenes(true).map((scene) => scene.sys.settings.key);
-    const clear = running.includes(SCENES.board) && titleIsTopScene(running, SCENES.board, ALWAYS_UP_OVER_TITLE);
+    // The Performance test holds the input of a table that looks clear (`scenes/performance-test.ts`).
+    const clear =
+      !allInputHeld() && running.includes(SCENES.board) && titleIsTopScene(running, SCENES.board, ALWAYS_UP_OVER_TITLE);
     up = clear ? up + LOOK_EVERY_MS : 0;
     if (up < TABLE_UP_MS) return;
     clearInterval(timer);
-    ask(game.scene.getScene(SCENES.board));
+    // Switched off in Settings since: there is nothing to keep.
+    if (knownGraphicsMode()?.ask) ask(game.scene.getScene(SCENES.board));
   }, LOOK_EVERY_MS);
 }
 
