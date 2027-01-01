@@ -210,7 +210,7 @@ describe("addSaveData: progress and online copies", () => {
         officialPrintAndPlay: true,
         freePicks: true,
         freePicksAt: 99,
-        freePicksSwitches: {},
+        freePicksSwitches: { "hero:a": { on: false, at: 5 } },
         heroIds: ["b"],
       }),
     });

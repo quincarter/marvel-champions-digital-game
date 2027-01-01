@@ -234,7 +234,7 @@ export function keepChoices(merged: string, mine: string): string {
   return JSON.stringify(out);
 }
 
-/** A file's `mc-unlocks` for a device that has none: its Free picks would close what was earned here (#1833). */
+/** A file's `mc-unlocks` without its Free picks: joined, what it has switched off would close what is open here (#1833). */
 function withoutFreePicks(theirs: string): string {
   const out = jsonObject(theirs);
   if (!out) return theirs;
@@ -276,8 +276,11 @@ function joined(key: string, mine: string | null, theirs: string): string | null
   if (key === SEAT_BEACON_KEY) return null;
   const merge = mergerFor(`ls:${key}`);
   if (!merge) return null;
-  if (mine === null) return key === "mc-unlocks" ? withoutFreePicks(theirs) : theirs;
-  if (key === "mc-unlocks") return keepChoices(merge(mine, theirs), mine);
+  if (key === "mc-unlocks") {
+    const file = withoutFreePicks(theirs);
+    return mine === null ? file : keepChoices(merge(mine, file), mine);
+  }
+  if (mine === null) return theirs;
   return merge(mine, theirs);
 }
 

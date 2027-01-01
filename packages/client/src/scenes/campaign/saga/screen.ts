@@ -111,7 +111,7 @@ export function startSagaScreen(
       identityNameOf,
       waveLockOf: (campaignId) => unlocked.campaignLock(campaignId),
       openedByHandOf: (campaignId) => unlocked.campaignManual(campaignId),
-      closedOf: (campaignId) => unlocked.switchesDecide && unlocked.campaignLock(campaignId) !== null,
+      closedOf: (campaignId) => unlocked.campaignClosed(campaignId),
     });
     copiesOfRead.set(
       rows,

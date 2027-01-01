@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   opens: false,
   winsUnlock: true,
   wonTrors: true,
+  closed: false,
   wonExpert: false,
   runAsked: [] as unknown[],
   momentAsked: [] as unknown[][],
@@ -45,6 +46,7 @@ vi.mock("../../../progression/progression.js", () => ({
     return { points: 60, earned: [], nearest: [], playedMs: 60_000 };
   },
   unlocks: () => ({
+    campaignClosed: () => h.closed,
     progress: { wonCampaignIds: h.wonTrors ? ["trors"] : [], wonExpertCampaignIds: h.wonExpert ? ["trors"] : [] },
   }),
 }));
@@ -83,6 +85,7 @@ afterEach(() => {
   h.opens = false;
   h.winsUnlock = true;
   h.wonTrors = true;
+  h.closed = false;
   h.wonExpert = false;
   h.runAsked.length = 0;
   h.momentAsked.length = 0;
@@ -219,6 +222,14 @@ describe("the Finale screen", () => {
     one.press({ type: "primary" });
     await flush();
     expect(h.requests.at(-1)).toEqual({ key: "CampaignBriefing", data: { id: "trors", expert: true } });
+    // Switched off under Free picks (#1833): no new run of it starts here.
+    h.closed = true;
+    const off = open();
+    await off.loaded();
+    off.press({ type: "primary" });
+    await flush();
+    expect(h.requests.at(-1)?.key).toBe(SCENES.campaignSaga);
+    h.closed = false;
     h.alreadyExpert = true;
     const two = open();
     await two.loaded();

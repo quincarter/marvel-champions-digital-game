@@ -51,6 +51,7 @@ describe("the entry points appear exactly when a Civil War scenario is in the po
 
     const withCw = [shelf("core", [rhino]), shelf("scw", [civil as typeof rhino, rhino])];
     expect(builderTileShelfOf(withCw)).toBe("scw");
+    expect(shelvesWithBuilderTile(withCw, () => false)).toEqual(withCw);
     const shelves = shelvesWithBuilderTile(withCw);
     expect(shelves[0]!.items).toEqual([rhino]);
     expect(shelves[1]!.items[0]).toBe(BUILDER_TILE);

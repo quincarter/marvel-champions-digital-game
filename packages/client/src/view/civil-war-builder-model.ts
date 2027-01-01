@@ -839,7 +839,11 @@ function rolledLeaderOf(draft: SetupDraft, offer: PlayableScenarioOffer, ctx: Bu
   if (!isOpen || all.every((l) => isOpen(l.id))) return {};
   const mySide = ctx.pins?.side ? sideOfLeader(offer, draft.scenarioId) : null;
   const open = all.filter((l) => isOpen(l.id) && (mySide === null || l.side === mySide));
-  return { leaderId: open[Math.abs(draft.seed) % open.length]?.id ?? draft.scenarioId };
+  // Mixed first: each press only adds one to the seed, which would walk the leaders in order.
+  let mixed = Math.imul(draft.seed ^ (draft.seed >>> 15), 0x2c1b3c6d);
+  mixed = Math.imul(mixed ^ (mixed >>> 12), 0x297a2d39);
+  mixed = (mixed ^ (mixed >>> 15)) >>> 0;
+  return { leaderId: open[mixed % open.length]?.id ?? draft.scenarioId };
 }
 
 /** Applies one action string. Unknown or refused actions return the same draft object. */

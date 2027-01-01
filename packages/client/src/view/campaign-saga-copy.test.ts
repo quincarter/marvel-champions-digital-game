@@ -69,6 +69,8 @@ describe("the Saga's words", () => {
     expect(ctaOf(row, 0)).toMatchObject({ action: "reread", enabled: true });
     expect(altsOf(row, false).map((alt) => alt.action)).toEqual(["unlock"]);
     expect(featuredCopyOf(row).foot).toBe("Switched off. Unlock it here for free.");
+    // A run under way can be finished, not started over.
+    expect(altsOf({ ...rowsOf([summary()])[0]!, closed: true }, false).map((alt) => alt.action)).toEqual(["dossier"]);
   });
 
   test("reads in Spanish where the language is Spanish", () => {

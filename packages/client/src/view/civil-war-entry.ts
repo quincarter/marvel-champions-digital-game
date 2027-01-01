@@ -67,12 +67,17 @@ export function builderTileShelfOf(
   return shelves.find((shelf) => shelf.items.some((s) => isCivilWarScenario(s, offerFor)))?.id ?? null;
 }
 
-/** The shelves with the "Build your own" tile at the head of the Civil War shelf. Every other shelf is untouched. */
+/**
+ * The shelves with the "Build your own" tile at the head of the Civil War shelf, once a leader on it is unlocked
+ * (`isOpen`): before, there is nothing to build with. Every other shelf is untouched.
+ */
 export function shelvesWithBuilderTile(
   shelves: readonly Shelf<Scenario>[],
+  isOpen: LeaderOpen = () => true,
   offerFor: OfferLookup = defaultOffer,
 ): readonly Shelf<RosterEntry>[] {
-  const tileShelf = builderTileShelfOf(shelves, offerFor);
+  const open = shelves.map((shelf) => ({ ...shelf, items: shelf.items.filter((s) => isOpen(s.id as string)) }));
+  const tileShelf = builderTileShelfOf(open, offerFor);
   return shelves.map((shelf) => (shelf.id === tileShelf ? { ...shelf, items: [BUILDER_TILE, ...shelf.items] } : shelf));
 }
 

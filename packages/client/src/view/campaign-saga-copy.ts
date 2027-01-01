@@ -174,8 +174,11 @@ export function altsOf(row: SagaVolumeRow, confirming: boolean): readonly SagaAl
     ];
   }
   if (row.status === "live") {
+    const dossier: SagaAlt = { action: "dossier", label: t("saga.alt.dossier"), enabled: row.hasDefinition };
+    // Switched off: the run under way may be finished, not begun again.
+    if (row.closed) return [dossier];
     return [
-      { action: "dossier", label: t("saga.alt.dossier"), enabled: row.hasDefinition },
+      dossier,
       { action: "startOver", label: confirming ? t("saga.alt.confirm") : t("saga.alt.startOver"), enabled: true },
     ];
   }

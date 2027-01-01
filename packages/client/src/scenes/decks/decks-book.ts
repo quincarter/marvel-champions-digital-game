@@ -5,7 +5,7 @@
  */
 import { currentDeckLifts } from "../../packs/deck-availability.js";
 import type { AnyCard, Deck, HeroIdentityCard } from "@mc/content";
-import { communityDeckGateNow, heroHiddenNow, onlyMyPacks } from "../../progression/my-packs.js";
+import { heroHiddenNow, onlyMyPacks } from "../../progression/my-packs.js";
 import { communityDecks } from "@mc/cards";
 import {
   POOL_VERSION,
@@ -179,7 +179,7 @@ export class DecksBook {
           pool: currentPool(),
           poolVersion: POOL_VERSION,
           deps: currentDeps(),
-          gate: communityDeckGateNow(),
+          gate,
           optionOf: (deck) => this.optionOf(deck),
         }),
       };

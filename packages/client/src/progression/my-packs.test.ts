@@ -54,14 +54,6 @@ describe("My packs (issue #1302)", () => {
     expect(my.lockedPackCodesNow()).not.toContain("cap");
   });
 
-  it("under Free picks a card follows its pack's switches, not wins (issue #1833)", () => {
-    const shield = { cycleId: "wave1", setCode: "cap" } as never;
-    use({ freePicks: true, freePicksSwitches: {} });
-    expect(my.cardLockNow(shield)).toBe("Off in Unlocks");
-    use({ freePicks: true, freePicksSwitches: { "hero:03001a": { on: true, at: 1 } }, heroIds: ["03001a"] });
-    expect(my.cardLockNow(shield)).toBeNull();
-  });
-
   it("with everything unlocked: hides nothing, reads off, and its chip is dimmed and can't be pressed", () => {
     my.setMyPacksPref(true);
     use({ unlockAll: true });

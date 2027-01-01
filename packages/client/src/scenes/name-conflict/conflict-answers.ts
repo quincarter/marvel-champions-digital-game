@@ -7,7 +7,7 @@
 import type { AnyCard, Deck, HeroIdentityCard } from "@mc/content";
 import { unscriptedCards, type TableRules } from "@mc/engine";
 import { currentCardsById, currentDeps, currentPool } from "../../content/pool.js";
-import { cardLockNow } from "../../progression/my-packs.js";
+import { unlocks } from "../../progression/progression.js";
 import {
   applyDeckSwaps,
   nameConflictsOf,
@@ -185,7 +185,7 @@ export class ConflictAnswers {
       pool: currentPool(),
       ...(this.#data.tableRules ? { tableRules: this.#data.tableRules } : {}),
       // The packs the player has open: with everything unlocked (`?unlock=all`) this is every card.
-      isUnlocked: (card) => cardLockNow(card) === null,
+      isUnlocked: (card) => unlocks().waveLock(card.cycleId as string | undefined) === null,
       isPlayable: playable,
     });
   }

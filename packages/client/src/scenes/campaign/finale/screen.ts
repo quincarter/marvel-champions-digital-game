@@ -90,6 +90,8 @@ export function startFinaleScreen(
     host.draw();
   };
 
+  const closed = (): boolean => record !== null && unlocks().campaignClosed(record.campaignId as string);
+
   const expert = (): void => {
     if (!record) return;
     const target = campaignStartTarget(record.campaignId as string, true);
@@ -108,7 +110,7 @@ export function startFinaleScreen(
       void host.navigate(() => requestScreenAsync(scene, SCENES.campaignUnlocks, data));
       return;
     }
-    if (view.alreadyExpert) return saga();
+    if (view.alreadyExpert || closed()) return saga();
     expert();
   };
 
@@ -178,6 +180,7 @@ export function startFinaleScreen(
         status,
         glyphs: { primary: hints.glyph("confirm") },
         splash,
+        closed: closed(),
         runProgress: runAdded,
         moment: record && !status ? runMomentOf(record, lastNodeId, leases) : null,
       });

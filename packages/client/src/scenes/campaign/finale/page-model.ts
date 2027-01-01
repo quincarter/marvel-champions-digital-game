@@ -37,6 +37,8 @@ export interface FinalePageInput {
   readonly glyphs: { readonly primary: HintGlyph | null };
   /** Finishing this box opened something the unlock splash shows (#1524): the big button plays it. */
   readonly splash: boolean;
+  /** Switched off under Free picks (#1833): no Expert campaign is offered, the big button goes back to the Saga. */
+  readonly closed?: boolean;
   /** What the run added to progress (#1525), or null until it is measured (or when measuring failed). */
   readonly runProgress: RunProgress | null;
   /** The box's signature moment of the last win (#1682), already built. */
@@ -137,6 +139,7 @@ export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
       heroes,
     };
   }
+  const noExpert = view.alreadyExpert || input.closed === true;
   // "Issues" is universal (every box has a node count); every other stat is this box's own `finale.stats` declaration.
   return {
     phone: frame.phone,
@@ -150,17 +153,17 @@ export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
       primary: {
         label: input.splash
           ? t("finale.primary.unlocks")
-          : view.alreadyExpert
+          : noExpert
             ? t("finale.primary.saga")
             : t("finale.primary.expert"),
         glyph: input.glyphs.primary,
       },
       reread: spread ? t("finale.rereadAll") : t("finale.reread"),
       // With the splash on the big button, the Expert campaign it used to start moves beside Reread (#1524).
-      expert: input.splash && !view.alreadyExpert ? t("finale.expert") : null,
+      expert: input.splash && !noExpert ? t("finale.expert") : null,
       // One menu back, to the campaign list (#1521): the big button does it once Expert is already open, unless it
       // plays the unlock splash.
-      back: view.alreadyExpert && !input.splash ? null : t("finale.back"),
+      back: noExpert && !input.splash ? null : t("finale.back"),
     },
     run: finaleRunModelOf({
       record,

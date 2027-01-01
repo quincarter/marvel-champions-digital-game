@@ -527,11 +527,24 @@ describe("Free picks: only the switches open and close things (issue #1833)", ()
     ...UNLOCK_CAMPAIGNS.filter((c) => u.campaignLock(c.campaignId) === null).map((c) => c.campaignId),
   ];
 
+  const openWaves = (u: Unlocks) => UNLOCK_WAVES.filter((w) => u.waveLock(w.cycleId) === null).map((w) => w.cycleId);
+
+  it("opens what has no switch with the wave's first switch, never by a win", () => {
+    const won1 = won(["rhino"], withEarnedSwitches(won([], freePicks)));
+    const wave = heroCycleOf(cap)!;
+    expect(won1.waveLock(wave, "en")).toBe("Off in Unlocks");
+    const opened = won([], unlockByHand(won1, { kind: "hero", identityCardId: cap }));
+    expect(opened.waveLock(wave)).toBeNull();
+    expect(won([], relock(opened.prefs, { kind: "hero", identityCardId: cap })).waveLock(wave)).not.toBeNull();
+  });
+
   it("turning it on closes nothing: what play and hand-opened campaigns had opened stays open", () => {
     const before = won(["rhino", "crossbones"], { ...freePicks, campaignIds: ["gmw"] }, ["trors"]);
     const after = won(["rhino", "crossbones"], withEarnedSwitches(before), ["trors"]);
     expect(after.switchesDecide).toBe(true);
     expect(openIds(after)).toEqual(openIds(before));
+    // Nor what has no switch: a wave's modular sets and box guides, and the community decks with its cards.
+    expect(openWaves(after)).toEqual(expect.arrayContaining(openWaves(before)));
     expect(withEarnedSwitches(after)).toBe(after.prefs);
   });
 

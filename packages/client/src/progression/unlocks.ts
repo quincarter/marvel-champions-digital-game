@@ -490,6 +490,9 @@ const PACK_CYCLES: ReadonlyMap<string, string> = new Map(POOL_HERO_SHELF_PACKS.m
 export const scenarioCycleOf = (scenario: Pick<Scenario, "packCode">): string | undefined =>
   PACK_CYCLES.get(scenario.packCode as string);
 
+/** Each pool scenario's wave, by scenario id. */
+const POOL_SCENARIO_CYCLES = new Map(POOL_SCENARIOS.map((s) => [s.id as string, scenarioCycleOf(s)]));
+
 /** The wave a hero belongs to, by its identity card. */
 export const heroCycleOf = (identityCardId: string): string | undefined =>
   CARDS_BY_ID.get(identityCardId)?.cycleId as string | undefined;
@@ -656,6 +659,9 @@ export class Unlocks {
   readonly #waves: ReadonlyMap<string, WaveStatus>;
   readonly #won: ReadonlySet<string>;
 
+  /** The waves with something switched on under Free picks (`#switchedOnWaves`); null while play opens waves. */
+  readonly #switchedOn: ReadonlySet<string | undefined> | null;
+
   constructor(input: UnlocksInput) {
     this.progress = input.progress;
     this.prefs = input.prefs;
@@ -664,13 +670,17 @@ export class Unlocks {
     const won = new Set(input.progress.wonScenarioIds);
     this.#won = won;
     const completed = new Set(input.progress.wonCampaignIds);
+    this.#switchedOn = this.switchesDecide ? this.#switchedOnWaves() : null;
+    const byHand = this.#switchedOn;
     this.#waves = new Map(
       UNLOCK_WAVES.map((wave): [string, WaveStatus] => {
         const gate = wave.gate;
         const earned =
           gate === null ||
           (gate.kind === "scenarioWin" ? gate.scenarioIds.some((id) => won.has(id)) : completed.has(gate.campaignId));
-        const unlocked = earned || this.everything;
+        // Under Free picks a win opens no wave: whatever has no switch (modular sets, box guides, a community deck's
+        // cards) is open while anything in its wave is switched on, so what was earned stays open (#1833).
+        const unlocked = this.everything || (byHand && gate ? byHand.has(wave.cycleId) : earned);
         return [
           wave.cycleId,
           {
@@ -682,8 +692,9 @@ export class Unlocks {
               return this.lockReasonIn(artLanguageNow());
             },
             lockReasonIn(lang: CardLanguage) {
-              return unlocked || !gate
-                ? null
+              if (unlocked || !gate) return null;
+              return byHand
+                ? t("unlock.switchedOffShort", undefined, lang)
                 : t("unlock.toUnlock", { hint: gateHintOf(gate, lang), name: localName(wave.name, lang) }, lang);
             },
           },
@@ -710,6 +721,21 @@ export class Unlocks {
   /** Whether Free picks has `key`'s switch on or off; undefined when it has none of its own (or Free picks is off). */
   #switchOf(key: string): boolean | undefined {
     return this.freePicks ? this.prefs.freePicksSwitches?.[key]?.on : undefined;
+  }
+
+  /** The waves of everything that is switched on. */
+  #switchedOnWaves(): ReadonlySet<string | undefined> {
+    const { heroIds, campaignIds, scenarioIds, freePicksSwitches = {} } = this.prefs;
+    const listed = [...heroIds.map(heroKey), ...campaignIds.map(campaignKey), ...scenarioIds.map(scenarioKey)];
+    const pressed = Object.keys(freePicksSwitches).filter((key) => freePicksSwitches[key]!.on);
+    const waves = new Set<string | undefined>();
+    for (const key of [...listed.filter((one) => freePicksSwitches[one]?.on !== false), ...pressed]) {
+      const id = key.slice(key.indexOf(":") + 1);
+      if (key === heroKey(id)) waves.add(heroCycleOf(id));
+      else if (key === campaignKey(id)) waves.add(waveOfCampaign(id)?.cycleId);
+      else waves.add(POOL_SCENARIO_CYCLES.get(id));
+    }
+    return waves;
   }
 
   /** Everything is open, by the setting or the dev param. */
@@ -867,6 +893,12 @@ export class Unlocks {
     );
   }
 
+  /** `heroLock` in few words, for a one-line tile, where only the hero's own switch opens it; null otherwise. */
+  heroLockShort(identityCardId: string): string | null {
+    if (!this.switchesDecide || isCustomCardCode(identityCardId) || this.heroLock(identityCardId) === null) return null;
+    return t("unlock.switchedOffShort");
+  }
+
   /** `heroLock` for a deck: only a preconstructed deck is ever locked; an imported or built deck always seats. */
   deckLock(
     deck: { readonly identityCardId: string; readonly source: { readonly kind: string } },
@@ -896,6 +928,11 @@ export class Unlocks {
     const wave = waveOfCampaign(campaignId);
     if (wave && !this.campaignOpenByPlay(campaignId) && this.switchesDecide) return this.#switchLock(lang);
     return wave ? this.waveLock(wave.cycleId, lang) : null;
+  }
+
+  /** The campaign's Free picks switch is off: no run of it may be started, one already finished included (#1833). */
+  campaignClosed(campaignId: string): boolean {
+    return this.switchesDecide && this.campaignLock(campaignId) !== null;
   }
 
   /** Whether the player has the points `target` costs. Spending never takes the total below zero. */
