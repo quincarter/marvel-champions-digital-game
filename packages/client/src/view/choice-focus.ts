@@ -21,6 +21,8 @@ export type ChoiceFocusTarget =
   | { readonly kind: "decline" }
   /** "Show the choices" on a collapsed decision: it opens the full sheet and answers nothing. */
   | { readonly kind: "reopen" }
+  /** A control of the banner a decision steps aside to while the table is looked over: back, move, or one seat's side. */
+  | { readonly kind: "peek"; readonly control: string }
   /** The privacy cover over a look-at's cards in a hot-seat game (`view/look-at-choice.ts`, Q74). */
   | { readonly kind: "reveal" }
   /** One control of a whole-number report's stepper (`view/report-fact-entry.ts`): "minus", "plus" or "set:<n>". */
@@ -182,7 +184,9 @@ export const choiceFocusKey = (target: ChoiceFocusTarget): string =>
     ? `option:${target.optionId}`
     : target.kind === "report"
       ? `report:${target.control}`
-      : target.kind;
+      : target.kind === "peek"
+        ? target.control
+        : target.kind;
 
 /** True when two targets name the same thing, so focus survives a rebuild — and a card moving between rows. */
 export const sameChoiceTarget = (a: ChoiceFocusTarget | null, b: ChoiceFocusTarget | null): boolean =>

@@ -319,6 +319,12 @@ test("a held View opens the log over a decision, and a tap of it is still Peek a
   await settle(page);
   expect(await logOpen(), "a held View opens the log over a decision").toBe(true);
   expect(await sheetRect(page, "peek-back")).toBeTruthy();
+  // A is the log's here: it opens the marked card, and answers nothing.
+  await padTap(page, PAD.a);
+  await expect.poll(() => activeScenes(page), { message: "A opens the marked name" }).toContain("InspectOverlay");
+  await padTap(page, PAD.b);
+  await expect.poll(() => activeScenes(page)).not.toContain("InspectOverlay");
+  await settle(page);
   // Held again: the log shuts and the decision is back.
   await padHold(page, PAD.view);
   await page.waitForTimeout(700);

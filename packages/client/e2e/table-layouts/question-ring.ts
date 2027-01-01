@@ -128,6 +128,29 @@ export function questionRingTests(layout: Layout): void {
     expect(await onBoard(page)).toEqual({ at: expect.stringMatching(/^card:/), ring: true });
   });
 
+  test("looking at the table, a controller's ring is on the way back, and A never answers unseen", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await open(page, layout, "asked-box&pick=response");
+    await waitFor(async () => (await asked(page)).ring || null, "the ring, with nothing pressed", 60_000);
+    await padTap(page, PAD.view);
+    await settle(page);
+    expect(await asked(page)).toEqual({ at: "peek-back", ring: true });
+    expect((await onBoard(page)).ring, "one ring on the screen").toBe(false);
+    await shot(page, layout, "ring-peek");
+    await padTap(page, PAD.left);
+    expect((await asked(page)).at, "Move is a stop too").toBe("peek-move");
+    await padTap(page, PAD.a);
+    await settle(page);
+    expect((await asked(page)).at, "the banner moved, and is still up").toBe("peek-move");
+    await padTap(page, PAD.right);
+    await padTap(page, PAD.a);
+    await settle(page);
+    expect(await asked(page), "the question, with its ring").toEqual({ at: "confirm", ring: true });
+    expect(await pending(page), "nothing was answered").toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   tableRingTests(layout);
 }
 

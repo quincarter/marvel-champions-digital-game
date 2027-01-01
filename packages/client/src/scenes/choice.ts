@@ -510,6 +510,9 @@ export class ChoiceOverlay extends Phaser.Scene {
   #idleSince: number | null = null;
   /** The decision whose sheet stepped aside for PEEK AT TABLE's banner (`view/choice-peek.ts`); a new one shows its sheet. */
   #peekingAt: string | null = null;
+  /** What each of the peek banner's stops does, and what the ring was on as the sheet stepped aside. */
+  readonly #peekPresses = new Map<string, () => void>();
+  #focusBeforePeek: ChoiceFocusTarget | null = null;
   /**
    * The title the hand held large gave this decision, for its peek banner; null where the popup asked it, and for the
    * end-of-turn discard, whose panel counts and whose banner names the hand size.
@@ -1287,6 +1290,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         : [...initialChoiceSelection(choice, undoesCost)];
       this.#focus = isBreakChoice(choice) ? { kind: "confirm" } : null;
       this.#focusOpenedAt = null;
+      this.#focusBeforePeek = null;
       this.#breakManual = false;
       this.#pairing = beginPairing(choice);
       this.#pairCard = null;
@@ -3622,8 +3626,17 @@ export class ChoiceOverlay extends Phaser.Scene {
         onClick: back,
       }),
     );
-    this.#focusRects.set("peek-move", layout.move);
-    this.#focusRects.set("peek-back", layout.back);
+    // The banner's stops alone: the question's own are out of sight, and no key or button may answer it unseen.
+    if (this.#focus && this.#focus.kind !== "peek") this.#focusBeforePeek = this.#focus;
+    this.#route = [];
+    this.#peekPresses.clear();
+    const stop = (control: string, rect: Rect, press: () => void): void => {
+      this.#route = [...this.#route, { kind: "peek", control }];
+      this.#peekPresses.set(control, press);
+      this.#focusRects.set(control, rect);
+    };
+    stop("peek-back", layout.back, back);
+    stop("peek-move", layout.move, move);
     seats.forEach((seat, index) => {
       const rect = layout.seats[index];
       if (!rect) return;
@@ -3639,8 +3652,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         onClick: look,
       });
       this.#buttons.push(button);
-      const key = `peek-seat:${seat.playerId}`;
-      this.#focusRects.set(key, rect);
+      stop(`peek-seat:${seat.playerId}`, rect, look);
       this.#registerSeatPick(rect, index, seat.slot, look);
     });
     if (__MC_TEST_HOOKS__) {
@@ -3654,6 +3666,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       };
     }
     this.#motion.enter(this, { scrim: [], panels: this.children.list.slice(panelsFrom) });
+    this.#drawFocusRing();
   }
 
   #drawPairSheet(area: Rect, game: GameState, pairing: PairingState, canDecline: boolean): void {
@@ -6149,8 +6162,9 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   /** Draws the ring, first bringing a card scrolled out of the options area into view. */
-  #ringFocus(): void {
-    if (this.#askedAt && this.#focus) {
+  #ringFocus(opening = false): void {
+    // A question is read from its start: only a step to its last answer brings the end of its words in.
+    if (!opening && this.#askedAt && this.#focus) {
       const asker = choiceFocusKey({ kind: "option", optionId: HELD_SOURCE_STOP });
       const end = endShownWith(this.#route.map(choiceFocusKey), choiceFocusKey(this.#focus), asker);
       if (end) this.#optionRegion?.scrollByPx(end === "top" ? -Infinity : Infinity);
@@ -6166,6 +6180,10 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   /** Enter on the focused control means exactly what a tap on it means — including nothing, for a Confirm that isn't ready. */
   #activate(choice: PendingChoice, byKey = false): void {
+    if (this.#focus?.kind === "peek") {
+      this.#peekPresses.get(this.#focus.control)?.();
+      return;
+    }
     // With nothing focused, Enter / A presses the primary commit when it is ready (`view/primary-activation.ts`),
     // which is what the glyph on that button promises; with a control focused it presses that control.
     const target = activationTarget(
@@ -6365,14 +6383,26 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   /**
    * Where the ring goes with nothing focused. A question asked on the table takes the table's ring away, so with a
-   * controller in use it has one of its own from the start. Anywhere else, and for a mouse, there is none until a press.
+   * controller in use it has one of its own from the start, and so does the banner it steps aside to, unless the log is
+   * open beside that, whose card names have the presses (`peekLogPress`). Anywhere else, and for a mouse, there is none
+   * until a press. Back from a peek, the keyboard's ring is where it was.
    */
   #openFocus(): ChoiceFocusTarget | null {
     this.#focusOpenedAt = null;
+    const pad = inputDevice().mode === "pad";
+    const [first] = this.#route;
+    if (first?.kind === "peek") {
+      if (!pad || this.#boardScene()?.tableLogOpen()) return null;
+      this.#focusOpenedAt = Date.now();
+      return first;
+    }
+    const before = this.#focusBeforePeek;
+    this.#focusBeforePeek = null;
+    if (!pad && this.#route.some((target) => sameChoiceTarget(target, before))) return before;
     const { game } = this.#sessionState();
     const pending = game?.pendingChoice;
     const onTable = this.#onTable !== null || this.#question.up();
-    if (!pending || !onTable || this.#motion.leaving || inputDevice().mode !== "pad") return null;
+    if (!pending || !onTable || this.#motion.leaving || !pad) return null;
     const own = this.#route.find((target) => sameChoiceTarget(target, this.#openingStop));
     const shown = shownChoiceOf(pending, game);
     const ready = this.#primaryKey() !== null && this.#canCommit(shown);
@@ -6382,7 +6412,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#focusOpenedAt = Date.now();
     // An answer scrolled out of view is brought in, as a step onto it does, once this draw is done.
     this.events.once(Phaser.Scenes.Events.UPDATE, () => {
-      if (this.#focusOpenedAt !== null) this.#ringFocus();
+      if (this.#focusOpenedAt !== null) this.#ringFocus(true);
     });
     return opened;
   }

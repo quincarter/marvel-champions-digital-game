@@ -1173,7 +1173,14 @@ export class BoardScene extends Phaser.Scene {
     )
       this.#draw();
     // A decision stepped aside for the open log, or came back: the log makes room for its banner, or has the screen.
-    if (this.#model && this.#logOpen && choicePeeking() !== this.#drawnPeeking) this.#draw();
+    if (this.#model && choicePeeking() !== this.#drawnPeeking) {
+      if (this.#logOpen) this.#draw();
+      else {
+        // The banner has the keys and the pad: the table's ring goes while it is up.
+        this.#drawnPeeking = choicePeeking();
+        this.#drawFocusRing();
+      }
+    }
     this.#swap.update();
     this.#motion.loose.tick();
     this.#aim?.tick();
@@ -5213,7 +5220,7 @@ export class BoardScene extends Phaser.Scene {
         // A replay's discard pile opens to read, as its click does; the read-only controller holds every other stop back.
         else if (this.#replay && this.#focus?.kind === "discard" && !this.#logFocused) this.#openMyDiscard();
         else if (this.#focus && !this.#logFocused) {
-          // The A that raised a question or answered it, doubled. A pad's alone: a turn played by keys runs faster.
+          // A doubled A is not for a stop the ring has moved to by itself. A pad's alone: a turn by keys runs faster.
           if (
             !this.#news.swallows(this.#focus, this.time.now) &&
             !(source !== "key" && this.#questionRing.swallows(this.#focus, Date.now()))
@@ -7410,7 +7417,8 @@ export class BoardScene extends Phaser.Scene {
   #followQuestion(): void {
     const asking = this.#controller.selection.kind !== "idle";
     const back = this.#questionRing.follow(asking, { focus: this.#focus, resting: this.#handResting }, Date.now());
-    if (!back) return;
+    // On one of a card's several payment tiles (Support Staff) the player has gone on to that card: it stays there.
+    if (!back || (this.#focus?.kind === "bar" && this.#barStopCard !== null)) return;
     this.#focus = back.focus;
     this.#handResting = back.resting;
   }
@@ -7505,7 +7513,8 @@ export class BoardScene extends Phaser.Scene {
   /**
    * Where the ring goes when the stop it was on (`from`) is gone: to an answer of the question now open (paying, an
    * attacker to choose), or for a controller, which has nothing else to point with, to a card once the table is idle
-   * again. A mouse counts as the keyboard's side: with nothing focused there is no ring until the first key.
+   * again. A mouse counts as the keyboard's side: its ring, there from the turn's start, moves too, as it does onto
+   * an enemy to pick; with nothing focused there is none until the first key.
    */
   #focusInstead(from: FocusTarget | null): FocusTarget | null {
     const { mode } = inputDevice();
@@ -7544,7 +7553,9 @@ export class BoardScene extends Phaser.Scene {
     // The decision's controller is on the log's names: the table's ring and its legend ("E Inspect") would promise a press
     // the log takes. The table's focus is kept for when the decision is answered.
     // A decision asked on this table has the keys and its own ring on what it offers.
+    // So has one that stepped aside to its banner.
     if (this.#focusRegion !== "board" || logRing || this.#decisionLogCue || this.#askShown !== null) return null;
+    if (choicePeeking()) return null;
     if (this.#dockHasFocus()) return null;
     // A new cost prompt (the next answer a compound cost owes) starts on the bar's first stop, not the last one's.
     const promptSerial = this.#controller.costPromptSerial();
