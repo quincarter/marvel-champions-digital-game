@@ -11,7 +11,8 @@ import { gameDeps } from "../../../content/game-deps.js";
 import { t, tPlural } from "../../../i18n/translate.js";
 import { loadedPacks } from "../../../packs/pack-registry.js";
 import { appSession } from "../../../session.js";
-import { accent, signal, status, surface, typeRole } from "../../../tokens.js";
+import { accent, signal, statusInk, surface, typeRole } from "../../../tokens.js";
+import { paintStatusBox } from "../../../ui/status-paint.js";
 import { skin, textStyle } from "../../../ui/theme.js";
 import { fitText, hatchRect } from "../../../ui/widgets.js";
 import { pipLabel, type BoardModel, type SeatRow } from "../../../view/board-model.js";
@@ -588,11 +589,10 @@ function drawPips(ctx: BoardDrawContext, at: Rect, seat: SeatRow): void {
   seat.statuses.forEach(({ status: name, count }, index) => {
     const x = at.x + (at.width - total) / 2 + index * (size + 2);
     const g = ctx.scene.add.graphics();
-    g.fillStyle(status[name].hex, 1).fillRect(x, at.y, size, size);
-    g.lineStyle(2, surface.inkOnHue.hex, 1).strokeRect(x, at.y, size, size);
+    paintStatusBox(g, { x, y: at.y, width: size, height: size }, name, { edge: surface.inkOnHue.hex, width: 2 });
     ctx.scene.add
       .text(x + size / 2, at.y + size / 2, pipLabel({ status: name, count }), {
-        ...textStyle(typeRole.statSmall, name === "confused" ? surface.paper.hex : surface.inkOnHue.hex),
+        ...textStyle(typeRole.statSmall, statusInk[name]),
         fontSize: "11px",
       })
       .setOrigin(0.5);

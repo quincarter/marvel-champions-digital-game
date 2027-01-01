@@ -40,7 +40,18 @@ import {
   turnedRect,
   type ThumbLayout,
 } from "../../view/attachment-thumbs.js";
-import { accent, font, ink, signal, status as statusTokens, statusInk, surface, typeRole } from "../../tokens.js";
+import {
+  accent,
+  font,
+  ink,
+  signal,
+  status as statusTokens,
+  statusInk,
+  statusTrim,
+  surface,
+  typeRole,
+} from "../../tokens.js";
+import { paintStatusBox } from "../../ui/status-paint.js";
 import { textStyle } from "../../ui/theme.js";
 import {
   McHpPlate,
@@ -1554,11 +1565,15 @@ export function drawDefeatFlash(scene: Phaser.Scene, rect: Rect, flash: DefeatFl
 export function drawStatusClearFlash(scene: Phaser.Scene, rect: Rect, flash: StatusClearFlashState | null): void {
   if (!flash) return;
   const hue = statusTokens[flash.status].hex;
+  const trim = statusTrim[flash.status];
   const g = scene.add.graphics();
   const paint = (strength: number): void => {
     g.clear();
     g.fillStyle(hue, 0.28 * strength).fillRect(rect.x, rect.y, rect.width, rect.height);
-    g.lineStyle(5, hue, strength).strokeRect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
+    // A two-color card (Weakened, Empowered) flashes both, so the border shows on a light table and on a dark one.
+    g.lineStyle(trim ? 7 : 5, hue, strength).strokeRect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
+    if (trim)
+      g.lineStyle(2.5, trim.color, strength).strokeRect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
   };
   // Two pulses that fade: |cos| over two half-turns, scaled down as the flash runs out.
   const strengthAt = (progress: number): number => Math.abs(Math.cos(progress * Math.PI * 2)) * (1 - progress);
@@ -1736,8 +1751,7 @@ function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel
     const pip = place(width);
     const firstDrawn = scene.children.list.length;
     const pg = scene.add.graphics();
-    pg.fillStyle(statusTokens[status].hex, dim).fillRect(pip.x, pip.y, pip.width, pip.height);
-    pg.lineStyle(small ? 2 : 2.5, surface.inkOnHue.hex, dim).strokeRect(pip.x, pip.y, pip.width, pip.height);
+    paintStatusBox(pg, pip, status, { edge: surface.inkOnHue.hex, width: small ? 2 : 2.5, alpha: dim });
     scene.add
       .text(pip.x + pip.width / 2, pip.y + pip.height / 2, label, {
         ...textStyle(typeRole.statSmall, STATUS_TEXT[status], dim),
@@ -1975,8 +1989,11 @@ function drawStatusTags(
     const width = Math.ceil(caption.width) + pad * 2;
     place(width);
     const tag = scene.add.graphics();
-    tag.fillStyle(statusTokens[status].hex, dim).fillRect(cursor, row, width, height);
-    tag.lineStyle(2, surface.ink.hex, dim).strokeRect(cursor, row, width, height);
+    paintStatusBox(tag, { x: cursor, y: row, width, height }, status, {
+      edge: surface.ink.hex,
+      width: 2,
+      alpha: dim,
+    });
     caption.setPosition(cursor + pad, row + height / 2 + 1);
     scene.children.bringToTop(caption);
 

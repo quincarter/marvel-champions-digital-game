@@ -25,12 +25,14 @@ import {
   isOwnedEncounterCard,
   maxHitPoints,
   playerCardOwnerOf,
+  STATUS_NAMES,
   tuckLimitOf,
   type EngineDeps,
   type GameEvent,
   type GameState,
   type InstanceId,
   type PlayerId,
+  type StatusName,
 } from "@mc/engine";
 import { gameEncounterSetName } from "../content/game-deps.js";
 import { GAUNTLET_CARD, STONES } from "./scenery/gauntlet.js";
@@ -132,11 +134,11 @@ const faceUp = (state: GameState, id: InstanceId): string =>
 /** A line that opens with a card named only as far as the table may see it ("a facedown card") starts with a capital. */
 const cap = capWord;
 
-/** The statuses the client draws as a token; `weakened` and `empowered` (#1827) are named in words until they have one. */
-export type StatusName = "stunned" | "confused" | "tough";
+export type { StatusName };
 
-const DRAWN_STATUSES: readonly string[] = ["stunned", "confused", "tough"] satisfies readonly StatusName[];
-export const isDrawnStatus = (status: string): status is StatusName => DRAWN_STATUSES.includes(status);
+/** The statuses the client draws as a token: every status card the engine has, not a pack's counters. */
+export const isDrawnStatus = (status: string): status is StatusName =>
+  (STATUS_NAMES as readonly string[]).includes(status);
 
 /** A status token rendered inside a line; `spent` draws it struck through. */
 export interface LogTag {
@@ -1602,14 +1604,6 @@ function describe(
         };
       return { text: t("logLine.refused.noHost", { card: card(event.instanceId) }), voice: "player" };
     case "statusGiven":
-      if (!isDrawnStatus(event.status))
-        return {
-          text: t("logLine.statusGivenNamed", {
-            card: card(event.instanceId),
-            status: t(`log.status.${event.status}`),
-          }),
-          voice: "player",
-        };
       return {
         text: t("logLine.statusGiven", { card: card(event.instanceId) }),
         tags: [{ status: event.status, spent: false }],
@@ -1620,12 +1614,24 @@ function describe(
       if (event.reason === "preventedDamage" && event.status === "tough" && toughAlreadyTold(burst, event.instanceId)) {
         return null;
       }
-      if (!isDrawnStatus(event.status))
+      // A weakened or empowered card says what it did as it goes, or what it went instead of (#1827).
+      if (event.reason === "activated" && event.activation)
         return {
-          text: t("logLine.status.lostNamed", {
+          text: t("logLine.status.activated", {
             card: card(event.instanceId),
-            status: t(`log.status.${event.status}`),
+            amount: signedBonus(event.activation.bonus),
+            power: t(`logLine.statusPower.${event.activation.power}`),
           }),
+          tags: [{ status: event.status, spent: true }],
+          voice: "player",
+        };
+      if (event.reason === "opposed" && event.insteadOf)
+        return {
+          text: t("logLine.status.opposed", {
+            card: card(event.instanceId),
+            status: t(`log.status.${event.insteadOf}`),
+          }),
+          tags: [{ status: event.status, spent: true }],
           voice: "player",
         };
       return {
@@ -3560,6 +3566,9 @@ const isPlayerCharacter = (state: GameState, id: InstanceId): boolean => {
   const type = cardOf(state, id)?.type;
   return type === "hero_identity" || type === "ally";
 };
+
+/** "+1" or "−1", with the minus sign the beats use. */
+export const signedBonus = (bonus: number): string => (bonus > 0 ? `+${bonus}` : `\u2212${-bonus}`);
 
 const statusRemovedText = (reason: string, name: string, thwart: boolean): string => {
   switch (reason) {

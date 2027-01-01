@@ -67,6 +67,21 @@ export const McKeywordCardStyles = [
     :host([tone="tough"]) .card {
       background: var(--mc-fill-tough);
     }
+    /* Weakened: black, white border and words. Empowered: white, pale inside, black lines and words (#1827). */
+    :host([tone="weakened"]) .card {
+      color: #fff;
+      background: var(--mc-fill-weakened);
+      border-color: transparent;
+      outline: 3px solid #fff;
+      outline-offset: -5px;
+    }
+    :host([tone="empowered"]) .card {
+      color: var(--mc-text-ink-on-hue);
+      background: var(--mc-fill-empowered);
+      border-color: #fff;
+      outline: 3px solid var(--mc-text-ink-on-hue);
+      outline-offset: -5px;
+    }
     :host([tone="stunned"]) .tail,
     :host([tone="confused"]) .tail,
     :host([tone="tough"]) .tail {

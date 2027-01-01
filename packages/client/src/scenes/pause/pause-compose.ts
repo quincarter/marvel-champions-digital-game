@@ -8,6 +8,7 @@ import type {
   PauseResultsInput,
   PauseSwitchInput,
 } from "../../components/pause/pause.types.js";
+import { STATUS_NAMES, type StatusName } from "@mc/engine";
 import { t } from "../../i18n/translate.js";
 import { logLineWords } from "../../view/pause-log-window.js";
 import { groupPauseResults } from "../../view/pause-search.js";
@@ -25,7 +26,7 @@ export const pauseModeOf = (width: number): "wide" | "phone" => (width < PAUSE_P
 /** The retained log's newest lines shown: a long game keeps hundreds, and the box scrolls through them. */
 const LOG_LINES_SHOWN = 400;
 
-const STATUS_TONES: ReadonlySet<string> = new Set(["stunned", "confused", "tough"]);
+const STATUS_TONES: ReadonlySet<string> = new Set(STATUS_NAMES);
 
 type NonLevelGuideRow = Exclude<GuideRowInfo, { kind: "segmented" }>;
 
@@ -273,7 +274,7 @@ export function composePause(c: PauseContext): ComposedPause {
           term: entry.displayName,
           definition: entry.definition,
           ...(entry.glyph ? { glyph: entry.glyph } : {}),
-          tone: STATUS_TONES.has(entry.id) ? (entry.id as "stunned" | "confused" | "tough") : "plain",
+          tone: STATUS_TONES.has(entry.id) ? (entry.id as StatusName) : "plain",
           tail: card ? { text: t("pause.onCard", { card: card.name }), cardId: card.cardId } : null,
         };
       }),

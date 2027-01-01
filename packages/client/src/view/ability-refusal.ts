@@ -43,7 +43,7 @@ import { cardWord, namingCardsAsWords } from "./log-words.js";
 import { localizedFaceOf } from "./card-text.js";
 import { cardName } from "./names-shown.js";
 import { playerName } from "./names.js";
-import { isDrawnStatus } from "./log-lines.js";
+import type { StatusName } from "./log-lines.js";
 import { threatBlockedClause, type SchemeBlock } from "./threat-block.js";
 import { localizedTraitOf } from "./trait-names.js";
 import { cardNameResolverOf, localizedOptionLabel } from "./option-label-text.js";
@@ -201,25 +201,24 @@ function noTargetClause(state: GameState, query: TargetQuery, context: TargetCon
     const blocked = candidates[0]!;
     const name = cardName(state, blocked);
     const cause = noStatusRoomCause(state, context.deps, blocked, status, context.selfInstanceId);
-    return cause && isDrawnStatus(status) ? NO_ROOM_WORDS[cause](name, status) : null;
+    return cause && NO_ROOM_WORDS[cause](name, status);
   }
   return noMatchClause(query);
 }
 
-type StatusWord = "confused" | "stunned" | "tough";
 /** "Jessica Jones is stalwart and cannot be confused" (RRG 1.8 "Stalwart", p. 40). */
-const stalwartWords = (name: string, status: StatusWord): string =>
+const stalwartWords = (name: string, status: StatusName): string =>
   t("refusal.stalwart", { name, status: t(`refusal.status.${status}` as MessageKey) });
 
 /** "Jessica Jones is already confused". */
-const alreadyWords = (name: string, status: StatusWord): string =>
+const alreadyWords = (name: string, status: StatusName): string =>
   t("refusal.already", { name, status: t(`refusal.status.${status}` as MessageKey) });
 
 /** "Magneto cannot be confused" (`cannotHaveStatus`: Magneto's Helmet, `mut_gen` 32147). */
-const cannotHaveWords = (name: string, status: StatusWord): string =>
+const cannotHaveWords = (name: string, status: StatusName): string =>
   t("refusal.cannotHave", { name, status: t(`refusal.status.${status}` as MessageKey) });
 
-const NO_ROOM_WORDS: Readonly<Record<NoStatusRoomCause, (name: string, status: StatusWord) => string>> = {
+const NO_ROOM_WORDS: Readonly<Record<NoStatusRoomCause, (name: string, status: StatusName) => string>> = {
   stalwart: stalwartWords,
   statusHeld: alreadyWords,
   cannotHave: cannotHaveWords,
@@ -508,7 +507,7 @@ export function unavailableOptionReasons(
     if (reason === "noTarget" && missing?.blocked) {
       const { instanceId, status, cause } = missing.blocked;
       const name = cardName(state, instanceId);
-      why = isDrawnStatus(status) ? NO_ROOM_WORDS[cause](name, status) : null;
+      why = NO_ROOM_WORDS[cause](name, status);
     } else if (reason === "noTarget" && missing?.target) {
       why = missing.target.canTakeStatus === undefined ? noMatchClause(missing.target) : null;
     }

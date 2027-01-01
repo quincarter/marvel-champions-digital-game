@@ -29,7 +29,6 @@ import { languageNow } from "../i18n/translate.js";
 import { faceOf } from "./board-model.js";
 import { SHARED_LINES, VILLAIN_LINES, type ReactionKind, type ReactionLine } from "./battle-reaction-lines.js";
 import { heroWords, printedName, villainName, wordingLanguage, type BattleLine } from "./battle-story-model.js";
-import { isDrawnStatus } from "./log-lines.js";
 import { hashOf, seededPick } from "./seeded-pick.js";
 import { LinePlace } from "./story-bubble-model.js";
 
@@ -240,18 +239,19 @@ function cardMoments(after: GameState, events: readonly GameEvent[]): ReactionMo
   for (const event of events) {
     if (event.type === "statusGiven") {
       // No lines are written for weakened and empowered (#1827).
-      if (!isDrawnStatus(event.status)) continue;
+      const { status } = event;
+      if (status !== "stunned" && status !== "confused" && status !== "tough") continue;
       // A status a rule keeps handing back would be remarked on for ever.
       if (event.reason === "constant") continue;
       const hero = seatOf(after, event.instanceId);
       if (!hero && !isVillainOf(after, event.instanceId)) continue;
       // Spent or removed within the same command: nothing to talk about.
-      if (!after.instances[event.instanceId]?.statuses[event.status]) continue;
+      if (!after.instances[event.instanceId]?.statuses[status]) continue;
       const source = namesSource(after, event.sourceInstanceId, event.instanceId) ? event.sourceInstanceId : undefined;
       found.push({
-        kind: `${hero ? "hero" : "villain"}${STATUS_KIND[event.status]}`,
+        kind: `${hero ? "hero" : "villain"}${STATUS_KIND[status]}`,
         subject: event.instanceId,
-        status: event.status,
+        status,
         ...namedCard(after, source),
       });
     } else if (event.type === "cardMoved" && event.to.kind === "attachment") {

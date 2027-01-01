@@ -13,7 +13,7 @@ import { McKeywordCardStyles } from "./mc-keyword-card.styles.js";
  *
  * @element mc-keyword-card
  * @prop keyword - The card (`KeywordCardInput`).
- * @attr tone - plain | stunned | confused | tough (reflected from the keyword).
+ * @attr tone - plain | stunned | confused | tough | weakened | empowered (reflected from the keyword).
  * @fires mc-pressed - `PressDetail`, with `{ type: "keyword", id }` as its action.
  */
 export class McKeywordCard extends McPress {

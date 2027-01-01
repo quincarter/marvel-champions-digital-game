@@ -1,15 +1,16 @@
 /**
- * A character's Tough, Stunned, Confused and Exposed statuses as the board stamps them, for a tile that offers it as a
+ * A character's statuses (Stunned, Confused, Tough, Weakened, Empowered, Exposed) as the board stamps them, for a tile that offers it as a
  * pick: the choice sheet's card tiles (issue #1243) and the targeting panel's target tiles, a basic attack's or an
  * ability's (issue #1277). A card's face never shows them, so a pick of an enemy is often a pick of the one that is not
  * tough.
  */
 import type Phaser from "phaser";
-import { status as statusColors, statusInk, surface, typeRole } from "../tokens.js";
+import { statusInk, surface, typeRole } from "../tokens.js";
 import type { StatusPip } from "../view/board-model.js";
 import { pipLabel } from "../view/board-model.js";
 import { statusWord } from "../view/choice-tile-notes.js";
 import type { Rect } from "../view/layout.js";
+import { paintStatusBox } from "./status-paint.js";
 import { textStyle } from "./theme.js";
 
 /**
@@ -50,8 +51,10 @@ export function drawStatusTags(
   captions.forEach((caption, index) => {
     const status = statuses[index]!.status;
     const width = Math.ceil(caption.width) + pad * 2;
-    g.fillStyle(statusColors[status].hex, 1).fillRect(cursor, row.y, width, row.height);
-    g.lineStyle(1.5, surface.ink.hex, 1).strokeRect(cursor, row.y, width, row.height);
+    paintStatusBox(g, { x: cursor, y: row.y, width, height: row.height }, status, {
+      edge: surface.ink.hex,
+      width: 1.5,
+    });
     caption.setPosition(cursor + width / 2, row.y + row.height / 2 + 1);
     scene.children.bringToTop(caption);
     cursor += width + gap;

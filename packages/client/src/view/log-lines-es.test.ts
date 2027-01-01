@@ -145,14 +145,31 @@ describe("the game log in Spanish", () => {
     expect(two.text.endsWith(" recibe los estados Aturdido, Confundido y Duro.")).toBe(true);
   });
 
-  test("weakened and empowered, which have no token yet, are named in the line in both languages (#1827)", () => {
-    const given = { type: "statusGiven", instanceId: rhino, status: "weakened" } as GameEvent;
-    const spent = { type: "statusRemoved", instanceId: rhino, status: "empowered", reason: "activated" } as GameEvent;
-    expect(line(given)).toMatch(/ is given Weakened\.?$/);
-    expect(line(spent)).toMatch(/ lost Empowered\.?$/);
+  test("weakened and empowered are drawn as tokens, and say what they did as they leave (#1827)", () => {
+    const lineOf = (event: object) => logLine(event as GameEvent, state, viewer, POOL_DEPS)!;
+    const given = { type: "statusGiven", instanceId: rhino, status: "weakened" };
+    const activated = {
+      type: "statusRemoved",
+      instanceId: rhino,
+      status: "weakened",
+      reason: "activated",
+      activation: { power: "attack", bonus: -1 },
+    };
+    const opposed = {
+      type: "statusRemoved",
+      instanceId: rhino,
+      status: "empowered",
+      reason: "opposed",
+      insteadOf: "weakened",
+    };
+    expect(lineOf(given).tags).toEqual([{ status: "weakened", spent: false }]);
+    expect(lineOf(activated).text).toMatch(/ got \u22121 to its attack from$/);
+    expect(lineOf(activated).tags).toEqual([{ status: "weakened", spent: true }]);
+    expect(lineOf(opposed).text).toMatch(/ is not given Weakened and discards$/);
+    expect(lineOf(opposed).tags).toEqual([{ status: "empowered", spent: true }]);
     useSpanish();
-    expect(line(given)).toMatch(/ recibe Debilitado\.?$/);
-    expect(line(spent)).toMatch(/ pierde Potenciado\.?$/);
+    expect(lineOf(activated).text).toMatch(/: \u22121 a su ataque por$/);
+    expect(lineOf(opposed).text).toMatch(/ no recibe Debilitado y descarta$/);
   });
 
   test("words the review's lines with the guide's terms and lower-case fragments mid-sentence", () => {

@@ -8,6 +8,7 @@
  * so the screen does not offer to remove what is not there. A refusal comes back as the engine's own text.
  */
 import { shownCounterName } from "./grid-space-name.js";
+import { gameDeps } from "../content/game-deps.js";
 import {
   cardOf,
   categoriesOf,
@@ -17,7 +18,10 @@ import {
   heldStatusCapacity,
   heroFacesOf,
   playerOrder,
+  STATUS_NAMES,
+  STATUS_RULES,
   statusesHeld,
+  type EngineDeps,
   type Adjustment,
   type AdjustableStatus,
   type Command,
@@ -62,7 +66,45 @@ export interface AdjustModel {
   readonly groups: readonly AdjustGroup[];
 }
 
-const STATUSES: readonly AdjustableStatus[] = ["stunned", "confused", "tough"];
+const STATUSES: readonly AdjustableStatus[] = STATUS_NAMES;
+
+const usingDeps = new WeakMap<object, WeakMap<object, ReadonlySet<AdjustableStatus>>>();
+
+/**
+ * The preview statuses (#1827) a card of this game can give: only a pack's can, so a game without one is not offered
+ * them. The official cards that name them only count or discard them, which is why this looks for a give.
+ */
+export function previewStatusesOf(game: GameState, deps: EngineDeps): ReadonlySet<AdjustableStatus> {
+  let byState = usingDeps.get(game.cardPool);
+  if (!byState) usingDeps.set(game.cardPool, (byState = new WeakMap()));
+  const known = byState.get(deps.abilities);
+  if (known) return known;
+  const found = new Set<AdjustableStatus>();
+  const preview = (status: unknown): void => {
+    const name = STATUS_NAMES.find((each) => each === status);
+    if (name && STATUS_RULES[name].preview) found.add(name);
+  };
+  const readGives = (value: unknown): void => {
+    if (typeof value !== "object" || value === null) return;
+    const node = value as Record<string, unknown>;
+    if (node.kind === "giveStatus" || node.kind === "keepsGivingStatus") preview(node.status);
+    const costs = [node.giveStatus, node.giveStatuses].flat();
+    for (const cost of costs) preview((cost as { status?: unknown } | undefined)?.status);
+    Object.values(node).forEach(readGives);
+  };
+  const readCard = (value: unknown): void => {
+    if (typeof value !== "object" || value === null) return;
+    for (const [key, child] of Object.entries(value)) {
+      if (key === "abilities" && Array.isArray(child))
+        for (const ref of child) readGives(deps.abilities[(ref as { id: string }).id]);
+      else readCard(child);
+    }
+  };
+  for (const cardId of new Set(Object.values(game.instances).map((instance) => instance.cardId)))
+    readCard(game.cardPool[cardId]);
+  byState.set(deps.abilities, found);
+  return found;
+}
 
 /** Why a manual adjustment cannot be made now, or null: a game that is over, a choice still open, a seat that is out. */
 export function adjustUnavailableReason(game: GameState, seat: PlayerId | null): string | null {
@@ -173,7 +215,12 @@ function detailOf(game: GameState, id: InstanceId): string {
 }
 
 /** The corrections for one card in play. */
-function playChoices(game: GameState, seat: PlayerId, id: InstanceId): readonly AdjustChoice[] {
+function playChoices(
+  game: GameState,
+  seat: PlayerId,
+  id: InstanceId,
+  previews: ReadonlySet<AdjustableStatus>,
+): readonly AdjustChoice[] {
   const instance = getInstance(game, id)!;
   const categories = categoriesOf(game, id);
   const out: AdjustChoice[] = [];
@@ -190,7 +237,8 @@ function playChoices(game: GameState, seat: PlayerId, id: InstanceId): readonly 
     // holds one: both can show at once.
     for (const status of STATUSES) {
       const held = statusesHeld(instance.statuses, status);
-      if (held < heldStatusCapacity(game, id, status)) {
+      const offered = !STATUS_RULES[status].preview || previews.has(status);
+      if (offered && held < heldStatusCapacity(game, id, status)) {
         out.push(choice(seat, { kind: "status", instanceId: id, status, present: true }));
       }
       if (held > 0) out.push(choice(seat, { kind: "status", instanceId: id, status, present: false }));
@@ -236,7 +284,7 @@ function seatChoices(game: GameState, seat: PlayerId, playerId: PlayerId): reado
  * Everything on the table that can be corrected, grouped, with `seat`'s own hero first. `seat` issues every command: the
  * one who acts now.
  */
-export function manualAdjustModel(game: GameState, seat: PlayerId | null): AdjustModel {
+export function manualAdjustModel(game: GameState, seat: PlayerId | null, deps: EngineDeps = gameDeps()): AdjustModel {
   const unavailable = adjustUnavailableReason(game, seat);
   if (unavailable || !seat) return { unavailable: unavailable ?? t("adjust.noSeat"), groups: [] };
 
@@ -248,6 +296,7 @@ export function manualAdjustModel(game: GameState, seat: PlayerId | null): Adjus
     instanceId: id,
     choices,
   });
+  const previews = previewStatusesOf(game, deps);
   const discardFromPlay = (id: InstanceId): AdjustChoice => choice(seat, { kind: "discardFromPlay", instanceId: id });
 
   // A seat's hero, for a heading: the printed hero name in the app language.
@@ -275,7 +324,7 @@ export function manualAdjustModel(game: GameState, seat: PlayerId | null): Adjus
       const name = identityNameOf(game, id) === null ? heroName(player.playerId) : cardName(game, id);
       return cardTarget(
         id,
-        [...playChoices(game, seat, id), ...seatChoices(game, seat, player.playerId)],
+        [...playChoices(game, seat, id, previews), ...seatChoices(game, seat, player.playerId)],
         player.playerId === seat ? t("adjust.you", { name }) : name,
       );
     }),
@@ -293,7 +342,7 @@ export function manualAdjustModel(game: GameState, seat: PlayerId | null): Adjus
     if (!instance) continue;
     const categories = categoriesOf(game, id);
     const removable = !categories.includes("villain") && !categories.includes("mainScheme");
-    const choices = [...playChoices(game, seat, id), ...(removable ? [discardFromPlay(id)] : [])];
+    const choices = [...playChoices(game, seat, id, previews), ...(removable ? [discardFromPlay(id)] : [])];
     const target = cardTarget(id, choices);
     if (categories.includes("villain")) put("villain", target);
     else if (categories.includes("minion")) put("minions", target);

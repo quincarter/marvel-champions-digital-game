@@ -13,7 +13,8 @@ import { ringDiameterFor, rowRings } from "../../view/team-up-layout.js";
 import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { drawArt } from "../../art/card-art.js";
-import { accent, ink, pileRunOut, signal, status, surface, typeRole } from "../../tokens.js";
+import { accent, ink, pileRunOut, signal, statusInk, statusTrim, surface, typeRole } from "../../tokens.js";
+import { paintStatusBox } from "../../ui/status-paint.js";
 import { cssOf, skin, textStyle } from "../../ui/theme.js";
 import { appSession } from "../../session.js";
 import { McButton, fitText, fitTight, fitWrapped, hatchRect, label, paintPanel } from "../../ui/widgets.js";
@@ -72,6 +73,7 @@ import {
   attachmentChipText,
   compactVillainNote,
   counterNote,
+  pipLabel,
   tuckedLine,
   type ScenarioPlayAreaPanel,
 } from "../../view/board-model.js";
@@ -2445,13 +2447,18 @@ function drawLiveSeat(
     }
   }
   const textLeft = cursor;
-  for (const { status: name } of seat.statuses) {
+  for (const { status: name, count } of seat.statuses) {
     const pip = scene.add.graphics();
-    pip.fillStyle(status[name].hex, dim).fillRect(cursor, lineY, 16, 16);
-    pip.lineStyle(2, surface.inkOnHue.hex, dim).strokeRect(cursor, lineY, 16, 16);
+    paintStatusBox(pip, { x: cursor, y: lineY, width: 16, height: 16 }, name, {
+      edge: surface.inkOnHue.hex,
+      width: 2,
+      alpha: dim,
+    });
+    // Weakened and Empowered carry their change ("▼1", "▲1"), as every other pip of theirs does (`pipLabel`).
+    const letter = statusTrim[name] ? pipLabel({ status: name, count }) : name.charAt(0).toUpperCase();
     scene.add
-      .text(cursor + 8, lineY + 8, name.charAt(0).toUpperCase(), {
-        ...textStyle(typeRole.statSmall, name === "confused" ? surface.paper.hex : surface.inkOnHue.hex, dim),
+      .text(cursor + 8, lineY + 8, letter, {
+        ...textStyle(typeRole.statSmall, statusInk[name], dim),
         fontSize: "11px",
       })
       .setOrigin(0.5);
