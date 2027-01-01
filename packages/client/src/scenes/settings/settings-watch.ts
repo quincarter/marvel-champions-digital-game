@@ -10,6 +10,7 @@ import { hasDesktopWindow, refreshDesktopMonitor } from "../../platform/desktop-
 import { onHardwareChange } from "../../platform/device-hardware.js";
 import { onPowerSavingChange } from "../../platform/power-saving.js";
 import { knownRefreshInfo, readRefreshInfo } from "../../platform/screen-settings.js";
+import { knownGraphicsMode, readGraphicsMode } from "../../platform/graphics-mode.js";
 import { knownSteamAdd, steamAdd } from "../../platform/steam-add.js";
 import { onColorSchemeChange } from "../../view/color-scheme.js";
 import type { MediaDownloadStore } from "../../shared/stores/media-download.store.js";
@@ -104,6 +105,8 @@ export function readSettingsEnvironment(scene: Phaser.Scene, redraw: () => void)
   if (hasDesktopWindow()) void refreshDesktopMonitor().then(redraw);
   // The Frame rate row names the screen's refresh rate once the Android app has said it.
   if (screenSettingsShown() && knownRefreshInfo() === null) void readRefreshInfo().then(redraw);
+  // The Linux app's shell holds the Hardware acceleration choice.
+  if (knownGraphicsMode() === null) void readGraphicsMode().then((mode) => mode !== null && redraw());
   // The game's volume in the Windows mixer may have moved there since: read it fresh for the Game volume row, then follow
   // the shell's change events. Nothing polls here.
   if (followsWindowsMixer()) {

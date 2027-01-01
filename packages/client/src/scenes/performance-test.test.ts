@@ -1,0 +1,134 @@
+// @vitest-environment happy-dom
+import type Phaser from "phaser";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const layouts = vi.hoisted(() => ({ inUse: "playmat", chosen: [] as string[], onChoose: (_id: string): void => {} }));
+const screens = vi.hoisted(() => ({ couch: [] as string[] }));
+const session = vi.hoisted(() => ({ settings: { couchMode: "250", frameRate: "screen" } }));
+
+vi.mock("../table-layouts/index.js", () => ({
+  TABLE_LAYOUTS: ["classic", "playmat", "face-off"].map((id) => ({ id, name: { en: id, es: id } })),
+  tableLayoutInUse: () => layouts.inUse,
+  currentTableLayout: () => ({}),
+  chooseTableLayout: async (id: string) => {
+    layouts.chosen.push(id);
+    layouts.inUse = id;
+    layouts.onChoose(id);
+    return id;
+  },
+}));
+vi.mock("../platform/screen-settings.js", () => ({
+  applyScreenSettings: (_game: unknown, settings: { couchMode: string }) => screens.couch.push(settings.couchMode),
+}));
+vi.mock("../session.js", () => ({ appSession: () => session }));
+vi.mock("../ui/idle-render.js", () => ({ holdRenderCheck: () => () => {} }));
+vi.mock("../ui/render-scale.js", () => ({ realDrawingBufferSize: () => ({ width: 3840, height: 2160 }) }));
+vi.mock("../ui/startup-watchdog.js", () => ({ probeWebgl: () => null }));
+
+const { runPerformanceTest } = await import("./performance-test.js");
+
+type Listener = (...args: unknown[]) => void;
+
+function emitter() {
+  const all = new Map<string, Set<Listener>>();
+  const of = (event: string) => all.get(event) ?? all.set(event, new Set()).get(event)!;
+  return {
+    on: (event: string, fn: Listener) => void of(event).add(fn),
+    once: (event: string, fn: Listener) => void of(event).add(fn),
+    off: (event: string, fn: Listener) => void of(event).delete(fn),
+    emit: (event: string, ...args: unknown[]) => [...of(event)].forEach((fn) => fn(...args)),
+  };
+}
+
+const sceneInput = () => ({ enabled: true, keyboard: { enabled: true } });
+const sys = { isActive: () => true, isPaused: () => false };
+
+function table() {
+  const resize = emitter();
+  const over = { input: sceneInput(), sys };
+  const launch = vi.fn();
+  const board = {
+    input: sceneInput(),
+    sys,
+    events: emitter(),
+    game: { events: emitter(), scale: resize, canvas: { width: 1, height: 1 }, renderer: {} },
+    scene: { key: "Board", launch, manager: { getScenes: () => [board, over] } },
+  } as unknown as Phaser.Scene & { events: ReturnType<typeof emitter> };
+  return { board, over, launch, resize };
+}
+
+/** A key as a player's press reaches the page: whether anything on the page heard it. */
+function keyHeard(): boolean {
+  const heard = vi.fn();
+  document.body.addEventListener("keydown", heard);
+  document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  document.body.removeEventListener("keydown", heard);
+  return heard.mock.calls.length > 0;
+}
+
+const note = (): Element | null => document.querySelector('[role="status"]');
+
+describe("the performance test", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    Object.assign(layouts, { inUse: "playmat", chosen: [], onChoose: () => {} });
+    screens.couch = [];
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  it("holds every key, pad and pointer off the game while it runs, and gives them back", async () => {
+    const { board, over, launch } = table();
+    const run = runPerformanceTest(board);
+    await vi.advanceTimersByTimeAsync(500);
+    // A scene's pad poll stands aside while its input is off (`bindGamepad`).
+    expect([board.input.enabled, board.input.keyboard!.enabled, over.input.enabled]).toEqual([false, false, false]);
+    expect(keyHeard()).toBe(false);
+    expect(note()).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await run;
+    expect([board.input.enabled, board.input.keyboard!.enabled, over.input.enabled]).toEqual([true, true, true]);
+    expect(keyHeard()).toBe(true);
+    expect(note()).toBeNull();
+    expect(launch).toHaveBeenCalledOnce();
+  });
+
+  it("measures the player's own layout first, once more without Couch mode, and puts both back", async () => {
+    const { board, launch } = table();
+    const run = runPerformanceTest(board);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await run;
+    expect(layouts.chosen).toEqual(["playmat", "classic", "face-off", "playmat"]);
+    expect(screens.couch).toEqual(["off", "250"]);
+    expect((launch.mock.calls[0]![1] as { sentence: string }).sentence.split("\n")).toHaveLength(5);
+  });
+
+  it("stops at once when the table closes, and puts the layout and Couch mode back", async () => {
+    const { board, launch, resize } = table();
+    const run = runPerformanceTest(board);
+    await vi.waitFor(() => expect(screens.couch).toEqual(["off"]), { timeout: 20_000, interval: 50 });
+    const redraws = vi.fn();
+    resize.on("resize", redraws);
+    board.events.emit("shutdown");
+    // No timer moves on: nothing waits for the rest of the measurement.
+    await run;
+    expect(screens.couch).toEqual(["off", "250"]);
+    expect(layouts.inUse).toBe("playmat");
+    expect(note()).toBeNull();
+    expect(redraws).not.toHaveBeenCalled();
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("gives the game back when a layout throws while drawing", async () => {
+    const { board, resize } = table();
+    resize.on("resize", () => {
+      if (layouts.inUse === "classic") throw new Error("drawing failed");
+    });
+    const run = runPerformanceTest(board).catch((error: Error) => error.message);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await run).toBe("drawing failed");
+    expect(note()).toBeNull();
+    expect(keyHeard()).toBe(true);
+    expect(board.input.enabled).toBe(true);
+    expect(layouts.inUse).toBe("playmat");
+  });
+});

@@ -71,6 +71,8 @@ import { onFirstScreen } from "./first-screen.js";
 import { loadMediaStore } from "./shared/stores/media-store-loader.js";
 import { appRouter } from "./router/app-router.js";
 import { installRouting } from "./router/install-router.js";
+import { confirmGraphicsDrew } from "./platform/graphics-mode.js";
+import { runningInLinuxDesktopApp } from "./platform/linux-desktop.js";
 import { startHangWatchdogHeartbeat } from "./platform/hang-watchdog.js";
 import { installFrameGuard } from "./ui/frame-guard.js";
 import { installStartupWatchdog, probeWebgl } from "./ui/startup-watchdog.js";
@@ -166,6 +168,7 @@ setUiLayerDesktop(formFactorFor(window.innerWidth, window.innerHeight) === "desk
 const watchStartup = installStartupWatchdog();
 // index.html's "Assembling the cards…" loader stays up until the first screen is drawn (`ui/boot-loader.ts`).
 dismissBootLoaderOnFirstScreen();
+confirmGraphicsDrew();
 // Edge on Android reads its WebGL renderer first: on ANGLE's Vulkan backend its multisampled canvas shows black (#157).
 // At 2x and up there is no multisampled canvas either (#328).
 const rendererOptions = rendererOptionsOf(
@@ -174,6 +177,8 @@ const rendererOptions = rendererOptionsOf(
     ? { userAgent: navigator.userAgent, webglRenderer: probeWebgl()?.renderer ?? null }
     : null,
   renderScale,
+  // The Linux app's switch is the shell's (`platform/graphics-mode.ts`); its page always draws with WebGL.
+  settings.hardwareAcceleration || runningInLinuxDesktopApp(),
 );
 
 // Linux desktop app: a 48 kHz, playback-latency context, so the Deck's audio stops crackling (`platform/linux-audio.ts`).

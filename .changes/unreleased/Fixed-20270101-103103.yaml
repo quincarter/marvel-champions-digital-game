@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'The table paints its labels once per redraw instead of again for every size it reads, so a move that rebuilds the table does less work.'
+time: 2027-01-01T10:31:03.0000000-05:00

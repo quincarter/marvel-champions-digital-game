@@ -1183,6 +1183,8 @@ function drawSidewaysTag(
   // A low card's side is too short under the price for a word like "ACTION": the tag then starts at the card's top, over
   // the price, which a card that cannot be played now needs less than its reason.
   const words = caseOf(typeRole.label, tag.text).split(/[\s/]+/);
+  // Reading a label's size doesn't always set its canvas's font (`ui/lazy-text.ts`).
+  text.style.syncFont(text.canvas, text.context);
   const longest = Math.max(...words.map((word) => text.context.measureText(word).width));
   const top = longest + 8 > side - UNDER_PRICE ? 3 : UNDER_PRICE;
   const length = side - top;

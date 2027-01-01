@@ -5,6 +5,7 @@ mod discord_presence;
 mod display_mode;
 mod file_type;
 mod gamepad_bridge;
+mod graphics_mode;
 mod hang_watchdog;
 mod keep_awake;
 mod lan;
@@ -17,6 +18,9 @@ mod save_file;
 mod self_update;
 mod steam_add;
 mod steam_install;
+
+#[cfg(target_os = "linux")]
+pub use graphics_mode::choose as choose_graphics_mode;
 
 // The context (and with it all of dist/, embedded) is generated in main.rs, not
 // here: expanded in this lib crate, the embedded assets were also written into
@@ -93,6 +97,8 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
     }
   }));
   builder
+    // Linux: counts this launch before its window is made (graphics_mode.rs).
+    .plugin(graphics_mode::plugin())
     .plugin(tauri_plugin_deep_link::init())
     // Native HTTP for MarvelCDB deck import, which the page can't make
     // cross-origin; scoped in capabilities/default.json.
@@ -136,6 +142,10 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
       discord_presence::discord_set_activity,
       discord_presence::discord_status,
       gamepad_bridge::gamepad_bridge_status,
+      graphics_mode::graphics_mode,
+      graphics_mode::set_graphics_mode,
+      graphics_mode::graphics_mode_drew,
+      graphics_mode::graphics_mode_looks_right,
       hang_watchdog::hang_watchdog_beat,
       lan::lan_host_start,
       lan::lan_host_stop,

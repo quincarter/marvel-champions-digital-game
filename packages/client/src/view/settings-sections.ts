@@ -39,6 +39,8 @@ export type SettingsItemId =
   | "couch-mode"
   | "render-scale"
   | "frame-rate"
+  | "hardware-acceleration"
+  | "performance-test"
   | "steam-deck"
   | "power-saving"
   | "villain-auto"
@@ -130,6 +132,8 @@ export function settingsSectionsOf(input: {
   readonly powerSaving?: boolean;
   /** A build that draws at the screen's own density (every one, unless `?renderscale=off`): a Screen section. */
   readonly screenSettings?: boolean;
+  /** A game of this player's own is on the table under Settings: the Performance test, at the end of the Screen section. */
+  readonly performanceTest?: boolean;
   /**
    * The Controls row. False in the phone apps until a controller is connected (the owner, 2026-10-24): a touch-only
    * player has no controller settings to change. Defaults to shown.
@@ -249,7 +253,12 @@ export function settingsSectionsOf(input: {
           {
             id: "screen",
             title: t("settings.section.screen"),
-            items: ["render-scale", "frame-rate"],
+            items: [
+              "render-scale",
+              "frame-rate",
+              "hardware-acceleration",
+              ...(input.performanceTest ? (["performance-test"] as const) : []),
+            ],
           } satisfies SettingsSection,
         ]
       : []),

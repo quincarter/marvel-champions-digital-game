@@ -11,8 +11,9 @@
  * screen here redraws whole on every change, so that is what a tap waits for.
  *
  * Nothing between those calls looks at the result, so they only have to mark
- * the label dirty. The work happens the first time anyone reads the label's
- * size (layout, `fitText`, `setOrigin`'s display origin, a sizer) or draws it.
+ * the label dirty. Reading the label's size (layout, `fitText`, `setOrigin`'s
+ * display origin, a sizer) lays it out, and drawing it paints and uploads it, so
+ * a label fitted in five steps is painted once and one never drawn not at all.
  * What a caller observes is unchanged; how often the canvas is painted is not.
  *
  * The same deferral is where text can leave the main thread. Layout (size, line positions) stays here and is
@@ -188,6 +189,10 @@ export class McLazyText extends Phaser.GameObjects.Text {
   declare workerJob: number | undefined;
   /** The label's texture holds a worker bitmap rather than its own canvas. */
   declare private workerPainted: boolean | undefined;
+  /** The label as laid out by a size read, until the draw that paints it. */
+  declare private planned: PlannedPaint | undefined;
+  /** Laying it out reads its own size (`updateDisplayOrigin`), which must not start over. */
+  declare private measuring: boolean | undefined;
   /** Made inside `paintScrolledIn`: the worker paints it even after the screen's first frames. */
   declare private scrolledIn: boolean | undefined;
   /** The worker paint this label waits on, shared with every other label waiting on the same pixels. */
@@ -195,15 +200,39 @@ export class McLazyText extends Phaser.GameObjects.Text {
 
   override updateText(): this {
     this.lazyDirty = true;
+    this.planned = undefined;
     if (scrolledInDepth > 0) this.scrolledIn = true;
     return this;
+  }
+
+  /**
+   * Makes the label's size current. Only the draw paints it, except where painting early is the point: a label for the
+   * text worker, which starts on it at once, and one on a held screen, which has to be ready before it is shown.
+   */
+  measure(): void {
+    if (!this.lazyDirty || this.planned || this.measuring) return;
+    if (this.forWorker() || heldScenes.has(this.scene)) {
+      this.flush();
+      return;
+    }
+    let plan: PlannedPaint | null;
+    this.measuring = true;
+    try {
+      plan = this.planPaint();
+    } finally {
+      this.measuring = false;
+    }
+    // Only Phaser can lay this one out, and it paints as it does.
+    if (plan) this.planned = plan;
+    else this.flush();
   }
 
   /** Paints the canvas if anything changed since the last paint. */
   flush(): void {
     if (!this.lazyDirty) return;
     this.lazyDirty = false;
-    const plan = this.planPaint();
+    const plan = this.planned ?? this.planPaint();
+    this.planned = undefined;
     if (plan) {
       const known = plan.key === null ? undefined : painted.get(plan.key);
       if (known) {
@@ -379,13 +408,18 @@ export class McLazyText extends Phaser.GameObjects.Text {
     };
   }
 
+  /** True for a label the text worker is offered: one of a screen's first frames, or a row scrolled into reach. */
+  private forWorker(): boolean {
+    return this.scrolledIn === true || sceneIsYoung(this.scene);
+  }
+
   /** Queues `plan` for the worker. False when this label should be painted by Phaser instead. */
   private paintInWorker(plan: PlannedPaint): boolean {
     const worker = textPainter();
     if (!worker) return false;
     // A held screen paints everything here, rows drawn ahead in a list's overscan included (`holdLabelsOnMain`).
     if (heldScenes.has(this.scene)) return false;
-    if (!this.scrolledIn && !sceneIsYoung(this.scene)) return false;
+    if (!this.forWorker()) return false;
     if (!worker.wants()) return false;
     this.leaveShared();
     // The same pixels already on their way (another "LOCKED" chip, or this label as the last redraw made it): wait
@@ -473,15 +507,15 @@ class SharedPaint implements PaintTarget {
 }
 
 /**
- * `width` and `height` become accessors that paint first. Defined on the prototype rather than in the class:
+ * `width` and `height` become accessors that lay the label out first. Defined on the prototype rather than in the class:
  * `Text` declares them as plain properties, which TypeScript will not let a subclass redeclare as accessors, and the
  * base constructor's own `this.width = …` still lands in the setter this way.
  */
-function flushBeforeMeasure(size: "width" | "height", slot: "lazyWidth" | "lazyHeight"): void {
+function measureBeforeRead(size: "width" | "height", slot: "lazyWidth" | "lazyHeight"): void {
   Object.defineProperty(McLazyText.prototype, size, {
     configurable: true,
     get(this: McLazyText): number {
-      this.flush();
+      this.measure();
       return (this as unknown as Record<string, number>)[slot] ?? 0;
     },
     set(this: McLazyText, value: number) {
@@ -516,8 +550,8 @@ export function installLazyText(): void {
   if (installed) return;
   installed = true;
   installFontMetricsCache(Phaser.GameObjects.TextStyle.prototype);
-  flushBeforeMeasure("width", "lazyWidth");
-  flushBeforeMeasure("height", "lazyHeight");
+  measureBeforeRead("width", "lazyWidth");
+  measureBeforeRead("height", "lazyHeight");
   flushBeforeRender("renderWebGL");
   flushBeforeRender("renderCanvas");
   const factory = Phaser.GameObjects.GameObjectFactory.prototype as unknown as {

@@ -14,6 +14,7 @@ import { DOWNLOADS_URL } from "../../view/language-button.js";
 import { STEAM_UPDATE_CLOSED } from "../../view/steam-update.js";
 import type { ControlsSceneData } from "../controls.js";
 import { SCENES } from "../keys.js";
+import { ownGameOnTable } from "../own-game.js";
 import type { PlayerStatsData } from "../player-stats.js";
 import type { RulesSceneData } from "../rules.js";
 import type { SaveDataSceneData } from "../save-data.js";
@@ -54,6 +55,20 @@ export class SettingsDoors {
       for (const table of [SCENES.board, SCENES.setupDeal])
         if (this.#scene.scene.isActive(table)) this.#scene.scene.stop(table);
       this.#scene.scene.start(SCENES.howToPlay, {});
+    });
+  }
+
+  /** Closes what is over the table and measures how fast this device draws it (`scenes/performance-test.ts`). */
+  runPerformanceTest(): void {
+    this.#hooks.exit(() => {
+      const { scene } = this.#scene;
+      const board = scene.get(SCENES.board);
+      for (const overlay of [SCENES.pause, SCENES.settings])
+        if (scene.isActive(overlay) || scene.isSleeping(overlay) || scene.isPaused(overlay)) scene.stop(overlay);
+      void import("../performance-test.js").then((test) => {
+        // The code may have taken a moment to load: the table can have closed since.
+        if (ownGameOnTable(board.game)) void test.runPerformanceTest(board);
+      });
     });
   }
 

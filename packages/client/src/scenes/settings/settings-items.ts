@@ -18,6 +18,8 @@ import { guidePrefs, setGuidePrefs } from "../../guide/guide-store.js";
 import { t } from "../../i18n/translate.js";
 import { applyScreenSettings, knownRefreshInfo } from "../../platform/screen-settings.js";
 import { HANDHELD_DISPLAY, hasDesktopWindow } from "../../platform/desktop-window.js";
+import { runningInLinuxDesktopApp } from "../../platform/linux-desktop.js";
+import { knownGraphicsMode, saveGraphicsMode } from "../../platform/graphics-mode.js";
 import { followsWindowsMixer, knownMixerVolume, writeMixerVolume } from "../../platform/app-volume.js";
 import { powerSavingOn, powerSavingState } from "../../platform/power-saving.js";
 import { earnedItems, earnedPromoSets, unlocks } from "../../progression/progression.js";
@@ -48,6 +50,7 @@ import {
   fadeColorRowInfoOf,
   fadedCampaignArtRowInfoOf,
   frameRateRowInfoOf,
+  hardwareAccelerationRowInfoOf,
   gameVolumeRowInfoOf,
   guideRowDetailOf,
   heroArtRowInfoOf,
@@ -419,6 +422,12 @@ export class SettingsItems {
         frameRateRowInfoOf(settings, knownRefreshInfo()?.maxRefreshRate ?? null, powerSavingOn(), advice),
         (v) => setScreen(nextSettingsAfterFrameRate(appSession().settings, v)),
       );
+      const shell = knownGraphicsMode();
+      const acceleration = hardwareAccelerationRowInfoOf(settings, shell, runningInLinuxDesktopApp());
+      switchItem("hardware-acceleration", acceleration, () => {
+        if (shell !== null) void saveGraphicsMode(!acceleration.on).then(() => host.redraw());
+        else this.#set({ ...appSession().settings, hardwareAcceleration: !acceleration.on });
+      });
     }
     if (couchModeShown(host.game, settings)) {
       choice("couch-mode", couchModeRowInfoOf(settings, couchBaseOf(host.game)), (v) => {
@@ -510,6 +519,7 @@ export class SettingsItems {
     door(SAVE_DATA_ROW, saveDataRowTitle(), saveDataRowDetail(), () => host.doors.openSaveData());
     door(CONTROLS_ROW, t("settings.controls.title"), controlsRowDetail(), () => host.doors.openControls());
     door(RULES_ROW, rulesRowTitle(), rulesRowDetail(), () => host.doors.openRules());
+    door("performance-test", t("perf.title"), t("perf.detail"), () => host.doors.runPerformanceTest(), t("perf.run"));
     door("steam-install", steamInstallRowTitle(), steamInstallRowDetail(), () => host.doors.openSteamUpdate());
     door(
       "steam-add",

@@ -15,6 +15,8 @@ export function fitHandTag(text: Phaser.GameObjects.Text, maxWidth: number): voi
     maxWidth,
     ({ size, letterSpacing }) => {
       text.setFontSize(size);
+      // Setting the size doesn't always set the canvas's font (`ui/lazy-text.ts`).
+      text.style.syncFont(text.canvas, text.context);
       return text.context.measureText(content).width + letterSpacing * content.length;
     },
   );

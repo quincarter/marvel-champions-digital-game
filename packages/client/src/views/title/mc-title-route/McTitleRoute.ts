@@ -30,6 +30,7 @@ import { SCENES } from "../../../scenes/keys.js";
 import type { SaveDataSceneData } from "../../../scenes/save-data.js";
 import { maybeAskGlobalStats } from "../../../scenes/global-ask-launch.js";
 import { introReplay } from "../../../scenes/replay-entry.js";
+import { maybeAskAboutPicture } from "../../../scenes/graphics-check.js";
 import { maybeShowRendererNotice } from "../../../scenes/renderer-notice-launch.js";
 import { maybeShowSyncSetupPrompt } from "../../../scenes/sync-setup-prompt-launch.js";
 import { showTableChoice, tableChoiceWanted } from "../../../scenes/table-choice-launch.js";
@@ -241,7 +242,10 @@ export class McTitleRoute extends SignalWatcher(McRoutePage) {
     // sync and the global win rates.
     else if (!receive && tableChoiceWanted()) void showTableChoice(host);
     else if (!receive && !maybeShowRendererNotice(host))
-      visit.then(maybeShowSyncSetupPrompt(host), (asked) => void maybeAskGlobalStats(host, asked));
+      visit.then(
+        maybeAskAboutPicture(host, SCENES.title).then((asked) => asked || maybeShowSyncSetupPrompt(host)),
+        (asked) => void maybeAskGlobalStats(host, asked),
+      );
     const unsubscribeProgress = onProgressRead(() => {
       if (!alive()) return;
       this.#checkRankUp();
