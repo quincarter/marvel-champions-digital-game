@@ -3328,7 +3328,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       local && source ? cardName(game, source.instanceId) : header.subtitle,
       choice.prompt.kind === "orderPlayers" || whose === t("decision.yours") ? null : whose,
       choice.soleDecider ? t("choice.peril") : null,
-      shared,
+      // Where no outcome is known, what the pick does is still said.
+      shared ?? (question && !inHand ? knownActionWords(game, choice, deps) : null),
       choiceSheetNoteOf(game, choice, deps),
       // One press answers a single pick: its cards say what each comes to, and nothing is picked to count.
       many ? local?.note(this.#selected) : null,

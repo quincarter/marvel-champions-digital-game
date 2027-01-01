@@ -5,9 +5,9 @@
  * lies is written under it: whom it is engaged with, its hit points and statuses, and what the pick comes to. Pure.
  */
 
-import { cardOf, playerCardOwnerOf, type GameState } from "@mc/engine";
-import { CARD_BACKS } from "../art/art-source.js";
+import { cardOf, type GameState } from "@mc/engine";
 import { isLandscapeType } from "./board-model.js";
+import { backOf } from "./deck-shuffles.js";
 import { statusLine } from "./choice-tile-notes.js";
 import { nearOf, pileOf, type FoundCard, type FoundQuestion } from "./found-cards.js";
 import type { TableQuestion } from "./table-question.js";
@@ -21,7 +21,7 @@ export function drawnOutQuestionOf(state: GameState, asked: TableQuestion, selec
       instanceId,
       name,
       art,
-      back: playerCardOwnerOf(state, instanceId) === null ? CARD_BACKS.encounter : CARD_BACKS.player,
+      back: backOf(state, instanceId),
       pile: pileOf(state, instanceId),
       facedown: false,
       sideways: card !== undefined && isLandscapeType(card.type),

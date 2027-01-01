@@ -10,7 +10,6 @@ import {
   cardsInPlay,
   getPlayer,
   locateCard,
-  playerCardOwnerOf,
   type EngineDeps,
   type GameState,
   type InstanceId,
@@ -22,7 +21,9 @@ import { t } from "../i18n/translate.js";
 import { faceOf, isLandscapeType } from "./board-model.js";
 import { isAcknowledgeOnly } from "./choice-focus.js";
 import { optionPreventionsOf } from "./choice-prevention.js";
-import { optionCounterNotesOf, optionStatusesOf, statusLine } from "./choice-tile-notes.js";
+import { choiceTileBarsOf, type TileBar } from "./choice-tile-bars.js";
+import { backOf } from "./deck-shuffles.js";
+import { optionCounterNotesOf, optionEngagedNamesOf, optionStatusesOf, statusLine } from "./choice-tile-notes.js";
 import { heldConfirmLabelOf, heldEnough, heldKindOf, heldPickLinesOf } from "./held-pick.js";
 import { lookAtAdvisoryOf } from "./look-at-choice.js";
 import { cardName, seatFormName } from "./names.js";
@@ -123,6 +124,15 @@ export function asksForCards(state: GameState, choice: PendingChoice): boolean {
   );
 }
 
+/** What a card's meter reads, in words. */
+function meterLine({ kind, current, after }: TileBar): string {
+  if (kind === "threat")
+    return after === null
+      ? t("board.note.threat", { count: current })
+      : t("outcome.threat", { before: current, after });
+  return after === null ? t("outcome.hpNow", { hp: current }) : t("outcome.hp", { before: current, after });
+}
+
 /** The question as the cards out of their places ask it; null for one that is not theirs, or that the hand asks. */
 export function foundQuestionOf(
   state: GameState,
@@ -136,20 +146,34 @@ export function foundQuestionOf(
   const prevented = optionPreventionsOf(state, choice, deps);
   const counters = optionCounterNotesOf(state, choice, deps);
   const statuses = optionStatusesOf(state, choice);
+  const engaged = optionEngagedNamesOf(state, choice);
+  const meters = choiceTileBarsOf(state, choice, selected, deps);
   const cards = [...optionIds].map(([instanceId, optionId]): FoundCard => {
     const card = cardOf(state, instanceId);
     const pile = pileOf(state, instanceId);
     const theirs = "playerId" in pile ? pile.playerId : null;
     const worn = statuses.get(optionId);
-    const caption = [prevented.get(optionId)?.note, counters.get(optionId), worn?.length ? statusLine(worn) : null];
+    const meter = meters.get(optionId);
+    const foe = engaged.get(optionId);
+    // A narrow card has room for little: whom it is engaged with comes last.
+    const caption = [
+      prevented.get(optionId)?.note,
+      meter && meterLine(meter),
+      counters.get(optionId),
+      worn?.length ? statusLine(worn) : null,
+      foe && t("outcome.engaged", { name: foe }),
+    ];
+    const art = artFor(card, faceOf(state, instanceId));
+    const hidden = art?.key === CARD_BACKS.encounter.key || art?.key === CARD_BACKS.player.key;
     return {
       instanceId,
       name: cardName(state, instanceId),
-      art: artFor(card, faceOf(state, instanceId)),
-      back: playerCardOwnerOf(state, instanceId) === null ? CARD_BACKS.encounter : CARD_BACKS.player,
+      art,
+      back: backOf(state, instanceId),
       pile,
       facedown: FACEDOWN.has(pile.kind) && state.instances[instanceId]?.faceup !== true,
-      sideways: card !== undefined && isLandscapeType(card.type),
+      // A back lies upright, whatever it hides.
+      sideways: !hidden && card !== undefined && isLandscapeType(card.type),
       ...(inPlay.has(instanceId)
         ? { place: { near: nearOf(state, instanceId), caption: caption.filter((line) => typeof line === "string") } }
         : theirs && theirs !== choice.playerId

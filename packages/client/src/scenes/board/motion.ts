@@ -139,6 +139,8 @@ import {
   type Travel,
 } from "../../view/travel.js";
 import type { FoundCard } from "../../view/found-cards.js";
+import type { ShuffledPile } from "../../view/deck-shuffles.js";
+import { drawShuffle, SHUFFLE_MS } from "./loose/deck-shuffle.js";
 import { pileKey, type BoardFrame } from "./context.js";
 import { LossCalloutStrip } from "./loss-callout.js";
 import { TableChangeMotion } from "./table-change-motion.js";
@@ -1543,6 +1545,42 @@ export class BoardMotion {
       ),
     );
     this.#foundAt = new Map([...this.#foundAt, ...moved].filter(([id]) => told.has(id)));
+  }
+
+  /** Piles shuffled, in the order told; one with no start yet is to be seen from the next draw on. */
+  #shuffles: { readonly pile: ShuffledPile; startedAt: number | null }[] = [];
+  #shufflesStarted = 0;
+  /** How many shuffles have been shown, for tests. */
+  get shufflesStarted(): number {
+    return this.#shufflesStarted;
+  }
+
+  /** `piles` were shuffled by the command that just landed; none ends what still plays. */
+  shuffle(piles: readonly ShuffledPile[]): void {
+    this.#shuffles = appSession().settings.reducedMotion ? [] : piles.map((pile) => ({ pile, startedAt: null }));
+  }
+
+  /** Each shuffled pile, once the cards that were out of it are back. */
+  renderShuffles(layout: BoardLayout, frame: BoardFrame): void {
+    const now = this.#scene.time.now;
+    this.#shuffles = this.#shuffles.filter(({ startedAt }) => startedAt === null || now - startedAt < SHUFFLE_MS);
+    const { perspectiveId } = appSession().store.state;
+    if (perspectiveId === null) return;
+    for (const shuffle of this.#shuffles) {
+      const { zone, back } = shuffle.pile;
+      const lies = pileAnchor(zone, layout, perspectiveId, frame);
+      if (!lies) continue;
+      if (shuffle.startedAt === null) {
+        const landed = this.#travels.map(({ travel, startedAt }) => startedAt + travel.delayMs + travelMs(travel));
+        const startedAt = Math.max(now, ...landed);
+        shuffle.startedAt = startedAt;
+        this.#shufflesStarted += 1;
+        this.#scene.time.delayedCall(startedAt - now, () => {
+          if (this.#shuffles.includes(shuffle)) appSession().music?.playAnimationSound("deck-shuffle");
+        });
+      }
+      drawShuffle(this.#scene, cardSized(lies, lies.height), back, now - shuffle.startedAt);
+    }
   }
 
   /** Where a card asked about over the table belongs: its pile, or its own place in play, or the card that stands for it. */

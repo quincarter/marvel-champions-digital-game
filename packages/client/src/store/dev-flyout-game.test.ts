@@ -49,6 +49,15 @@ describe("the questions whose cards come out over the table, in real games", () 
       expect(theirs.place?.caption.length).toBeGreaterThan(1);
       expect(theirs.place?.caption.at(-1), "last, where a narrow card runs out of room").toMatch(/She-Hulk/);
       expect(cards.every(({ facedown }) => !facedown)).toBe(true);
+
+      // A basic power's pick, and enemies put in order, come out by themselves and say as much.
+      const basic = { ...choice, prompt: { ...choice.prompt, kind: "chooseBasicPowerTarget" } } as typeof choice;
+      const order = { ...choice, prompt: { ...choice.prompt, kind: "orderEnemies" } } as typeof choice;
+      const captionIn = (asks: typeof choice) =>
+        foundQuestionOf(game, asks, [], gameDeps())!.cards.find(({ instanceId }) => instanceId === theirs.instanceId)!
+          .place?.caption;
+      expect(captionIn(basic)).toEqual([expect.stringMatching(/^\d+ HP$/), expect.stringMatching(/She-Hulk/)]);
+      expect(captionIn(order)).toEqual([expect.stringMatching(/She-Hulk/)]);
     },
     120_000,
   );

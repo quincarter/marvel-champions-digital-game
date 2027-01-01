@@ -125,6 +125,8 @@ export interface HeldHandDraw {
   /** Where each card lay in the hand before it was lifted; a card with none comes straight up. */
   readonly from: ReadonlyMap<InstanceId, Rect>;
   readonly still: boolean;
+  /** The cards are drawn from a deck. */
+  readonly draws?: boolean;
   /** The cards were scrolled: what is laid over them follows. */
   readonly moved: () => void;
 }
@@ -151,6 +153,13 @@ interface Based {
 /** Cards out of a pile leave it one after the other, and the last of a whole deck no later than this. */
 const DEAL_GAP_MS = 60;
 const DEAL_SPREAD_MS = 480;
+/** Drawn from a deck they come slower, each seen leaving it. */
+const DRAW_GAP_MS = 150;
+const DRAW_SPREAD_MS = 1050;
+const DRAW_MS = 460;
+
+/** How long after the one before it each of `count` cards drawn from a deck leaves it. */
+export const drawGapMs = (count: number): number => Math.min(DRAW_GAP_MS, DRAW_SPREAD_MS / Math.max(1, count - 1));
 
 const easeOut = (t: number): number => 1 - (1 - t) ** 3;
 
@@ -201,7 +210,9 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
       ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: card.instanceId }), rect);
     });
   };
-  const gap = Math.min(DEAL_GAP_MS, DEAL_SPREAD_MS / Math.max(1, cards.length - 1));
+  const gap = input.draws
+    ? drawGapMs(cards.length)
+    : Math.min(DEAL_GAP_MS, DEAL_SPREAD_MS / Math.max(1, cards.length - 1));
   const moving: Based[] = cards.map((card, index) => {
     const slot = held.cards[index]!;
     const whole = { ...slot, x: slot.x - at };
@@ -233,7 +244,7 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     const box = scene.add.container(0, 0, scene.children.list.slice(start));
     strip.add(box);
     const from = input.from.get(card.instanceId) ?? null;
-    return { box, to: rect, from, back, delayMs: card.turnsFrom ? index * gap : 0 };
+    return { box, to: rect, from, back, delayMs: card.turnsFrom || input.draws ? index * gap : 0 };
   });
   place(at);
   let clipped = row === null;
@@ -302,7 +313,7 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
       return new Map(cards.map(({ instanceId }, k) => [instanceId, { ...moving[k]!.to, x: moving[k]!.to.x - moved }]));
     },
     pose(elapsedMs) {
-      const duration = input.still ? SETUP_TIMING.fade : LIFT_MS;
+      const duration = input.still ? SETUP_TIMING.fade : input.draws ? DRAW_MS : LIFT_MS;
       let done = true;
       for (const { box, to, from, back, delayMs } of moving) {
         const t = Math.min(1, Math.max(0, (elapsedMs - (input.still ? 0 : delayMs)) / duration));

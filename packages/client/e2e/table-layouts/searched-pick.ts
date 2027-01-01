@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { focusRect, handInstanceFor, settle, trackPageErrors, waitFor } from "../helpers.js";
+import { activeScenes, focusRect, handInstanceFor, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { PAD, installPad, padTap, padWake } from "../pad-e2e-helpers.js";
 import { openApp } from "../wave6-helpers-b.js";
 import { installWave6Helpers } from "../wave6-helpers-a.js";
@@ -59,7 +59,9 @@ const stripShown = (page: Page) =>
 /** On a table of loose cards the allies come out over it instead, and the button goes on to the pay step. */
 export function searchedOnTableTests(table: string, pick: Pick, sizes: readonly { width: number; height: number }[]) {
   const ally = async (page: Page) =>
-    (await tileRects(page)).find(([key]) => /^option:i\d/.test(key))?.[0].slice("option:".length) ?? null;
+    (await activeScenes(page)).includes("ChoiceOverlay")
+      ? ((await tileRects(page)).find(([key]) => /^option:i\d/.test(key))?.[0].slice("option:".length) ?? null)
+      : null;
   for (const size of sizes)
     test(`${table}: an ally in a discard pile is picked over the table at ${size.width}x${size.height}`, async ({
       page,
@@ -83,6 +85,8 @@ export function searchedOnTableTests(table: string, pick: Pick, sizes: readonly 
       };
       await open();
       expect(await focusRect(page, "searched:0"), "no sheet").toBeNull();
+      const asker = (await tileRects(page)).some(([key]) => key === "option:held-source");
+      expect(asker, "the table asks, not a popup over it").toBe(true);
       await shot(page, table, `make-the-call-${size.width}`);
       await page.keyboard.press("Escape");
       await waitFor(async () => ((await ally(page)) ? null : true), "backed out");

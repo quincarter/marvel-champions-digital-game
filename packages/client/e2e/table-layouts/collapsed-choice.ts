@@ -116,14 +116,18 @@ const presentation = (page: Page): Promise<string | null> =>
   page.evaluate(
     () =>
       (
-        window as unknown as { __mcVillainPhaseDebug?: { presentation(): string } }
-      ).__mcVillainPhaseDebug?.presentation() ?? null,
+        window as unknown as {
+          __mcGame: { scene: { getScene(key: string): { debugState(): { presentation: string } } } };
+        }
+      ).__mcGame.scene
+        .getScene("VillainPhaseOverlay")
+        .debugState().presentation,
   );
 
 export function villainPickSpec(layout: string, sizes: readonly { width: number; height: number }[] = SIZES): void {
   for (const size of sizes) {
     test.describe(`a pick of cards in the villain phase at ${size.width}x${size.height}`, () => {
-      test.use({ viewport: size });
+      test.use({ viewport: size, hasTouch: true });
 
       test("is made on the cards, with the phase off the table until it is answered", async ({ page }, info) => {
         test.setTimeout(150_000);
@@ -140,6 +144,7 @@ export function villainPickSpec(layout: string, sizes: readonly { width: number;
         expect(await villainDebugRect(page, "decisionDockRect"), "nothing docked").toBeNull();
         expect(await presentation(page)).toBe("hidden");
         for (const rect of cards) expect(rect.height).toBeGreaterThanOrEqual(44);
+        expect((await findVisibleText(page, "Pick 1 card to discard")).length, "what the pick does").toBeGreaterThan(0);
         const before = await openChoice(page);
         expect(before).not.toBeNull();
         const offered = await gameFacts<string[]>(

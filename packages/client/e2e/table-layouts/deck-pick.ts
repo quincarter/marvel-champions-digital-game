@@ -113,6 +113,10 @@ function flyoutsAt(layout: Layout, size: Size) {
     await page.mouse.click(decline.x, decline.y);
     await waitFor(async () => (await pending(page)) === null, "the search over");
     expect(await handOf(page)).toEqual(hand);
+    await waitFor(
+      () => page.evaluate(() => (window as never as Hook).__mcBoardDebug.shuffles() === 1),
+      "the deck seen shuffled, once",
+    );
   });
 
   test(`enemies the table cannot light up come out over it to be picked at ${at}`, async ({ page }) => {
@@ -191,7 +195,7 @@ function fewAt(layout: Layout, size: Size) {
 }
 
 interface Hook {
-  readonly __mcBoardDebug: { millStrips(): number; hoverShown(): string | null };
+  readonly __mcBoardDebug: { millStrips(): number; shuffles(): number; hoverShown(): string | null };
 }
 
 /** Cards only looked at are read by a press, and Done puts them back. */
