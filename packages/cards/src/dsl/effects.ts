@@ -401,9 +401,9 @@ export const confuse = (target: TargetRef): EffectSpec => giveStatus(target, "co
 export const giveTough = (target: TargetRef, opts: { readonly bind?: string } = {}): EffectSpec =>
   giveStatus(target, "tough", opts);
 /**
- * "Weaken X" and "Empower X": PREVIEW statuses of the unreleased Core 2 (issue #1827), for packs only. The wording, read
- * from preview photos, and the readings the game plays them by are in the engine's `statuses.ts`: check them against the
- * printed cards when they are out.
+ * "Weaken X" and "Empower X": PREVIEW statuses of the unreleased Core 2 (issue #1827), for packs only. The wording,
+ * read from preview photos, and the readings the game plays them by are in the engine's `statuses.ts`: check them
+ * against the printed cards when they are out.
  */
 export const weaken = (target: TargetRef, opts: { readonly bind?: string } = {}): EffectSpec =>
   giveStatus(target, "weakened", opts);
@@ -4018,8 +4018,8 @@ export const addVillain = (
 });
 /**
  * "Discard each status card, token, and attached card from it" (Chamber of Vile Secrets 2A, Shadowland 65039a): its
- * status cards of every type ("each", so the preview weakened and empowered cards a pack may have given too, #1827), its
- * counters, its damage and threat tokens (`EffectSpec discardTokens`, not
+ * status cards of every type ("each", so the preview weakened and empowered cards a pack may have given too, #1827),
+ * its counters, its damage and threat tokens (`EffectSpec discardTokens`, not
  * a heal) and each card attached to it. A card with none of them is left as it is.
  */
 export const discardStatusesTokensAndAttachments = (target: TargetRef): readonly EffectSpec[] => [

@@ -2285,7 +2285,9 @@ export type Predicate =
  */
 export type StatusName = "stunned" | "confused" | "tough" | "weakened" | "empowered";
 
-/** The trait a status card carries in the Core 2 preview (#1827 §5.5): tough and empowered are buffs, the rest debuffs. */
+/**
+ * The trait a status card carries in the Core 2 preview (#1827 §5.5): tough and empowered are buffs, the rest debuffs.
+ */
 export type StatusTrait = "buff" | "debuff";
 
 /**
@@ -5051,10 +5053,10 @@ export type EffectSpec =
     }
   | {
       /**
-       * "Discard a Debuff from X" (#1827 §5.5): one status with `trait` from each target, its `chooser` picking which when
-       * it holds several (default: the controller); `each`: every status card with the trait, nobody asked. A pack's
-       * own status (`RuleSpec statusCounter`) is among them, one counter being one card. A target with none is left
-       * as it is. `<bind>.amount`: how many were discarded, summed.
+       * "Discard a Debuff from X" (#1827 §5.5): one status with `trait` from each target, its `chooser` picking which
+       * when it holds several (default: the controller); `each`: every status card with the trait, nobody asked. A
+       * pack's own status (`RuleSpec statusCounter`) is among them, one counter being one card. A target with none is
+       * left as it is. `<bind>.amount`: how many were discarded, summed.
        */
       readonly kind: "removeStatusWithTrait";
       readonly target: TargetRef;

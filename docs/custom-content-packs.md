@@ -773,30 +773,31 @@ What this means in practice:
   - **How the game plays them.** An enemy activates when it attacks or schemes, a hero, alter-ego or ally when it uses a
     basic power (a hero's basic defense included, an ally's defense not); an "(attack)" or "(thwart)" ability is no
     activation. The ±1 is added with every other modifier and the total stops at 0. If the activation never happens
-    (stunned, confused, "cannot", a "would … instead") the card stays; if it is cancelled once begun the card is spent. A
-    card given by an interrupt to an activation already under way waits for the next one. One card of each at most, and
-    steady and stalwart do not apply.
-  - **"Hero Action: Weaken an enemy."** is `heroAction(anEnemy("enemy"), weaken(chosen("enemy")))`, and `empower(target)`
-    is the other. `"weakened"` and `"empowered"` also work wherever a status is named: `giveStatus`, `removeStatus`,
-    `hasStatus`, `canTakeStatus`, `statusCount`, `cannotHaveStatus`, `youAre`, `giveStatusCost`, `on.statusPlaced`,
-    `on.statusDiscarded` (whose `cause` is `"activated"` when spent and `"opposed"` when the opposite card was given).
+    (stunned, confused, "cannot", a "would … instead") the card stays; if it is cancelled once begun the card is spent.
+    A card given by an interrupt to an activation already under way waits for the next one. One card of each at most,
+    and steady and stalwart do not apply.
+  - **"Hero Action: Weaken an enemy."** is `heroAction(anEnemy("enemy"), weaken(chosen("enemy")))`, and
+    `empower(target)` is the other. `"weakened"` and `"empowered"` also work wherever a status is named: `giveStatus`,
+    `removeStatus`, `hasStatus`, `canTakeStatus`, `statusCount`, `cannotHaveStatus`, `youAre`, `giveStatusCost`,
+    `on.statusPlaced`, `on.statusDiscarded` (whose `cause` is `"activated"` when spent and `"opposed"` when the opposite
+    card was given).
   - **"+1 ATK for this attack for each different Debuff status on the target"** (Black Widow, preview) is
     `heroInterrupt(on.attacks(YOUR_HERO, { basic: true }), bindTargets("foe", eventTarget),
     modifyStat("atk", statusTraitCount("debuff", chosen("foe")), yourIdentity, "endOfAttack"))`. A lasting bonus is
-    worked out again whenever it is read (RRG 1.8 "Lasting Effects", p. 26), so a Debuff the target gains or loses during
-    the attack still counts. By then there is no event left: `bindTargets` keeps the target for it, and `mc-pack`
+    worked out again whenever it is read (RRG 1.8 "Lasting Effects", p. 26), so a Debuff the target gains or loses
+    during the attack still counts. By then there is no event left: `bindTargets` keeps the target for it, and `mc-pack`
     refuses `eventTarget`, `eventAmount()` and the like inside a `modifyStat` or `modifyBasicPower` amount. Two Stunned
     cards count once; `statusTraitCount("debuff", chosen("foe"), { cards: true })` counts every card.
   - **Other trait builders:** `discardBuff(target)` and `discardDebuff(target)` discard one, picked by the ability's
-    controller when there are several kinds (`{ each: true }` discards them all, `bind` counts them); `giveBuff(target)` and
-    `giveDebuff(target)` offer the cards the character has room for; `query("enemy", withStatusTrait("debuff"))` is "an
-    enemy with a Debuff".
+    controller when there are several kinds (`{ each: true }` discards them all, `bind` counts them); `giveBuff(target)`
+    and `giveDebuff(target)` offer the cards the character has room for; `query("enemy", withStatusTrait("debuff"))` is
+    "an enemy with a Debuff".
   - **Official cards that say "a status card"** (White Queen, Vapors of Valtorr, The Night Nurse…) work on a Weakened or
     Empowered card too. One that gives a status card of your choice offers only the three printed ones.
   - **A pack's own status**, kept as counters, can have a trait: Sentinel's Exposed is
-    `constant(statusCounter("exposed", "debuff"))`, put on both faces of the identity that brings it so it holds in either
-    form. Each counter is then one Exposed card to everything above. `giveDebuff` does not offer it: write a `chooseOne`
-    with an option of your own.
+    `constant(statusCounter("exposed", "debuff"))`, put on both faces of the identity that brings it so it holds in
+    either form. Each counter is then one Exposed card to everything above. `giveDebuff` does not offer it: write a
+    `chooseOne` with an option of your own.
   - A pack using any of this lists it in `requires.dslFeatures` (`status:weakened`, `status:empowered`,
     `query:hasStatusTrait`, `expr:statusTraitCount`, `effect:removeStatusWithTrait`, `rule:statusCounter`, …), so an app
     from before them refuses the pack with "Needs newer app features: status:weakened" instead of playing it wrongly. In

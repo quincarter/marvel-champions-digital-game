@@ -32,8 +32,8 @@ import type { AbilityRegistry, CampaignDefinition } from "@mc/engine";
  *   kind (or list of them);
  * - `query:<field>`: a field of a `TargetQuery` (an object with no `kind` that holds a query field such as `categories`,
  *   `hasCounter` or `hasTaggedAbility`), wherever the query sits;
- * - `status:<name>`: a status card type added after the released baseline (`status:weakened`, `status:empowered`, #1827),
- *   wherever an effect, cost, rule, query, predicate, amount or event pattern names it;
+ * - `status:<name>`: a status card type added after the released baseline (`status:weakened`, `status:empowered`,
+ *   #1827), wherever an effect, cost, rule, query, predicate, amount or event pattern names it;
  * - `ability:<key>` and `ability:<key>.<field>`: a top-level field of the definition other than trigger, cost and
  *   effects (`ability:limit`, `ability:label`, `ability:generates`, `ability:minX`, `ability:unlabeledAttack`).
  *

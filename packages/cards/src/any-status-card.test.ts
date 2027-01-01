@@ -1,6 +1,7 @@
 /**
- * Official cards that say "a status card" and offer the three printed types by name also work on the preview ones a pack
- * can bring (weakened, empowered; issue #1827), and say nothing of them in a game without (`previewStatusOptions`).
+ * Official cards that say "a status card" and offer the three printed types by name also work on the preview ones a
+ * pack can bring (weakened, empowered; issue #1827), and say nothing of them in a game without them
+ * (`previewStatusOptions`).
  */
 import type { EffectSpec } from "@mc/engine";
 import { describe, expect, it } from "vitest";

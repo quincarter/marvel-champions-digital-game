@@ -1,7 +1,7 @@
 /**
  * The Buff and Debuff traits of the status cards (issue #1827 §5.5, Core 2 preview; `statuses.ts`): `EffectSpec
- * removeStatusWithTrait`, `ValueSpec statusTraitCount`, `TargetQuery.hasStatusTrait`, and `RuleSpec statusCounter` for a
- * pack's own status kept as counters. Tough and empowered are Buffs; stunned, confused and weakened are Debuffs.
+ * removeStatusWithTrait`, `ValueSpec statusTraitCount`, `TargetQuery.hasStatusTrait`, and `RuleSpec statusCounter` for
+ * a pack's own status kept as counters. Tough and empowered are Buffs; stunned, confused and weakened are Debuffs.
  *
  * Synthetic cards. The villain holds what each test gives it.
  */
@@ -85,6 +85,7 @@ function table(scanner = false): Table {
 /** Plays the event, answering each "which status" with the label in `picks`; the log replays to the same state. */
 function play(state: GameState, { card }: (typeof EVENTS)[number], picks: readonly string[] = []) {
   const asked: { readonly by: string; readonly labels: readonly string[] }[] = [];
+  const shown: InstanceId[][] = [];
   const given = giveCard(state, P1, card.id);
   const driven = driveSession(
     startSession(given.state),
@@ -95,6 +96,7 @@ function play(state: GameState, { card }: (typeof EVENTS)[number], picks: readon
       if (choice?.prompt.kind !== "chooseOption") return defaultPick(s);
       const wanted = picks[asked.length];
       asked.push({ by: choice.playerId, labels: choice.options.map((o) => o.label) });
+      shown.push(choice.options.flatMap((o) => (o.ref.kind === "card" ? [o.ref.instanceId] : [])));
       return [choice.options.find((o) => o.label === wanted)!.optionId];
     },
   );
@@ -103,7 +105,7 @@ function play(state: GameState, { card }: (typeof EVENTS)[number], picks: readon
   expect(replayed.state).toEqual(driven.session.state);
   const after = driven.session.state;
   const threat = (s: GameState) => mustInstance(s, s.mainScheme.instanceId).threat;
-  return { state: after, asked, counted: threat(after) - threat(state) };
+  return { state: after, asked, shown, counted: threat(after) - threat(state) };
 }
 const statusesOn = (state: GameState, id: InstanceId) => mustInstance(state, id).statuses;
 
@@ -163,6 +165,21 @@ describe("removeStatusWithTrait", () => {
     expect(statusesOn(after.state, t.villain)).toMatchObject({ stunned: 0, confused: 1 });
     expect(statusesOn(after.state, t.thug)).toMatchObject({ weakened: 0 });
     expect(after.counted).toBe(2);
+  });
+});
+
+describe("whose status a question is about", () => {
+  it("each option names the character, one question for each holding several kinds", () => {
+    const t = table();
+    const several = { stunned: 1, confused: 1 };
+    const on = holding(holding(t.state, t.villain, several), t.thug, several);
+    const after = play(on, FROM_EACH, ["Stunned", "Confused"]);
+    expect(after.shown).toEqual([
+      [t.villain, t.villain],
+      [t.thug, t.thug],
+    ]);
+    expect(statusesOn(after.state, t.villain)).toMatchObject({ stunned: 0, confused: 1 });
+    expect(statusesOn(after.state, t.thug)).toMatchObject({ stunned: 1, confused: 0 });
   });
 });
 

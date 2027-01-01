@@ -258,7 +258,8 @@ import { moveCardsTo } from "./resolve/cards.js";
 import { addFrameSlots, eventFrame, exhaustHeard } from "./resolve/frames.js";
 import { markDividedAttackShares } from "./resolve/divided-basic-attack.js";
 import { skipsConsequentialDamage } from "./resolve/basic-power-by.js";
-import { holdsActivationStatus, retargetActivationStatuses } from "./resolve/activation-statuses.js";
+import { holdsActivationStatus } from "./activation-status-change.js";
+import { retargetActivationStatuses } from "./resolve/activation-statuses.js";
 import {
   deferUsingAfterWould,
   pushCharacterBoost,
@@ -10585,7 +10586,7 @@ export function basicRecover(ctx: Ctx, command: Command & { type: "basicRecover"
     !heard(ctx.state, ctx.deps, using) &&
     !resolvesBoostCards(ctx.state, ctx.deps, identityId) &&
     // A weakened or empowered identity's recovery is changed on its own event (`resolve/activation-statuses.ts`).
-    !holdsActivationStatus(ctx, identityId) &&
+    !holdsActivationStatus(ctx.state, identityId) &&
     // "After Ben Grimm heals 4 or more damage" hears the healing (issue #1165): the announced path pushes it.
     !recoveryHealHeard(ctx, recoveryHealEvent(ctx, identityId))
   ) {
@@ -10653,13 +10654,15 @@ export function announceBasicPowerUsing(
  * A substitution made while a basic power is being used ("uses their THW instead of their ATK", "use its ATK instead
  * of its DEF") rewrites the stat on that use's announcements still on the stack, so whatever answers them later reads
  * the stat actually powering the use (docs/phase7-wave8.md §4.1 Q54). The nearest announcement of each kind is this
- * use's (the top of the stack first; `characterId` null is whoever is using `power`): a basic power made inside another's window has resolved or sits above it.
+ * use's (the top of the stack first; `characterId` null is whoever is using `power`, and `useFrameId` the event frame
+ * the use is, null for none): a basic power made inside another's window has resolved or sits above it.
  */
 export function setBasicPowerStat(
   ctx: Ctx,
   characterId: InstanceId | null,
   power: BasicPowerName,
   stat: StatName,
+  useFrameId: FrameId | null,
 ): void {
   for (const kind of ["basicPowerUsing", "basicPowerUsed"] as const) {
     const frame = ctx.state.stack.find(
@@ -10685,7 +10688,7 @@ export function setBasicPowerStat(
   // A villainous character's boost icons go to the stat actually powering the use (§S3.7, `resolve/villainous.ts`).
   retargetCharacterBoost(ctx, characterId, power, stat);
   // So does what a weakened or empowered card gave this use (`resolve/activation-statuses.ts`).
-  retargetActivationStatuses(ctx, characterId, power, stat);
+  if (useFrameId !== null) retargetActivationStatuses(ctx, characterId, power, stat, useFrameId);
 }
 
 export function endTurn(ctx: Ctx, command: Command & { type: "endTurn" }): EngineError | null {

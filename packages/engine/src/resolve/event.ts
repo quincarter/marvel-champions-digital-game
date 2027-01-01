@@ -13,7 +13,7 @@ import {
 } from "./divided-basic-attack.js";
 import { applyMainSchemeTurnsToB } from "./main-scheme-side.js";
 import type { AbilityId, CardId } from "@mc/content";
-import { applyActivationStatuses } from "./activation-statuses.js";
+import { applyActivationStatuses, passThwartTurnOn } from "./activation-statuses.js";
 import {
   applyStatusBeingGiven,
   givenOpposite,
@@ -123,6 +123,7 @@ import {
   sourcePlayerOf,
   thwartAmount,
   traitsOf,
+  activeRules,
 } from "../select.js";
 import {
   applyLeavingPlay,
@@ -565,6 +566,8 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
         if (frame.attackCostUnpaid) passDivisionOn(ctx, frame);
         if (passFirstShareOn(ctx, frame)) return;
         if (resolveDividedShares(ctx, frame, false)) return;
+        // So does a divided basic thwart's, for its weakened or empowered card.
+        passThwartTurnOn(ctx, frame);
         // Earlier conditions of the same occurrence did happen: their shared window still opens (RRG 1.8 p. 45).
         if (openJoinedResponses(ctx, frame)) return;
         // "At the end of this attack" delayed effects created before the attack ended (in its "when [enemy] attacks"
@@ -2149,6 +2152,11 @@ export function asDamaged(ctx: Ctx, event: DamageEvent): DamageEvent {
   const name = currentName(state, event.targetInstanceId);
   const statuses = getInstance(state, event.targetInstanceId)?.statuses;
   const was = defeatedSnapshotOf(ctx, event.targetInstanceId);
+  // Counters only where a rule in play makes some of them a status (`RuleSpec statusCounter`).
+  const counters =
+    activeRules(state, ctx.deps, "statusCounter").length > 0
+      ? getInstance(state, event.targetInstanceId)?.counters
+      : undefined;
   return {
     ...event,
     targetAsDamaged: {
@@ -2156,6 +2164,7 @@ export function asDamaged(ctx: Ctx, event: DamageEvent): DamageEvent {
       ...(name !== undefined ? { name } : {}),
       titles: titlesNaming(state, event.targetInstanceId),
       ...(statuses !== undefined ? { statuses: { ...statuses } } : {}),
+      ...(counters !== undefined ? { counters: { ...counters } } : {}),
       ...(was !== undefined ? { was } : {}),
     },
   };

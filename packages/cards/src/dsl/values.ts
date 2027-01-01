@@ -503,8 +503,8 @@ export const withStatusTrait = (trait: StatusTrait): Pick<TargetQuery, "hasStatu
 /**
  * "Give a status card of your choice to a character": one that has room for at least one of the three printed types
  * (`canTakeStatus`). Weakened and empowered stay out: no official card gives them, and the cards using this offer the
- * three by name (#1827). For a card that chooses the character before the type of status card (The Pericles, `aos` 50020;
- * Hex Bolt, `scw` 15004; #1655).
+ * three by name (#1827). For a card that chooses the character before the type of status card (The Pericles, `aos`
+ * 50020; Hex Bolt, `scw` 15004; #1655).
  */
 export const canTakeAnyStatus = (): Pick<TargetQuery, "anyOf"> => ({
   anyOf: [canTakeStatus("stunned"), canTakeStatus("confused"), canTakeStatus("tough")],

@@ -2,13 +2,14 @@
  * Weakened and empowered (`statuses.ts`, `resolve/activation-statuses.ts`; issue #1827 §5.4): preview Core 2 status
  * cards that no official card gives. The text, from preview photos, TO CHECK AGAINST THE PRINTED CARDS:
  *
- * - Weakened: "When this character activates, it gets −1 to that activation, then discard this card. When this character
- *   would be empowered, discard this card instead."
- * - Empowered: "When this character activates, it gets +1 to that activation, then discard this card. When this character
- *   would be weakened, discard this card instead."
+ * - Weakened: "When this character activates, it gets −1 to that activation, then discard this card. When this
+ *   character would be empowered, discard this card instead."
+ * - Empowered: "When this character activates, it gets +1 to that activation, then discard this card. When this
+ *   character would be weakened, discard this card instead."
  *
  * Sources for the readings: RRG 1.8 "Activation" (p. 6), "Dash (Value)" (p. 15), "Interrupt" (p. 25), "Modifiers"
- * (p. 29), "Status Cards" (p. 41), "'Would'" (p. 48); FFG ruling March 16, 2025 (an ally defending uses no basic power).
+ * (p. 29), "Status Cards" (p. 41), "'Would'" (p. 48); FFG ruling March 16, 2025 (an ally defending uses no basic
+ * power).
  *
  * Synthetic cards. The hero has ATK 2, THW 2, DEF 2, REC 3; the villain ATK 2, SCH 1 and no boost icons.
  */
@@ -38,7 +39,7 @@ import {
   stubTreachery,
   stubVillain,
 } from "./testing/fixtures.js";
-import { defaultPick } from "./testing/scenario.js";
+import { defaultPick, giveCard } from "./testing/scenario.js";
 import {
   copiesOf,
   encounterCardInVillainArea,
@@ -234,6 +235,69 @@ const SUPPORTS = {
     },
     effects: [{ kind: "replaceTriggeringEvent", with: [] }],
   }),
+  /** "When a side scheme would be thwarted, nothing happens instead." */
+  replaceOnSide: support("replace-on-side", {
+    trigger: {
+      kind: "interrupt",
+      forced: true,
+      would: true,
+      on: { on: "thwart", targetIs: { categories: ["sideScheme"] } },
+    },
+    effects: [{ kind: "replaceTriggeringEvent", with: [] }],
+  }),
+  cancelOnSide: support(
+    "cancel-on-side",
+    forced({ on: "thwart", targetIs: { categories: ["sideScheme"] } }, EMPOWER_ALLIES, cancel),
+  ),
+  cancelOnSideOnly: support(
+    "cancel-on-side-only",
+    forced({ on: "thwart", targetIs: { categories: ["sideScheme"] } }, cancel),
+  ),
+  empowerWouldOnMain: support("empower-would-on-main", {
+    trigger: {
+      kind: "interrupt",
+      forced: true,
+      would: true,
+      on: { on: "thwart", targetIs: { categories: ["mainScheme"] } },
+    },
+    effects: [EMPOWER_ALLIES],
+  }),
+  useThwOnce: support("use-thw-once", once("interrupt", yourAttack, { kind: "modifyBasicPower", useStat: "thw" })),
+  doubled: support(
+    "doubled",
+    rule(
+      ...(["atk", "thw", "def"] as const).map((stat): RuleSpec => ({
+        kind: "multiplyStat",
+        stat,
+        factor: 2,
+        target: { categories: ["identity"] },
+      })),
+    ),
+  ),
+  capped: support(
+    "capped",
+    rule({ kind: "statCannotExceed", stat: "atk", max: 2, target: { categories: ["identity"] } }),
+  ),
+  /**
+   * "When the villain attacks you, use your ATK instead of your DEF, put a quickstrike minion into play engaged with
+   * you, declare your identity the defender, then place a counter": the minion's attack waits for the last of it.
+   */
+  coveredAmbush: support(
+    "covered-ambush",
+    once(
+      "interrupt",
+      { on: "enemyAttack", playerIs: "controller", sourceIs: { categories: ["villain"] } },
+      { kind: "modifyAttack", defenseUsesAtk: true },
+      {
+        kind: "selectCards",
+        slot: "minion",
+        cards: { kind: "encounter", zones: ["deck"], filter: { name: "Raider" } },
+      },
+      { kind: "putIntoPlay", card: { kind: "slot", slot: "minion" }, controller: { kind: "controller" } },
+      { kind: "declareDefender", character: YOU },
+      { kind: "addCounters", target: { kind: "self" }, counterType: "done", amount: n(1) },
+    ),
+  ),
   costly: support("costly", {
     trigger: { kind: "action" },
     cost: { giveStatus: { status: "weakened", to: YOU } },
@@ -259,6 +323,12 @@ const KICK = action("kick", {
   target: { kind: "each", query: { categories: ["ally"] } },
   until: { kind: "nextBasicPower", powers: ["thwart"] },
 });
+/** "Your ally attacks you." */
+const RIVALS = action("rivals", {
+  kind: "friendlyCharacterAttacks",
+  attacker: { kind: "each", query: { categories: ["ally"] } },
+  player: { kind: "controller" },
+});
 const PROVOKE = action("provoke", { kind: "enemyAttack", enemies: FOE });
 const FLOOR_IT = action("floor-it", { kind: "dealDamage", target: FOE, amount: n(20) });
 const PUNCH_ABILITY = ability("punch.action", {
@@ -267,7 +337,7 @@ const PUNCH_ABILITY = ability("punch.action", {
   effects: [{ kind: "attack", target: FOE, amount: n(3) }],
 });
 const PUNCH = stubEvent({ id: "punch", cost: 0, abilities: [PUNCH_ABILITY.ref] });
-const EVENTS = [KICK, WEAKEN, EMPOWER, PROVOKE, FLOOR_IT, PUNCH];
+const EVENTS = [KICK, RIVALS, WEAKEN, EMPOWER, PROVOKE, FLOOR_IT, PUNCH];
 
 const SPLIT = ability(
   "splitter.split",
@@ -280,6 +350,10 @@ const ALLY = stubAlly({ id: "friend", cost: 0, atk: 2, thw: 2, hp: 9, abilities:
 const STEADY = stubAlly({ id: "steady-friend", cost: 0, atk: 1, thw: 1, hp: 9, keywords: [{ name: "steady" }] });
 const STALWART = stubAlly({ id: "stalwart-friend", cost: 0, atk: 1, thw: 1, hp: 9, keywords: [{ name: "stalwart" }] });
 const THUG = stubMinion({ id: "thug", atk: 1, sch: 1, hp: 9, boostIcons: 0 });
+const RAIDER = {
+  ...stubMinion({ id: "raider", atk: 3, sch: 1, hp: 9, boostIcons: 0, keywords: [{ name: "quickstrike" }] }),
+  name: "Raider",
+};
 const IDLE = stubMinion({ id: "idle", atk: null, sch: 1, hp: 9, boostIcons: 0 });
 const SIDE = stubSideScheme({ id: "side", startingThreat: 6, boostIcons: 0 });
 /** "Boost: Empower the first player's identity." */
@@ -313,9 +387,9 @@ function table(supports: readonly SupportName[] = [], form: "hero" | "alterEgo" 
   let state = gameAtFirstTurn({
     deps,
     villain: VILLAIN,
-    cards: [...Object.values(SUPPORTS), ...EVENTS, ALLY, STEADY, STALWART, THUG, IDLE, SIDE, CHEER, BLANK],
+    cards: [...Object.values(SUPPORTS), ...EVENTS, ALLY, STEADY, STALWART, THUG, RAIDER, IDLE, SIDE, CHEER, BLANK],
     deck: [...Object.values(SUPPORTS), ...EVENTS, ALLY, STEADY, STALWART].map((card): CardId => card.id),
-    encounter: [THUG.id, IDLE.id, SIDE.id, CHEER.id, ...copiesOf(BLANK.id, 30)],
+    encounter: [THUG.id, RAIDER.id, IDLE.id, SIDE.id, CHEER.id, ...copiesOf(BLANK.id, 30)],
   });
   for (const name of supports) state = playerCardIntoPlay(state, SUPPORTS[name].id).state;
   const ally = playerCardIntoPlay(state, ALLY.id);
@@ -625,6 +699,54 @@ describe("the change is a modifier to the activation", () => {
   });
 });
 
+describe("what a client shows is what the use comes to, the change summed before the floor, doubling and cap", () => {
+  it.each([
+    ["frail", "empowered", 0, 0],
+    ["doubled", "empowered", 6, 6],
+    ["doubled", "weakened", 2, 2],
+    ["capped", "empowered", 2, 3],
+    ["thwByDef", "empowered", 3, 3],
+  ] as const)("%s, %s: attack %i, thwart %i", (name, status, atk, thw) => {
+    const t = table([name]);
+    const on = holding(t.state, t.hero, { [status]: 1 });
+    const shown = (power: "attack" | "thwart", targetInstanceId: InstanceId) =>
+      basicPowerStatOf(on, deps, P1, { characterInstanceId: t.hero, power, targetInstanceId, useAtk: false }).value;
+    expect(shown("attack", t.villain)).toBe(atk);
+    expect(damage(run(on, [attack(t)]).state, t.villain)).toBe(atk);
+    expect(shown("thwart", t.state.mainScheme.instanceId)).toBe(thw);
+    expect(mainThreat(run(on, [thwart(t)]).state)).toBe(10 - thw);
+  });
+
+  it.each([
+    ["frail", "empowered", 0],
+    ["doubled", "weakened", 2],
+  ] as const)("%s, %s: a defense of an enemy's and of a friendly character's attack, %i", (name, status, def) => {
+    const t = table([name]);
+    const on = holding(holding(t.state, t.villain, { empowered: 1 }), t.hero, { [status]: 1 });
+    const rivals = giveCard(on, P1, RIVALS.id);
+    const play: Command = {
+      type: "playCard",
+      playerId: P1,
+      cardInstanceId: rivals.id,
+      payment: [],
+      attachToInstanceId: null,
+    };
+    for (const [state, command, atk] of [
+      [on, endTurn, 3],
+      [rivals.state, play, 2],
+    ] as const) {
+      const shown: number[] = [];
+      const after = run(state, [command], t.hero, (s) => {
+        const option = defendPreview(s, deps)?.find((o) => o.defenderInstanceId === t.hero);
+        if (option) shown.push(option.defenseReduction, ...option.bands.map((band) => band.damageTaken));
+      });
+      const taken = Math.max(0, atk - def);
+      expect(shown).toEqual([def, taken]);
+      expect(damage(after.state, t.hero)).toBe(taken);
+    }
+  });
+});
+
 describe("the change is for its own activation, never one nested in it", () => {
   it.each(["againAfter", "againBefore"] as const)("another basic attack made during it (%s)", (name) => {
     const t = table([name]);
@@ -653,6 +775,23 @@ describe("the change is for its own activation, never one nested in it", () => {
   it("an unlabeled response to the attack still reads it", () => {
     const t = table(["sting"]);
     expect(damage(run(holding(t.state, t.hero, { empowered: 1 }), [attack(t)]).state, t.villain)).toBe(6);
+  });
+
+  it("nor is it moved when the nested attack is made with another stat", () => {
+    const t = table(["againBefore", "useThwOnce"]);
+    // The nested attack deals THW 2, the outer one ATK 2 + 1.
+    expect(damage(run(holding(t.state, t.hero, { empowered: 1 }), [attack(t)]).state, t.villain)).toBe(5);
+  });
+
+  it("a defense keeps its change while a keyword's attack waits for the ability that declared the defender", () => {
+    const t = table(["coveredAmbush"]);
+    const after = run(holding(t.state, t.hero, { weakened: 1 }), [endTurn]);
+    const taken = after.events.flatMap((e) =>
+      e.type === "damageDealt" && e.targetInstanceId === t.hero ? [e.amount] : [],
+    );
+    // The villain's ATK 2 against the hero's ATK 2 - 1, then the minion's 3.
+    expect(taken.slice(0, 2)).toEqual([1, 3]);
+    expect(held(after.state, t.hero)).toEqual(NONE);
   });
 
   it("a divided thwart's shares are one use: its bonus counts through each of them", () => {
@@ -741,6 +880,35 @@ describe("a divided basic power is one activation", () => {
     };
     expect(threats({ empowered: 1 })).toEqual([4, 9]);
     expect(threats({ weakened: 1 })).toEqual([6, 9]);
+  });
+
+  it("a thwart's turn passes on when its first share does not begin, and is over when it was cancelled later", () => {
+    const thwarted = (name: SupportName, statuses: Partial<StatusCounts>, ...others: readonly SupportName[]) => {
+      const t = table([name, ...others]);
+      const side = encounterCardInVillainArea(t.state, SIDE.id, 6);
+      const after = run(holding(side.state, t.ally, statuses), [
+        {
+          type: "basicThwart",
+          playerId: P1,
+          thwarterInstanceId: t.ally,
+          schemeInstanceId: side.id,
+          divide: [
+            { targetInstanceId: side.id, amount: 1 },
+            { targetInstanceId: t.state.mainScheme.instanceId, amount: 1 },
+          ],
+        },
+      ]).state;
+      return { threat: [mustInstance(after, side.id).threat, mainThreat(after)], held: held(after, t.ally) };
+    };
+    expect(thwarted("replaceOnSide", {})).toEqual({ threat: [6, 9], held: NONE });
+    expect(thwarted("replaceOnSide", { empowered: 1 })).toEqual({ threat: [6, 8], held: NONE });
+    expect(thwarted("replaceOnSide", { weakened: 1 })).toEqual({ threat: [6, 10], held: NONE });
+    // Begun, then cancelled: the card held was spent on it, and the one given meanwhile waits.
+    const waiting = { weakened: 0, empowered: 1 };
+    expect(thwarted("cancelOnSide", { empowered: 1 })).toEqual({ threat: [6, 9], held: waiting });
+    expect(thwarted("cancelOnSide", {})).toEqual({ threat: [6, 9], held: waiting });
+    // Given before the second share's own "would" interrupts are done: still the same activation.
+    expect(thwarted("cancelOnSideOnly", {}, "empowerWouldOnMain")).toEqual({ threat: [6, 9], held: waiting });
   });
 
   it("a divided attack deals its changed ATK in all", () => {

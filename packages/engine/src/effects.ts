@@ -504,7 +504,9 @@ function activatingCharacterOf(event: TriggerEvent): InstanceId | null {
   return event.kind === "basicRecovery" ? event.characterInstanceId : null;
 }
 
-/** The status card `id` holds that is discarded instead of `status` being given to it (`STATUS_RULES.opposes`), or null. */
+/**
+ * The status card `id` holds that is discarded instead of `status` being given to it (`STATUS_RULES.opposes`), or null.
+ */
 export function opposingStatusHeld(state: GameState, id: InstanceId, status: StatusName): StatusName | null {
   const opposite = STATUS_RULES[status].opposes;
   return opposite && statusesHeld(getInstance(state, id)?.statuses, opposite) > 0 ? opposite : null;

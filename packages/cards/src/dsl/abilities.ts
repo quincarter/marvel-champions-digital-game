@@ -1534,11 +1534,12 @@ export const youAre = (
     ...(options.while ? { while: options.while } : {}),
   });
 /**
- * PREVIEW (Core 2's Buff and Debuff traits, issue #1827; check against the printed cards): declares a pack's own status,
- * kept as `counterType` counters on the characters that have it, a Buff or a Debuff. Sentinel's Exposed is
- * `constant(statusCounter("exposed", "debuff"))` on both faces of the identity that brings it. While the rule is in play
- * `withStatusTrait`, `statusTraitCount`, `discardBuff` and `discardDebuff` read each counter as one status card of that
- * kind. `name`: what a choice among statuses calls it (default: the counter type, capitalized). `RuleSpec statusCounter`.
+ * PREVIEW (Core 2's Buff and Debuff traits, issue #1827; check against the printed cards): declares a pack's own
+ * status, kept as `counterType` counters on the characters that have it, a Buff or a Debuff. Sentinel's Exposed is
+ * `constant(statusCounter("exposed", "debuff"))` on both faces of the identity that brings it. While the rule is in
+ * play `withStatusTrait`, `statusTraitCount`, `discardBuff` and `discardDebuff` read each counter as one status card of
+ * that kind. `name`: what a choice among statuses calls it (default: the counter type, capitalized). `RuleSpec
+ * statusCounter`.
  */
 export const statusCounter = (
   counterType: string,

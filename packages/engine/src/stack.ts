@@ -394,12 +394,17 @@ export type StackFrame =
       readonly usingAfterWould?: Extract<TriggerEvent, { kind: "basicPowerUsing" }>;
       /**
        * On an activation's own event: a weakened or empowered card was given to its character once the "would" tier had
-       * passed, so the cards it holds now wait for its next activation (`GIVEN_UNDER_WAY_WAITS`, `statuses.ts`; recorded
-       * by `giveStatus`). Any card it held before that was spent by then. A divided basic attack's shares are one
-       * activation, so its first share records that its turn has come whether or not a card was held
-       * (`applyActivationStatuses`), and hands it on if it is cancelled (`passFirstShareOn`).
+       * passed, so the cards it holds now wait for its next activation (`GIVEN_UNDER_WAY_WAITS`, `statuses.ts`;
+       * recorded by `giveStatus`). Any card it held before that was spent by then. A divided basic power's shares are
+       * one activation, so its first share records that its turn has come whether or not a card was held
+       * (`applyActivationStatuses`), and hands it on if it is cancelled (`passFirstShareOn`, `passThwartTurnOn`).
        */
       readonly activationStatusWaits?: true;
+      /**
+       * On a divided basic thwart's share after the first: the shares before it were cancelled, so it stands in the
+       * first's place for the status cards (`passThwartTurnOn`). A divided attack's share loses its `dividedFollower`.
+       */
+      readonly takesFirstShare?: true;
       /**
        * Events whose *response* window was deferred to the end of this activation: RRG 1.8 "Defend, Defense" (p. 16),
        * "Abilities that trigger after a character defends an attack resolve after that attack ends." Only an
@@ -1730,7 +1735,7 @@ export function currentActivationFrameId(stack: readonly StackFrame[]): FrameId 
 
 /**
  * The frame a basic power's use is, "for this use" (docs/phase7-wave2.md §17.4): its own `attack` / `thwart` event, or
- * the enemy attack a basic defense answers (`currentActivationFrameId`), on the stack beneath the power's
+ * the attack a basic defense answers (`defendedActivationFrameId`), on the stack beneath the power's
  * `basicPowerUsing` window. A basic recovery is neither an attack nor an activation: its use is its own `basicRecovery`
  * event (docs/phase7-wave6.md §3.40), which reads REC as it applies, never an attack further down.
  */
@@ -1739,6 +1744,7 @@ export function basicPowerUseFrameId(
   power: BasicPowerName,
   characterId: InstanceId,
 ): FrameId | null {
+  if (power === "defense") return defendedActivationFrameId(stack);
   if (power !== "recover") return currentActivationFrameId(stack);
   const recovery = stack.find(
     (f) => f.kind === "event" && f.event.kind === "basicRecovery" && f.event.characterInstanceId === characterId,
@@ -1760,7 +1766,9 @@ const USE_EFFECTS: ReadonlySet<string> = new Set(["attack", "thwart"]);
 
 type EventFrame = Extract<StackFrame, { kind: "event" }>;
 
-/** Whether two event frames are shares of one divided basic attack (`dividedAttackLeader`) or thwart (`dividedAmong`). */
+/**
+ * Whether two event frames are shares of one divided basic attack (`dividedAttackLeader`) or thwart (`dividedAmong`).
+ */
 function sharesOfOneUse(a: EventFrame, b: EventFrame): boolean {
   if (a.dividedAttackLeader !== undefined) return a.dividedAttackLeader === b.dividedAttackLeader;
   if (a.event.kind !== "thwart" || b.event.kind !== "thwart" || a.event.dividedAmong === undefined) return false;
@@ -1768,6 +1776,13 @@ function sharesOfOneUse(a: EventFrame, b: EventFrame): boolean {
     a.event.thwarterInstanceId === b.event.thwarterInstanceId &&
     a.event.dividedAmong.join() === b.event.dividedAmong?.join()
   );
+}
+
+/** Whether two frames are one use of a basic power: the same event, or shares of one divided attack or thwart. */
+export function isSameUse(stack: readonly StackFrame[], a: FrameId, b: FrameId): boolean {
+  if (a === b) return true;
+  const [first, second] = [a, b].map((id) => stack.find((f) => f.frameId === id));
+  return first?.kind === "event" && second?.kind === "event" && sharesOfOneUse(first, second);
 }
 
 /**

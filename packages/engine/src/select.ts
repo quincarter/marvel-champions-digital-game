@@ -1848,7 +1848,10 @@ export function explainQuery(
       ? (lastKnownOf(state, id, context)?.statuses ?? instance.statuses)
       : instance.statuses;
   if (query.hasStatus && statusesHeld(statuses, query.hasStatus) <= 0) return "missingStatus";
-  if (query.hasStatusTrait && traitStatusesOn(state, context, id, query.hasStatusTrait, statuses).length === 0)
+  if (
+    query.hasStatusTrait &&
+    traitStatusesOn(state, context, id, query.hasStatusTrait, { statuses, counters: instance.counters }).length === 0
+  )
     return "missingStatus";
   // "A status card in play": a character carrying at least one of any type (RRG 1.8 "Status Cards", p. 42 lists
   // three; the preview ones of `statuses.ts` count too). Counts the cards present, so a steady character's second
@@ -2428,7 +2431,9 @@ export function activeRules<K extends RuleSpec["kind"]>(
 /** Per state and registry, by rule kind: `activeRules` with no `only` filter (`state-memo.ts`). */
 const ACTIVE_RULES = stateMemo<RuleSpec["kind"], readonly unknown[]>();
 
-/** A status with a trait on a character: a status card, or a pack's own status carried as counters (`statusCounter`). */
+/**
+ * A status with a trait on a character: a status card, or a pack's own status carried as counters (`statusCounter`).
+ */
 export type TraitStatus =
   | { readonly kind: "status"; readonly status: StatusName; readonly cards: number }
   | { readonly kind: "counter"; readonly counterType: string; readonly name: string; readonly cards: number };
@@ -2437,26 +2442,28 @@ const capitalized = (word: string): string => word.charAt(0).toUpperCase() + wor
 
 /**
  * The different statuses with `trait` on `id` (#1827 §5.5): status cards in `STATUS_NAMES` order, then the counters a
- * `statusCounter` rule in play calls one, each counter type once. `statuses`: the cards to read instead of the ones on
- * it now (a card that left play, as it was last known).
+ * `statusCounter` rule in play calls one, each counter type once. `held`: what to read instead of what is on it now (a
+ * card that left play, as it was last known; the target of an attack, as it was damaged).
  */
 export function traitStatusesOn(
   state: GameState,
   context: EffectContext,
   id: InstanceId,
   trait: StatusTrait,
-  statuses: StatusCounts | undefined = getInstance(state, id)?.statuses,
+  held:
+    | { readonly statuses?: StatusCounts; readonly counters?: Readonly<Record<string, number>> }
+    | undefined = getInstance(state, id),
 ): readonly TraitStatus[] {
   const cards = statusesWithTrait(trait).flatMap((status): TraitStatus[] => {
-    const held = statusesHeld(statuses, status);
-    return held > 0 ? [{ kind: "status", status, cards: held }] : [];
+    const count = statusesHeld(held?.statuses, status);
+    return count > 0 ? [{ kind: "status", status, cards: count }] : [];
   });
   const counters = new Map<string, TraitStatus>();
   for (const { rule } of activeRules(state, context.deps ?? DEFAULT_DEPS, "statusCounter")) {
-    const held = getInstance(state, id)?.counters[rule.counterType] ?? 0;
-    if (rule.trait !== trait || held <= 0 || counters.has(rule.counterType)) continue;
+    const count = held?.counters?.[rule.counterType] ?? 0;
+    if (rule.trait !== trait || count <= 0 || counters.has(rule.counterType)) continue;
     const name = rule.name ?? capitalized(rule.counterType);
-    counters.set(rule.counterType, { kind: "counter", counterType: rule.counterType, name, cards: held });
+    counters.set(rule.counterType, { kind: "counter", counterType: rule.counterType, name, cards: count });
   }
   return [...cards, ...counters.values()];
 }

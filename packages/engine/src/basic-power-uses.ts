@@ -8,6 +8,7 @@
 
 import type { AbilityId } from "@mc/content";
 import { type AbilityCost, type EngineDeps, resourcesChoiceOf } from "./abilities.js";
+import { withActivationStatusToCome } from "./activation-status-change.js";
 import {
   basicAttack,
   basicPowerCost,
@@ -55,7 +56,6 @@ import {
 import { activeAbilityRefs, cardsInPlay, type EffectContext, isAlly, matchesQuery } from "./select.js";
 import type { BasicPowerTerms, EffectSpec } from "./spec.js";
 import type { GameState } from "./state.js";
-import { ACTIVATING_POWERS, activationBonusOf } from "./statuses.js";
 
 export type BasicPowerKind = "attack" | "thwart";
 
@@ -102,15 +102,12 @@ export function basicPowerStatOf(
   // consequential damage (RRG 1.8 "Confuse, Confused", p. 13; "Ally", p. 7).
   const status = power === "attack" ? "stunned" : "confused";
   const replacedBy = statusActive(state, characterInstanceId, status, deps) ? status : null;
-  const value = dividedBasicPowerValue(state, deps, playerId, characterInstanceId, power, stat, [targetInstanceId]);
-  // A weakened or empowered card changes this use as it begins (`resolve/activation-statuses.ts`), unless it is replaced.
-  const toCome =
-    replacedBy === null && ACTIVATING_POWERS.has(power)
-      ? activationBonusOf(getInstance(state, characterInstanceId)?.statuses)
-      : 0;
+  // A weakened or empowered card changes this use as it begins, unless it is replaced.
+  const asUsed = replacedBy ? state : withActivationStatusToCome(state, deps, characterInstanceId, power, stat);
+  const value = dividedBasicPowerValue(asUsed, deps, playerId, characterInstanceId, power, stat, [targetInstanceId]);
   return {
     stat,
-    value: toCome === 0 ? value : Math.max(0, value + toCome),
+    value,
     consequential: replacedBy
       ? 0
       : expectedConsequentialDamage(

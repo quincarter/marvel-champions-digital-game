@@ -1431,7 +1431,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       if (effect.defenseUsesAtk) {
         delta.defenseUsesAtk = 1;
         // The basic defense being made against this attack is now powered by ATK (docs/phase7-wave8.md §4.1 Q54).
-        setBasicPowerStat(ctx, null, "defense", "atk");
+        setBasicPowerStat(ctx, null, "defense", "atk", activation);
       }
       // From the activation's next boost card on (`stepBoostCard`); one already counted keeps its count.
       if (effect.boostIconsEach) delta.boostIconsEach = value(effect.boostIconsEach);
@@ -5330,7 +5330,8 @@ function useThwForBasicAttack(ctx: Ctx, frame: Frame<"effects">): void {
   const attack = isBasicAttack(triggering) ? triggering : isBasicAttack(current) ? current : undefined;
   if (!attack) return;
   setFrame(ctx, { ...attack, vars: { ...attack.vars, useThw: 1 } });
-  if (attack.event.kind === "attack") setBasicPowerStat(ctx, attack.event.attackerInstanceId, "attack", "thw");
+  if (attack.event.kind === "attack")
+    setBasicPowerStat(ctx, attack.event.attackerInstanceId, "attack", "thw", attack.frameId);
 }
 
 /**
@@ -5347,7 +5348,7 @@ function useAtkForBasicThwart(ctx: Ctx, frame: Frame<"effects">): void {
   const thwart = isBasicThwart(triggering) ? triggering : isBasicThwart(current) ? current : undefined;
   if (thwart?.event.kind !== "thwart") return;
   setFrame(ctx, { ...thwart, event: { ...thwart.event, useAtk: true } });
-  setBasicPowerStat(ctx, thwart.event.thwarterInstanceId, "thwart", "atk");
+  setBasicPowerStat(ctx, thwart.event.thwarterInstanceId, "thwart", "atk", thwart.frameId);
 }
 
 /**

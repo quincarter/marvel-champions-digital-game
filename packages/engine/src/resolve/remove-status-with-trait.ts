@@ -1,8 +1,9 @@
 /**
  * `EffectSpec removeStatusWithTrait`: "Discard a Debuff from X" (#1827 §5.5). What each target holds with the trait is
- * read as the effect resolves (`traitStatusesOn`: status cards, then a pack's own statuses), and the effect is replaced,
- * in the frame's own list, by the plain removals it comes to, so each is logged, announced and counted (`bind`) as any
- * `removeStatus` or `removeCounters` is. A target holding several kinds gets a `chooseOne` of them instead.
+ * read as the effect resolves (`traitStatusesOn`: status cards, then a pack's own statuses), and the effect is
+ * replaced, in the frame's own list, by the plain removals it comes to, so each is logged, announced and counted
+ * (`bind`) as any `removeStatus` or `removeCounters` is. A target holding several kinds gets a `chooseOne` of them
+ * instead.
  */
 import { type Ctx, setFrame } from "../ctx.js";
 import { type EffectContext, resolveRef, traitStatusesOn, type TraitStatus } from "../select.js";
@@ -51,7 +52,12 @@ export function executeRemoveStatusWithTrait(
       {
         kind: "chooseOne",
         chooser: effect.chooser ?? { kind: "controller" },
-        options: held.map((status) => ({ label: labelOf(status), effects: [removal(status, { kind: "slot", slot })] })),
+        // Each option shows the character, since one question follows another when several hold several kinds.
+        options: held.map((status) => ({
+          label: labelOf(status),
+          effects: [removal(status, { kind: "slot", slot })],
+          shows: { kind: "ref", ref: { kind: "slot", slot } },
+        })),
       },
     ];
   });

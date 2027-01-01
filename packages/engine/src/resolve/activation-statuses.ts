@@ -6,32 +6,29 @@
  * - **When:** as the activation's own interrupt window passes its "would" tier (`resolve/window.ts`), or at its apply
  *   step when it opened none (`resolve/event.ts`); a basic defense, as it is declared.
  * - **An enemy's** ±1 is on its event frame (`atkBonus` / `schBonus`), as "+1 ATK for this attack" is.
- * - **A hero's, alter-ego's or ally's** is a `statModifier` for that use alone (`thisUseOnly`), on the stat powering it:
- *   the one a card moves the use to (`retargetActivationStatuses`) or that stands in for it (`RuleSpec statInPlaceOf`).
+ * - **A hero's, alter-ego's or ally's** is a `statModifier` for that use alone (`thisUseOnly`), on the stat powering
+ *   it: the one a card moves the use to (`retargetActivationStatuses`) or that stands in for it (`RuleSpec
+ *   statInPlaceOf`).
  * - **A divided basic power** is changed on the share that resolves first: a divided attack is then settled from the
- *   changed ATK (`divided-basic-attack.ts`), and a divided thwart's first share takes the change itself.
+ *   changed ATK (`divided-basic-attack.ts`), and a divided thwart's first share takes the change itself. A first share
+ *   that is cancelled passes its place on (`passFirstShareOn`, `passThwartTurnOn`).
  */
-import type { EngineDeps } from "../abilities.js";
+import {
+  activationStatusApplies,
+  activationStatusModifier,
+  holdsActivationStatus,
+  poweringStat,
+} from "../activation-status-change.js";
 import { type Ctx, findFrame, updateFrame } from "../ctx.js";
 import { addLastingEffect, discardStatusCards, type StatusDiscarded } from "../effects.js";
 import type { FrameId, InstanceId, PlayerId } from "../ids.js";
 import { dashedStatSkipsActivation } from "./enemy-activation.js";
 import { characterProfile, getInstance } from "../query.js";
-import { statUsedInPlaceOf } from "../rules.js";
 import { cardsInPlay } from "../select.js";
 import type { BasicPowerName, StatName } from "../spec.js";
-import { basicPowerUseFrameId, defendsWithBasicPower } from "../stack.js";
-import type { GameState } from "../state.js";
-import type { TriggerEvent } from "../trigger-events.js";
-import {
-  ACTIVATING_POWERS,
-  activationBonusOf,
-  GIVEN_UNDER_WAY_WAITS,
-  STATUS_NAMES,
-  STATUS_RULES,
-  statusesHeld,
-} from "../statuses.js";
-import { addFrameVars } from "./frames.js";
+import { basicPowerUseFrameId, isSameUse } from "../stack.js";
+import { activationBonusOf, GIVEN_UNDER_WAY_WAITS, STATUS_NAMES, STATUS_RULES } from "../statuses.js";
+import { addFrameVars, type Frame } from "./frames.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
 
 /** Discards every card `id` holds that changes an activation, and announces it. */
@@ -45,19 +42,9 @@ function spend(ctx: Ctx, id: InstanceId, power: BasicPowerName | "scheme"): void
   announceStatusDiscarded(ctx, discarded);
 }
 
-/** Whether `id` holds a card that changes its next activation. */
-export const holdsActivationStatus = (ctx: Pick<Ctx, "state">, id: InstanceId): boolean =>
-  STATUS_NAMES.some(
-    (status) =>
-      STATUS_RULES[status].activationBonus !== undefined &&
-      statusesHeld(getInstance(ctx.state, id)?.statuses, status) > 0,
-  );
-
-/** The stat a modifier to `stat` goes on for `id`: the one it uses in its place, if any (`RuleSpec statInPlaceOf`). */
-const poweringStat = (state: GameState, deps: EngineDeps, id: InstanceId, stat: StatName): StatName =>
-  statUsedInPlaceOf(state, deps, id, stat) ?? stat;
-
-/** The basic power `characterId` uses in the frame `useFrameId` gets its status cards' bonus for that use; true if so. */
+/**
+ * The basic power `characterId` uses in the frame `useFrameId` gets its status cards' bonus for that use; true if so.
+ */
 function applyStatusesToBasicPower(
   ctx: Ctx,
   characterId: InstanceId,
@@ -66,23 +53,13 @@ function applyStatusesToBasicPower(
   playerId: PlayerId | null,
   useFrameId: FrameId | null,
 ): boolean {
-  if (useFrameId === null || !ACTIVATING_POWERS.has(power) || !holdsActivationStatus(ctx, characterId)) return false;
+  if (useFrameId === null || !activationStatusApplies(ctx.state, characterId, power)) return false;
   if (!cardsInPlay(ctx.state).includes(characterId)) return false;
-  if (power === "defense" && !defendsWithBasicPower(ctx.state, characterId)) return false;
-  const amount = activationBonusOf(getInstance(ctx.state, characterId)?.statuses);
-  if (amount !== 0)
+  const modifier = activationStatusModifier(ctx.state, ctx.deps, characterId, stat, playerId);
+  if (modifier)
     addLastingEffect(
       ctx,
-      {
-        kind: "statModifier",
-        stat: poweringStat(ctx.state, ctx.deps, characterId, stat),
-        activationStatus: power,
-        thisUseOnly: true,
-        amount: { kind: "const", value: amount },
-        targets: [characterId],
-        affects: null,
-        scope: { selfInstanceId: characterId, controllerId: playerId, vars: {}, bindings: {} },
-      },
+      { ...modifier, activationStatus: power, thisUseOnly: true },
       { kind: "endOfEvent", frameId: useFrameId },
     );
   spend(ctx, characterId, power);
@@ -90,8 +67,8 @@ function applyStatusesToBasicPower(
 }
 
 /**
- * The same for a basic defense, as it is declared: the stat is the attack's defender's (ATK under The Best Defense…), for
- * that attack. Nothing for a defender that uses no basic power (an ally).
+ * The same for a basic defense, as it is declared: the stat is the attack's defender's (ATK under The Best Defense…),
+ * for that attack. Nothing for a defender that uses no basic power (an ally).
  */
 export function applyStatusesToBasicDefense(ctx: Ctx, defenderId: InstanceId, playerId: PlayerId | null): boolean {
   const attackId = basicPowerUseFrameId(ctx.state.stack, "defense", defenderId);
@@ -101,23 +78,25 @@ export function applyStatusesToBasicDefense(ctx: Ctx, defenderId: InstanceId, pl
 }
 
 /**
- * The stat powering a use changed (`setBasicPowerStat`): what the status cards gave it goes to the new one. The newest
- * such modifier is this use's; `characterId` null is whoever is using `power`.
+ * The stat powering a use changed (`setBasicPowerStat`): what the status cards gave it goes to the new one. Only what
+ * they gave the use the event frame `useFrameId` is, or another share of it: one made inside another use leaves that
+ * one's alone. `characterId` null is whoever is using `power`.
  */
 export function retargetActivationStatuses(
   ctx: Ctx,
   characterId: InstanceId | null,
   power: BasicPowerName,
   stat: StatName,
+  useFrameId: FrameId,
 ): void {
-  const given = [...ctx.state.lastingEffects]
-    .reverse()
-    .find(
-      (effect) =>
-        effect.kind === "statModifier" &&
-        effect.activationStatus === power &&
-        (characterId === null || effect.targets?.includes(characterId) === true),
-    );
+  const given = ctx.state.lastingEffects.find(
+    (effect) =>
+      effect.kind === "statModifier" &&
+      effect.activationStatus === power &&
+      effect.duration.kind === "endOfEvent" &&
+      isSameUse(ctx.state.stack, effect.duration.frameId, useFrameId) &&
+      (characterId === null || effect.targets?.includes(characterId) === true),
+  );
   if (given?.kind !== "statModifier") return;
   const user = given.targets?.[0];
   if (user === undefined) return;
@@ -129,10 +108,26 @@ export function retargetActivationStatuses(
 }
 
 /** A share of a divided basic power after the first, whose activation has already begun (file header). */
-function laterShare(event: Extract<TriggerEvent, { kind: "attack" | "thwart" }>): boolean {
+function laterShare(frame: Frame<"event">): boolean {
+  const { event } = frame;
   if (event.kind === "attack") return event.dividedFollower === true;
+  if (event.kind !== "thwart" || frame.takesFirstShare) return false;
   const [first] = event.dividedAmong ?? [];
   return first !== undefined && first !== event.schemeInstanceId;
+}
+
+/**
+ * A cancelled share of a divided basic thwart that held the first share's place: the next one still to resolve takes
+ * it, as `passFirstShareOn` has a divided attack's do. So a power whose first share never began (a "would" interrupt
+ * replaced it) still has its turn for the status cards, and one whose turn had come has no second.
+ */
+export function passThwartTurnOn(ctx: Ctx, frame: Frame<"event">): void {
+  if (frame.event.kind !== "thwart" || !frame.event.basic || laterShare(frame)) return;
+  const beneath = ctx.state.stack.slice(ctx.state.stack.findIndex((f) => f.frameId === frame.frameId) + 1);
+  const next = beneath.find((f) => isSameUse(ctx.state.stack, frame.frameId, f.frameId));
+  if (next === undefined) return;
+  const waits = frame.activationStatusWaits ? { activationStatusWaits: true as const } : {};
+  updateFrame(ctx, next.frameId, (f) => (f.kind === "event" ? { ...f, takesFirstShare: true as const, ...waits } : f));
 }
 
 /**
@@ -145,8 +140,8 @@ export function applyActivationStatuses(ctx: Ctx, frameId: FrameId): boolean {
   const frame = findFrame(ctx.state, frameId);
   if (frame?.kind !== "event" || frame.cancelled || frame.activationStatusWaits) return false;
   const event = frame.event;
-  // Its boost cards are turning up (a villainous ally or hero): its windows have closed, so a card one of them gave waits
-  // under either reading.
+  // Its boost cards are turning up (a villainous ally or hero): its windows have closed, so a card one of them gave
+  // waits under either reading.
   if (
     !GIVEN_UNDER_WAY_WAITS &&
     ctx.state.stack.some((f) => f.kind === "characterBoost" && f.useFrameId === frameId && f.started === true)
@@ -161,7 +156,7 @@ export function applyActivationStatuses(ctx: Ctx, frameId: FrameId): boolean {
   if (event.kind === "enemyAttack" || event.kind === "enemyScheme") {
     const id = event.enemyInstanceId;
     const attack = event.kind === "enemyAttack";
-    if (!holdsActivationStatus(ctx, id) || !cardsInPlay(ctx.state).includes(id)) return false;
+    if (!holdsActivationStatus(ctx.state, id) || !cardsInPlay(ctx.state).includes(id)) return false;
     if (event.kind === "enemyAttack" && event.additionalResolution) return false;
     if (dashedStatSkipsActivation(ctx.state, ctx.deps, id, attack ? "attack" : "scheme")) return false;
     const key = attack ? "atkBonus" : "schBonus";
@@ -169,15 +164,19 @@ export function applyActivationStatuses(ctx: Ctx, frameId: FrameId): boolean {
     spend(ctx, id, attack ? "attack" : "scheme");
     return true;
   }
-  // A "(attack)" or "(thwart)" ability's event is not `basic`: no activation (`ACTIVATING_POWERS`).
-  if (event.kind === "attack" && event.basic && !event.additionalResolution && !laterShare(event)) {
-    // The whole divided attack's turn has come, for the share that takes this one's place if it is cancelled.
-    if (GIVEN_UNDER_WAY_WAITS && frame.dividedAttackLeader !== undefined)
+  // A whole divided power's turn has come, for the share that takes this one's place if it is cancelled.
+  const turnHasCome = (divided: boolean): void => {
+    if (GIVEN_UNDER_WAY_WAITS && divided)
       updateFrame(ctx, frameId, (f) => (f.kind === "event" ? { ...f, activationStatusWaits: true as const } : f));
+  };
+  // A "(attack)" or "(thwart)" ability's event is not `basic`: no activation (`ACTIVATING_POWERS`).
+  if (event.kind === "attack" && event.basic && !event.additionalResolution && !laterShare(frame)) {
+    turnHasCome(frame.dividedAttackLeader !== undefined);
     const stat = (frame.vars.useThw ?? 0) > 0 ? "thw" : "atk";
     return applyStatusesToBasicPower(ctx, event.attackerInstanceId, "attack", stat, event.playerId, frameId);
   }
-  if (event.kind === "thwart" && event.basic && !laterShare(event)) {
+  if (event.kind === "thwart" && event.basic && !laterShare(frame)) {
+    turnHasCome(event.dividedAmong !== undefined);
     const id = event.thwarterInstanceId;
     const stat = event.useAtk ? "atk" : "thw";
     const value = (): number => characterProfile(ctx.state, id, ctx.deps)?.[stat] ?? 0;

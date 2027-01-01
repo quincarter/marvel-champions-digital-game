@@ -56,6 +56,7 @@ import {
   uncontrolledYouOf,
   isCaptiveAlly,
   isPlayerCard,
+  traitStatusesOn,
 } from "../select.js";
 import type { TargetQuery } from "../spec.js";
 import { snapshotTitledAs } from "../titles.js";
@@ -705,7 +706,7 @@ function matchesRest(
       // The card the snapshot was taken of: an "(attack)" ability's attack may since have named another target.
       const id = was.instanceId ?? event.targetInstanceId;
       const asDamaged = (): boolean => {
-        const { name, titled, hasStatus, hasAnyStatus, ...afterStatuses } = query;
+        const { name, titled, hasStatus, hasAnyStatus, hasStatusTrait, ...afterStatuses } = query;
         if (name !== undefined && was.name !== name) return false;
         if (
           titled !== undefined &&
@@ -715,6 +716,12 @@ function matchesRest(
         const held = was.statuses;
         if (held !== undefined) {
           if (hasStatus !== undefined && statusesHeld(held, hasStatus) <= 0) return false;
+          if (
+            hasStatusTrait !== undefined &&
+            traitStatusesOn(state, context, id, hasStatusTrait, { statuses: held, counters: was.counters ?? {} })
+              .length === 0
+          )
+            return false;
           if (
             hasAnyStatus !== undefined &&
             STATUS_NAMES.some((status) => statusesHeld(held, status) > 0) !== hasAnyStatus
@@ -742,6 +749,7 @@ function matchesRest(
                 ...live,
                 ...(hasStatus !== undefined ? { hasStatus } : {}),
                 ...(hasAnyStatus !== undefined ? { hasAnyStatus } : {}),
+                ...(hasStatusTrait !== undefined ? { hasStatusTrait } : {}),
               };
         return matchesQuery(state, id, rest, context);
       };

@@ -201,7 +201,8 @@ export function lastingAmountProblems(definition: AbilityDefinition): readonly s
       if (named !== undefined)
         problems.push(
           `${kind} amount: "${named}" finds nothing, since a lasting amount is read again later, with no event; bind ` +
-            'the card first, bindTargets("foe", eventTarget), and read chosen("foe") (a number of the event: setVar, varOf)',
+            'the card first, bindTargets("foe", eventTarget), and read chosen("foe") ' +
+            "(a number of the event: setVar, varOf)",
         );
     }
     Object.values(value).forEach(walk);
