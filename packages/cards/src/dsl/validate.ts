@@ -10,6 +10,7 @@ import {
   PLAYED_DAMAGED_ENEMIES_SLOT,
   PLAYED_THREAT_REMOVED_FROM_SLOT,
   PRINTED_X_VAR,
+  STATUS_NAMES,
   READIED_CARDS_SLOT,
   TOGETHER_TARGETS_SLOT,
   UNRESOLVED_VAR,
@@ -1303,8 +1304,11 @@ function checkFacedownAreaMoves(definition: AbilityDefinition, problems: string[
       problems.push('moveCards encounterTop is only for to: "encounterDeckShuffle"');
 }
 
+const STATUS_CARD_NAMES: ReadonlySet<string> = new Set(STATUS_NAMES);
+
 /**
- * `RuleSpec multiplyStat`: a factor of 0 or less (or not a finite number) is no "double" or "halve"; "has a base … of
+ * `RuleSpec statusCounter` (#1827): a counter type of its own, never a status card's name. `RuleSpec multiplyStat`: a
+ * factor of 0 or less (or not a finite number) is no "double" or "halve"; "has a base … of
  * 0" is `gets(..., { setBase: true })`. `RuleSpec statCannotExceed`: a cap is a whole number of 0 or more.
  */
 function checkStatMultipliers(definition: AbilityDefinition, problems: string[]): void {
@@ -1314,6 +1318,8 @@ function checkStatMultipliers(definition: AbilityDefinition, problems: string[])
     ...allEffects(definition.effects).flatMap((effect) => (effect.kind === "applyRuleUntil" ? [effect.rule] : [])),
   ];
   for (const rule of rules) {
+    if (rule.kind === "statusCounter" && (rule.counterType.trim() === "" || STATUS_CARD_NAMES.has(rule.counterType)))
+      problems.push(`statusCounter: needs a counter type of the pack's own, not the name of a status card`);
     if (rule.kind === "multiplyStat" && !(Number.isFinite(rule.factor) && rule.factor > 0))
       problems.push(`multiplyStat ${rule.stat}: the factor must be a number above 0`);
     // "ATK cannot exceed 4" (`RuleSpec statCannotExceed`, #1229): a whole number of 0 or more.
@@ -2124,6 +2130,8 @@ function bindsOf(effect: EffectSpec, scope: Scope): void {
     case "giveStatus":
     // `<bind>.amount`: how many status cards were actually discarded (docs/phase7-wave6.md §3.6).
     case "removeStatus":
+    // Likewise, over every status with the trait (#1827).
+    case "removeStatusWithTrait":
     // `<bind>.amount` and, per card, `<bind>.amount.<instanceId>` (`ValueSpec var.of`): the counters removed.
     case "removeCounters":
       if (effect.bind) scope.prefixes.add(`${effect.bind}.`);
@@ -2261,6 +2269,8 @@ function walk(
     }
     if (effect.kind === "giveStatus" && effect.replacing === effect.status)
       problems.push(`${where}: a status card is replaced with a different status card (replacing equals status)`);
+    if (effect.kind === "removeStatusWithTrait" && effect.each && effect.chooser !== undefined)
+      problems.push(`${where}: each discards every one, so nobody chooses (each with chooser)`);
     if (
       effect.kind === "removeStatus" &&
       effect.count !== undefined &&

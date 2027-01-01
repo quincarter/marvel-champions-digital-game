@@ -24,9 +24,11 @@ import type {
   SharedThreatCause,
   StatName,
   StatusName,
+  StatusTrait,
   TargetQuery,
   TargetRef,
 } from "@mc/engine";
+import { statusesWithTrait } from "@mc/engine";
 import {
   abilityId,
   type EvidenceCombination,
@@ -61,6 +63,7 @@ import {
   varOf,
   type Amount,
   type AttackKeyword,
+  canTakeStatus,
 } from "./values.js";
 
 /**
@@ -397,6 +400,60 @@ export const confuse = (target: TargetRef): EffectSpec => giveStatus(target, "co
 /** "Give X a tough status card". */
 export const giveTough = (target: TargetRef, opts: { readonly bind?: string } = {}): EffectSpec =>
   giveStatus(target, "tough", opts);
+/**
+ * "Weaken X" and "Empower X": PREVIEW statuses of the unreleased Core 2 (issue #1827), for packs only. The wording, read
+ * from preview photos, and the readings the game plays them by are in the engine's `statuses.ts`: check them against the
+ * printed cards when they are out.
+ */
+export const weaken = (target: TargetRef, opts: { readonly bind?: string } = {}): EffectSpec =>
+  giveStatus(target, "weakened", opts);
+export const empower = (target: TargetRef, opts: { readonly bind?: string } = {}): EffectSpec =>
+  giveStatus(target, "empowered", opts);
+/**
+ * PREVIEW (Buff and Debuff, #1827). "Discard a Debuff from X": one status with the trait from each target, the
+ * controller (or `chooser`) picking which when it holds several kinds. `each: true`: "discard each Debuff from X",
+ * nobody asked. Tough and empowered are Buffs; stunned, confused and weakened are Debuffs; a pack's own status is what
+ * its `statusCounter` says. A target with none is left as it is. `bind`: `<bind>.amount` is how many were discarded, 0
+ * included.
+ */
+export const removeStatusWithTrait = (
+  target: TargetRef,
+  trait: StatusTrait,
+  opts: { readonly each?: true; readonly chooser?: PlayerRef; readonly bind?: string } = {},
+): EffectSpec => ({
+  kind: "removeStatusWithTrait",
+  target,
+  trait,
+  ...(opts.each ? { each: true } : {}),
+  ...(opts.chooser !== undefined ? { chooser: opts.chooser } : {}),
+  ...(opts.bind !== undefined ? { bind: opts.bind } : {}),
+});
+/** "Discard a Buff from X" / "discard a Debuff from X" (`removeStatusWithTrait`). */
+export const discardBuff = (target: TargetRef, opts?: Parameters<typeof removeStatusWithTrait>[2]): EffectSpec =>
+  removeStatusWithTrait(target, "buff", opts);
+export const discardDebuff = (target: TargetRef, opts?: Parameters<typeof removeStatusWithTrait>[2]): EffectSpec =>
+  removeStatusWithTrait(target, "debuff", opts);
+/**
+ * PREVIEW (#1827). "Give X a Buff" / "give X a Debuff": its player picks one of the status cards with the trait that X
+ * has room for; `statuses` narrows the list. A pack's own status is not among them: add an `option` of your own to a
+ * `chooseOne` for it.
+ */
+export const giveStatusWithTrait = (
+  target: TargetRef,
+  trait: StatusTrait,
+  statuses: readonly StatusName[] = statusesWithTrait(trait),
+): EffectSpec =>
+  chooseOne(
+    ...statuses.map((status) =>
+      option(
+        `Give it the ${status} status`,
+        { when: refMatches(target, canTakeStatus(status)) },
+        giveStatus(target, status),
+      ),
+    ),
+  );
+export const giveBuff = (target: TargetRef): EffectSpec => giveStatusWithTrait(target, "buff");
+export const giveDebuff = (target: TargetRef): EffectSpec => giveStatusWithTrait(target, "debuff");
 /**
  * "Discard each [status] card from X" / the removal half of "replace that status card with a different status card"
  * (Vapors of Valtorr, `drs` pack). Every card of that type the target holds (a character holding several, Colossus,
@@ -3934,13 +3991,16 @@ export const addVillain = (
 });
 /**
  * "Discard each status card, token, and attached card from it" (Chamber of Vile Secrets 2A, Shadowland 65039a): its
- * stunned, confused and tough status cards, its counters, its damage and threat tokens (`EffectSpec discardTokens`, not
+ * status cards of every type ("each", so the preview weakened and empowered cards a pack may have given too, #1827), its
+ * counters, its damage and threat tokens (`EffectSpec discardTokens`, not
  * a heal) and each card attached to it. A card with none of them is left as it is.
  */
 export const discardStatusesTokensAndAttachments = (target: TargetRef): readonly EffectSpec[] => [
   removeStatus(target, "stunned"),
   removeStatus(target, "confused"),
   removeStatus(target, "tough"),
+  removeStatus(target, "weakened"),
+  removeStatus(target, "empowered"),
   removeAllCountersFrom(target),
   { kind: "discardTokens", target },
   discard({ kind: "each", query: { host: target } }),

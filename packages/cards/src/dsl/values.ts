@@ -33,6 +33,7 @@ import type {
   StatComparison,
   StatName,
   StatusName,
+  StatusTrait,
   TargetCategory,
   TargetQuery,
   TargetRef,
@@ -495,8 +496,14 @@ export const notMatching = (excluded: TargetQuery): Pick<TargetQuery, "not"> => 
  */
 export const canTakeStatus = (status: StatusName): Pick<TargetQuery, "canTakeStatus"> => ({ canTakeStatus: status });
 /**
- * "Give a status card of your choice to a character": one that has room for at least one of the three types
- * (`canTakeStatus`). For a card that chooses the character before the type of status card (The Pericles, `aos` 50020;
+ * PREVIEW (Buff and Debuff, #1827). "A character with a Debuff": `query("enemy", withStatusTrait("debuff"))`, a pack's
+ * own status included (`statusCounter`). `TargetQuery.hasStatusTrait`.
+ */
+export const withStatusTrait = (trait: StatusTrait): Pick<TargetQuery, "hasStatusTrait"> => ({ hasStatusTrait: trait });
+/**
+ * "Give a status card of your choice to a character": one that has room for at least one of the three printed types
+ * (`canTakeStatus`). Weakened and empowered stay out: no official card gives them, and the cards using this offer the
+ * three by name (#1827). For a card that chooses the character before the type of status card (The Pericles, `aos` 50020;
  * Hex Bolt, `scw` 15004; #1655).
  */
 export const canTakeAnyStatus = (): Pick<TargetQuery, "anyOf"> => ({
@@ -830,11 +837,22 @@ export const tuckedCount = (of: TargetRef = self, filter?: TargetQuery): ValueSp
  * `status` cards are on the card(s) `of` names (their total when it names several). `hasStatus` only says whether
  * there is one; Colossus can hold two tough status cards.
  */
-export const statusCount = (status: "stunned" | "confused" | "tough", of: TargetRef = yourIdentity): ValueSpec => ({
+export const statusCount = (status: StatusName, of: TargetRef = yourIdentity): ValueSpec => ({
   kind: "statusCount",
   of,
   status,
 });
+/**
+ * PREVIEW (Buff and Debuff, #1827). "For each different Debuff status on the target" (Black Widow, Core 2 preview):
+ * `setVar("debuffs", statusTraitCount("debuff", eventTarget))` then `modifyStat("atk", varOf("debuffs"), …)` (a lasting
+ * bonus is read after the ability, when there is no `eventTarget` left to count), two stunned cards counting once. `cards: true`: "for each Debuff", every
+ * status card. A pack's own status counts by its `statusCounter`.
+ */
+export const statusTraitCount = (
+  trait: StatusTrait,
+  of: TargetRef = yourIdentity,
+  opts: { readonly cards?: true } = {},
+): ValueSpec => ({ kind: "statusTraitCount", of, trait, ...(opts.cards ? { cards: true } : {}) });
 /**
  * How many of a bound-slot's cards match a query, wherever they are (unlike `countOf`, not restricted to in play):
  * "for each treachery looked at this way" (Falcon: `countAmong(chosen("looked"), query("treachery"))`).

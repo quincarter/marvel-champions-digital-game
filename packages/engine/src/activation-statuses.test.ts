@@ -87,6 +87,11 @@ const SUPPORTS = {
   }),
   cancelIts: support("cancel-its", forced(itsAttack, cancel)),
   empowerYours: support("empower-yours", forced(yourAttack, give(YOU, "empowered"))),
+  empowerWould: support("empower-would", {
+    trigger: { kind: "interrupt", forced: true, would: true, on: yourAttack },
+    effects: [give(YOU, "empowered")],
+  }),
+  empowerUse: support("empower-use", forced({ on: "basicPowerUsing", playerIs: "controller" }, give(YOU, "empowered"))),
   weakenIts: support("weaken-its", forced(itsAttack, give(FOE, "weakened"))),
   empowerAfter: support("empower-after", {
     trigger: { kind: "response", forced: true, on: yourAttack },
@@ -448,30 +453,47 @@ describe("the activation's interrupt window", () => {
     expect(held(foe.state, its.villain)).toEqual(NONE);
   });
 
-  it("a card given there changes this activation: an attack, an enemy's attack and a basic defense", () => {
-    const yours = table(["empowerYours"]);
-    const hero = run(yours.state, [attack(yours)]);
-    expect(damage(hero.state, yours.villain)).toBe(3);
-    expect(held(hero.state, yours.hero)).toEqual(NONE);
+  // `GIVEN_UNDER_WAY_WAITS` (`statuses.ts`) has the sources.
+  it("a card given there waits for the next activation: an attack, an enemy's attack and a basic defense", () => {
+    for (const card of ["empowerYours", "empowerUse"] as const) {
+      const yours = table([card]);
+      const hero = run(yours.state, [attack(yours)]);
+      expect(damage(hero.state, yours.villain)).toBe(2);
+      expect(held(hero.state, yours.hero)).toEqual({ weakened: 0, empowered: 1 });
+    }
     const its = table(["weakenIts"]);
     const foe = run(its.state, [endTurn]);
-    expect(damage(foe.state, its.hero)).toBe(1);
-    expect(held(foe.state, its.villain)).toEqual(NONE);
+    expect(damage(foe.state, its.hero)).toBe(2);
+    expect(held(foe.state, its.villain)).toEqual({ weakened: 1, empowered: 0 });
     // "When you use your basic defense" and "when you defend".
     for (const card of ["empowerDefense", "empowerDefended"] as const) {
       const defense = table([card]);
       const strong = holding(defense.state, defense.villain, { empowered: 1 });
       const defended = run(strong, [endTurn], defense.hero);
-      // ATK 2 + 1 against DEF 2 + 1.
-      expect(damage(defended.state, defense.hero)).toBe(0);
-      expect(held(defended.state, defense.hero)).toEqual(NONE);
+      // ATK 2 + 1 against DEF 2.
+      expect(damage(defended.state, defense.hero)).toBe(1);
+      expect(held(defended.state, defense.hero)).toEqual({ weakened: 0, empowered: 1 });
     }
     // Made the defender by a "(defense)" ability first, so only the basic defense itself is announced.
     const twice = table(["labeledDefense", "empowerDefense"]);
     const both = run(holding(twice.state, twice.villain, { empowered: 1 }), [endTurn], twice.hero);
     expect(countersOn(both.state, SUPPORTS.labeledDefense)).toEqual({ blocked: 1 });
-    expect(damage(both.state, twice.hero)).toBe(0);
-    expect(held(both.state, twice.hero)).toEqual(NONE);
+    expect(damage(both.state, twice.hero)).toBe(1);
+    expect(held(both.state, twice.hero)).toEqual({ weakened: 0, empowered: 1 });
+  });
+
+  it("a card given by a 'would' interrupt, before the activation is initiated, changes it", () => {
+    const yours = table(["empowerWould"]);
+    const hero = run(yours.state, [attack(yours)]);
+    expect(damage(hero.state, yours.villain)).toBe(3);
+    expect(held(hero.state, yours.hero)).toEqual(NONE);
+  });
+
+  it("a rule that keeps giving it gives one card an activation, not two to the one it refilled during", () => {
+    const t = table(["keepsWeak"]);
+    const after = run(t.state, [attack(t)]);
+    expect(damage(after.state, t.villain)).toBe(1);
+    expect(held(after.state, t.hero)).toEqual({ weakened: 1, empowered: 0 });
   });
 
   it("a card given in response waits for the next activation", () => {
@@ -646,6 +668,40 @@ describe("weakened against empowered", () => {
     const after = run(t.state, [thwart(t, t.ally)]);
     expect(held(after.state, t.hero)).toEqual({ weakened: 1, empowered: 0 });
     expect(after.events.filter((e) => e.type === "statusGiven")).toHaveLength(1);
+  });
+
+  it("the one that applied first holds after its card is spent, whatever order the two cards are in play", () => {
+    for (const [first, second, kept] of [
+      ["keepsWeak", "keepsStrong", "weakened"],
+      ["keepsStrong", "keepsWeak", "empowered"],
+    ] as const) {
+      const t = table([first]);
+      const alone = run(t.state, [thwart(t, t.ally)]).state;
+      const later = playerCardIntoPlay(alone, SUPPORTS[second].id);
+      // The newcomer ahead of it in play, so its rule is read first.
+      const swapped = {
+        ...later.state,
+        players: later.state.players.map((p) => ({
+          ...p,
+          playArea: [later.id, ...p.playArea.filter((id) => id !== later.id)],
+        })),
+      };
+      const after = run(swapped, [attack(t)]).state;
+      expect(held(after, t.hero)).toEqual({ ...NONE, [kept]: 1 });
+      // Once the first leaves play, the other applies.
+      const gone = {
+        ...after,
+        players: after.players.map((p) => ({
+          ...p,
+          playArea: p.playArea.filter((id) => mustInstance(after, id).cardId !== SUPPORTS[first].id),
+        })),
+      };
+      const other = kept === "weakened" ? "empowered" : "weakened";
+      expect(held(run(patch(gone, t.ally, { exhausted: false }), [attack(t, t.ally)]).state, t.hero)).toEqual({
+        ...NONE,
+        [other]: 1,
+      });
+    }
   });
 
   it("a manual adjustment does the same, and gives or removes either", () => {

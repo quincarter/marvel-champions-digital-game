@@ -1383,6 +1383,11 @@ export interface GameState {
    */
   readonly pendingStatusPlaced?: readonly StatusPlaced[];
   /**
+   * Characters a `keepsGivingStatus` rule is keeping weakened or empowered, with which: a second rule keeping the
+   * opposite gives nothing while the first still applies (`applyKeptStatuses`, #1827). Absent with no such rule.
+   */
+  readonly keptOpposedStatuses?: Readonly<Record<InstanceId, StatusName>>;
+  /**
    * Cards discarded from a player's deck since the flow last looked, oldest first, recorded by `recordDeckDiscard` only
    * when some ability in the registry triggers on it: the flow announces them as `cardDiscardedFromDeck` between
    * frames, in one shared response window, and empties the list. Absent until one is first recorded.

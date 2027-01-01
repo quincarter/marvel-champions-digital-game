@@ -6,10 +6,12 @@
  * of every triggered ability in it ("Status card abilities have timing priority over all conflicting triggered
  * abilities", RRG 1.8 "Status Cards", p. 41), once the "would" interrupts are done ("'Would'", p. 48):
  * - an activation a stunned or confused card, a "cannot activate" rule, a printed "—" or a "would" interrupt replaces
- *   never began ("that character is not considered to have attacked", pp. 13, 41), so the card stays;
- * - one cancelled later in that window did begin, so the card is spent;
- * - a card given in that window, by an interrupt to the same activation, still changes it (read again as the window
- *   closes; RRG 1.8 "Interrupt", p. 25: the activation has not resolved yet). One given afterwards waits for the next.
+ *   never began, so the card stays: a character whose confused or stunned card was discarded instead "is not considered
+ *   to have" thwarted or attacked ("Confuse, Confused", p. 13; "Stun, Stunned", p. 41);
+ * - one cancelled later in that window did begin, so the card is spent: status cards are the first of the interrupts
+ *   that follow the "would" ones ("Ability", p. 5, step 2a), and only a "would" interrupt that changes what is about to
+ *   happen keeps the other interrupts to it from being triggered ("'Would'", p. 48);
+ * - a card given once that has passed waits for the next activation (`GIVEN_UNDER_WAY_WAITS`, `statuses.ts`).
  * Engine readings by analogy with stunned and confused; no official source covers the preview cards.
  *
  * What it changes. An enemy's ATK or SCH for that attack or scheme (`atkBonus` / `schBonus` on its event frame, as "+1
@@ -38,7 +40,14 @@ import type { BasicPowerName, StatName } from "../spec.js";
 import { basicPowerUseFrameId, defendsWithBasicPower } from "../stack.js";
 import type { GameState } from "../state.js";
 import type { TriggerEvent } from "../trigger-events.js";
-import { ACTIVATING_POWERS, activationBonusOf, STATUS_NAMES, STATUS_RULES, statusesHeld } from "../statuses.js";
+import {
+  ACTIVATING_POWERS,
+  activationBonusOf,
+  GIVEN_UNDER_WAY_WAITS,
+  STATUS_NAMES,
+  STATUS_RULES,
+  statusesHeld,
+} from "../statuses.js";
 import { addFrameVars } from "./frames.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
 
@@ -145,20 +154,25 @@ function laterShare(event: Extract<TriggerEvent, { kind: "attack" | "thwart" }>)
 /**
  * Applies the activating character's weakened or empowered card to the activation the event frame `frameId` is (file
  * header); nothing for any other event, or with no such card held. Called as the event's interrupt window passes its
- * "would" tier, and again at its apply step. True when a card was spent: the event's frame changed, and the discard may
+ * "would" tier, and at its apply step for one that opened none. True when a card was spent: the event's frame changed, and the discard may
  * have been announced above it, so the caller runs its own frame again.
  */
 export function applyActivationStatuses(ctx: Ctx, frameId: FrameId): boolean {
   const frame = findFrame(ctx.state, frameId);
-  if (frame?.kind !== "event" || frame.cancelled) return false;
+  if (frame?.kind !== "event" || frame.cancelled || frame.activationStatusWaits) return false;
   const event = frame.event;
-  // Its boost cards are turning up (a villainous ally or hero): its window has closed, so a card one of them gave waits.
-  if (ctx.state.stack.some((f) => f.kind === "characterBoost" && f.useFrameId === frameId && f.started === true))
+  // Its boost cards are turning up (a villainous ally or hero): its windows have closed, so a card one of them gave waits
+  // under either reading.
+  if (
+    !GIVEN_UNDER_WAY_WAITS &&
+    ctx.state.stack.some((f) => f.kind === "characterBoost" && f.useFrameId === frameId && f.started === true)
+  )
     return false;
-  // A basic defense's interrupt windows are those of its use and of the defense, above the attack it answers.
-  if (event.kind === "basicPowerUsing" && event.power === "defense")
+  // A basic defense takes its card as it is declared (`applyStatusesToBasicDefense`), ahead of the interrupt windows of
+  // its use and of the defense; they matter only to a card given in them.
+  if (!GIVEN_UNDER_WAY_WAITS && event.kind === "basicPowerUsing" && event.power === "defense")
     return applyStatusesToBasicDefense(ctx, event.characterInstanceId, event.playerId);
-  if (event.kind === "defended" && event.basic)
+  if (!GIVEN_UNDER_WAY_WAITS && event.kind === "defended" && event.basic)
     return applyStatusesToBasicDefense(ctx, event.defenderInstanceId, event.playerId);
   if (event.kind === "enemyAttack" || event.kind === "enemyScheme") {
     const id = event.enemyInstanceId;

@@ -117,7 +117,7 @@ import { hasCandidates, heard } from "./resolve/triggers.js";
 import { landedInSeparateDeck, separateDeckWithHost } from "./resolve/leave-to-separate-deck.js";
 import { tuckLeavingCard } from "./resolve/tuck.js";
 import type { CardDestination, DefeatPlacement, StatusName } from "./spec.js";
-import { STATUS_RULES, statusesHeld } from "./statuses.js";
+import { GIVEN_UNDER_WAY_WAITS, STATUS_RULES, statusesHeld } from "./statuses.js";
 import type {
   DeckDiscard,
   GameOutcome,
@@ -463,6 +463,7 @@ export function giveStatus(
   const instance = mustInstance(ctx.state, id);
   if (!canTakeStatus(ctx.state, id, status, ctx.deps, by.sourceInstanceId)) return false;
   const held = statusesHeld(instance.statuses, status) + 1;
+  if (GIVEN_UNDER_WAY_WAITS && STATUS_RULES[status].activationBonus !== undefined) leaveForNextActivation(ctx, id);
   updateInstance(ctx, id, (i) => ({ ...i, statuses: { ...i.statuses, [status]: held } }));
   emit(ctx, {
     type: "statusGiven",
@@ -477,6 +478,30 @@ export function giveStatus(
   }
   if (vulnerableTo(ctx.state, id, status, ctx.deps)) discardAsVulnerable(ctx, id, status);
   return true;
+}
+
+/**
+ * Records on each activation of `id` already under way that the status card being given waits for the next one
+ * (`Frame<"event">.activationStatusWaits`). Under way: past its "would" interrupts ("'Would'", RRG 1.8 p. 48), so its
+ * status tier has come (p. 5, step 2a).
+ */
+function leaveForNextActivation(ctx: Ctx, id: InstanceId): void {
+  for (const frame of ctx.state.stack) {
+    if (frame.kind !== "event" || frame.stage === "interrupts" || activatingCharacterOf(frame.event) !== id) continue;
+    const beforeIt = ctx.state.stack.some(
+      (f) => f.kind === "window" && f.eventFrameId === frame.frameId && f.wouldTier !== undefined,
+    );
+    if (beforeIt) continue;
+    updateFrame(ctx, frame.frameId, (f) => (f.kind === "event" ? { ...f, activationStatusWaits: true as const } : f));
+  }
+}
+
+/** The character whose activation this event is, if it is one (`resolve/activation-statuses.ts` reads the rest). */
+function activatingCharacterOf(event: TriggerEvent): InstanceId | null {
+  if (event.kind === "enemyAttack" || event.kind === "enemyScheme") return event.enemyInstanceId;
+  if (event.kind === "attack") return event.attackerInstanceId;
+  if (event.kind === "thwart") return event.thwarterInstanceId;
+  return event.kind === "basicRecovery" ? event.characterInstanceId : null;
 }
 
 /** The status card `id` holds that is discarded instead of `status` being given to it (`STATUS_RULES.opposes`), or null. */

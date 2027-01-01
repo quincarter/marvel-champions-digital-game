@@ -56,6 +56,20 @@ export const STATUS_NAMES = Object.keys(STATUS_RULES) as readonly StatusName[];
  */
 export const ACTIVATING_POWERS: ReadonlySet<BasicPowerName> = new Set(["attack", "thwart", "defense", "recover"]);
 
+/**
+ * A weakened or empowered card given to a character whose activation is already under way (by an interrupt to it, a boost
+ * card, a constant's refill) waits for its next one. Engine reading by analogy; THE ONE PLACE TO CHANGE IT: false makes
+ * such a card change the activation in progress, as long as its interrupt windows are open.
+ *
+ * - Stunned and confused cards given once an attack or thwart was initiated leave it alone (rulings July 13 and 20, 2023,
+ *   46 and 50; October 12, 2023, 97, Widow's Bite: the attack "was initiated … before receiving the status").
+ * - Status cards are the first tier of the interrupts (RRG 1.8 "Ability", p. 5, step 2a), and a tier that has passed is
+ *   not checked again (rulings January 31 and March 6, 2025, Superhuman Strength).
+ * - A card given before the activation is initiated still counts: by a "would" interrupt, or while its costs are paid
+ *   (ruling April 30, 2026 - Ruling 5).
+ */
+export const GIVEN_UNDER_WAY_WAITS: boolean = true;
+
 /** How many `status` cards these counts hold (a preview status never held has no count). */
 export const statusesHeld = (statuses: StatusCounts | undefined, status: StatusName): number => statuses?.[status] ?? 0;
 

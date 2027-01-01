@@ -393,6 +393,12 @@ export type StackFrame =
        */
       readonly usingAfterWould?: Extract<TriggerEvent, { kind: "basicPowerUsing" }>;
       /**
+       * On an activation's own event: a weakened or empowered card was given to its character once the "would" tier had
+       * passed, so the cards it holds now wait for its next activation (`GIVEN_UNDER_WAY_WAITS`, `statuses.ts`; recorded
+       * by `giveStatus`). Any card it held before that was spent by then. Absent in a game with neither status.
+       */
+      readonly activationStatusWaits?: true;
+      /**
        * Events whose *response* window was deferred to the end of this activation: RRG 1.8 "Defend, Defense" (p. 16),
        * "Abilities that trigger after a character defends an attack resolve after that attack ends." Only an
        * activation event frame (`enemyAttack`) carries these; `resolve/event.ts` opens them in its `done` stage.

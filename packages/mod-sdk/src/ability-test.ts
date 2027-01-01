@@ -44,6 +44,7 @@ import {
   type PendingChoice,
   type Payment,
   type PlayerId,
+  type StatusName,
   type ZoneId,
 } from "@mc/engine";
 import { cardPoolWithPacks, gameDepsWithPacks, scenarioWithPacks } from "./game.js";
@@ -51,7 +52,7 @@ import { SMOKE_BASE_DECK } from "./smoke.js";
 import type { PackInput } from "./validate.js";
 
 export type AbilityTestForm = "hero" | "alterEgo" | { readonly heroForm: number };
-export type AbilityStatus = "stunned" | "confused" | "tough";
+export type AbilityStatus = StatusName;
 
 /**
  * One seat at the table: its identity, deck and starting form. The first seat's are `AbilityTestOptions`' own fields;

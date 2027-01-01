@@ -71,6 +71,7 @@ import { syncOwnTreatments, syncRuleTreatments } from "../treat-as.js";
 import { syncRankedPicks } from "../ranked-picks.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
 import { firstPlayerInReachOf, firstPlayerOfCard } from "../team-phases.js";
+import type { StatusName } from "../spec.js";
 import { STATUS_RULES } from "../statuses.js";
 
 const registriesWithChecks = new WeakMap<AbilityRegistry, boolean>();
@@ -311,25 +312,44 @@ function applyKeptStatuses(ctx: Ctx): void {
     !hasRuleKind(ctx.deps.abilities, "keepsGivingStatus") &&
     !scenarioHasRule(ctx, "keepsGivingStatus") &&
     !ctx.state.lastingEffects.some((e) => e.kind === "ruleGrant" && e.rule.kind === "keepsGivingStatus")
-  )
+  ) {
+    recordKept(ctx, {});
     return;
+  }
+  const rules = activeRules(ctx.state, ctx.deps, "keepsGivingStatus");
   // Two rules keeping a character both weakened and empowered would trade cards on every pass, without end. No official
-  // text covers it: the first rule in order holds, and the other gives nothing (an engine call, #1827).
-  const kept = new Set<string>();
-  for (const { rule, context } of activeRules(ctx.state, ctx.deps, "keepsGivingStatus")) {
+  // text covers it: the one that applied first holds while it applies, and the other gives nothing (an engine call,
+  // #1827). Recorded, since the order rules are read in changes as cards enter play.
+  const before = ctx.state.keptOpposedStatuses;
+  const kept: Record<InstanceId, StatusName> = {};
+  for (const { rule, context } of rules) {
+    if (!STATUS_RULES[rule.status].opposes) continue;
+    for (const id of cardsInPlay(ctx.state))
+      if (matchesQuery(ctx.state, id, rule.target, context) && (!kept[id] || before?.[id] === rule.status))
+        kept[id] = rule.status;
+  }
+  recordKept(ctx, kept);
+  for (const { rule, context } of rules) {
     const { opposes } = STATUS_RULES[rule.status];
     // A placement like any other (`TriggerEvent statusPlaced`, docs/phase7-wave7.md §3.27): the card whose constant it
     // is placed it, and no player did.
     const by = { sourceInstanceId: context.selfInstanceId, playerId: null };
     for (const id of cardsInPlay(ctx.state)) {
       if (!matchesQuery(ctx.state, id, rule.target, context)) continue;
-      if (opposes && kept.has(`${id} ${opposes}`)) continue;
-      kept.add(`${id} ${rule.status}`);
+      if (opposes && kept[id] !== rule.status) continue;
       // An opposite card (weakened, empowered) is discarded instead of the first give; the next one lands.
       announceStatusDiscarded(ctx, discardOpposingStatus(ctx, id, rule.status, by.sourceInstanceId));
       while (giveStatus(ctx, id, rule.status, by, "constant"));
     }
   }
+}
+
+/** Which opposed status each character is being kept with (`GameState.keptOpposedStatuses`), absent when none is. */
+function recordKept(ctx: Ctx, kept: Readonly<Record<InstanceId, StatusName>>): void {
+  const { keptOpposedStatuses: before, ...rest } = ctx.state;
+  const ids = Object.keys(kept) as InstanceId[];
+  if (ids.length === Object.keys(before ?? {}).length && ids.every((id) => before?.[id] === kept[id])) return;
+  ctx.state = ids.length > 0 ? { ...rest, keptOpposedStatuses: kept } : rest;
 }
 
 /**
