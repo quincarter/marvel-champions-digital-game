@@ -86,7 +86,8 @@ function parseTutorialProgress(value: unknown, version: unknown): TutorialProgre
         ? record.finishedFirst
         : version === 1 && record.finished === true && FIRST_LESSONS.every((id) => lessonsDone.includes(id)),
     lessonsDone,
-    finished: typeof record.finished === "boolean" ? record.finished : DEFAULT_TUTORIAL_PROGRESS.finished,
+    // Finishing the first tutorial isn't finishing this one: a game left partway through it can still be resumed.
+    finished: version !== 1 && record.finished === true,
     skipped: typeof record.skipped === "boolean" ? record.skipped : DEFAULT_TUTORIAL_PROGRESS.skipped,
   };
 }

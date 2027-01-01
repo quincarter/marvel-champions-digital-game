@@ -230,9 +230,9 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
   events: {
     steps: {
       "play-web-kick": {
-        title: "Agotado, pero no acabado",
+        title: "Una carta más que jugar",
         body:
-          "Un Spiderman agotado no puede atacar, pero sí jugar cartas. Balanceo con patada es un evento: hace lo suyo " +
+          "Un héroe agotado no puede atacar, pero sí jugar cartas. Balanceo con patada es un evento: hace lo suyo " +
           "una vez y va a tu pila de descartes. 8 de daño por 3 [[resource|recursos]] es lo mejor que tienes en la mano.",
         tip: "Los eventos no agotan a tu héroe. Atacar, intervenir y defender, sí.",
         doThis: "Toca Balanceo con patada para jugarla",
@@ -246,10 +246,6 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
           "a punto de atacar. El poder de la justicia paga el doble para las cartas amarillas de Justicia, así que " +
           "valdrá más el próximo turno. Antes de pagar, piensa qué cartas echarás de menos.",
       },
-    },
-  },
-  "acting-on-his-turn": {
-    steps: {
       "end-turn-again": {
         title: "Guárdate algo para su turno",
         body:
@@ -258,6 +254,11 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
         short: "No descartes nada: te harán falta.",
         doThis: "Termina el turno y quédate tus cartas",
       },
+    },
+  },
+  "acting-on-his-turn": {
+    waitingCopy: "Empieza cuando terminas tu turno.",
+    steps: {
       "boost-cards": {
         title: "Cartas de Aumento",
         body:

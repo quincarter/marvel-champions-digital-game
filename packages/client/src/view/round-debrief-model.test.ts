@@ -99,6 +99,9 @@ describe("worthRemembering heuristics", () => {
       if (index > 10) events.push(...result.snapshot.events);
     });
     expect(undefendedAttackLine(events)).toContain("still did nothing");
+    // A second attack, which nothing stopped.
+    const landed: GameEvent = { type: "defenseDeclined", attackInstanceId: ATTACK_ID, playerId: P1 };
+    expect(undefendedAttackLine([...events, landed])).toContain("without defending");
   });
 
   test("undefendedAttackLine: null with no defenseDeclined", () => {

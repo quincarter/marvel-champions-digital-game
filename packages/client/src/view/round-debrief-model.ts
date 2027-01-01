@@ -147,20 +147,24 @@ export function blockedWithAllyLine(events: readonly GameEvent[], pool?: CardPoo
   return null;
 }
 
-/** An attack nobody defended this round: it landed, or a card prevented all of it (Backflip). */
+/** Attacks nobody defended this round: one landed, or a card prevented all of it every time (Backflip). */
 export function undefendedAttackLine(events: readonly GameEvent[]): string | null {
-  const declined = events.findIndex((event) => event.type === "defenseDeclined");
-  if (declined < 0) return null;
-  const after = events.slice(declined);
-  const attack = after.find((event) => event.type === "attackResolved");
+  const declined = events.flatMap((event, index) => (event.type === "defenseDeclined" ? [index] : []));
+  if (declined.length === 0) return null;
+  const prevented = declined.every((from, n) => allPrevented(events.slice(from, declined[n + 1])));
+  return t(prevented ? "debrief.line.prevented" : "debrief.line.undefended");
+}
+
+/** Whether the first attack resolved in `events` had all its damage prevented. */
+function allPrevented(events: readonly GameEvent[]): boolean {
+  const attack = events.find((event) => event.type === "attackResolved");
   // What became of its damage is the next word about the character it hit: dealt, or (Backflip) all prevented.
-  const outcome = after.find(
+  const outcome = events.find(
     (event) =>
       (event.type === "damageDealt" || event.type === "damagePrevented") &&
       event.targetInstanceId === attack?.targetInstanceId,
   );
-  const prevented = attack !== undefined && outcome?.type === "damagePrevented" && outcome.amount >= attack.damageDealt;
-  return t(prevented ? "debrief.line.prevented" : "debrief.line.undefended");
+  return attack !== undefined && outcome?.type === "damagePrevented" && outcome.amount >= attack.damageDealt;
 }
 
 /** The main scheme gained threat this round (`threatPlaced`) with no thwart landing (`threatRemoved`) to answer it. */

@@ -41,6 +41,7 @@ import { guideHintText } from "../../view/guide-hint.js";
 import { inputDevice } from "../../platform/input-device.js";
 import { isMinion, type GameEvent, type InstanceId } from "@mc/engine";
 import type { CardId } from "@mc/content";
+import { TUTORIAL_LESSONS } from "../../guide/tutorial-lessons.js";
 import type { BoardScene } from "../board.js";
 import type { ChoiceOverlay } from "../choice.js";
 import type { VillainPhaseOverlay } from "../villain-phase.js";
@@ -94,15 +95,9 @@ import { onTap } from "../../ui/tap.js";
 const RAIL_FORM_FACTORS: ReadonlySet<string> = new Set(["desktop", "tabletLandscape"]);
 /** The tutorial's villain phase steps (guided mode G7c, `docs/guided-mode.md` §4 "Left for G7") — the only steps
  * whose rail shows the villain phase's own progress instead of the ordinary lesson list. */
-const VILLAIN_PHASE_STEP_IDS: ReadonlySet<string> = new Set([
-  "villain-phase-order",
-  "spider-sense",
-  "declare-defender",
-  "boost-cards",
-  "take-the-hit",
-  "play-backflip",
-  "encounter-choice",
-]);
+const VILLAIN_PHASE_STEP_IDS: ReadonlySet<string> = new Set(
+  TUTORIAL_LESSONS.flatMap(({ steps }) => steps.filter((step) => step.overWalkthrough).map((step) => step.id)),
+);
 /** Where the engine's own `GameStep.kind` (villain phase only) lands among the tutorial's three rows — the same
  * order the villain-phase walkthrough narrates (`view/villain-walkthrough.ts`'s own numbered steps). Anything
  * past the third row (`passFirstPlayer`/`endOfRound`) reads as "all three are done" rather than a fourth row. */

@@ -6381,7 +6381,7 @@ export class ChoiceOverlay extends Phaser.Scene {
   setGuidePick(optionId: string | null): void {
     if (this.#guidePickOptionId === optionId) return;
     this.#guidePickOptionId = optionId;
-    if (this.#choiceId !== null) this.#rebuild();
+    if (this.#choiceId !== null && this.scene.isActive()) this.#rebuild();
   }
 
   #onInspectToggle(optionId: string): void {

@@ -51,6 +51,7 @@ import {
   fillCopy,
   lessonList,
   observe,
+  previousStepIndex,
   progressOf,
   skipLesson,
   skipStep,
@@ -427,8 +428,8 @@ export class GuideController {
 
   #previousStep(): LessonStep | null {
     const active = this.#state.active;
-    if (active === null || active.stepIndex === 0) return null;
-    return this.#state.lessons[active.lessonIndex]?.steps[active.stepIndex - 1] ?? null;
+    const index = previousStepIndex(this.#state, this.#observation);
+    return active === null || index === null ? null : this.#state.lessons[active.lessonIndex]!.steps[index]!;
   }
 
   /** `GuideControllerOptions.holdGate`, for `gateFor`. */

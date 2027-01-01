@@ -77,6 +77,9 @@ describe("parseGuidePrefs", () => {
     expect(record(1, { lessonsDone, finished: true, finishedFirst: false })).toBe(false);
     expect(record(2, { lessonsDone, finished: true })).toBe(false);
     expect(record(2, { lessonsDone: [], finished: true, finishedFirst: true })).toBe(true);
+
+    const old = JSON.stringify({ ...defaultGuidePrefs, version: 1, tutorial: { lessonsDone, finished: true } });
+    expect(parseGuidePrefs(old).tutorial.finished, "a game of the new one can be resumed").toBe(false);
   });
 
   it("round-trips schemeClose alongside the older keys", () => {

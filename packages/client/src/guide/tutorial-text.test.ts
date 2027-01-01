@@ -41,7 +41,7 @@ describe("wordTutorialLesson", () => {
   test("keeps the English text, titles the lesson from the app's own list and numbers the steps", () => {
     for (const lesson of TUTORIAL_LESSONS) expect(wordTutorialLesson(lesson).title).toBe(lesson.title);
     const worded = wordTutorialLesson(webKick);
-    expect(worded.steps.map((step) => step.copy.stepLabel)).toEqual(["STEP 1 OF 2", "STEP 2 OF 2"]);
+    expect(worded.steps.map((step) => step.copy.stepLabel)).toEqual(["STEP 1 OF 3", "STEP 2 OF 3", "STEP 3 OF 3"]);
     expect(worded.steps[0]!.copy.body).toBe(webKick.steps[0]!.copy.body);
   });
 
@@ -50,8 +50,8 @@ describe("wordTutorialLesson", () => {
     const worded = wordTutorialLesson(webKick);
     expect(worded.title).toBe("Eventos");
     const [step] = worded.steps;
-    expect(step!.copy.title).toBe("Agotado, pero no acabado");
-    expect(step!.copy.stepLabel).toBe("PASO 1 DE 2");
+    expect(step!.copy.title).toBe("Una carta más que jugar");
+    expect(step!.copy.stepLabel).toBe("PASO 1 DE 3");
     expect(payLines(step!.copy)).toEqual(["Toca Genio: da 2", "Toca Equipo de vigilancia para el que falta"]);
     expect(step!.copy.payWith?.map((payer) => payer.kind)).toEqual(["handCard", "handCard"]);
     expect(step!.completes).toBe(webKick.steps[0]!.completes);

@@ -5,9 +5,9 @@
  * store; this module just says how many.
  *
  * Each prefix stops right where its lesson starts, with no real decision left unanswered
- * (`tutorial-checkpoints.test.ts` replays them all). Two stop on a question with one harmless answer, which
- * `startTutorialGame`'s own "if a choice is pending, resolve it empty" step gives: the opening mulligan (0), and round
- * 1's end-of-turn discard (the villain phase lesson), which leaves Spider-Sense to the player.
+ * (`tutorial-checkpoints.test.ts` replays them all). Some stop on a question with one harmless answer, which
+ * `startTutorialGame`'s own "if a choice is pending, resolve it empty" step gives: the opening mulligan (0), and the
+ * end-of-turn discard (the two lessons on his turn), which leaves Spider-Sense to the player.
  */
 import { TUTORIAL_LESSONS } from "./tutorial-lessons.js";
 
@@ -31,7 +31,8 @@ export const TUTORIAL_CHECKPOINTS = {
   // Round 2, his first villain phase over.
   "threat-and-thwarting": 11,
   events: 12,
-  "acting-on-his-turn": 14,
+  // He is about to act in round 2.
+  "acting-on-his-turn": 15,
   // Round 3, Hydra Bomber in play.
   "minions-and-allies": 20,
   "back-to-peter": 25,

@@ -645,14 +645,20 @@ export function acknowledge(state: LessonRunnerState): LessonResult {
  * lesson.
  */
 export function back(state: LessonRunnerState, observation: LessonObservation): LessonResult {
-  if (state.active === null) return result(state);
+  const stepIndex = previousStepIndex(state, observation);
+  if (state.active === null || stepIndex === null) return result(state);
+  return result({ ...state, active: { ...state.active, stepIndex } });
+}
+
+/** The step Back goes to: the nearest earlier one in this lesson that still applies, or null at the first. */
+export function previousStepIndex(state: LessonRunnerState, observation: LessonObservation): number | null {
+  if (state.active === null) return null;
   const steps = state.lessons[state.active.lessonIndex]!.steps;
   const merged = { ...observation, lastEvents: [...state.lessonEvents, ...observation.lastEvents] };
   for (let stepIndex = state.active.stepIndex - 1; stepIndex >= 0; stepIndex--) {
-    if (steps[stepIndex]!.applies?.(merged) ?? true)
-      return result({ ...state, active: { ...state.active, stepIndex } });
+    if (steps[stepIndex]!.applies?.(merged) ?? true) return stepIndex;
   }
-  return result(state);
+  return null;
 }
 
 /** Ends scripted lessons for this run (§3.10): no lesson becomes current again until a fresh `startLessons`. */

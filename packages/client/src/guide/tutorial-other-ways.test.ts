@@ -159,7 +159,15 @@ async function playThrough(ways: Ways): Promise<{ readonly seen: readonly string
   for (let turns = 0; turns < 250 && !complete; turns++) {
     if (game().outcome) break;
     const { step } = guide;
-    if (step && seen.at(-1) !== step.id) seen.push(step.id);
+    if (step && seen.at(-1) !== step.id) {
+      seen.push(step.id);
+      if (guide.view().panel?.backLabel) {
+        guide.back();
+        expect(guide.step?.id, "the Back button goes somewhere").not.toBe(step.id);
+        guide.primary();
+        expect(guide.step?.id).toBe(step.id);
+      }
+    }
     const choice = game().pendingChoice;
     if (step && ways.skips?.(step.id)) {
       guide.skip();
@@ -202,7 +210,10 @@ describe("the tutorial, for a player who doesn't follow along", () => {
   });
 
   test.each(STEPS)("skipping %s", async (id) => {
-    await playThrough({ skips: (step) => step === id });
+    const { seen } = await playThrough({ skips: (step) => step === id });
+    // Skipping the end of a turn doesn't skip the lesson on what comes after it.
+    if (id === "end-turn") expect(seen).toContain("spider-sense");
+    if (id === "end-turn-again") expect(seen).toContain("play-backflip");
   });
 
   test.each(STEPS)("ending the turn at %s", async (id) => {

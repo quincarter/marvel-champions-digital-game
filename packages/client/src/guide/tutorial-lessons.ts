@@ -483,7 +483,7 @@ const THREAT_AND_THWARTING: Lesson = {
   ],
 };
 
-/** "Events": Swinging Web Kick, from an exhausted hero. Both payers together pay its cost of 3 exactly. */
+/** "Events": Swinging Web Kick, then ending the turn with cards kept. Both payers together pay its cost of 3 exactly. */
 const EVENTS: Lesson = {
   id: "events",
   title: "Events",
@@ -492,9 +492,9 @@ const EVENTS: Lesson = {
       id: "play-web-kick",
       anchor: { kind: "card", code: WEB_KICK },
       copy: {
-        title: "Exhausted, not finished",
+        title: "One more thing to play",
         body:
-          "An exhausted Spider-Man can't attack, but he can still play cards. Swinging Web Kick is an event: it does its thing " +
+          "An exhausted hero can't attack, but he can still play cards. Swinging Web Kick is an event: it does its thing " +
           "once, then goes to your discard pile. 8 damage for 3 [[resource|resources]] is the best deal in your hand.",
         tip: "Events don't exhaust your hero. Your own attack, thwart and defense do.",
         doThis: "Tap Swinging Web Kick to play it",
@@ -523,14 +523,6 @@ const EVENTS: Lesson = {
       // It is about the payment just made, and names both cards as still held.
       applies: allOf(asHero, cardPlayed(WEB_KICK), cardInHand(BACKFLIP), cardInHand(POWER_OF_JUSTICE)),
     },
-  ],
-};
-
-/** "Acting on his turn": round 2's villain phase, with a real hit coming and Backflip kept for it. */
-const ACTING_ON_HIS_TURN: Lesson = {
-  id: "acting-on-his-turn",
-  title: "Acting on his turn",
-  steps: [
     {
       id: "end-turn-again",
       anchor: { kind: "action", id: "endTurn" },
@@ -545,6 +537,16 @@ const ACTING_ON_HIS_TURN: Lesson = {
       mode: "await",
       completes: anyOf(not(stepIs("player")), roundFrom(3)),
     },
+  ],
+};
+
+/** "Acting on his turn": round 2's villain phase, with a real hit coming and Backflip kept for it. */
+const ACTING_ON_HIS_TURN: Lesson = {
+  id: "acting-on-his-turn",
+  title: "Acting on his turn",
+  when: anyOf(allOf(stepIs("villain"), roundFrom(2)), roundFrom(3)),
+  waitingCopy: "It starts when you end your turn.",
+  steps: [
     {
       id: "boost-cards",
       overWalkthrough: true,
