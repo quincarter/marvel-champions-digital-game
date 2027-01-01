@@ -4,6 +4,7 @@ import {
   dragsATurn,
   dragsOntoEveryEnemy,
   dragsUpgradesAndSupports,
+  swipeAlongUpgradesUsesNothing,
   dragsAcrossATallTable,
   mouseDragsNothingWhenOff,
   phoneDragsWhenAsked,
@@ -62,3 +63,11 @@ for (const [name, size, touch] of [
       await dragsUpgradesAndSupports(page, "playmat", size, touch);
     });
   });
+
+test.describe("a finger swiping along a phone's upgrades", () => {
+  test.use({ hasTouch: true });
+  test("uses none of them, wherever it lifts", async ({ page }) => {
+    await keepDrag(page, "dragToTarget", true);
+    await swipeAlongUpgradesUsesNothing(page, "playmat");
+  });
+});

@@ -154,7 +154,7 @@ import { createCtx } from "../ctx.js";
 import { hiddenPileSize } from "../hidden-pile-state.js";
 import { selectCards } from "./cards.js";
 import { alreadyDefeated, anyAlreadyDefeated } from "./defeat.js";
-import { removalBlockOf, threatRemovalBlocked, thwartForbiddenOn, type RemovalBlock } from "./event.js";
+import { removalBlockOf, threatRemovalBlocked, thwartBlockOf, thwartForbiddenOn, type RemovalBlock } from "./event.js";
 import { thwartCostPayable } from "../thwart-cost.js";
 import { isAttackInstruction } from "./attack-ability.js";
 import { decksToChoose } from "./deck-choice.js";
@@ -1563,8 +1563,32 @@ export interface FirstTargets {
   readonly each: boolean;
   /** Enemies the choice would offer but for what bars the attacker from them. */
   readonly barred: readonly { readonly instanceId: InstanceId; readonly bar: AttackBar }[];
-  /** Schemes with threat the choice would offer but that threat cannot be removed from now (crisis, patrol, a rule). */
-  readonly unremovable: readonly InstanceId[];
+  /** Schemes with threat the choice would offer but that threat cannot be removed from now, and what keeps it there. */
+  readonly unremovable: readonly { readonly instanceId: InstanceId; readonly block: RemovalBlock | null }[];
+}
+
+type Removal = Extract<EffectSpec, { kind: "thwart" | "removeThreat" | "moveThreat" }>;
+
+/** What keeps this removal's threat on `id`, judged as the removal itself is (`judgedCanAffect`); null for a cost. */
+function blockOfRemoval(
+  state: GameState,
+  deps: EngineDeps,
+  removal: Removal,
+  id: InstanceId,
+  context: EffectContext,
+): RemovalBlock | null {
+  const ignoreCrisis = removal.kind !== "moveThreat" && removal.ignoreCrisis === true;
+  const abilityId = context.abilityId ?? null;
+  const thwarts = removal.kind === "thwart" || (removal.kind === "removeThreat" && context.thwartLabeled);
+  if (!thwarts) return removalBlockOf(state, deps, id, context.selfInstanceId, ignoreCrisis, abilityId);
+  const named = removal.kind === "thwart" ? removal : undefined;
+  const thwarter = named?.thwarter ?? { kind: "identityOf" as const, player: { kind: "controller" as const } };
+  const thwarterInstanceId = resolveRef(state, thwarter, context)[0];
+  const playerId = context.controllerId;
+  if (!thwarterInstanceId || playerId === null) return null;
+  const ignorePatrol = named?.ignorePatrol === true;
+  const thwart = { thwarterInstanceId, playerId, ignoreCrisis, ignorePatrol, basic: false };
+  return thwartBlockOf(state, deps, { ...thwart, ...(context.abilityId ? { abilityId: context.abilityId } : {}) }, id);
 }
 
 /**
@@ -1591,13 +1615,18 @@ export function firstTargetsOf(
     effects = branch.length > 0 ? branch : after;
   }
   const [first, ...rest] = effects;
-  const heldSchemes = (reachable: readonly InstanceId[], targets: readonly InstanceId[]) =>
-    reachable.filter((id) => !targets.includes(id) && isScheme(state, id) && (getInstance(state, id)?.threat ?? 0) > 0);
+  const isRemoval = (effect: EffectSpec): effect is Removal =>
+    effect.kind === "thwart" || effect.kind === "removeThreat" || effect.kind === "moveThreat";
+  const heldSchemes = (removal: Removal, reachable: readonly InstanceId[], targets: readonly InstanceId[]) =>
+    reachable
+      .filter((id) => !targets.includes(id) && isScheme(state, id) && (getInstance(state, id)?.threat ?? 0) > 0)
+      .map((instanceId) => ({ instanceId, block: blockOfRemoval(state, deps, removal, instanceId, context) }));
   if (first?.kind === "chooseTarget") {
     const one = isRequiredChoice(first) && (first.count ?? 1) === 1 && first.chooser.kind === "controller";
     if (!one || readsBindings(first.query)) return null;
     const targets = choiceCandidates(state, deps, first, rest, context, true);
-    const reachable = choiceCandidates(state, deps, first, rest, context, false);
+    // Threat moved off a scheme is removed from it (Beat Cop, 10029; RRG 1.8 p. 30).
+    const removal = flattenEffects(rest).find(isRemoval);
     return {
       targets,
       each: false,
@@ -1606,11 +1635,9 @@ export function firstTargetsOf(
             bar ? [{ instanceId, bar }] : [],
           )
         : [],
-      // Threat moved off a scheme is removed from it (Beat Cop, 10029; RRG 1.8 p. 30).
-      unremovable:
-        removesThreat(rest) || rest.some((effect) => effect.kind === "moveThreat")
-          ? heldSchemes(reachable, targets)
-          : [],
+      unremovable: removal
+        ? heldSchemes(removal, choiceCandidates(state, deps, first, rest, context, false), targets)
+        : [],
     };
   }
   const each =
@@ -1621,8 +1648,7 @@ export function firstTargetsOf(
   if (!each || first.target.kind !== "each" || readsBindings(first.target)) return null;
   const all = resolveRef(state, first.target, context);
   const targets = all.filter((id) => judgedCanAffect(state, deps, first, id, context));
-  const removes = first.kind === "thwart" || first.kind === "removeThreat";
-  return { targets, each: true, barred: [], unremovable: removes ? heldSchemes(all, targets) : [] };
+  return { targets, each: true, barred: [], unremovable: isRemoval(first) ? heldSchemes(first, all, targets) : [] };
 }
 
 /**

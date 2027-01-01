@@ -4,7 +4,7 @@ import { gameFacts, openApp } from "../wave6-helpers-b.js";
 import { keepDrag, keepLayoutIn, pickBehind } from "./layout-helpers.js";
 import { countBuilds, pointer, type At } from "./scroll-press.js";
 
-/** Dragging a hero, an ally, an upgrade or a support onto an enemy or a scheme (issue #1341), on a table of loose cards. */
+/** Dragging a hero, an ally, an upgrade or a support onto an enemy or a scheme (#1341, #1837), on loose cards. */
 
 interface Aim {
   readonly source?: string;
@@ -361,6 +361,36 @@ export async function swipeScrollsTheTable(page: Page, layout: string): Promise<
   expect(await cast(page)).toEqual(start);
 }
 
+/** The cards these drags are about, and what has become of them. */
+const abilityTable = (page: Page) =>
+  gameFacts<
+    Record<"gauntlets" | "helmet" | "team" | "villain" | "minion" | "side", string> & {
+      tired: string[];
+      damage: Record<string, number>;
+      threat: number;
+      counters: number;
+      asking: boolean;
+    }
+  >(
+    page,
+    `({ game }) => {
+      const all = Object.keys(game.instances);
+      const inPlay = [...game.players[0].playArea, ...game.villainArea];
+      const the = (code) => inPlay.find((id) => game.instances[id].cardId === code) ?? all.find((id) => game.instances[id].cardId === code);
+      const [gauntlets, helmet, team, minion, side] = ["01038", "01037", "01056", "01101", "01108"].map(the);
+      const villain = game.activeVillainId;
+      const of = (id) => game.instances[id];
+      return {
+        gauntlets, helmet, team, minion, side, villain,
+        tired: [gauntlets, helmet, team].filter((id) => of(id).exhausted),
+        damage: { [villain]: of(villain).damage, [minion]: of(minion)?.damage },
+        threat: of(side)?.threat,
+        counters: Object.values(of(team).counters ?? {}).reduce((sum, n) => sum + n, 0),
+        asking: game.pendingChoice !== null,
+      };
+    }`,
+  );
+
 /**
  * Iron Man's upgrades and Tac Team are dragged onto what their ability is for: the cost is paid as printed, and the
  * enemy it was dropped on is not asked for again, though there were two to choose from.
@@ -375,34 +405,7 @@ export async function dragsUpgradesAndSupports(
   await page.setViewportSize(size);
   await keepLayoutIn(page, layout);
   await openApp(page, "screen=board&unlock=all&fixture=ability-drag", { landing: "Board" });
-  const table = () =>
-    gameFacts<
-      Record<"gauntlets" | "helmet" | "team" | "villain" | "minion" | "side", string> & {
-        tired: string[];
-        damage: Record<string, number>;
-        threat: number;
-        counters: number;
-        asking: boolean;
-      }
-    >(
-      page,
-      `({ game }) => {
-        const all = Object.keys(game.instances);
-        const inPlay = [...game.players[0].playArea, ...game.villainArea];
-        const the = (code) => inPlay.find((id) => game.instances[id].cardId === code) ?? all.find((id) => game.instances[id].cardId === code);
-        const [gauntlets, helmet, team, minion, side] = ["01038", "01037", "01056", "01101", "01108"].map(the);
-        const villain = game.activeVillainId;
-        const of = (id) => game.instances[id];
-        return {
-          gauntlets, helmet, team, minion, side, villain,
-          tired: [gauntlets, helmet, team].filter((id) => of(id).exhausted),
-          damage: { [villain]: of(villain).damage, [minion]: of(minion)?.damage },
-          threat: of(side)?.threat,
-          counters: Object.values(of(team).counters ?? {}).reduce((sum, n) => sum + n, 0),
-          asking: game.pendingChoice !== null,
-        };
-      }`,
-    );
+  const table = () => abilityTable(page);
   await settle(page);
   const start = await table();
   const press = await pointer(page, touch);
@@ -460,4 +463,43 @@ export async function dragsUpgradesAndSupports(
   }
   await waitFor(async () => (await activeScenes(page)).includes("InspectOverlay") || null, "the card to open");
   expect(errors).toEqual([]);
+}
+
+/** On a phone, a sideways swipe along the opened row of upgrades uses none of them, wherever the finger lifts. */
+export async function swipeAlongUpgradesUsesNothing(page: Page, layout: string): Promise<void> {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await keepLayoutIn(page, layout);
+  await openApp(page, "screen=board&unlock=all&fixture=ability-drag", { landing: "Board" });
+  await settle(page);
+  const start = await abilityTable(page);
+  const press = await pointer(page, true);
+  const apart = async () => {
+    const one = await focusRect(page, `card:${start.gauntlets}`);
+    const other = await focusRect(page, `card:${start.helmet}`);
+    return one !== null && other !== null && Math.abs(one.x - other.x) >= Math.max(one.width, other.width);
+  };
+  for (let presses = 0; presses < 3 && !(await apart()); presses++) {
+    await press.down(await middle(page, start.helmet));
+    await press.up();
+    await settle(page);
+  }
+  expect(await apart(), "the row is open").toBe(true);
+  for (const [from, to] of [
+    [start.gauntlets, start.minion],
+    [start.helmet, start.side],
+  ] as const) {
+    const [at, over] = [await middle(page, from), await middle(page, to)];
+    await press.down(at);
+    for (const x of [12, 24, 40]) {
+      await press.move({ x: at.x + x, y: at.y + 2 });
+      await page.waitForTimeout(16);
+    }
+    await press.move(over);
+    await page.waitForTimeout(60);
+    expect(await aimOf(page)).toBeNull();
+    await press.up();
+    await page.waitForTimeout(300);
+    expect(await activeScenes(page)).not.toContain("InspectOverlay");
+    expect(await abilityTable(page)).toEqual(start);
+  }
 }

@@ -1,5 +1,6 @@
 /**
- * The arrow from a hero, an ally, or an upgrade or support with an ability to a target (`view/drag-aim.ts`), its label, and the drag that pulls it.
+ * The arrow from a hero, an ally, or an upgrade or support with an ability to a target (`view/drag-aim.ts`), its label,
+ * and the drag that pulls it.
  *
  * `DragAimLayer` keeps the drag itself, apart from the table: the table is drawn again under a finger that is still
  * down, and each draw ends by asking the layer to put its own objects back (`render`). A move only redraws the arrow,

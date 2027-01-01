@@ -8,6 +8,8 @@ import {
   abilityTargets,
   cardOf,
   categoriesOf,
+  getInstance,
+  getPlayer,
   type AbilityTargets,
   type EngineDeps,
   type GameState,
@@ -19,7 +21,7 @@ import {
 } from "@mc/engine";
 import type { AbilityId } from "@mc/content";
 import { t } from "../i18n/translate.js";
-import { nameOfAttackBar } from "./attack-bar.js";
+import { abilityAttackRefusal } from "./attack-bar.js";
 import type { AimTone, AimWords, DragStart } from "./drag-aim.js";
 import type { UsableAbilityAction } from "./highlights.js";
 import { cardName } from "./names-shown.js";
@@ -55,7 +57,8 @@ function aimOf({ state, deps, playerId }: AbilityTable, entry: AbilityEntry<Lega
   let aim = known.get(key);
   if (aim === undefined) {
     const found = abilityTargets(state, deps, playerId, instanceId, abilityId);
-    const reach = found ? [...found.targets, ...found.barred.map((each) => each.instanceId), ...found.unremovable] : [];
+    const kept = found ? [...found.barred, ...found.unremovable].map((each) => each.instanceId) : [];
+    const reach = [...(found?.targets ?? []), ...kept];
     aim = reach.some((id) => isEnemy(state, id) || isScheme(state, id)) ? found : null;
     known.set(key, aim);
   }
@@ -118,8 +121,11 @@ export function abilityDragStartOf(table: AbilityTable, source: InstanceId): Dra
     const aim = aimOf(table, entry);
     return aim ? [{ entry, aim }] : [];
   });
-  if (aimed.length === 0 && refused.some(({ entry }) => entry.reason === "already_exhausted"))
-    return { kind: "exhausted" };
+  if (aimed.length === 0 && refused.some(({ entry }) => entry.reason === "already_exhausted")) {
+    // "Exhaust Disguise and your identity" (47013): the card may be ready, and the hero the one that is exhausted.
+    const tired = getInstance(state, source)?.exhausted ? source : getPlayer(state, playerId)?.identity.instanceId;
+    return { kind: "exhausted", id: tired ?? source };
+  }
 
   const name = cardName(state, source);
   const targets = new Map<InstanceId, AimWords>();
@@ -144,15 +150,16 @@ export function abilityDragStartOf(table: AbilityTable, source: InstanceId): Dra
       );
     }
   }
-  const bar = (id: InstanceId, why: string | null): void => {
-    if (why === null || targets.has(id)) return;
+  const bar = (id: InstanceId, why: string): void => {
+    if (targets.has(id)) return;
     const title = t("drag.cantUseOn", { name, target: cardName(state, id) });
     targets.set(id, { power: toneOf(state, id), allowed: false, title, lines: [why] });
   };
-  for (const { entry, aim } of [...aimed, ...refused.filter((each) => each.entry.reason === "no_valid_target")]) {
-    for (const { instanceId, bar: by } of aim.barred) bar(instanceId, nameOfAttackBar(state, by));
-    const use = { playerId, source, abilityId: entry.action.abilityId, thwart: aim.labels.includes("thwart") };
-    for (const id of aim.unremovable) bar(id, abilityRemovalRefusal(state, deps, use, id));
+  for (const { aim } of [...aimed, ...refused.filter((each) => each.entry.reason === "no_valid_target")]) {
+    for (const { instanceId, bar: by } of aim.barred)
+      bar(instanceId, abilityAttackRefusal(state, deps, playerId, instanceId, by));
+    for (const { instanceId, block } of aim.unremovable)
+      bar(instanceId, abilityRemovalRefusal(state, instanceId, block));
   }
   return targets.size > 0 ? { kind: "aim", aim: { source, targets } } : null;
 }

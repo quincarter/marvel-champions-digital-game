@@ -2355,6 +2355,8 @@ export const en = {
   "drag.useOnEachEnemy": "Use {name} on each enemy",
   "drag.cantUseOn": "Can't use {name} on {target}",
   "drag.barredBy": "{name} stops that attack",
+  "drag.attackCost": "You can't pay the additional cost to attack it",
+  "drag.attackBarred": "It can't be attacked now",
   "drag.threatStays": "Its threat can't be removed now",
   "drag.thenPay": "Next: pay its cost",
   "drag.thenWhich": "Next: choose which ability",

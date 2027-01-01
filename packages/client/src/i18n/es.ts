@@ -2390,6 +2390,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "drag.useOnEachEnemy": "Usar {name} en cada enemigo",
   "drag.cantUseOn": "No se puede usar {name} en {target}",
   "drag.barredBy": "{name} impide ese ataque",
+  "drag.attackCost": "No puedes pagar el coste adicional de atacarlo",
+  "drag.attackBarred": "Ahora no se le puede atacar",
   "drag.threatStays": "Ahora no se puede retirar su Amenaza",
   "drag.thenPay": "Después: paga su coste",
   "drag.thenWhich": "Después: elige qué capacidad",

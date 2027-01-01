@@ -109,9 +109,9 @@ describe("Giant Wasp, whose attack can be divided", () => {
     };
     controller.setGuideGate({ actions: new Set(["attack"]), cards: new Set() });
     expect(powers()).toEqual(["attack"]);
-    expect(controller.dragHeldBack(wasp())).toBe(false);
+    expect(controller.dragHeldBack()).toBe(false);
     controller.setGuideGate({ actions: new Set(["endTurn"]), cards: new Set() });
-    expect(controller.dragHeldBack(wasp())).toBe(true);
+    expect(controller.dragHeldBack()).toBe(true);
   });
 });
 

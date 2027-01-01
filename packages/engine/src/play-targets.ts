@@ -146,7 +146,8 @@ export function abilityTargets(
   const labels = definition.label ?? [];
   const replacedBy = labelStatusesCancelling(state, deps, playerId, labels, cardInstanceId).statuses;
   if (replacedBy.length === 0) return { ...first, labels, replacedBy };
-  const targets = [...first.targets, ...first.barred.map(({ instanceId }) => instanceId), ...first.unremovable];
+  const kept = [...first.barred, ...first.unremovable].map(({ instanceId }) => instanceId);
+  const targets = [...first.targets, ...kept];
   return { targets: [...new Set(targets)], each: first.each, barred: [], unremovable: [], labels, replacedBy };
 }
 

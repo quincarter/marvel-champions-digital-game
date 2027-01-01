@@ -3243,7 +3243,7 @@ export class BoardScene extends Phaser.Scene {
   /**
    * A mandatory target pick with one candidate, made by a seat this device plays, is answered with it
    * (`view/sole-target-answer.ts`). The answer goes through `resolveChoice` like a sheet's, so the engine checks and
-   * logs the pick; a guide step, another seat's decision and the open villain-phase walkthrough (which controls when its
+   * logs the pick; a guided run, another seat's decision and the open villain-phase walkthrough (which controls when its
    * own decision shows) keep the sheet, and a leave or a replay sends nothing. "manual" means the sheet decides.
    */
   #answerSoleTarget(state: SessionState): SoleTargetOutcome {
@@ -3251,7 +3251,7 @@ export class BoardScene extends Phaser.Scene {
     observeTablePhase();
     const choice = state.game?.pendingChoice;
     if (!choice || localChoice() !== null) return "manual";
-    if (this.#guide?.hasCurrentStep() || this.guidedRunActive()) return "manual";
+    if (this.#guide?.hasCurrentStep()) return "manual";
     const seatGame = activeSeat() !== null;
     // The owner's call (2026-12-02, #1135): picked even right after the play, where Back out would show; Undo still
     // takes it back where Undo is on, and the engine's log names the pick.
@@ -3262,6 +3262,7 @@ export class BoardScene extends Phaser.Scene {
         replay: this.#replay !== null,
         villainPhaseOpen: this.#villainPhaseOpen,
         local: !this.#held(state) && !heldElsewhere(this.#room, choice.playerId, seatGame),
+        guidedRun: this.guidedRunActive(),
       },
       gameDeps(),
       appSession().store,
@@ -7143,7 +7144,7 @@ export class BoardScene extends Phaser.Scene {
    */
   #startAim(id: InstanceId, pointer: Phaser.Input.Pointer): void {
     const aim = this.#aim;
-    if (!aim || this.#dragging || this.#controller.dragHeldBack(id)) return;
+    if (!aim || this.#dragging || this.#controller.dragHeldBack()) return;
     const start = this.#controller.dragStart(id);
     if (!start) return;
     this.#tableDrag.up(pointer.id);
@@ -7159,7 +7160,7 @@ export class BoardScene extends Phaser.Scene {
     if (!game) return;
     this.#motion.refuseDrag(id);
     this.#draw();
-    aim.note(id, exhaustedWords(game, id));
+    aim.note(id, exhaustedWords(game, start.id));
   }
 
   /** The table was drawn again: the arrow goes on where it was, unless what it was about is gone. */
@@ -7637,7 +7638,10 @@ export class BoardScene extends Phaser.Scene {
           }
         : {}),
       ...(this.#layout?.looseCards &&
-      (!host || host === id ? this.#controller.dragsFrom(id) : this.#controller.dragsAbility(id))
+      (!host || host === id
+        ? this.#controller.dragsFrom(id)
+        : // A "+N" badge stands for several cards: it opens them, and is none of them to pull.
+          modeTap !== "own" && this.#controller.dragsAbility(id))
         ? {
             aim: {
               axis: (pointer) =>

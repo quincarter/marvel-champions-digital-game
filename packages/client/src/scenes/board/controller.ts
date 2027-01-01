@@ -68,6 +68,7 @@ import {
 import { beginDividePower, divideCommand, dividePanelOf, tapDivideTarget } from "../../view/divide-power.js";
 import { abilityDrags, abilityDragStartOf, droppedUses, type AbilityTable } from "../../view/ability-aim.js";
 import { dragStartOf, hasBasicPower, type DragStart } from "../../view/drag-aim.js";
+import type { KnownAnswer } from "../../view/table-answer.js";
 import { playablePull, refusedPull, usablePull, type HandPull } from "../../view/hand-drag.js";
 import { endTurnConfirmOf } from "../../view/end-turn-confirm.js";
 import { exhaustBeforeDefenseOf } from "../../view/exhaust-before-defense.js";
@@ -1150,11 +1151,12 @@ export class BoardController {
   /** What dragging this card starts now (`view/drag-aim.ts`); null while anything else is being decided. */
   dragStart(id: InstanceId): DragStart | null {
     const { game, inFlight } = appSession().store.state;
-    if (this.#readOnly || !game || inFlight || this.#selection.kind !== "idle") return null;
+    if (this.#readOnly || !game || this.#selection.kind !== "idle") return null;
     const powers = (["attack", "thwart"] as const).filter((power) => this.#guideGate.allowsAction(power));
     const actions = this.#turnActions();
     const table = this.dragsAbility(id) ? this.#abilityTable() : null;
-    if (table) return abilityDragStartOf(table, id);
+    // The drop is kept for the one use that is sent, so a card's own ability waits for the last command's answer.
+    if (table) return inFlight ? null : abilityDragStartOf(table, id);
     return dragStartOf(game, gameDeps(), actions, id, powers, (entry) =>
       targetingPanelOf(
         game,
@@ -1167,8 +1169,7 @@ export class BoardController {
   }
 
   /** A guided step holds back every move a drag could make: the press counts as one on anything else it holds back. */
-  dragHeldBack(id: InstanceId): boolean {
-    if (this.dragsAbility(id) && this.#guideGate.allowsAbility(id)) return false;
+  dragHeldBack(): boolean {
     if (this.#guideGate.allowsAction("attack") || this.#guideGate.allowsAction("thwart")) return false;
     this.#guideGate.noteInertClick();
     return true;
@@ -1224,11 +1225,11 @@ export class BoardController {
   }
 
   /**
-   * The option a choice is answered with because an upgrade or support was dropped on it: the first target its ability
-   * asks for, when that is still on offer. Anything else the ability asks is the player's to answer, so the drop is
-   * spent on the first choice this is asked about.
+   * What an upgrade's or support's drop says to a choice: the first target its ability asks for, or to ask the
+   * player when that is no longer on offer, so that no other card is picked for them in its place. Anything else the
+   * ability asks is nothing to the drop (null), which is spent on the first choice this is asked about.
    */
-  droppedAnswer(choice: PendingChoice, local: boolean): string | null {
+  droppedAnswer(choice: PendingChoice, local: boolean): KnownAnswer {
     const sent = this.#sentAim;
     if (!sent || !local || choice.prompt.kind !== "chooseTarget") return null;
     const asking = appSession().store.state.game?.stack.find((frame) => frame.frameId === choice.frameId);
@@ -1236,7 +1237,8 @@ export class BoardController {
       return null;
     sent.choiceId ??= choice.choiceId;
     if (sent.choiceId !== choice.choiceId || choice.minSelections !== 1 || choice.maxSelections !== 1) return null;
-    return choice.options.find(({ ref }) => ref.kind === "card" && ref.instanceId === sent.target)?.optionId ?? null;
+    const dropped = choice.options.find(({ ref }) => ref.kind === "card" && ref.instanceId === sent.target);
+    return dropped?.optionId ?? { ask: true };
   }
 
   /**

@@ -36,7 +36,10 @@ export interface DragAim {
   readonly targets: ReadonlyMap<InstanceId, AimWords>;
 }
 
-export type DragStart = { readonly kind: "aim"; readonly aim: DragAim } | { readonly kind: "exhausted" };
+export type DragStart =
+  | { readonly kind: "aim"; readonly aim: DragAim }
+  /** `id`: the card that is exhausted, the one pulled or the hero its ability would exhaust with it. */
+  | { readonly kind: "exhausted"; readonly id: InstanceId };
 
 type BasicEntry<Entry> = Entry & { readonly action: { readonly instanceId: InstanceId } };
 
@@ -89,7 +92,8 @@ export function dragStartOf(
   if (actions?.kind !== "turn") return null;
   const legal = actions.legal.filter(isFor<LegalAction>(source));
   const illegal = actions.illegal.filter(isFor<IllegalAction>(source));
-  if (legal.length === 0 && illegal.some((entry) => entry.reason === "already_exhausted")) return { kind: "exhausted" };
+  if (legal.length === 0 && illegal.some((entry) => entry.reason === "already_exhausted"))
+    return { kind: "exhausted", id: source };
   const targets = new Map<InstanceId, AimWords>();
   const add = (id: InstanceId, words: AimWords | null): void => {
     // A card one power can go for is that power's, whatever bars the other from it.

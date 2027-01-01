@@ -3,7 +3,8 @@
  * was dropped on answers the question the engine then asks. Real content and real sessions.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cardsInPlay, type InstanceId } from "@mc/engine";
+import type { AbilityId } from "@mc/content";
+import { cardsInPlay, type AbilityDefinition, type InstanceId, type LegalActions } from "@mc/engine";
 import { LocalEngineHost } from "../../engine/local-host.js";
 import { defaultGuidePrefs, withLevel } from "../../guide/guide-prefs.js";
 import { resetGuidePrefsCacheForTests, setGuidePrefs } from "../../guide/guide-store.js";
@@ -22,7 +23,7 @@ import {
   TAC_TEAM,
 } from "../../store/dev-ability-drag-game.js";
 import { codeOf } from "../../store/dev-game-steps.js";
-import { SessionStore } from "../../store/session-store.js";
+import { SessionStore, type SessionState } from "../../store/session-store.js";
 import type { BoardModel } from "../../view/board-model.js";
 import type { Highlights } from "../../view/highlights.js";
 import { TableAnswerer } from "../../view/table-answer.js";
@@ -62,6 +63,9 @@ const aimFrom = (code: string) => {
 const drop = async (code: string, target: InstanceId): Promise<void> => {
   await controller.commitAbilityDrag(the(code), aimFrom(code)!.get(target)?.use ?? [], target);
 };
+/** The store's state with parts of it replaced, until the spy is restored. */
+const withState = (parts: Partial<SessionState>) =>
+  vi.spyOn(store, "state", "get").mockReturnValue({ ...store.state, ...parts });
 /** What the Board does with a choice the drop may answer. */
 const settle = async (): Promise<string> => {
   const answerer = new TableAnswerer(
@@ -121,7 +125,45 @@ describe("Powered Gauntlets", () => {
     await drop(POWERED_GAUNTLETS, the(HYDRA_MERCENARY));
     await settle();
     expect(controller.dragsFrom(the(POWERED_GAUNTLETS))).toBe(true);
-    expect(controller.dragStart(the(POWERED_GAUNTLETS))).toEqual({ kind: "exhausted" });
+    expect(controller.dragStart(the(POWERED_GAUNTLETS))).toEqual({
+      kind: "exhausted",
+      id: the(POWERED_GAUNTLETS),
+    });
+  });
+
+  test("ready, while the hero its cost would exhaust too is not, a pull names the hero (Disguise, 47013)", () => {
+    const { legal } = store.state;
+    const turn = legal!.actions as Extract<LegalActions, { kind: "turn" }>;
+    const entry = controller.usableAbilitiesFor(the(POWERED_GAUNTLETS))[0]!;
+    const refused = { ...entry, reason: "already_exhausted", message: "your identity is already exhausted" };
+    const actions = { ...turn, legal: turn.legal.filter((each) => each !== entry), illegal: [refused] };
+    withState({ legal: { ...legal!, actions: actions as unknown as LegalActions } });
+    const hero = game().players[0]!.identity.instanceId;
+    expect(controller.dragStart(the(POWERED_GAUNTLETS))).toEqual({ kind: "exhausted", id: hero });
+  });
+
+  test("with two abilities that reach the same enemy, the drop is kept while the player says which", async () => {
+    const { legal } = store.state;
+    const turn = legal!.actions as Extract<LegalActions, { kind: "turn" }>;
+    const entry = controller.usableAbilitiesFor(the(POWERED_GAUNTLETS))[0]!;
+    const second = "test.second-action" as AbilityId;
+    const abilities = gameDeps().abilities as Record<AbilityId, AbilityDefinition>;
+    abilities[second] = { ...abilities[entry.action.abilityId]! };
+    try {
+      const twin = { ...entry, action: { ...entry.action, abilityId: second } };
+      const spy = withState({ legal: { ...legal!, actions: { ...turn, legal: [...turn.legal, twin] } } });
+      const mercenary = the(HYDRA_MERCENARY);
+      expect(aimFrom(POWERED_GAUNTLETS)!.get(mercenary)!.use).toHaveLength(2);
+      await drop(POWERED_GAUNTLETS, mercenary);
+      expect(controller.handUseChoice()).not.toBeNull();
+      spy.mockRestore();
+      await controller.chooseHandUse(0);
+      expect(await settle()).toBe("sent");
+      expect(game().pendingChoice).toBeNull();
+      expect(game().instances[mercenary]!.damage).toBe(1);
+    } finally {
+      delete abilities[second];
+    }
   });
 
   test("used from Inspect after a drop was called off, the target is asked for", async () => {
@@ -224,6 +266,8 @@ test("a second drop while the first is on its way changes nothing about the firs
   const sent = controller.commitAbilityDrag(the(TAC_TEAM), team, rhino());
   await vi.waitFor(() => expect(store.state.inFlight).toBe(true));
   expect(controller.dragStart(the(POWERED_GAUNTLETS))).toBeNull();
+  // A hero's own attack is pulled as ever, the table still waiting for the last answer.
+  expect(controller.dragStart(game().players[0]!.identity.instanceId)?.kind).toBe("aim");
   await controller.commitAbilityDrag(the(TAC_TEAM), team, the(HYDRA_MERCENARY));
   await controller.commitAbilityDrag(the(POWERED_GAUNTLETS), gauntlets, the(HYDRA_MERCENARY));
   letGo();
@@ -239,7 +283,8 @@ test("the drop answers only this device's question, and only with a target still
   const choice = game().pendingChoice!;
   expect(controller.droppedAnswer(choice, false)).toBeNull();
   const gone = { ...choice, options: choice.options.filter(({ label }) => !label.includes("Rhino")) };
-  expect(controller.droppedAnswer(gone, true)).toBeNull();
+  // Not the one enemy left: the player aimed at another.
+  expect(controller.droppedAnswer(gone, true)).toEqual({ ask: true });
   expect(controller.droppedAnswer(choice, true)).not.toBeNull();
 });
 
@@ -250,7 +295,7 @@ test("stunned, an attack only removes the status card, and guard bars nothing fr
     ...game(),
     instances: { ...game().instances, [hero]: { ...at, statuses: { ...at.statuses, stunned: 1 } } },
   };
-  vi.spyOn(store, "state", "get").mockReturnValue({ ...store.state, game: stunned });
+  withState({ game: stunned });
   const targets = aimFrom(POWERED_GAUNTLETS)!;
   for (const id of [rhino(), the(HYDRA_MERCENARY)])
     expect(targets.get(id)).toMatchObject({ allowed: true, lines: ["Only removes your Stunned status card"] });

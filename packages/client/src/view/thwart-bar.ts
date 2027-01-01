@@ -7,17 +7,14 @@
  */
 import {
   controllerOf,
-  getPlayer,
-  removalBlockOf,
   thwartBlockOf,
   type EngineDeps,
   type GameState,
   type InstanceId,
   type LegalAction,
   type LegalActions,
-  type PlayerId,
+  type RemovalBlock,
 } from "@mc/engine";
-import type { AbilityId } from "@mc/content";
 import { t } from "../i18n/translate.js";
 import { basicReasonWording, type Highlights } from "./highlights.js";
 import { threatBlockCause, threatBlockedClause, type SchemeBlock } from "./threat-block.js";
@@ -43,23 +40,8 @@ export function thwartRefusalWording(
   return state.instances[schemeId]?.threat === 0 ? t("refusal.noThreat") : null;
 }
 
-/** The same for a card's own ability, whose player's identity makes the thwart of a "(thwart)" one. */
-export function abilityRemovalRefusal(
-  state: GameState,
-  deps: EngineDeps,
-  use: {
-    readonly playerId: PlayerId;
-    readonly source: InstanceId;
-    readonly abilityId: AbilityId;
-    readonly thwart: boolean;
-  },
-  schemeId: InstanceId,
-): string {
-  const { playerId, source, abilityId } = use;
-  const identity = use.thwart ? getPlayer(state, playerId)?.identity.instanceId : undefined;
-  const block = identity
-    ? thwartBlockOf(state, deps, { thwarterInstanceId: identity, playerId, abilityId }, schemeId)
-    : removalBlockOf(state, deps, schemeId, source, false, abilityId);
+/** The same for a card's own ability, from what the engine says keeps its removal off the scheme (`abilityTargets`). */
+export function abilityRemovalRefusal(state: GameState, schemeId: InstanceId, block: RemovalBlock | null): string {
   const cause = block && threatBlockCause(state, { schemeInstanceId: schemeId, ...block });
   return cause ? cause.charAt(0).toUpperCase() + cause.slice(1) : t("drag.threatStays");
 }
