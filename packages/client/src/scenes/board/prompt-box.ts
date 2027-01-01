@@ -87,8 +87,10 @@ export interface BoxPrompt {
   /** The least width a choice may have; left out, two share a row when they fit. */
   readonly choiceWidth?: number;
   readonly progress?: { readonly text: string; readonly paid: number; readonly pips: number };
-  /** The forward button (Pay, Play it, Confirm). `start: false` for one that Start does not press. */
-  /** `key` names it as a focus stop, so a ring on the last question's first button never lands on this one. */
+  /**
+   * The forward button (Pay, Play it, Confirm). `start: false` for one that Start does not press; `key` names it as a
+   * focus stop, so a ring on the last question's first button never lands on this one.
+   */
   readonly primary?: BoxButton & { readonly start?: false; readonly width?: number; readonly key?: string };
   /**
    * The way out. `escape: false` for a Decline that does not do what Escape does; `glyph: false` for a box that lies

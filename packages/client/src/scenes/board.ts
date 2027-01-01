@@ -1210,6 +1210,8 @@ export class BoardScene extends Phaser.Scene {
       this.#pull?.destroy();
       this.#tableLayout = tableLayout;
       this.#layoutPicks = layoutPicksLanded();
+      // The next table may have no yellow box to ask it in.
+      if (this.#controller.warning()) this.#controller.reset();
       void this.#swap.to(tableLayout);
     }
     const density = appSession().settings.tableDensity;
@@ -2395,7 +2397,7 @@ export class BoardScene extends Phaser.Scene {
       const answers = played.every((entry) => entry.command?.type === "resolveChoice");
       appSession().music?.playEffects(this.#motion.loose.share(effects, cards, answers));
     }
-    this.#controller.dropOtherSeatsWarning();
+    this.#controller.dropOtherSeatsQuestion();
     this.#model = this.#modelOf(state);
     // A looked-at seat (`peekSeat`) is read-only: the acting seat's legal moves light nothing on its side of the table.
     this.#marks =

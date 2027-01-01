@@ -76,7 +76,10 @@ const WORD_PROMPTS: ReadonlySet<PendingChoice["prompt"]["kind"]> = new Set([
   "chooseFromList",
   "reportFact",
 ]);
-/** An order of one card's keywords, or of several minions': the answers are the keywords, in words. */
+/**
+ * An order of one card's keywords, or of several minions': the answers are the keywords, in words. Not `orderSpecials`,
+ * which can list incite and surge too: its other answers are cards, and those want their pictures on the sheet.
+ */
 const KEYWORD_PROMPTS: ReadonlySet<PendingChoice["prompt"]["kind"]> = new Set([
   "orderKeywords",
   "orderWhenRevealed",

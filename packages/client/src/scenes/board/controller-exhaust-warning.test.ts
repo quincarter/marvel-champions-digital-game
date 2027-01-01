@@ -200,10 +200,10 @@ describe("a warning in the yellow box", () => {
     const stub = install();
     const controller = boxed();
     const sent = send(controller);
-    controller.dropOtherSeatsWarning();
+    controller.dropOtherSeatsQuestion();
     expect(controller.warning()).not.toBeNull();
     stub.seatChanges++;
-    controller.dropOtherSeatsWarning();
+    controller.dropOtherSeatsQuestion();
     await sent;
     expect(controller.warning()).toBeNull();
     expect(stub.dispatch).not.toHaveBeenCalled();

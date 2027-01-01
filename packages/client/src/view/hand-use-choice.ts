@@ -55,7 +55,7 @@ export function useWordsOf(
   return uses.flatMap((id, index) => {
     const trigger = id === null ? undefined : deps.abilities[id]?.trigger;
     const words = trigger ? abilityParagraphAmong(card.rulesText, trigger, triggers) : null;
-    return words === null ? [] : [several ? `${index + 1}: ${words}` : words];
+    return words === null ? [] : [several && index < 3 ? `${index + 1}: ${words}` : words];
   });
 }
 

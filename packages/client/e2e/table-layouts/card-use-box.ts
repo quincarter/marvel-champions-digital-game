@@ -3,7 +3,16 @@
  * own. Each layout's own specs call these with its way of opening the app.
  */
 import { expect, type Page } from "@playwright/test";
-import { activeScenes, findText, isSceneUp, settle, trackPageErrors, waitFor, warnedInBox } from "../helpers.js";
+import {
+  activeScenes,
+  findText,
+  focusRect,
+  isSceneUp,
+  settle,
+  trackPageErrors,
+  waitFor,
+  warnedInBox,
+} from "../helpers.js";
 import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
 import type { Layout } from "./asked-box.js";
 import { cardRect, centre, finger } from "./shared.js";
@@ -25,6 +34,7 @@ const wordsAt = async (page: Page, words: string, scene: string): Promise<Rect |
   // A match is given by its middle.
   return found ? { x: found.x - found.w / 2, y: found.y - found.h / 2, width: found.w, height: found.h } : null;
 };
+const focusRectOf = (page: Page, key: string) => waitFor(() => focusRect(page, key), `${key} on the table`);
 const words = (page: Page, text: string, scene = "Board") =>
   waitFor(() => wordsAt(page, text, scene), `"${text}" on the table`);
 
@@ -74,6 +84,42 @@ export async function usesACardFromTheBox(page: Page, layout: Layout, hand: Hand
   expect(await activeScenes(page)).not.toContain("EndTurnConfirmOverlay");
   expect(await activeScenes(page)).not.toContain("InspectOverlay");
   expect(errors).toEqual([]);
+}
+
+/** A finger that swipes from a card in play and lifts over the box's first answer leaves the question as it was. */
+export async function swipesOntoTheBox(page: Page, layout: Layout): Promise<void> {
+  await layout.keep(page);
+  await openApp(page, "screen=board&unlock=all&fixture=ability-drag", { landing: "Board" });
+  const gauntlets = await inPlay(page, "01038");
+  await settle(page);
+  await askAbout(page, await presser(page, "finger"), gauntlets);
+  const { swipe } = await finger(page);
+  await swipe(centre(await cardRect(page, gauntlets)), centre(await focusRectOf(page, "bar:0")), 16);
+  await page.waitForTimeout(500);
+  expect(await exhausted(page, gauntlets)).toBe(false);
+  expect(await warnedInBox(page), "no warning about paying for it").toBe(false);
+  await words(page, "READ THE CARD");
+}
+
+/**
+ * From the sheet of all your cards: the sheet goes and the table asks. A heading opens it only while the villain phase
+ * is docked beside a table with no room to fan a group out, so it is launched here as that heading does.
+ */
+export async function usesACardFromTheSheet(page: Page, layout: Layout): Promise<void> {
+  await layout.keep(page);
+  await openApp(page, "screen=board&unlock=all&fixture=ability-drag", { landing: "Board" });
+  await settle(page);
+  await page.evaluate(() => {
+    type Scene = { scene: { launch(key: string, data: unknown): void } };
+    const { scene } = (window as unknown as { __mcGame: { scene: { getScene(key: string): Scene } } }).__mcGame;
+    scene.getScene("Board").scene.launch("PlaySheetOverlay", { group: "upgrade", keyed: true });
+  });
+  await waitFor(async () => (await isSceneUp(page, "PlaySheetOverlay")) || null, "the sheet to open");
+  await settle(page);
+  await page.keyboard.press("Enter");
+  await words(page, "READ THE CARD");
+  expect(await activeScenes(page)).not.toContain("PlaySheetOverlay");
+  expect(await activeScenes(page)).not.toContain("InspectOverlay");
 }
 
 /** The same with the keys alone: Enter asks about the card, and its number uses it. */

@@ -347,6 +347,15 @@ describe("a tap on a card in play with an ability to use", () => {
     expect(controller.selection.kind).toBe("idle");
   });
 
+  test("another seat shown takes it away", () => {
+    controller.onCharacterTap(the(ROCKET_BOOTS));
+    controller.dropOtherSeatsQuestion();
+    expect(controller.handUseChoice()).not.toBeNull();
+    vi.spyOn(store, "seatChanges", "get").mockReturnValue(store.seatChanges + 1);
+    controller.dropOtherSeatsQuestion();
+    expect(controller.handUseChoice()).toBeNull();
+  });
+
   test("another card is pressed as if nothing was asked", () => {
     controller.onCharacterTap(the(ROCKET_BOOTS));
     expect(controller.tapInMode(rhino())).toBe(false);

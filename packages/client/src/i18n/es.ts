@@ -1820,6 +1820,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "concede.seatConfirm": "Salir de la partida",
   "concede.seatStays": "Tu asiento sigue siendo tuyo y la partida te espera.",
   "confirm.title": "¿Terminar tu turno?",
+  "confirm.smallHandTitle": "¿Seguro?",
   "confirm.keepPlaying": "Seguir jugando",
   "confirm.endTurn": "Terminar turno",
   "confirm.cancel": "Cancelar",

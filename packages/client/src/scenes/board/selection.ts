@@ -148,6 +148,8 @@ export type Selection =
       readonly target?: InstanceId;
       /** The card was tapped in play (`BoardController#onCharacterTap`): reading it is one of the answers. */
       readonly inPlay?: true;
+      /** `SessionStore.seatChanges` when it was asked: another seat shown takes the question away. */
+      readonly seats: number;
     }
   /**
    * An ally that may go to the player's own area or to a scenario area (the mission area, MC45 p. 5) was chosen: where
@@ -296,8 +298,8 @@ export interface BoxWarning {
   readonly confirmLabel: string;
   readonly cancelLabel: string;
   readonly onConfirm: () => void;
-  /** The player backed out, or the game moved on under the question. */
-  readonly onCancel?: () => void;
+  /** The player backed out, or (`unanswered`) the game moved on under the question. */
+  readonly onCancel?: (unanswered?: boolean) => void;
 }
 
 /** `targetState` for a card's edge on the looser tables: gold while it is there to be picked, red once it is. */

@@ -1788,6 +1788,7 @@ export const en = {
   "concede.seatConfirm": "Leave the game",
   "concede.seatStays": "Your seat stays yours and the game waits for you to come back.",
   "confirm.title": "End your turn?",
+  "confirm.smallHandTitle": "Are you sure?",
   "confirm.keepPlaying": "Keep playing",
   "confirm.endTurn": "End turn",
   "confirm.cancel": "Cancel",

@@ -236,7 +236,7 @@ export interface BoardControllerHost {
     sentence: string,
     confirmLabel: string,
     onConfirm: () => void,
-    onCancel: () => void,
+    onCancel: (unanswered?: boolean) => void,
   ): void;
   /** True while a guide step is active: `confirmExhaust` then auto-confirms, so the guard warning stays out of it. */
   guideStepActive?(): boolean;
@@ -485,11 +485,11 @@ export class BoardController {
   get #selection(): Selection {
     return this.#held;
   }
-  /** Whatever takes a warning's place has backed out of it: what waited on its answer hears so. */
+  /** Whatever takes a warning's place leaves it unanswered: what waited on the answer hears so. */
   set #selection(next: Selection) {
     const before = this.#held;
     this.#held = next;
-    if (before.kind === "warned") before.warning.onCancel?.();
+    if (before.kind === "warned") before.warning.onCancel?.(true);
   }
   #undoHover = false;
   #undoFocus = false;
@@ -629,10 +629,12 @@ export class BoardController {
 
   /** Backs out of whatever mode is open, and redraws. */
   cancel(): void {
-    this.#selection = { kind: "idle" };
+    const warning = this.warning();
+    this.#held = { kind: "idle" };
     this.#aimedUse = null;
     this.#queuedBasic = null;
     this.#host.redraw();
+    warning?.onCancel?.();
   }
 
   /** Asks `warning` in the yellow box, with the table in view. A question already open is backed out of first. */
@@ -647,9 +649,14 @@ export class BoardController {
     return this.#selection.kind === "warned" ? this.#selection.warning : null;
   }
 
-  /** A warning is the business of the seat it was asked on: another seat shown takes it away. */
-  dropOtherSeatsWarning(): void {
-    if (this.#selection.kind === "warned" && this.#selection.seats !== appSession().store.seatChanges) this.reset();
+  /**
+   * A warning, or how to use a card, is the business of the seat it was asked on: another seat shown takes it away.
+   * The screens that asked these before covered the table, so the seat could not change under them.
+   */
+  dropOtherSeatsQuestion(): void {
+    const { kind } = this.#selection;
+    if (kind !== "warned" && kind !== "choosingHandUse") return;
+    if (this.#selection.seats !== appSession().store.seatChanges) this.reset();
   }
 
   /** The warning's yes. Not in its first moment: it can stand where the button that raised it was pressed twice. */
@@ -1267,7 +1274,13 @@ export class BoardController {
     if (uses.length > 1) {
       const entries = uses.map(({ entry }) => entry);
       const options = handUseOptions(table.state, source, false, entries, table.deps);
-      this.#selection = { kind: "choosingHandUse", instanceId: source, options, target };
+      this.#selection = {
+        kind: "choosingHandUse",
+        instanceId: source,
+        options,
+        target,
+        seats: appSession().store.seatChanges,
+      };
       this.#host.redraw();
       return;
     }
@@ -1745,6 +1758,7 @@ export class BoardController {
     }
     this.#selection = {
       kind: "choosingHandUse",
+      seats: appSession().store.seatChanges,
       instanceId,
       options: handUseOptions(game, instanceId, playable, abilities, gameDeps()),
     };
@@ -2149,18 +2163,24 @@ export class BoardController {
       own();
       return;
     }
-    if (!this.#offerCardUses(instanceId)) this.#host.inspect(instanceId);
+    if (!this.offerCardUses(instanceId)) this.#host.inspect(instanceId);
   }
 
   /** Asks how to use this card in play; false where its own screen is what a tap opens. */
-  #offerCardUses(instanceId: InstanceId): boolean {
+  offerCardUses(instanceId: InstanceId): boolean {
     const { game, inFlight } = appSession().store.state;
     if (!game || inFlight || this.#readOnly || this.#selection.kind !== "idle") return false;
     if (!this.#host.usesCardsInBox?.() || !this.#guideGate.allowsAbility(instanceId)) return false;
     const abilities = this.usableAbilitiesFor(instanceId);
     if (abilities.length === 0) return false;
     const options = cardUseOptions(game, instanceId, abilities, gameDeps());
-    this.#selection = { kind: "choosingHandUse", instanceId, options, inPlay: true };
+    this.#selection = {
+      kind: "choosingHandUse",
+      instanceId,
+      options,
+      inPlay: true,
+      seats: appSession().store.seatChanges,
+    };
     this.#host.redraw();
     return true;
   }
@@ -2175,6 +2195,8 @@ export class BoardController {
     const entry = this.usableAbilitiesFor(instanceId).find((candidate) => candidate.action.abilityId === abilityId);
     this.#aimedUse = null;
     if (entry) void this.#useAbility(entry);
+    // No longer offered: the box that asked is closed already, so it is drawn away.
+    else this.#host.redraw();
   }
 
   /**
@@ -3251,7 +3273,7 @@ export class BoardController {
       if (smallHand || confirm) {
         const sentence = [smallHand, confirm?.sentence].filter((part) => part).join("\n\n");
         const send = (): void => void this.#dispatch(entry.example);
-        if (smallHand) this.#host.confirmEndTurn(sentence, send, "Are you sure?");
+        if (smallHand) this.#host.confirmEndTurn(sentence, send, t("confirm.smallHandTitle"));
         else this.#host.confirmEndTurn(sentence, send);
         return;
       }
@@ -3364,8 +3386,9 @@ export class BoardController {
       exhaust || aimed || host.guideStepActive?.()
         ? null
         : guardAttackWarningOf(game, gameDeps(), command, this.#guardWarned);
-    // Once per guard minion per game, whether the player confirms or cancels.
-    if (guard) this.#guardWarned.add(guard.guardInstanceId);
+    // Once per guard minion per game, whether the player confirms or cancels. One that went away unanswered (a
+    // teammate's command, another seat shown) was maybe never read: it is asked again.
+    const answered = (): void => void (guard && this.#guardWarned.add(guard.guardInstanceId));
     const warning = exhaust ?? guard;
     if (!warning) return null;
     return new Promise((resolve) => {
@@ -3373,8 +3396,14 @@ export class BoardController {
         exhaust ? t("confirm.exhaustHeroTitle", { hero: exhaust.heroName }) : t("confirm.guardAttackTitle"),
         warning.sentence,
         exhaust ? t("confirm.exhaustAnyway") : t("confirm.guardAttackAnyway"),
-        () => resolve(true),
-        () => resolve(false),
+        () => {
+          answered();
+          resolve(true);
+        },
+        (unanswered) => {
+          if (!unanswered) answered();
+          resolve(false);
+        },
       );
     });
   }
