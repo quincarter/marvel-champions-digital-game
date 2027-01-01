@@ -406,6 +406,38 @@ describe("§3.3 a leaving card goes to the bottom of its separate deck instead",
     expectReplays(session);
   });
 
+  it.each([
+    [SENSE, true],
+    [GADGET, false],
+  ])("returned to the emptied %s deck it is the top card, faceup: %s, as that deck's rules say (#1834)", (name, up) => {
+    const start = started(deps);
+    const size = deckOf(start, name).length;
+    const out = Array.from({ length: size }).reduce<ReturnType<typeof attachFromDeck>>(
+      ({ state }) => attachFromDeck(state, name, 0, villainOf(state)),
+      { state: start, id: villainOf(start) },
+    );
+    expect(deckOf(out.state, name)).toEqual([]);
+    const command: Command = {
+      type: "useAbility",
+      playerId: p1,
+      cardInstanceId: out.id,
+      abilityId: RADAR.ref.id,
+      payment: [],
+    };
+    const { state } = runCommands(out.state, deps, command);
+    expect(deckOf(state, name)).toEqual([out.id]);
+    expect(mustInstance(state, out.id).faceup).toBe(up);
+  });
+
+  it("the whole deck leaves with one minion: the first card back is on top, faceup, and the rest lie facedown", () => {
+    const minion = minionEngagedWith(started(deps), THUG.id, p1);
+    let state = minion.state;
+    while (deckOf(state, SENSE).length > 0) state = attachFromDeck(state, SENSE, 0, minion.id).state;
+    const after = playEvent(state, ZAP_THUG).state;
+    const faces = deckOf(after, SENSE).map((id) => mustInstance(after, id).faceup);
+    expect(faces).toEqual([true, false, false, false, false]);
+  });
+
   it("with no interrupt (the control): the same cost puts it in the Sense deck's own discard pile", () => {
     const start = started(quietDeps);
     const put = attachFromDeck(start, SENSE, 0, villainOf(start));

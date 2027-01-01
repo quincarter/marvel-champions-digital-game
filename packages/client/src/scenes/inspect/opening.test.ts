@@ -21,7 +21,7 @@ const visit = (subject: Subject, cardId: string): Opening => ({
   subject,
   cardId,
   siblings: [],
-  handRow: false,
+  follows: null,
   deckCopies: null,
 });
 

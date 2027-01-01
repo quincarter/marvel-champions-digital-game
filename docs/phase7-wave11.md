@@ -69,7 +69,8 @@ Luke Cage (`luke_cage`, MC62). RRG 1.8 Appendix VI (p. 71) lists waves 1 to 10 o
   shuffle.)" is this flag, not three scripts), `shuffleDeck { separateDeck }` and any reorder do nothing to it.
 - `ownerMayLookThrough: true`: "you can look through it at any time" (p. 26). The engine state is already readable; the
   flag tells the client (and later the netcode's redaction) that the owner sees the whole deck in order. It is "you":
-  the owner, not every player.
+  the owner, not every player. In the app the deck is open where the owner's hand is (`handVisibleHere`), so the room
+  settings that show a hand to others show this deck with it: an app choice for teaching a game, not a rule.
 
 **Why flags and not scripting.** Both sentences are rules of the deck, printed once on p. 26, and are read by every
 effect that touches it (three cards today, any later "search" or "shuffle"). The Forced Interrupt that sends a leaving
