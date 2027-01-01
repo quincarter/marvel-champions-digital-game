@@ -1,8 +1,8 @@
 /**
- * The opening hand's commit row (Mulligan / Keep, and Continue in their place while a new hand is read) sits under only the leftmost cards, so the spatial cone from a card
- * further right finds nothing. These two steps walk the hand's rows up and down, make Down from the last row reach the
- * nearer commit button, and Up from either button return to the card Down left from. Pure over rects: the scene calls
- * them before the generic arrow step.
+ * The opening hand's commit row (Mulligan / Keep, and Continue in their place while a new hand is read) sits under
+ * only the leftmost cards, so the spatial cone from a card further right finds nothing. These two steps walk the hand's
+ * rows up and down, make Down from the last row reach the nearer commit button, and Up from either button return to the
+ * card Down left from. Pure over rects: the scene calls them before the generic arrow step.
  */
 import type { Rect } from "./layout.js";
 

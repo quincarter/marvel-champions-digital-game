@@ -4,15 +4,14 @@
  * asks for it (a watcher, a replay or a dev fixture resolves its mulligan some other way). Pure.
  */
 
-import type { InstanceId, PlayerId } from "@mc/engine";
+import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
 
 /** The mulligan this device has just answered, as it stood when the answer left. */
 export interface AnsweredMulligan {
   readonly choiceId: string;
   readonly playerId: PlayerId;
-  readonly hand: readonly InstanceId[];
-  /** The cards let go of: one drawn straight back after a reshuffle is new again. */
-  readonly swapped: readonly string[];
+  /** The commands run before the answer. */
+  readonly version: number;
 }
 
 export interface MulliganReview {
@@ -20,11 +19,40 @@ export interface MulliganReview {
   readonly drawn: readonly InstanceId[];
 }
 
-/** What there is to read once the mulligan has resolved, or null when nothing was drawn. */
-export function mulliganReviewOf(answered: AnsweredMulligan, hand: readonly InstanceId[]): MulliganReview | null {
-  const before = new Set(answered.hand);
-  const swapped = new Set(answered.swapped);
-  const drawn = hand.filter((id) => !before.has(id) || swapped.has(id));
+/**
+ * The cards this mulligan's own draw put in hand, or null when `events` do not hold it. The draw comes before the step
+ * moves off this player (`flow.ts` `afterMulliganChoice`); the same command can go on to step 16's Setup abilities,
+ * whose cards (Captain America's Shield) no mulligan drew (RRG 1.8 Appendix II, p. 51).
+ */
+function ownDraw(playerId: PlayerId, events: readonly GameEvent[]): readonly InstanceId[] | null {
+  const drawn: InstanceId[] = [];
+  for (const event of events) {
+    if (event.type === "cardDrawn" && event.playerId === playerId) drawn.push(event.instanceId);
+    else if (
+      event.type === "stepChanged" &&
+      event.from.kind === "mulligan" &&
+      event.from.remainingPlayerIds.includes(playerId) &&
+      !(event.to.kind === "mulligan" && event.to.remainingPlayerIds.includes(playerId))
+    ) {
+      return drawn;
+    }
+  }
+  return null;
+}
+
+/**
+ * What there is to read once the mulligan has resolved, or null when nothing was drawn. `commands` are the events of
+ * each command run from the answer on; one of them is the mulligan's.
+ */
+export function mulliganReviewOf(
+  answered: AnsweredMulligan,
+  hand: readonly InstanceId[],
+  commands: readonly (readonly GameEvent[])[],
+): MulliganReview | null {
+  let own: readonly InstanceId[] | null = null;
+  for (const events of commands) if ((own = ownDraw(answered.playerId, events))) break;
+  const held = new Set(hand);
+  const drawn = (own ?? []).filter((id) => held.has(id));
   return drawn.length > 0 ? { playerId: answered.playerId, drawn } : null;
 }
 

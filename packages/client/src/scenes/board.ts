@@ -141,14 +141,18 @@ import {
   type CharacterPanel,
 } from "../view/board-model.js";
 import { boardReadOnly, type BoardInputHold } from "../view/board-read-only.js";
-import { powersSayStats } from "../view/basic-powers-layout.js";
 import { highlights, legalEntriesOf, type Highlights } from "../view/highlights.js";
 import { settledActions } from "../view/pending-targets.js";
 import { withAttackBarWording } from "../view/attack-bar.js";
 import { withThwartBarWording } from "../view/thwart-bar.js";
 import { withForcedActions } from "../view/forced-actions.js";
 import { withDefenseLockout } from "../view/defense-lockout.js";
-import { appendCardHistory, emptyCardHistoryLog, type CardHistoryLog } from "../view/card-history.js";
+import {
+  appendCardHistory,
+  cardHistoryByCommand,
+  emptyCardHistoryLog,
+  type CardHistoryLog,
+} from "../view/card-history.js";
 import { blindRevealOf, eventsForBlindLog } from "../view/civil-war-blind.js";
 import { appendEvents, withSeedLine, emptyLog, type LogState } from "../view/log-lines.js";
 import { cardNamesReady, loadCardNames } from "../view/card-names.js";
@@ -284,7 +288,7 @@ import { ASPECT_TRYIT_LESSONS } from "../guide/aspect-lessons.js";
 import { MECHANIC_TRYIT_LESSONS } from "../guide/mechanic-lessons.js";
 import { MECHANIC_TRYITS, mechanicLessonDoneKey } from "../guide/mechanic-tryits.js";
 import { drawActionBar } from "./board/action-bar.js";
-import { drawBasicPowers } from "./board/basic-powers.js";
+import { drawBasicPowers, heroStatsElsewhere } from "./board/basic-powers.js";
 import { specsForShortcuts, type CustomSpecs } from "../ui/glyph-hints.js";
 import { abilityActionOfSlot, layerButtonGlyph, layerTriggerGlyph, type GlyphSpec } from "../view/input-glyph-model.js";
 import { abilityPageCount, abilityPageOf, layerActionOf, type PadLayer } from "../view/pad-layers.js";
@@ -2263,9 +2267,13 @@ export class BoardScene extends Phaser.Scene {
               (point) => ({ ...point, version: point.version + missedFrom }),
             );
         const cardHistory = this.#cardHistory;
+        const missedHistory = cardHistoryByCommand(cardHistory, missed);
         const keep = (log: LogState, at: number): void => {
           for (const { version, start, refill } of points)
-            if (start === at) this.#logAt.set(version, { log, cardHistory, refill });
+            if (start === at) {
+              const then = resumed ? cardHistory : missedHistory[version - missedFrom]!;
+              this.#logAt.set(version, { log, cardHistory: then, refill });
+            }
         };
         this.#log = appendEvents(
           this.#log,
@@ -2296,7 +2304,7 @@ export class BoardScene extends Phaser.Scene {
       const latest = eventsForBlindLog(state.lastEvents, blind);
       logBefore = this.#log;
       this.#log = appendEvents(this.#log, latest, state.game, state.perspectiveId, gameDeps());
-      this.#cardHistory = appendCardHistory(this.#cardHistory, [...missed.flat(), ...state.lastEvents]);
+      this.#cardHistory = appendCardHistory(cardHistoryByCommand(this.#cardHistory, missed).at(-1)!, state.lastEvents);
       // A game resumed mid-refill has the refill's earlier draws only in its history.
       if (history.length > 0) this.#refill = trackRefill(NO_REFILL, history).tracker;
       const refill = trackRefill(this.#refill, state.lastEvents);
@@ -3920,7 +3928,7 @@ export class BoardScene extends Phaser.Scene {
             inPlay: new Set(model.myPlayArea.map((panel) => panel.instanceId)),
             kind: "hero",
             playerId: model.perspectiveId,
-            statsElsewhere: powersSayStats(layout, this.#asking()),
+            statsElsewhere: heroStatsElsewhere(ctx, model, layout, this.#asking()),
             covers,
             dealt: model.myDealt,
             aside: heroSideCards(model, layout),

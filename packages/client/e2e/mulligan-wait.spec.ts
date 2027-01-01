@@ -90,7 +90,11 @@ for (const layout of ["classic", "playmat", "face-off"]) {
       await page.keyboard.press("ArrowDown");
       await settle(page);
     }
-    if ((await focus(page)) === "decline") await page.keyboard.press(touch ? "ArrowRight" : "ArrowLeft");
+    // Which side Mulligan is on differs: left of Keep on the setup screen, right of it in a table's box and on a phone.
+    if ((await focus(page)) === "decline") {
+      const stops = new Map((await read<[string, Rect][]>(page, "rects"))!);
+      await page.keyboard.press(stops.get("confirm")!.x > stops.get("decline")!.x ? "ArrowRight" : "ArrowLeft");
+    }
     await waitFor(async () => ((await focus(page)) === "confirm" ? true : null), "Mulligan has the ring");
     await page.keyboard.press("Enter");
     await routeHas(page, "continue");

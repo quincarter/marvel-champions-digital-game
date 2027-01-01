@@ -37,5 +37,8 @@ describe("the Board's create", () => {
     expect(createBody()).toContain("delete handOver?.logFrom;");
     expect(source).toContain("commandsMissed(state.commandTrail, this.#logFrom, state.version)");
     expect(source).toContain("splitResumedHistory(history, seed)");
+    // Each undo point keeps the cards' history as it stood there, and the hero's side is told when an ally has his row.
+    expect(source).toContain("const then = resumed ? cardHistory : missedHistory[version - missedFrom]!;");
+    expect(source).toContain("statsElsewhere: heroStatsElsewhere(ctx, model, layout, this.#asking()),");
   });
 });

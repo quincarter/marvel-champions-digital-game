@@ -140,7 +140,8 @@ export function drawBasicButton(
   // How many characters could go. More than one opens the "Attack with" picker, so the count is on the button;
   // and the ✕ only stays while every one of them is cancelled — a stunned hero with a ready ally can still attack.
   const cancelled = basic ? controller.powerCancelledFor(basic) : [];
-  const allCancelled = ally ? true : cancelled.every(Boolean);
+  // (In an ally's block too: the hatch is the named ally's status, the ✕ says nobody can use the power.)
+  const allCancelled = cancelled.every(Boolean);
   const choosingSource = selection.kind === "choosingSource" && selection.power === action;
   const choosingForm = action === "changeForm" && selection.kind === "choosingForm";
   const choosingStat = action === "thwart" && selection.kind === "choosingThwartStat";

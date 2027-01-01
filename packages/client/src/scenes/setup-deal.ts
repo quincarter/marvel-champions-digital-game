@@ -677,7 +677,9 @@ export class SetupDealScene extends Phaser.Scene {
     if (answered && game.pendingChoice?.choiceId !== answered.choiceId) {
       this.#answered = null;
       const hand = game.players.find((p) => p.playerId === answered.playerId)?.hand ?? [];
-      const review = mulliganReviewOf(answered, hand);
+      // The trail can be a command short (a host's own joins it a beat late): that one is this update's.
+      const commands = [...state.commandTrail.slice(answered.version).map(({ events }) => events), state.lastEvents];
+      const review = mulliganReviewOf(answered, hand, commands);
       if (review) {
         justDrawn = true;
         this.#review = { ...review, version: state.version, shownAt: null };
@@ -1584,8 +1586,7 @@ export class SetupDealScene extends Phaser.Scene {
         ? {
             choiceId: asked.choiceId,
             playerId: asked.playerId,
-            hand: game!.players.find((p) => p.playerId === asked.playerId)?.hand ?? [],
-            swapped: [...this.#selected],
+            version: appSession().store.state.version,
           }
         : null;
     try {

@@ -27,6 +27,35 @@ const BURST_HUE = { thwart: statHue.thw, attack: statHue.atk, recover: statHue.r
 const BURST_STAT = { thwart: "thw", attack: "atk", recover: "rec", defend: "def" } as const;
 /** How much wider than the drawn starburst the printed one is, for the same height. */
 const PICTURED = 1.22;
+/** What the block shows on this draw. */
+function powersNow(ctx: BoardDrawContext, model: BoardModel) {
+  const { offTurnSeat, peekSeat, game } = appSession().store.state;
+  return powersShown({
+    stats: model.me.stats,
+    identityExhausted: model.me.exhausted,
+    allies: model.myPlayArea,
+    actors: ctx.controller.basicActors(),
+    ...(ctx.marks ? { basics: ctx.marks.basics } : {}),
+    replay: Boolean(ctx.replay),
+    held: Boolean(ctx.actionsHeld),
+    choicePending: Boolean(game?.pendingChoice),
+    otherSeat: offTurnSeat !== null || peekSeat !== null,
+    out: Boolean(model.meOut),
+  });
+}
+
+/**
+ * Whether the hero's side may leave his stats to the powers on the ground (`powersSayStats`). Not while an ally has the
+ * block (#1827): those numbers are the ally's, and on a low table nothing else says his. Asked before the side is
+ * drawn, which is why this works the block out itself.
+ */
+export const heroStatsElsewhere = (
+  ctx: BoardDrawContext,
+  model: BoardModel,
+  layout: Parameters<typeof powersSayStats>[0],
+  asking: boolean,
+): boolean => powersSayStats(layout, asking) && powersNow(ctx, model).ally === null;
+
 /** The letters printed on the card for each. */
 const LETTERS = { thwart: "THW", attack: "ATK", recover: "REC", defend: "DEF" } as const;
 
@@ -37,22 +66,11 @@ export function drawBasicPowers(
   /** The hero's side, where the powers stand at the foot of one: just over them is the health bar. */
   side?: TableSide,
 ): void {
-  const { scene, marks } = ctx;
+  const { scene } = ctx;
   // An open mode's prompt box lies over them on a table that gives it their row (`BoardLayout.prompt`).
   if (ctx.frame.promptBox && rectsOverlap(ctx.frame.promptBox, rect)) return;
-  const { offTurnSeat, peekSeat, game } = appSession().store.state;
-  const { live, powers, ally } = powersShown({
-    stats: model.me.stats,
-    identityExhausted: model.me.exhausted,
-    allies: model.myPlayArea,
-    actors: ctx.controller.basicActors(),
-    ...(marks ? { basics: marks.basics } : {}),
-    replay: Boolean(ctx.replay),
-    held: Boolean(ctx.actionsHeld),
-    choicePending: Boolean(game?.pendingChoice),
-    otherSeat: offTurnSeat !== null || peekSeat !== null,
-    out: Boolean(model.meOut),
-  });
+  const { game } = appSession().store.state;
+  const { live, powers, ally } = powersNow(ctx, model);
   // Along the foot of an upright phone they are blocks of colour, as easy to hit as the buttons beside them.
   const { cells, flip, row, plate } = basicPowersLayout(
     rect,
