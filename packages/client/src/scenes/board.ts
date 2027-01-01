@@ -378,7 +378,7 @@ import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, drawPulledCard, HandScroll, shortReason } from "./board/hand.js";
 import { drawHeldHand, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
-import { cardAlong, fingerReaches, PeekSlide } from "../view/peek-slide.js";
+import { cardAlong, fingerReaches, leanAt, PeekSlide } from "../view/peek-slide.js";
 import { StackState, pressHeading, hostOfGroup, villainPlaceOf } from "../view/stack-state.js";
 import { PlayAreaScroll, readyOutOfViewText } from "../view/play-area-row.js";
 import { LiveStatus } from "../dom/live-status.js";
@@ -6714,7 +6714,9 @@ export class BoardScene extends Phaser.Scene {
     if (row?.area) row.scrollBy(slide.scroll(pointer.x, row.area, deltaMs));
     const cards = this.handRowIds().flatMap((id) => {
       const slot = this.#handSlot(id);
-      return slot ? [{ id, x: slot.x, width: slot.width }] : [];
+      if (!slot) return [];
+      const lean = leanAt(slot, this.#frame.handTurns.get(id)?.angle ?? 0, pointer.y);
+      return [{ id, x: slot.x + lean, width: slot.width }];
     });
     // Past the sides of a row that scrolls lie cards that are cut off: the finger is at its end there.
     const along = row?.area ? Phaser.Math.Clamp(pointer.x, row.area.x, row.area.x + row.area.width) : pointer.x;

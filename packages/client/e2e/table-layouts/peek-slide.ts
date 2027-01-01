@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { fingerReaches } from "../../src/view/peek-slide.js";
 import { isSceneUp, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
 import { SHOT } from "../x-men-helpers.js";
@@ -95,8 +96,7 @@ export async function slidesAlongTheHand(page: Page, layout: string, size: Size)
     await slideTo(rect.x + 16);
     await shows(id, `the card at ${Math.round(rect.x)}`);
     const shown = (await hoverRect(page))!;
-    const under = at.x > shown.x && at.x < shown.x + shown.width && at.y > shown.y && at.y < shown.y + shown.height;
-    expect(under, "the large card is clear of the finger").toBe(false);
+    expect(fingerReaches(at, shown), "the large card is clear of the finger").toBe(false);
     if (SHOT && id === inSight[2]?.id)
       await page.screenshot({ path: `${SHOT}/peek-slide-${layout}-${size.width}x${size.height}.png` });
   }

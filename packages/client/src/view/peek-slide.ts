@@ -21,6 +21,12 @@ export interface SlideCard<Id extends string = string> {
   readonly width: number;
 }
 
+/** How far a card turned by `angle` degrees about its middle stands from its upright place, at the height `y`. */
+export function leanAt(card: Pick<Rect, "y" | "height">, angle: number, y: number): number {
+  const up = Math.max(-card.height / 2, Math.min(card.height / 2, card.y + card.height / 2 - y));
+  return up * Math.tan((angle * Math.PI) / 180);
+}
+
 /** The card at `x` along the hand, or the nearest one; `shown` stays until the finger is clear of it. */
 export function cardAlong<Id extends string>(cards: readonly SlideCard<Id>[], x: number, shown: Id): Id {
   const row = [...cards].sort((a, b) => a.x - b.x);

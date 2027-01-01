@@ -1,6 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { peekCardSize, peekPlacement } from "./long-press-peek.js";
-import { cardAlong, fingerReaches, PeekSlide, PEEK_EDGE_PX, PEEK_SLIDE_KEEP_PX, type SlideCard } from "./peek-slide.js";
+import {
+  cardAlong,
+  fingerReaches,
+  leanAt,
+  PeekSlide,
+  PEEK_EDGE_PX,
+  PEEK_SLIDE_KEEP_PX,
+  type SlideCard,
+} from "./peek-slide.js";
 
 /** Five cards 100 wide, each lapping the one before it by 60: a strip of 40 shows of all but the last. */
 const FAN: readonly SlideCard[] = ["a", "b", "c", "d", "e"].map((id, i) => ({ id, x: 100 + i * 40, width: 100 }));
@@ -38,6 +46,30 @@ describe("the card a sliding finger reads (#1856)", () => {
 
   test("with no card to go to, nothing changes", () => {
     expect(cardAlong([], 50, "a")).toBe("a");
+  });
+});
+
+describe("a card leaning in the fan", () => {
+  const card = { y: 100, height: 200 };
+
+  test("stands to its leaning side over its middle, to the other under it, and no further past its ends", () => {
+    expect(leanAt(card, 6, 200)).toBeCloseTo(0);
+    expect(leanAt(card, 6, 110)).toBeCloseTo(9.46, 1);
+    expect(leanAt(card, -6, 110)).toBeCloseTo(-9.46, 1);
+    expect(leanAt(card, 6, 290)).toBeCloseTo(-9.46, 1);
+    expect(leanAt(card, 6, -500)).toBe(leanAt(card, 6, 100));
+  });
+
+  test("a finger near its top, left of its edge as drawn, is still on the card before it", () => {
+    const edge = 300;
+    const y = 110;
+    const upright = [
+      { id: "fifth", x: 260, width: 140 },
+      { id: "last", x: edge, width: 140 },
+    ];
+    const drawn = upright.map((each) => ({ ...each, x: each.x + leanAt(card, 6, y) }));
+    expect(cardAlong(drawn, edge + 6, "fifth")).toBe("fifth");
+    expect(cardAlong(drawn, edge + 16, "fifth")).toBe("last");
   });
 });
 
