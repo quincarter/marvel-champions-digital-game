@@ -5,7 +5,7 @@
 import Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { t } from "../../../i18n/translate.js";
-import { accent, signal, surface } from "../../../tokens.js";
+import { accent, signal, status, surface } from "../../../tokens.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import type { CampaignAct } from "../../../view/loose-campaign-motion.js";
 import type { CampaignWord } from "../../../view/loose-campaign-table.js";
@@ -56,7 +56,7 @@ const WORDS: Record<
   enthralled: { key: "motion.word.enthralled", tint: 0x2f9e3f },
   teamUp: { key: "motion.word.teamUp", tint: signal.heal.hex },
   confused: { key: "motion.word.confused", tint: 0x7a1f8a },
-  stunned: { key: "motion.word.stunned", tint: signal.cost.hex },
+  stunned: { key: "motion.word.stunned", tint: status.stunned.hex },
   tough: { key: "motion.word.tough", tint: 0x8a6a1c },
 };
 

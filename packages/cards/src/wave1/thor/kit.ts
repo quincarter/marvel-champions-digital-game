@@ -34,6 +34,7 @@ import {
   yourIdentity,
   YOUR_IDENTITY,
   zone,
+  toTitled,
 } from "../../dsl/index.js";
 import { cardName } from "../names.js";
 import { ASGARD, dealDamageIgnoringTough } from "./local.js";
@@ -66,8 +67,9 @@ export const THOR_KIT = defineAbilities({
     shuffleDeck(),
   ),
 
-  // Lady Sif — Response: After Lady Sif enters play, ready Thor or Odinson (your identity, whichever form it's in).
-  "06002.lady-sif-response": response(after.entersPlay("self"), ready(yourIdentity)),
+  // Lady Sif — Response: After Lady Sif enters play, ready Thor or Odinson. The card with that title, not her
+  // controller's identity, as when Cameo (58031) brings her (`toTitled`; issue #1827).
+  "06002.lady-sif-response": response(after.entersPlay("self"), toTitled("thor", ["Thor", "Odinson"], ready)),
 
   // Defender of the Nine Realms — Hero Action (thwart): Discard cards from the top of the encounter deck until you
   // discard a minion. Put that minion into play engaged with you → remove 3 threat from a scheme. Not a true

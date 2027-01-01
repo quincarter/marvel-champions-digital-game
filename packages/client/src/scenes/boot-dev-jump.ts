@@ -351,8 +351,12 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.controls, data: {} };
   }
   // `?screen=unlocks[&guide=1]` and `?screen=save-data`: Settings' Unlocks and Save data sheets (as `settings` opens them).
-  if (screen === "unlocks" && !params.has("campaign"))
+  if (screen === "unlocks" && !params.has("campaign")) {
+    // What was earned shows, as it does once Title has read it.
+    const { refreshUnlocks } = await import("../progression/progression.js");
+    await refreshUnlocks().catch(() => false);
     return { key: SCENES.unlocks, data: params.get("guide") === "1" ? { guideSection: 0 } : {} };
+  }
   if (screen === "save-data") return { key: SCENES.saveData, data: {} };
   // `?screen=room-lobby&competitive=host|guest[&phase=building|sealed|ready][&size=2][&side=resistance]`: the Civil War Competitive
   // lobby over a made-up room (`view/competitive-room-fixture.ts`, issue #883). Presses are recorded in `__mcRoomCalls`. Dev only.
@@ -1317,6 +1321,19 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     if (!gameRunning(store)) {
       const { startOrderPlayersGame } = await import("../store/dev-order-players-game.js");
       const finish = await startOrderPlayersGame(store, Number(params.get("heroes") ?? 2));
+      onceBoardIsUp(finish);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
+  // `&fixture=retaliate-order`: stopped on the order of the retaliates Gang-Up left waiting, so the first player decides
+  // (`store/dev-retaliate-order-game.ts`, issue #1827).
+  if (screen === "board" && params.get("fixture") === "retaliate-order") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startRetaliateOrderGame } = await import("../store/dev-retaliate-order-game.js");
+      const finish = await startRetaliateOrderGame(store);
+      // The walkthrough only collects beats while Board is mounted.
       onceBoardIsUp(finish);
     }
     return { key: SCENES.board, data: {} };

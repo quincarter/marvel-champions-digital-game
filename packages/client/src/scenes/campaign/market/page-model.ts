@@ -20,9 +20,9 @@ import { t, tPlural } from "../../../i18n/translate.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
 import { cardNameIn, marketCardWordsIn } from "../../../view/market-card-text.js";
 import { appSession } from "../../../session.js";
-import { artboardPicture, campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
+import { artboardPicture } from "../../../ui/campaign-chrome.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
-import { CAMPAIGN_RECORDS } from "../../../campaign/campaign-service.js";
+import { campaignBoxArt } from "../../../campaign/box-art.js";
 import {
   cartTotalOf,
   marketTiersOf,
@@ -262,9 +262,6 @@ export function marketPageModelOf(input: MarketPageInput): MarketPageModel {
   const record = state.record;
   const view = viewOf(state);
   const art = record ? storyFor(record.campaignId as string)?.marketArt : undefined;
-  const finale = record
-    ? (CAMPAIGN_RECORDS[record.campaignId as string]?.scenarioIds.at(-1) as string | undefined)
-    : undefined;
   // The stall's card columns by what room the list has.
   const inner = frame.width - frame.gutter * 2 - 64;
   const columns = layout === "phone" ? 1 : layout === "wide" && desktop && inner * 0.53 >= 640 ? 3 : 2;
@@ -293,11 +290,7 @@ export function marketPageModelOf(input: MarketPageInput): MarketPageModel {
     },
     art:
       record && appSession().settings.fadedCampaignArt
-        ? sourcePicture(
-            leases,
-            campaignCoverPicture(record.campaignId as string) ?? (finale ? villainPicture(finale) : null),
-            { x: 0.5, y: 0.2 },
-          )
+        ? sourcePicture(leases, campaignBoxArt(record.campaignId as string), { x: 0.5, y: 0.2 })
         : null,
     stallArt,
     stallArtNote: t("market.panelArt"),

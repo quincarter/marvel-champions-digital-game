@@ -25,6 +25,7 @@ import { saveShelfFolds, toggleShelfFold, unfoldShelf } from "../../view/shelf-f
 import { drillIntoPack, drillOut } from "../../view/shelf-drill.js";
 import type { ScenarioSelectPageModel } from "../../views/scenario-select/mc-scenario-select-page/mc-scenario-select-page.types.js";
 import type { McScenarioSelectPage } from "../../views/scenario-select/mc-scenario-select-page/mc-scenario-select-page.js";
+import { civilWarLeaderOpen } from "../civil-war-open.js";
 import type { PadFilters } from "../pad-filters.js";
 import { unlockCostOf, unlockOrAsk } from "../unlock-confirm.js";
 import { openScenarioCards } from "../scenario-cards-sheet.js";
@@ -182,7 +183,7 @@ export class ScenarioSelectFlow {
       record,
       lock,
       unlockCost: unlockCostOf(this.#unlockTarget(scenario)),
-      customize: customizeEntryOf(scenario)?.label ?? null,
+      customize: lock === null ? (customizeEntryOf(scenario)?.label ?? null) : null,
     });
   }
 
@@ -337,7 +338,7 @@ export class ScenarioSelectFlow {
     const st = this.#st;
     const scenario = currentScenarios().find((s) => (s.id as string) === (st.draft.scenarioId as string));
     const entry = customizeEntryOf(scenario);
-    if (entry) this.#openBuilder("customize", entry.scenarioId);
+    if (entry && civilWarLeaderOpen(entry.scenarioId)) this.#openBuilder("customize", entry.scenarioId);
   }
 
   #openBuilder(kind: "build" | "customize", scenarioId: string): void {

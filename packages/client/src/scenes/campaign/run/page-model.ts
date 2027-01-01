@@ -2,6 +2,7 @@
  * The Run page model: everything `views/run/mc-run-page` shows, from the scene's run and the Run view model (`view/campaign-run-model.ts`, which
  * owns every issue's status, result line, teaser and page crop). The page and its elements render this and decide nothing.
  */
+import { campaignVillainArt } from "../../../campaign/box-art.js";
 import type { HintGlyph } from "@mc/ui";
 import type {
   RunActionModel,
@@ -12,7 +13,7 @@ import type {
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { campaignNameIn, issueTitleIn, villainIn } from "../../../campaign/campaign-text.js";
 import { t } from "../../../i18n/translate.js";
-import { campaignPagePicture, villainPicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
+import { campaignPagePicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
 import type { CampaignRunModel, RunIssueRow } from "../../../view/campaign-run-model.js";
 import { sourcePicture } from "../briefing/pictures.js";
 import { pageArtOf } from "../shared/page-art.js";
@@ -61,7 +62,11 @@ function artOf(input: RunPageInput, issue: RunIssueRow): RunArtModel {
   if (sealed) return { kind: "mark" };
   return {
     kind: "villain",
-    picture: sourcePicture(input.leases, villainPicture(issue.nodeId), { x: 0.5, y: 0.12, centered: true }),
+    picture: sourcePicture(input.leases, campaignVillainArt(input.campaignId, issue.nodeId), {
+      x: 0.5,
+      y: 0.12,
+      centered: true,
+    }),
     gray: issue.status === "finished",
   };
 }

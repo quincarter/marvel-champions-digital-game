@@ -8,7 +8,7 @@
  * destroy them with the rest of its display list (`destroyChildren`).
  */
 import Phaser from "phaser";
-import { CAMPAIGN_ART, campaignArtboardFor, campaignCoverFor, campaignPageFor } from "../art/campaign-art.js";
+import { CAMPAIGN_ART, campaignArtboardFor, campaignPageFor } from "../art/campaign-art.js";
 import { shownPicture } from "../art/art-url.js";
 import { HERO_ART, heroArtFor } from "../art/hero-art.js";
 import { artFor, type ArtSource } from "../art/art-source.js";
@@ -474,11 +474,6 @@ export function villainPicture(scenarioId: string): Picture | null {
 /** A campaign story panel's picture (`art/campaigns/<campaignId>/artboards/<name>.*`), the first variant so redraws don't flicker. */
 export function artboardPicture(campaignId: string, name: string): Picture | null {
   return campaignArtboardFor(CAMPAIGN_ART, campaignId, name, () => 0);
-}
-
-/** A box's own cover art (`art/campaigns/<campaignId>/cover.*`), or null for a box that hasn't shipped one yet. */
-export function campaignCoverPicture(campaignId: string): Picture | null {
-  return campaignCoverFor(CAMPAIGN_ART, campaignId);
 }
 
 /**

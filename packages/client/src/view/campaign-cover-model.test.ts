@@ -70,7 +70,6 @@ describe("coverModelOf", () => {
     expect(model.canReadIssue).toBe(false);
     expect(model.canOpenDossier).toBe(false);
     expect(model.canOpenRun).toBe(false);
-    expect(model.villainScenarioId).toBe("red-skull");
     expect(model.pips).toEqual(["empty", "empty", "empty", "empty", "empty"]);
   });
 
@@ -163,6 +162,17 @@ describe("coverModelOf", () => {
     expect(model.canReadIssue).toBe(false);
     expect(model.pips).toEqual(["done", "done", "done", "done", "done"]);
     expect(model.expertUnlocked).toBe(true);
+    // Switched off under Free picks (#1833): no Expert run of it either.
+    const closed = coverModelOf({
+      campaignId: "trors",
+      boxCode: "MC10",
+      name: "The Rise of Red Skull",
+      record: null,
+      definition: TRORS_CAMPAIGN_DEFINITION,
+      expertUnlocked: true,
+      closedReason: "Off in Unlocks",
+    });
+    expect(closed).toMatchObject({ expertUnlocked: false, closedReason: "Off in Unlocks" });
   });
 });
 
@@ -179,7 +189,6 @@ describe("coverModelOf for MojoMania", () => {
     expect(model.totalIssues).toBe(3);
     expect(model.tagline).toBe("A show in three episodes");
     expect(model.blurb).toBe(storyFor("mojo")!.blurb);
-    expect(model.villainScenarioId).toBe("mojo");
     expect(model.pips).toEqual(["empty", "empty", "empty"]);
   });
 
@@ -241,7 +250,6 @@ describe("coverModelOf on a choice graph (Fear No Evil)", () => {
     expect(model.canReadIssue).toBe(true);
     expect(model.totalIssues).toBe(6);
     expect(model.pips).toEqual(["current", "empty", "empty", "empty", "empty", "empty"]);
-    expect(model.villainScenarioId).toBe("kingpin");
   });
 
   test("with a scenario composed (setup answered), the cover bills that issue", () => {

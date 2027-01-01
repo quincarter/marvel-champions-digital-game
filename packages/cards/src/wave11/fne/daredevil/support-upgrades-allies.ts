@@ -55,6 +55,9 @@ import {
   yourIdentity,
   you,
   zone,
+  exists,
+  titled,
+  toTitled,
 } from "../../../dsl/index.js";
 
 const SENSE = trait("SENSE");
@@ -100,7 +103,9 @@ const BY_AN_ATTORNEY = anyOf(
  * **60007.elektra-forced-interrupt**: "Forced Interrupt (Hero): When Elektra would take consequential damage, Daredevil
  * takes that damage instead." The parenthesized form is her controller's (spec §1.3 item 7), so `while: isHero()`. A
  * replacement ("instead", RRG 1.8 "Replacement Effect", p. 37): Elektra takes none, Daredevil is dealt the pending
- * amount (his own tough status card and damage reductions then apply).
+ * amount (his own tough status card and damage reductions then apply). "Daredevil" is the character with that title, so
+ * brought by Cameo (58031) it is a Daredevil ally (RRG 1.8 "Referential Ability", p. 36; ruling June 2, 2026 (1)), and
+ * with no Daredevil in play nothing can take the damage, so she takes it herself (issue #1827).
  *
  * **60012.focus-the-senses-constant**: threat is removable only by Daredevil or Matt Murdock, every removal bound
  * (spec §3.5). **60012.when-defeated**: "You may move any number of Sense upgrades in play to other cards they can attach
@@ -128,8 +133,8 @@ const BY_AN_ATTORNEY = anyOf(
 export const FNE_DAREDEVIL_SUPPORT_UPGRADES_ALLIES: AbilityRegistry = defineAbilities({
   "60007.elektra-forced-interrupt": forcedInterrupt(
     when.damage("self", { consequential: true }),
-    { while: isHero() },
-    instead(dealDamage(eventAmount, each(DAREDEVIL))),
+    { while: allOf(isHero(), exists(titled("Daredevil"))) },
+    instead(toTitled("daredevil", ["Daredevil"], (daredevil) => dealDamage(eventAmount, daredevil))),
   ),
 
   "60012.focus-the-senses-constant": constant(

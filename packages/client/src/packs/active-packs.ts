@@ -263,9 +263,16 @@ async function loadActivePacksNow(store: PackStorage, load: PackLoader): Promise
     new Map(
       [...loaded].map(([id, runtime]) => [
         id,
-        (runtime.campaigns ?? []).flatMap((campaign) =>
-          (campaign.story?.comic ?? []).flatMap((group) => group.pages.map((page) => page.file)),
-        ),
+        (runtime.campaigns ?? []).flatMap((campaign) => [
+          ...(campaign.story?.comic ?? []).flatMap((group) => group.pages.map((page) => page.file)),
+          ...(campaign.art?.extras ?? []).map((extra) => extra.file),
+        ]),
+      ]),
+    ),
+    new Map(
+      [...loaded].map(([id, runtime]) => [
+        id,
+        (runtime.campaigns ?? []).flatMap((campaign) => campaign.art?.cover ?? []),
       ]),
     ),
   );

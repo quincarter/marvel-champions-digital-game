@@ -17,6 +17,8 @@ import { walletFieldsOf } from "../../../view/campaign-dossier-model.js";
 import { wonStandardOf } from "../../../view/campaign-saga-model.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
 import "../../../views/cover/mc-cover-page/mc-cover-page.js";
+import { unlocks } from "../../../progression/progression.js";
+import { t } from "../../../i18n/translate.js";
 import { SCENES } from "../../keys.js";
 import type { CampaignCoverData } from "../routes.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
@@ -111,6 +113,7 @@ export function startCoverScreen(
       record,
       definition,
       expertUnlocked: wonStandardOf(campaignId, read?.summaries ?? []),
+      closedReason: unlocks().campaignClosed(campaignId) ? t("unlock.switchedOffShort") : null,
       identityNameOf,
     });
     marketOpenNow = read?.marketOpenNow ?? false;

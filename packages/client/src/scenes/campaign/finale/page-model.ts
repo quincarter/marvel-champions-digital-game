@@ -3,6 +3,7 @@
  * (`view/campaign-finale-model.ts`, which owns the stats, the hero lines and the page crop) and the box's story. The page and its elements
  * render this and decide nothing.
  */
+import { campaignVillainArt } from "../../../campaign/box-art.js";
 import type { HintGlyph } from "@mc/ui";
 import { crewLineForSeat, storyFor } from "../../../campaign/story.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
@@ -10,7 +11,7 @@ import type { FinalePageModel, FinalePanelModel } from "../../../components/fina
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
-import { campaignPagePicture, villainPicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
+import { campaignPagePicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
 import { finaleHeroLineFor, finaleSpreadCropFor, type FinaleView } from "../../../view/campaign-finale-model.js";
 import { finaleRunModelOf } from "../../../view/finale-run-stats-model.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
@@ -37,6 +38,8 @@ export interface FinalePageInput {
   readonly glyphs: { readonly primary: HintGlyph | null };
   /** Finishing this box opened something the unlock splash shows (#1524): the big button plays it. */
   readonly splash: boolean;
+  /** Switched off under Free picks (#1833): no Expert campaign is offered, the big button goes back to the Saga. */
+  readonly closed?: boolean;
   /** What the run added to progress (#1525), or null until it is measured (or when measuring failed). */
   readonly runProgress: RunProgress | null;
   /** The box's signature moment of the last win (#1682), already built. */
@@ -128,7 +131,11 @@ export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
     grid = {
       villain: {
         key: "villain",
-        picture: sourcePicture(input.leases, villainPicture(input.lastNodeId), { x: 0.5, y: 0.2, centered: true }),
+        picture: sourcePicture(input.leases, campaignVillainArt(campaignId, input.lastNodeId), {
+          x: 0.5,
+          y: 0.2,
+          centered: true,
+        }),
         line: story?.villainLine ?? "",
         speaker: "",
         focusY: 0.2,
@@ -137,6 +144,7 @@ export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
       heroes,
     };
   }
+  const noExpert = view.alreadyExpert || input.closed === true;
   // "Issues" is universal (every box has a node count); every other stat is this box's own `finale.stats` declaration.
   return {
     phone: frame.phone,
@@ -150,17 +158,17 @@ export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
       primary: {
         label: input.splash
           ? t("finale.primary.unlocks")
-          : view.alreadyExpert
+          : noExpert
             ? t("finale.primary.saga")
             : t("finale.primary.expert"),
         glyph: input.glyphs.primary,
       },
       reread: spread ? t("finale.rereadAll") : t("finale.reread"),
       // With the splash on the big button, the Expert campaign it used to start moves beside Reread (#1524).
-      expert: input.splash && !view.alreadyExpert ? t("finale.expert") : null,
+      expert: input.splash && !noExpert ? t("finale.expert") : null,
       // One menu back, to the campaign list (#1521): the big button does it once Expert is already open, unless it
       // plays the unlock splash.
-      back: view.alreadyExpert && !input.splash ? null : t("finale.back"),
+      back: noExpert && !input.splash ? null : t("finale.back"),
     },
     run: finaleRunModelOf({
       record,

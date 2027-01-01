@@ -31,6 +31,7 @@ import {
   type AnyCard,
   type EncounterSet,
   type Scenario,
+  modularSetCountOf,
 } from "@mc/content";
 import {
   activeEncounterDeckId,
@@ -187,7 +188,7 @@ export function pairingFor(setId: string, scenario: Scenario, playerCount = 1): 
   if (pool?.restricted && !(pool.setIds as readonly string[]).includes(setId))
     return { kind: "restricted", reason: `${scenario.id} draws modular sets only from its own pool (Q44)` };
   const aside = setAsideModularSetCountFor(scenario, playerCount);
-  const count = scenario.modularSetCount ?? 1;
+  const count = modularSetCountOf(scenario);
   if (count === 0 && aside > 0 && !pool)
     return {
       kind: "restricted",

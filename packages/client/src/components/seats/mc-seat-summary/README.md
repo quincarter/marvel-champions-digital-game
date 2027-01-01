@@ -2,7 +2,8 @@
 
 The narrow layouts' strip for the active seat: its facts on short lines beside a Clear seat button (the seat chips have no
 room for a ✕), or the hint of an empty active seat. With `toggle` it is a disclosure: one quiet button that opens and shuts
-the block under it, so the roster keeps the room on a short phone.
+the block under it, so the roster keeps the room on a short phone. `model.deck`, the seated deck's name, is the button's
+second line, read shut or open.
 
 ```html
 <mc-seat-summary .model="${summary}"></mc-seat-summary>

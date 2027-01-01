@@ -56,7 +56,11 @@ describe("Scenario.modularSetCountRange and modularSetCountRangeOf", () => {
     const { modularSetCountRange: _range, ...plain } = ironMan;
     expect(modularSetCountRangeOf(plain)).toEqual({ min: 4, max: 4 });
     const { modularSetCount: _count, ...none } = plain;
-    expect(modularSetCountRangeOf(none)).toEqual({ min: 1, max: 1 });
+    // Left out, the count is the recommendation's length, and one from a pool (issue #1827).
+    expect(none.recommendedModularSetIds).toHaveLength(4);
+    expect(modularSetCountRangeOf(none)).toEqual({ min: 4, max: 4 });
+    const pooled = { ...none, modularSetPool: { setIds: none.recommendedModularSetIds, restricted: true } };
+    expect(modularSetCountRangeOf(pooled)).toEqual({ min: 1, max: 1 });
   });
 
   it("validates the range and that the recommended count lies inside it", () => {
