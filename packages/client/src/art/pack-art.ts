@@ -49,6 +49,8 @@ interface PackArtPack {
   readonly pictureCredits?: PackManifest["pictureCredits"];
   /** The pack campaigns' story comic pages (`story.comic`), read ahead like the pictures (#1227). */
   readonly storyPages?: readonly string[];
+  /** The pack campaigns' own covers (`art.cover`), read ahead like the pictures. */
+  readonly campaignCovers?: readonly string[];
   /** A `house-rule` pack's rule: its pictures are rebuilt official faces (docs/custom-content-packs.md §11.11). */
   readonly houseRule: PackManifest["houseRule"];
   /** The catalog zip checksum the install was verified against, when the store recorded it (issue #840). */
@@ -111,6 +113,7 @@ export function setPackArt(
   unloaded: readonly PackManifest[] = [],
   sources: ReadonlyMap<string, string | undefined> = new Map(),
   storyPages: ReadonlyMap<string, readonly string[]> = new Map(),
+  campaignCovers: ReadonlyMap<string, readonly string[]> = new Map(),
 ): void {
   store = from;
   const previousSize = packs.size;
@@ -146,6 +149,7 @@ export function setPackArt(
         houseRule: manifest.houseRule,
         zipSha256: sources.get(manifest.id),
         storyPages: storyPages.get(manifest.id) ?? [],
+        campaignCovers: campaignCovers.get(manifest.id) ?? [],
       },
     ]),
   ]);
@@ -165,6 +169,7 @@ export function setPackArt(
     for (const path of pack.files) if (parsePackCardImagePath(path)) ensure(pack, path, true);
     for (const byCode of Object.values(pack.pictures ?? {}))
       for (const path of Object.values(byCode)) ensure(pack, path, true);
+    for (const path of pack.campaignCovers ?? []) if (pack.files.has(path)) ensure(pack, path, true);
     for (const path of pack.storyPages ?? []) if (pack.files.has(path)) ensure(pack, path, true);
   }
   const signature = [...packs.values()].map((pack) => `${pack.id}@${pack.version}`).join(",");
@@ -292,10 +297,10 @@ export function packPictureCreditFor(role: string, code: string, packId?: string
  * Whether a loaded pack gives `code` a full-bleed picture in `role` that it ships, read or not. A caller with a
  * fallback (a scenario tile's villain stage scan, #1215) shows the fallback only when this is false, so a picture that
  * is still being read is not replaced by the fallback for a moment. A picture whose read found no file or failed is
- * not vouched for (the change is announced), so the caller falls back to the scan.
+ * not vouched for (the change is announced), so the caller falls back to the scan. `packId` as in `packPictureFor`.
  */
-export function packHasPicture(role: string, code: string): boolean {
-  const id = packIdOfCardCode(code);
+export function packHasPicture(role: string, code: string, packId?: string): boolean {
+  const id = packId ?? packIdOfCardCode(code);
   const pack = id === undefined ? undefined : packs.get(id);
   const path = pack?.pictures?.[role]?.[code];
   return (
@@ -337,6 +342,12 @@ export function packFileArt(id: string, path: string): ArtSource | null {
   return pack?.files.has(path) ? sourceOf(pack, path) : null;
 }
 
+/** Whether `packFileArt` has this file or will once it is read: false for a campaign's cover whose read failed. */
+export function packFileExpected(id: string, path: string): boolean {
+  const pack = packs.get(id);
+  return pack !== undefined && pack.files.has(path) && !unreadable.has(packArtKey(pack.id, pack.version, path));
+}
+
 function sourceOf(pack: PackArtPack, path: string): ArtSource | null {
   const key = packArtKey(pack.id, pack.version, path);
   const url = urls.get(key);
@@ -354,8 +365,11 @@ function sourceOf(pack: PackArtPack, path: string): ArtSource | null {
 function ensure(pack: PackArtPack, path: string, retry = false): void {
   const key = packArtKey(pack.id, pack.version, path);
   if (store && !urls.has(key) && !resolving.has(key) && (retry || !unreadable.has(key))) {
-    // Only a role picture (`pack.json` `pictures`) has a fallback to steer, so only its failure is remembered.
-    const rolePicture = Object.values(pack.pictures ?? {}).some((byCode) => Object.values(byCode).includes(path));
+    // Only a role picture (`pack.json` `pictures`) and a campaign's cover have a fallback to steer, so only their
+    // failures are remembered.
+    const rolePicture =
+      pack.campaignCovers?.includes(path) ||
+      Object.values(pack.pictures ?? {}).some((byCode) => Object.values(byCode).includes(path));
     // A card face's failure is noted too (a custom hero's Card art tile falls back from it, `packShipsCardImage`), but
     // an ask still reads it again, as before.
     const cardFace = !rolePicture && parsePackCardImagePath(path) !== undefined;
