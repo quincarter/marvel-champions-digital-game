@@ -7637,11 +7637,10 @@ export class BoardScene extends Phaser.Scene {
             },
           }
         : {}),
+      // A "+N" badge or strip ("own") stands for several cards: it opens them, and is none of them to pull.
       ...(this.#layout?.looseCards &&
-      (!host || host === id
-        ? this.#controller.dragsFrom(id)
-        : // A "+N" badge stands for several cards: it opens them, and is none of them to pull.
-          modeTap !== "own" && this.#controller.dragsAbility(id))
+      modeTap !== "own" &&
+      (!host || host === id ? this.#controller.dragsFrom(id) : this.#controller.dragsAbility(id))
         ? {
             aim: {
               axis: (pointer) =>

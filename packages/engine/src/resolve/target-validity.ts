@@ -1626,7 +1626,9 @@ export function firstTargetsOf(
     if (!one || readsBindings(first.query)) return null;
     const targets = choiceCandidates(state, deps, first, rest, context, true);
     // Threat moved off a scheme is removed from it (Beat Cop, 10029; RRG 1.8 p. 30).
-    const removal = flattenEffects(rest).find(isRemoval);
+    const removal = flattenEffects(rest)
+      .filter(isRemoval)
+      .find((effect) => refersToSlot(effect, first.slot));
     return {
       targets,
       each: false,
