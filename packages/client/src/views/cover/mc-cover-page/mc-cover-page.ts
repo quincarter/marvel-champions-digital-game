@@ -13,11 +13,12 @@ const TOGGLE_ROOM = 215;
 
 /**
  * # Campaign Cover (page)
- * The box's own cover page as one element that only composes, each part once and placed by the page's grid: the picture (the box's key
- * art), Back, the yellow tagline tag (slotted into the title, so a phone stacks it over the title), the box chip, the huge title, the
- * blurb and the foot of buttons (`mc-cover-actions`). A phone's chip gives way to the box code alone where the whole would reach under the
- * dark mode toggle. The scene mounts it in a `DomRegion`, sets `model`, and listens for `mc-cover` (a `CoverEvent`); every control is a
- * `data-stop`.
+ * The box's own cover page as one element that only composes, each part once and placed by the page's grid: the picture
+ * (the box's key art, or a pack campaign's first letter where it has none), Back, the yellow tagline tag (slotted into
+ * the title, so a phone stacks it over the title), the box chip, the huge title, the blurb and the foot of buttons
+ * (`mc-cover-actions`). A phone's chip gives way to the box code alone where the whole would reach under the dark mode
+ * toggle. The scene mounts it in a `DomRegion`, sets `model`, and listens for `mc-cover` (a `CoverEvent`); every
+ * control is a `data-stop`.
  *
  * @element mc-cover-page
  * @prop model - `CoverPageModel`.
@@ -85,7 +86,7 @@ export class McCoverPage extends LitElement {
     if (!m) return nothing;
     const chip = m.phone && this.short ? m.chipShort : m.chip;
     return html`<div class="art">
-        ${m.art ? html`<mc-picture-tile .picture=${{ ...m.art, cover: { x: 0.5, y: 0.1 }, fill: "var(--mc-fill-ink)" }} .frame=${0}></mc-picture-tile>` : nothing}
+        ${m.art ? html`<mc-picture-tile .picture=${{ ...m.art, cover: { x: 0.5, y: 0.1 }, fill: "var(--mc-fill-ink)" }} .frame=${0}></mc-picture-tile>` : m.glyph ? html`<span class="glyph" aria-hidden="true">${m.glyph}</span>` : nothing}
       </div>
       <mc-hint-button
         class="back"

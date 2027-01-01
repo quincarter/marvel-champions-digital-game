@@ -30,13 +30,19 @@ export const McSagaTileStyles = css`
     background: #0b0906;
     opacity: 0.5;
   }
-  :host > :not(.art):not(.dim) {
+  .title,
+  .name,
+  .chips {
     position: relative;
   }
   .code {
     position: absolute;
     left: 11px;
+    right: 11px;
     top: 9px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-weight: 800;
     font-size: var(--mc-small-9);
     letter-spacing: 1px;

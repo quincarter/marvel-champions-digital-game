@@ -27,10 +27,22 @@ export const McCoverPageStyles = css`
     position: relative;
     min-height: 0;
     overflow: hidden;
+    container-type: size;
   }
   .art mc-picture-tile {
     position: absolute;
     inset: 0;
+  }
+  .glyph {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mc-font-display);
+    font-size: 50cqmin;
+    line-height: 1;
+    opacity: 0.18;
   }
   .back {
     position: absolute;

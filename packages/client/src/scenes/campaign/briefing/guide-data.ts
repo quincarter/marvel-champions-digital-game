@@ -6,7 +6,8 @@ import { runPacksOf } from "../../../campaign/run-packs.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { currentNodeIdOf, issueVillainOf } from "../../../view/campaign-issue-pick.js";
 import { balancedTogglesIn } from "../../../view/mission-guide.js";
-import { issueScenarioIdOf, type MissionGuideData } from "../../mission-guide/page-model.js";
+import { issueScenarioIdOf } from "../../../campaign/pack-campaigns.js";
+import type { MissionGuideData } from "../../mission-guide/page-model.js";
 import type { BriefingState } from "./context.js";
 
 /** The issue on the Briefing; null before one is picked, or where its scenario is not fixed. */

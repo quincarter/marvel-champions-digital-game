@@ -25,6 +25,7 @@ export const McSagaRowStyles = css`
     font-family: var(--mc-font-display);
     font-size: 15px;
     line-height: 1.1;
+    text-align: center;
     letter-spacing: 1px;
   }
   .body {

@@ -4,14 +4,13 @@
  * verdict on whether a deck setup would refuse.
  */
 import type { HintGlyph } from "@mc/ui";
-import { CAMPAIGN_RECORDS } from "../../../campaign/campaign-service.js";
+import { campaignBoxArt } from "../../../campaign/box-art.js";
 import type { ActionBarModel } from "../../../components/briefing/mc-briefing-action-bar/mc-briefing-action-bar.types.js";
 import type { SeatPickerModel } from "../../../components/briefing/mc-briefing-seat-picker/mc-briefing-seat-picker.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession } from "../../../session.js";
-import { campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
 import { cssOf } from "../../../ui/theme.js";
 import { balancedTagOf } from "../../../view/campaign-balanced-model.js";
 import { houseRuleNamesOf, houseRulesShortTagOf } from "../../../view/house-rules.js";
@@ -113,10 +112,8 @@ export function seatPickerOf(state: BriefingState, record: CampaignRecord): Seat
 export function artOf(record: CampaignRecord, leases: PictureLeases): BriefingArtModel {
   const settings = appSession().settings;
   const campaignId = record.campaignId as string;
-  const finale = CAMPAIGN_RECORDS[campaignId]?.scenarioIds.at(-1) as string | undefined;
-  const picture = campaignCoverPicture(campaignId) ?? (finale ? villainPicture(finale) : null);
   return {
-    picture: settings.fadedCampaignArt ? sourcePicture(leases, picture, { x: 0.5, y: 0.2 }) : null,
+    picture: settings.fadedCampaignArt ? sourcePicture(leases, campaignBoxArt(campaignId), { x: 0.5, y: 0.2 }) : null,
     paneGround: cssOf(campaignFadeFillOf(settings.campaignFadeColor)),
   };
 }
