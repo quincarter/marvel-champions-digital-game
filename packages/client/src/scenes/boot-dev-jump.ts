@@ -1664,8 +1664,8 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     if (!gameRunning(appSession().store)) await startPlayerPickDevGame(pick, intParam(params.get("seats"), 2));
     return { key: SCENES.board, data: {} };
   }
-  // `&fixture=hand-pick&pick=cards|cost|cost-two|research|meditate|meditate-twice|bunker` (#659): a question about the
-  // hand alone (`store/dev-hand-pick-game.ts`).
+  // `&fixture=hand-pick&pick=cards|cost|cost-two|research|meditate|bunker` (#659): a question about the hand
+  // alone (`store/dev-hand-pick-game.ts`).
   if (screen === "board" && params.get("fixture") === "hand-pick") {
     const { HAND_PICKS, startHandPickDevGame } = await import("../store/dev-hand-pick-game.js");
     await startHandPickDevGame(HAND_PICKS.find((pick) => pick === params.get("pick")) ?? "cards");
@@ -1691,8 +1691,8 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     }
     return { key: SCENES.board, data: {} };
   }
-  // `&fixture=flyout&pick=patrol|target|target-many|apartment|mixed` (#1829): cards that come out over the table to be
-  // picked (`store/dev-flyout-game.ts`).
+  // `&fixture=flyout&pick=patrol|target|target-many|target-discard|apartment|mixed` (#1829): cards that come out over
+  // the table to be picked (`store/dev-flyout-game.ts`).
   if (screen === "board" && params.get("fixture") === "flyout") {
     const { FLYOUTS, startFlyoutDevGame } = await import("../store/dev-flyout-game.js");
     await startFlyoutDevGame(FLYOUTS.find((pick) => pick === params.get("pick")) ?? "patrol");

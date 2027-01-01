@@ -9,12 +9,14 @@
  *   the other player, whose cards the table does not draw.
  * - `"target-many"`: the same with six HYDRA minions on the other player, which a desktop's table still lights where
  *   they lie.
+ * - `"target-discard"`: `"target"` with Spiritual Meditation's discard added to the card, in this game alone: the hand
+ *   is asked while the damage is still on its way.
  * - `"apartment"`: Jessica Drew's Apartment (04034) searches the top five cards of the deck for one that may be taken,
  *   as the Human Torch community pack's Ignition does.
  * - `"mixed"`: Parental Guidance (27003) offers the events of the hand and of the discard pile together.
  */
 import type { AnyCard } from "@mc/content";
-import type { GameState, InstanceId } from "@mc/engine";
+import type { EngineDeps, GameState, InstanceId } from "@mc/engine";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { DevStateHost } from "../engine/dev-state-host.js";
 import type { EngineHost, SessionConfig } from "../engine/host.js";
@@ -24,10 +26,12 @@ import { codeOf, ids, nextTurn, type Turn } from "./dev-game-steps.js";
 import { GEORGE_STACY, GEORGE_STACY_DEV_CONFIG, play } from "./dev-hand-pick-game.js";
 import { SessionStore } from "./session-store.js";
 
-export const FLYOUTS = ["patrol", "target", "target-many", "apartment", "mixed"] as const;
+export const FLYOUTS = ["patrol", "target", "target-many", "target-discard", "apartment", "mixed"] as const;
 export type Flyout = (typeof FLYOUTS)[number];
 
 const TURN_THE_TIDE = "15015";
+const TURN_THE_TIDE_RESPONSE = "15015.turn-the-tide-response";
+const MEDITATION_ACTION = "15019.spiritual-meditation-action";
 const HYDRA_PATROL = "04154";
 const APARTMENT = "04034";
 
@@ -90,11 +94,20 @@ async function patrolState(count: number): Promise<GameState> {
   };
 }
 
+/** Turn the Tide with a discard from the hand after its damage. */
+function tideDiscardDeps(): EngineDeps {
+  const tide = POOL_DEPS.abilities[TURN_THE_TIDE_RESPONSE] ?? missing("Turn the Tide has no response");
+  const discard =
+    POOL_DEPS.abilities[MEDITATION_ACTION]?.effects.at(-1) ?? missing("Spiritual Meditation discards none");
+  const effects = [...tide.effects, discard];
+  return { ...POOL_DEPS, abilities: { ...POOL_DEPS.abilities, [TURN_THE_TIDE_RESPONSE]: { ...tide, effects } } };
+}
+
 /** The host `which` is played on: an ordinary one, or one that starts from the staged table. */
 export async function flyoutHost(which: Flyout): Promise<EngineHost> {
-  return which === "apartment" || which === "mixed"
-    ? new LocalEngineHost()
-    : new DevStateHost(await patrolState(which === "target-many" ? 6 : 1), POOL_DEPS);
+  if (which === "apartment" || which === "mixed") return new LocalEngineHost();
+  const deps = which === "target-discard" ? tideDiscardDeps() : POOL_DEPS;
+  return new DevStateHost(await patrolState(which === "target-many" ? 6 : 1), deps);
 }
 
 const actionOf = (turn: Turn, kind: string, missed: string, fits: (id: InstanceId) => boolean = () => true) =>
@@ -154,7 +167,7 @@ async function startPatrol(store: SessionStore, which: Flyout): Promise<void> {
 export async function startFlyout(store: SessionStore, which: Flyout): Promise<void> {
   if (which === "mixed") await startMixed(store);
   else await (which === "apartment" ? startApartment(store) : startPatrol(store, which));
-  const kind = which === "target" || which === "target-many" ? "chooseTarget" : "chooseCards";
+  const kind = which.startsWith("target") ? "chooseTarget" : "chooseCards";
   if (store.state.game?.pendingChoice?.prompt.kind !== kind) missing(`${which} asked for no card`);
 }
 

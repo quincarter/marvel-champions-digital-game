@@ -30,6 +30,18 @@ describe("the questions whose cards come out over the table, in real games", () 
     expect(new Set(piles)).toEqual(new Set(["hand", "discard"]));
   }, 120_000);
 
+  test("with a discard added, Turn the Tide asks the hand in the same step as its damage", async () => {
+    const store = new SessionStore(await flyoutHost("target-discard"));
+    await startFlyout(store, "target-discard");
+    const first = store.state.game!.pendingChoice!;
+    await store.resolveChoice([first.options[0]!.optionId]);
+    const { lastEvents, game } = store.state;
+    expect(lastEvents.some((event) => event.type === "damageDealt")).toBe(true);
+    const hand = game!.players[0]!.hand;
+    const offered = game!.pendingChoice!.options.map(({ ref }) => ("instanceId" in ref ? ref.instanceId : null));
+    expect(new Set(offered)).toEqual(new Set(hand));
+  }, 120_000);
+
   test("a search that may take nothing can be sent with nothing picked", async () => {
     const { game, choice } = await asked("apartment");
     expect(foundQuestionOf(game, choice, [], gameDeps())!.cards.length).toBeGreaterThan(0);

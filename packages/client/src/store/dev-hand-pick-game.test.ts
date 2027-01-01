@@ -10,7 +10,6 @@ import {
   startExperimentalResearch,
   startGeorgeStacyPick,
   startMeditationDiscard,
-  twiceMeditationHost,
   twoCardSuitDeps,
 } from "./dev-hand-pick-game.js";
 import { SessionStore } from "./session-store.js";
@@ -33,17 +32,6 @@ describe("the hand pick dev games", () => {
     expect(kind).toBe("cards");
     expect(offered).toBeGreaterThan(1);
     expect(offered).toBeLessThan(hand);
-  }, 120_000);
-
-  test("done twice, Spiritual Meditation asks again as soon as the first card is discarded", async () => {
-    const store = new SessionStore(await twiceMeditationHost());
-    await startMeditationDiscard(store);
-    const first = store.state.game!.pendingChoice!;
-    await store.resolveChoice([first.options[0]!.optionId]);
-    const { lastEvents, game } = store.state;
-    expect(lastEvents.some((event) => event.type === "cardMoved" && event.to.kind === "discard")).toBe(true);
-    expect(game!.pendingChoice!.choiceId).not.toBe(first.choiceId);
-    expect(asked(store).kind).toBe("discardPick");
   }, 120_000);
 
   test.each([

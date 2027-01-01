@@ -29,7 +29,7 @@ type Size = { readonly width: number; readonly height: number };
 type Pick = "few" | "covered" | "covered-many" | "many" | "look" | "discard" | "order";
 
 /** The games of `store/dev-flyout-game.ts`. */
-type Flyout = "patrol" | "target" | "target-many" | "apartment";
+type Flyout = "patrol" | "target" | "target-many" | "target-discard" | "apartment";
 
 const deckOf = (page: Page) => gameFacts<string[]>(page, "(s) => s.game.players[0].deck");
 
@@ -210,6 +210,30 @@ function followedAt(layout: Layout, size: Size) {
   });
 }
 
+/** The hand is asked while the damage that came with the question is still on its way: it waits, and opens no popup. */
+function askedInMotionAt(layout: Layout, size: Size) {
+  test.describe("with motion on", () => {
+    test.use({ reducedMotion: "no-preference" });
+    test(`a question asked while cards move waits for the table at ${size.width}x${size.height}`, async ({ page }) => {
+      test.setTimeout(150_000);
+      const errors = trackPageErrors(page);
+      await open(page, layout, "target-discard", size, "flyout");
+      const [villain] = await offeredOf(page);
+      await press(page, villain!);
+      const hand = await handOf(page);
+      await waitFor(async () => hand.includes((await offeredOf(page))[0]!) || null, "the hand asked");
+      // The box of the table's own question; the popup has none.
+      await waitFor(() => stop(page, "option:held-source"), "asked on the table", 20_000);
+      await ready(page);
+      await press(page, hand[0]!);
+      expect(await picked(page)).toEqual([hand[0]]);
+      await confirm(page);
+      await waitFor(async () => !(await handOf(page)).includes(hand[0]!) || null, "the discard");
+      expect(errors).toEqual([]);
+    });
+  });
+}
+
 /** The window changes size with the cards out over the table: they are laid out again, and still wait for the button. */
 function resizedFrom(layout: Layout, size: Size, to: Size) {
   test(`enemies out over the table stay there from ${size.width}x${size.height} to ${to.width}x${to.height}`, async ({
@@ -366,6 +390,7 @@ export function deckPickTests(layout: Layout): void {
   crowdAt(layout, { width: 1024, height: 768 });
   shuffledAt(layout, { width: 1440, height: 900 });
   followedAt(layout, { width: 1440, height: 900 });
+  askedInMotionAt(layout, { width: 1440, height: 900 });
   lookAt(layout, { width: 1440, height: 900 });
   coveredAt(layout, { width: 1440, height: 900 });
   peekAt(layout, { width: 1024, height: 768 });
