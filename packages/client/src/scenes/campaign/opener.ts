@@ -19,6 +19,7 @@
  *    behind them, so the box's own cast (`CampaignStory.castIdentityIds`) stands in for the roster and the issue is
  *    numbered by its place in the story.
  */
+import { campaignVillainArt } from "../../campaign/box-art.js";
 import {
   awaitsIssuePick,
   choiceIssueNumberOf,
@@ -38,7 +39,6 @@ import {
   drawPicture,
   heroPicture,
   speechBubble,
-  villainPicture,
 } from "../../ui/campaign-chrome.js";
 import { drawCampaignPageArt } from "../../ui/campaign-pane.js";
 import {
@@ -851,8 +851,7 @@ ${view.step.credit}`
     }
     if (art.kind === "villain") {
       const nodeId = this.#nodeId();
-      const scenarioId = nodeId ?? "";
-      const picture = villainPicture(scenarioId);
+      const picture = nodeId ? campaignVillainArt(this.#reading.campaignId, nodeId) : null;
       const image = drawPicture(this, picture, rect, () => this.#draw(), { focusY: 0.3 });
       if (!image) artNote(this, rect, `Panel art: ${this.#story?.villain ?? "villain"}`);
     } else {

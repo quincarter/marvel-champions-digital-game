@@ -287,7 +287,7 @@ export function storyOfPackCampaign(campaign: PackCampaign, lang: CardLanguage =
       villain: own?.villain ?? node.label,
       blurb: own?.blurb ?? t("campaign.pack.nextIssue", { name: campaign.name }, lang),
       recap: own?.aftermath?.text ?? t("campaign.pack.recap", { title }, lang),
-      // One panel over the issue's villain picture (a pack's scenario has none; the opener draws its placeholder).
+      // One panel over the issue's villain picture (where the scenario has none, the opener draws its placeholder).
       opener: [{ art: { kind: "villain" }, caption: own?.blurb ?? title, lines: own?.briefing ? [briefing] : [] }],
       stageLines: {},
       briefing,
@@ -456,4 +456,18 @@ export function campaignDefinitionIn(
     campaignDefinitionOf(campaignId) ??
     loadedPackCampaignDefinition(loadedPacks(), campaignId)
   );
+}
+
+/** The scenario the run's issue at `nodeId` plays, or null while none is picked or the node names no scenario. */
+export function issueScenarioIdOf(definition: CampaignDefinition | null, nodeId: string | null): string | null {
+  const scenario = definition?.graph.nodes.find((node) => node.id === nodeId)?.scenario;
+  return scenario?.kind === "fixed" ? (scenario.scenarioId as string) : null;
+}
+
+/**
+ * The pack campaign the screens are showing: the one in the run last opened this session, which outlives its pack
+ * (`rememberRunPack`), else the loaded pack's. Undefined for a base box.
+ */
+export function shownPackCampaign(campaignId: string): PackCampaign | undefined {
+  return RUN_CAMPAIGNS.get(campaignId)?.campaign ?? packCampaignEntryOf(loadedPacks(), campaignId)?.campaign;
 }

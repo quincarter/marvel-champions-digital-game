@@ -5,12 +5,12 @@
  * this screen writes nothing to the run. The routed page (`mc-campaign-rewind-route`) draws what `paint` sets; the scene
  * is only its identity.
  */
+import { campaignVillainArt } from "../../../campaign/box-art.js";
 import { REWIND_EVENT, type RewindEvent } from "../../../components/rewind/rewind.types.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { pictureReady } from "../../../dom/picture-ready.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession, campaignService } from "../../../session.js";
-import { villainPicture } from "../../../ui/campaign-chrome.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import type { RewindView } from "../../../view/campaign-rewind-model.js";
 import "../../../views/rewind/mc-rewind-page/mc-rewind-page.js";
@@ -68,7 +68,8 @@ export function startRewindScreen(
       const rewound = rewoundView(service, found, data.nodeId);
       const loss = `${found.id}:${found.history.length}`;
       const fresh = data.fresh === true && !torn.has(loss);
-      const pictures = [villainPicture(data.nodeId), printedPagePicture(found.campaignId as string, data.nodeId)];
+      const campaignId = found.campaignId as string;
+      const pictures = [campaignVillainArt(campaignId, data.nodeId), printedPagePicture(campaignId, data.nodeId)];
       if (fresh) torn.add(loss);
       // The villain and the page torn: without both there is no tear.
       const tears =

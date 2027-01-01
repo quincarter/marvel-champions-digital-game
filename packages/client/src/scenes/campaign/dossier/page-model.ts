@@ -15,10 +15,9 @@ import { heroSwitchOfferOf } from "../../../campaign/hero-switch.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession } from "../../../session.js";
-import { campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
 import { campaignAccentOf } from "../../../view/campaign-accent.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
-import { CAMPAIGN_RECORDS } from "../../../campaign/campaign-service.js";
+import { campaignBoxArt, campaignVillainArt } from "../../../campaign/box-art.js";
 import { campaignDossierHero } from "../../../view/campaign-dossier-model.js";
 import type { DossierLog } from "../../../view/campaign-dossier-model.js";
 import type { RunIssueRow } from "../../../view/campaign-run-model.js";
@@ -117,7 +116,12 @@ function heroesOf(
   };
 }
 
-function issueRowOf(issue: RunIssueRow, leases: PictureLeases, marks: DossierMarks): DossierIssueRowModel {
+function issueRowOf(
+  campaignId: string,
+  issue: RunIssueRow,
+  leases: PictureLeases,
+  marks: DossierMarks,
+): DossierIssueRowModel {
   const finished = issue.status === "finished";
   const sealed = issue.status === "sealed";
   const kicker = sealed
@@ -132,7 +136,9 @@ function issueRowOf(issue: RunIssueRow, leases: PictureLeases, marks: DossierMar
     kicker,
     title: issue.title,
     result: finished ? issue.resultLine : null,
-    picture: sealed ? null : sourcePicture(leases, villainPicture(issue.nodeId), { x: 0.5, y: 0.12, centered: true }),
+    picture: sealed
+      ? null
+      : sourcePicture(leases, campaignVillainArt(campaignId, issue.nodeId), { x: 0.5, y: 0.12, centered: true }),
     grey: finished,
     mark: marks.issue(issue.nodeId),
   };
@@ -151,7 +157,10 @@ function bodyOf(state: DossierState, loaded: LoadedDossier, leases: PictureLease
     case "heroes":
       return { tab: "heroes", heroes: heroesOf(loaded, state.seatNumber, leases, marks) };
     case "issues":
-      return { tab: "issues", issues: loaded.issues.map((issue) => issueRowOf(issue, leases, marks)) };
+      return {
+        tab: "issues",
+        issues: loaded.issues.map((issue) => issueRowOf(loaded.campaignId, issue, leases, marks)),
+      };
   }
 }
 
@@ -176,7 +185,6 @@ export interface DossierPageInput {
 export function dossierPageModelOf(input: DossierPageInput): DossierPageModel {
   const { frame, state, leases, glyphs } = input;
   const loaded = state.loaded;
-  const finale = loaded ? (CAMPAIGN_RECORDS[loaded.campaignId]?.scenarioIds.at(-1) as string | undefined) : undefined;
   const heroName = loaded?.overview.seats.find((seat) => seat.seatNumber === state.seatNumber)?.heroName;
   // A read of the room's copy, or a stored online copy, edits nothing: the run is the table's.
   const readOnly = state.data.fromRoom === true || state.data.copy === true || loaded?.copy != null;
@@ -199,7 +207,7 @@ export function dossierPageModelOf(input: DossierPageInput): DossierPageModel {
     },
     art:
       loaded && appSession().settings.fadedCampaignArt
-        ? sourcePicture(leases, campaignCoverPicture(loaded.campaignId) ?? (finale ? villainPicture(finale) : null), {
+        ? sourcePicture(leases, campaignBoxArt(loaded.campaignId), {
             x: 0.5,
             y: 0.2,
           })
