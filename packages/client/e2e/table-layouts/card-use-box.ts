@@ -8,6 +8,7 @@ import {
   findText,
   focusRect,
   isSceneUp,
+  routeStops,
   settle,
   trackPageErrors,
   waitFor,
@@ -102,21 +103,29 @@ export async function swipesOntoTheBox(page: Page, layout: Layout): Promise<void
 }
 
 /**
- * From the sheet of all your cards: the sheet goes and the table asks. A heading opens it only while the villain phase
- * is docked beside a table with no room to fan a group out, so it is launched here as that heading does.
+ * From the sheet of all your cards: the sheet goes and the table asks. A heading opens it where the table has no room
+ * to fan a group out: in a small window with the log open beside it.
  */
 export async function usesACardFromTheSheet(page: Page, layout: Layout): Promise<void> {
+  await page.setViewportSize({ width: 860, height: 760 });
   await layout.keep(page);
   await openApp(page, "screen=board&unlock=all&fixture=ability-drag", { landing: "Board" });
+  const gauntlets = await inPlay(page, "01038");
   await settle(page);
-  await page.evaluate(() => {
-    type Scene = { scene: { launch(key: string, data: unknown): void } };
-    const { scene } = (window as unknown as { __mcGame: { scene: { getScene(key: string): Scene } } }).__mcGame;
-    scene.getScene("Board").scene.launch("PlaySheetOverlay", { group: "upgrade", keyed: true });
-  });
+  const debug = (read: "logTickerRect" | "logRect") =>
+    page.evaluate(
+      (name) => (window as unknown as { __mcBoardDebug: Record<string, () => Rect | null> }).__mcBoardDebug[name]!(),
+      read,
+    );
+  const click = (rect: Rect) => page.mouse.click(centre(rect).x, centre(rect).y);
+  await click(await waitFor(() => debug("logTickerRect"), "the log's ticker"));
+  await waitFor(() => debug("logRect"), "the log to open");
+  await settle(page);
+  await click(await focusRectOf(page, "playGroup:upgrade"));
   await waitFor(async () => (await isSceneUp(page, "PlaySheetOverlay")) || null, "the sheet to open");
   await settle(page);
-  await page.keyboard.press("Enter");
+  const sheet = await routeStops(page, "PlaySheetOverlay");
+  await click(sheet!.stops.find(({ key }) => key === `card:${gauntlets}`)!.rect);
   await words(page, "READ THE CARD");
   expect(await activeScenes(page)).not.toContain("PlaySheetOverlay");
   expect(await activeScenes(page)).not.toContain("InspectOverlay");

@@ -356,6 +356,16 @@ describe("a tap on a card in play with an ability to use", () => {
     expect(controller.handUseChoice()).toBeNull();
   });
 
+  test("another table layout landing takes it away, and leaves a payment alone", async () => {
+    controller.onCharacterTap(the(ROCKET_BOOTS));
+    controller.dropBoxQuestion();
+    expect(controller.handUseChoice()).toBeNull();
+    controller.onCharacterTap(the(ROCKET_BOOTS));
+    await controller.chooseHandUse(0);
+    controller.dropBoxQuestion();
+    expect(controller.selection.kind).toBe("paying");
+  });
+
   test("another card is pressed as if nothing was asked", () => {
     controller.onCharacterTap(the(ROCKET_BOOTS));
     expect(controller.tapInMode(rhino())).toBe(false);

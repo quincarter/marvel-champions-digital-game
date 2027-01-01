@@ -659,6 +659,12 @@ export class BoardController {
     if (this.#selection.seats !== appSession().store.seatChanges) this.reset();
   }
 
+  /** Another layout has just landed, maybe with no yellow box to ask these in: only some tables do (`usesCardsInBox`). */
+  dropBoxQuestion(): void {
+    const asked = this.#selection;
+    if (asked.kind === "warned" || (asked.kind === "choosingHandUse" && asked.inPlay)) this.reset();
+  }
+
   /** The warning's yes. Not in its first moment: it can stand where the button that raised it was pressed twice. */
   confirmWarning(): void {
     if (this.#selection.kind !== "warned") return;
@@ -957,9 +963,9 @@ export class BoardController {
       return;
     }
     if (this.tapInMode(focus.instanceId)) return;
-    // A card in play opens, or asks how to use it (`onCharacterTap`); so does any other
-    // card on the table (the villain, a scheme, an attachment), which is on the route to be read. A hand card is played,
-    // or asked about first when it also has an Action that works from the hand (`#offerHandUses`).
+    // A card in play opens, or asks how to use it (`onCharacterTap`); so does any other card on the table (the villain,
+    // a scheme, an attachment), which is on the route to be read. A hand card is played, or asked about first when it
+    // also has an Action that works from the hand (`#offerHandUses`).
     const inHand = this.#host.model()?.hand.some((card) => card.instanceId === focus.instanceId) ?? false;
     if (!inHand) this.onCharacterTap(focus.instanceId);
     else if (!this.#offerHandUses(focus.instanceId)) void this.playCard(focus.instanceId, { confirmFree: true });

@@ -1038,6 +1038,7 @@ export class BoardScene extends Phaser.Scene {
     // A step may have landed on the old table while the new layout's code was loading: it ends before the new one draws.
     draw: () => {
       this.#villainMotion?.stop();
+      this.#controller.dropBoxQuestion();
       this.#redrawLaidOut();
     },
     redraw: () => this.#draw(),
@@ -1210,8 +1211,6 @@ export class BoardScene extends Phaser.Scene {
       this.#pull?.destroy();
       this.#tableLayout = tableLayout;
       this.#layoutPicks = layoutPicksLanded();
-      // The next table may have no yellow box to ask it in.
-      if (this.#controller.warning()) this.#controller.reset();
       void this.#swap.to(tableLayout);
     }
     const density = appSession().settings.tableDensity;

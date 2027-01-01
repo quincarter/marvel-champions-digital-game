@@ -209,6 +209,16 @@ describe("a warning in the yellow box", () => {
     expect(stub.dispatch).not.toHaveBeenCalled();
   });
 
+  test("another table layout landing takes it away", async () => {
+    const stub = install();
+    const controller = boxed();
+    const sent = send(controller);
+    controller.dropBoxQuestion();
+    await sent;
+    expect(controller.warning()).toBeNull();
+    expect(stub.dispatch).not.toHaveBeenCalled();
+  });
+
   test("a press on a card does not answer it", () => {
     install();
     const controller = boxed();
