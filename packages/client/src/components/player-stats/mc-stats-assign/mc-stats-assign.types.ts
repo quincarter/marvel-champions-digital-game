@@ -3,6 +3,8 @@ export interface StatsAssignModel {
   readonly heading: string;
   /** What is being moved: the row's name and its number of games. */
   readonly intro: string;
+  /** The intro or the note says the choice could not be saved: it is read out as it appears. */
+  readonly failed?: boolean;
   /** The decks of the same hero to pick from; empty once one is picked. */
   readonly choices: readonly StatsAssignChoice[];
   /** The question about the picked deck, or null while picking. */

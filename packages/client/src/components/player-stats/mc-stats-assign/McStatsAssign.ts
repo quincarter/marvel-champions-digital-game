@@ -6,8 +6,8 @@ import type { McStatsAssignProps, StatsAssignModel } from "./mc-stats-assign.typ
 
 /**
  * # Stats assign
- * "These games belong to a deck" (#1827): an `mc-dialog` over Your stats, first with a button for each saved deck of the
- * same hero, then with the question about the one picked. It only says what was pressed; the screen moves the games.
+ * "These games belong to a deck" (#1827): an `mc-dialog` over Your stats, first with a button for each saved deck of
+ * the same hero, then with the question about the one picked. It only says what was pressed; the screen moves the games.
  * Focus stops: `assign-to:<deckKey>`, `assign:confirm`, `assign:back`, `assign:cancel`.
  *
  * @element mc-stats-assign
@@ -59,11 +59,17 @@ export class McStatsAssign extends LitElement implements McStatsAssignProps {
       }}
     >
       <div class="content">
-        <p>${model.intro}</p>
+        ${model.failed && !confirm ? html`<p role="alert">${model.intro}</p>` : html`<p>${model.intro}</p>`}
         ${
           confirm
             ? html`<p>${confirm.text}</p>
-                ${confirm.note ? html`<p class="note">${confirm.note}</p>` : nothing}`
+                ${
+                  !confirm.note
+                    ? nothing
+                    : model.failed
+                      ? html`<p class="note" role="alert">${confirm.note}</p>`
+                      : html`<p class="note">${confirm.note}</p>`
+                }`
             : repeat(
                 model.choices,
                 (choice) => choice.deckKey,

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import "@mc/ui";
 import "../mc-stats-assign.js";
 import type { StatsEventDetail } from "../../shared/stats-events.types.js";
+import type { McStatsAssign } from "../McStatsAssign.js";
 import type { StatsAssignModel } from "../mc-stats-assign.types.js";
 
 const picking: StatsAssignModel = {
@@ -57,4 +58,20 @@ describe("mc-stats-assign", () => {
     t.press("assign:confirm");
     expect(t.said).toEqual([{ type: "assign", deckKey: "loose:a:" }, { type: "assign-confirm" }]);
   });
+});
+
+test("a choice that could not be saved or undone is read out (#1827)", async () => {
+  const element = document.createElement("mc-stats-assign") as McStatsAssign;
+  const base = { heading: "h", intro: "moved", choices: [], cancel: "Close" };
+  const confirm = { text: "Count?", note: "Not saved.", label: "Yes", back: "Back", from: "loose:a:" };
+  document.body.append(element);
+  const alert = async (model: McStatsAssign["model"]): Promise<string | undefined> => {
+    element.model = model;
+    await element.updateComplete;
+    return element.renderRoot.querySelector('[role="alert"]')?.textContent?.trim();
+  };
+  expect(await alert({ ...base, confirm })).toBeUndefined();
+  expect(await alert({ ...base, failed: true, confirm })).toBe("Not saved.");
+  expect(await alert({ ...base, failed: true, confirm: null })).toBe("moved");
+  element.remove();
 });

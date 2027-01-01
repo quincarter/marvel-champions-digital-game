@@ -153,6 +153,7 @@ export function assignModelOf(
     return {
       heading: t("stats.assign", undefined, lang),
       intro: t("stats.unassign.failed", undefined, lang),
+      failed: true,
       choices: [],
       confirm: null,
       cancel: t("stats.assign.close", undefined, lang),
@@ -196,6 +197,7 @@ export function assignModelOf(
   return {
     heading: t("stats.assign", undefined, lang),
     intro: tPlural("stats.assign.intro", games, { name: view.name }, lang),
+    ...(state.failed ? { failed: true } : {}),
     choices: picked ? [] : targets.map((deck) => ({ deckKey: keyOf(deck), label: labelOf(deck) })),
     confirm: picked
       ? {

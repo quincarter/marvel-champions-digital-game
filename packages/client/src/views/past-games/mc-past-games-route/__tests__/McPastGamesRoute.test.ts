@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   loaded: 0,
   /** The flow's `refreshNames()` calls, and who hears the packs change. */
   renamed: 0,
+  languages: new Set<() => void>(),
   packs: new Set<() => void>(),
   /** Who hears the stats backfill. */
   backfill: new Set<(progress: { running: boolean; written: number }) => void>(),
@@ -95,7 +96,10 @@ vi.mock("../../../../packs/pack-registry.js", () => ({
 }));
 vi.mock("../../../../art/pack-art.js", () => ({ refreshPackArt: () => undefined }));
 vi.mock("../../../../language-change.js", () => ({
-  onLanguageChange: () => () => undefined,
+  onLanguageChange: (listener: () => void) => {
+    h.languages.add(listener);
+    return () => h.languages.delete(listener);
+  },
   onArtChange: () => () => undefined,
 }));
 vi.mock("../../../../platform/input-device.js", () => ({ inputDevice: () => ({ mode: "pointer" }) }));
@@ -122,6 +126,7 @@ afterEach(() => {
   h.loaded = 0;
   h.renamed = 0;
   h.packs.clear();
+  h.languages.clear();
 });
 
 const { McPastGamesRoute } = await import("../McPastGamesRoute.js");
@@ -211,6 +216,17 @@ describe("McPastGamesRoute", () => {
     emitSyncApplied();
     expect(h.renamed).toBe(2);
     expect(h.packs.size).toBe(0);
+  });
+
+  it("reads those names again on a language change, once its card tables are in", async () => {
+    const route = new McPastGamesRoute();
+    document.body.append(route);
+    h.waiting.shift()!({ scene, data: {} });
+    await flush();
+    expect(h.renamed).toBe(0);
+    h.languages.forEach((listener) => listener());
+    expect(h.renamed).toBe(0);
+    await vi.waitFor(() => expect(h.renamed).toBe(1));
   });
 
   it("a read of the saves finishing while the page is up draws them", async () => {

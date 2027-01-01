@@ -209,7 +209,7 @@ export interface DeckView {
   readonly name: string;
   readonly identityCardId: string;
   readonly heroName: string;
-  /** The aspects in the newest game that used the deck. */
+  /** The deck's aspects as its newest own game chose them (`deckAspectsOfSeat`), not every aspect among its cards. */
   readonly aspects: readonly string[];
   readonly games: number;
   readonly wins: number;
@@ -473,6 +473,7 @@ function seatsOf(meta: SaveMeta, names: StatsNames): SeatFacts[] {
       {
         identityCardId: player.identityCardId,
         aspects: player.aspects ?? [],
+        ...chosenAspects(meta, index),
         summary: null,
         list: listOf(player),
         ...deckOfSeat(meta, index, player.identityCardId, player.aspects ?? [], own),

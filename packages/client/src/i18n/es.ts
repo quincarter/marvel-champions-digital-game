@@ -355,7 +355,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "stats.unassign.failed": "Este dispositivo no pudo deshacer la elección.",
   "stats.deckRow.games_one": "{count} partida",
   "stats.deckRow.games_other": "{count} partidas",
-  "stats.deckRow.won": "{share} ganadas",
+  "stats.deckRow.won": "{share} de victorias",
   "stats.deckRow.cardIn_one": "En {games} de {count} partida",
   "stats.deckRow.cardIn_other": "En {games} de {count} partidas",
   "stats.deckRow.cardDrawn": "robada {times}×",

@@ -649,3 +649,31 @@ describe("PlayerStatsFlow: decks read before the startup packs were in (#1827)",
     expect(read).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("PlayerStatsFlow: a move under a filter (#1827)", () => {
+  const saved = [{ id: "d1", name: "Tempo", identityCardId: "01001a", aspects: [], source: { kind: "userBuilt" } }];
+  const decks = Object.assign(new Map(saved.map((d) => [`custom:${d.id}`, d])), { saved }) as unknown as StatsDecks;
+  const loose = { id: "loose:01001a:", name: "Loose", identityCardId: "01001a", aspects: [], allGames: 2 };
+
+  it.each([
+    [["row:deck:custom:d1", "tab:decks"], "row:deck:custom:d1"],
+    [["tab:decks"], "tab:decks"],
+  ])("puts the ring on a stop that is there (%j)", async (there, wanted) => {
+    const s = setup({}, there, async () => decks, { assign: () => true });
+    s.keys();
+    void s.flow.load();
+    s.reads[0]!.resolve(stats({ decks: [{ ...loose, assigned: [] }] as never }));
+    await flush();
+    s.flow.heard({ type: "assign", deckKey: loose.id });
+    s.flow.heard({ type: "assign-pick", deckKey: "custom:d1" });
+    s.flow.heard({ type: "assign-confirm" });
+    s.reads[1]!.resolve(stats());
+    await flush();
+    // The question's own focus moves are drawn too.
+    for (let i = 0; i < 3; i++) {
+      s.drawn();
+      await flush();
+    }
+    expect(s.focusKey).toHaveBeenLastCalledWith(wanted);
+  });
+});

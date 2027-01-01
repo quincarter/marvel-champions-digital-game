@@ -191,15 +191,19 @@ export class McPastGamesRoute extends SignalWatcher(McRoutePage) {
     camera.on("camerafadeoutstart", fadeOut);
     visit.add(() => camera.off("camerafadeoutstart", fadeOut));
     // The card that won is named in the card language, from tables read on first use (nothing to read in English).
-    const names = (): void => {
+    const names = (loaded: () => void = changed): void => {
       const lang = artLanguageNow();
-      visit.then(Promise.all([loadCardNames(lang), loadCardText(lang)]), changed);
+      visit.then(Promise.all([loadCardNames(lang), loadCardText(lang)]), loaded);
     };
     names();
     visit.add(
       onLanguageChange(() => {
         changed();
-        names();
+        // A moved game's unnamed deck is named by its hero and aspect, in the new language once its tables are in.
+        names(() => {
+          changed();
+          void flow.refreshNames();
+        });
       }),
     );
     // A pack's pictures are read from the store after the packs load: draw again when they land.

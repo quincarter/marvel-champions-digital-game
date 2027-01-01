@@ -191,3 +191,11 @@ describe("a deck row's buttons (#1827)", () => {
     expect(assignModelOf({ from: row().id, to: "custom:gone" }, stats, decks, "en")).toBeNull();
   });
 });
+
+test("the question's model says when the choice could not be saved or undone (#1827)", () => {
+  const stats = { decks: [row()], recordGames: { [row().id]: 5 } } as unknown as PlayerStats;
+  const ask = (state: Parameters<typeof assignModelOf>[0]) => assignModelOf(state, stats, decks, "en", {})!.failed;
+  expect(ask({ from: row().id, to: "custom:brawl" })).toBeUndefined();
+  expect(ask({ from: row().id, to: "custom:brawl", failed: true })).toBe(true);
+  expect(ask({ from: row().id, to: null, undoFailed: true })).toBe(true);
+});

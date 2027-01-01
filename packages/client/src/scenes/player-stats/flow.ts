@@ -528,7 +528,8 @@ export class PlayerStatsFlow {
     }
     this.#assign = null;
     this.#changed();
-    await this.#readThenShow(`unassign:${state.from}`);
+    // As for an undo: a filter can leave the moved row off the list.
+    await this.#readThenShow(`unassign:${state.from}`, `row:deck:${state.to}`, "tab:decks");
   }
 
   async #unassign(from: string): Promise<void> {

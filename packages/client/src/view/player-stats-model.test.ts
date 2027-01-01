@@ -1215,7 +1215,7 @@ describe("games moved to a deck (#1827)", () => {
 
   test("the row's line and its cards' captions are in the language asked for", () => {
     const [row] = playerStatsOf([campaign(), campaign()], NAMES, {}, "es").decks;
-    expect(row!.detail).toContain("2 partidas · 100\u00a0% ganadas");
+    expect(row!.detail).toContain("2 partidas · 100\u00a0% de victorias");
     expect(row!.cards[0]!.detail).toMatch(/^En \d de 2 partidas/);
     const [english] = playerStatsOf([campaign(), campaign()], NAMES).decks;
     expect(english!.detail).toContain("2 games · 100% won");
@@ -1355,4 +1355,10 @@ describe("playerStatsOf: the key of games with no deck (#1827)", () => {
     const [view] = playerStatsOf([save], names, {}, "en", { "starter:spidey-justice": "custom:d2" }).decks;
     expect(view!.assigned[0]!.name).toBe("Spider-Man starter");
   });
+});
+
+test("a game with no summary takes its deck's aspects from its cards where none were recorded (#1827)", () => {
+  const config = { ...CONFIG, players: [{ identityCardId: "spidey", deck: ["01060"], deckId: "d9" }] } as never;
+  const [view] = playerStatsOf([meta({ config })], NAMES).decks;
+  expect(view!.aspects).toEqual(["justice"]);
 });
