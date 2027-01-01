@@ -1803,6 +1803,8 @@ function nestedLists(effect: EffectSpec): (readonly EffectSpec[])[] {
     case "repeatWhile":
     case "repeatTimes":
     case "forEachCard":
+    case "forEachCardPass":
+    case "then":
       return [effect.effects];
     case "enemyScheme":
       return effect.wouldPlaceThreat ? [effect.wouldPlaceThreat] : [];

@@ -99,12 +99,23 @@ const whenHealed = (id: string, effect: EffectSpec) => {
 };
 const MORE = whenHealed("more", { kind: "increaseAmount", amount: n(2) });
 const STOP = whenHealed("stop", { kind: "cancelTriggeringEvent" });
+/** "Forced Interrupt: When a character would be healed, heal 1 damage from your identity. (Limit once per round.)" */
+const DRAIN = (() => {
+  const use = stubAbility("drain.interrupt", {
+    trigger: { kind: "interrupt", forced: true, on: { on: "healDamage" } },
+    limit: { count: 1, period: "round" },
+    effects: [{ kind: "heal", target: HERO, amount: n(1) }],
+  });
+  return { use, card: stubSupport({ id: "drain", cost: 0, abilities: [use.ref] }) };
+})();
 const LEAVE = whenHealed("leave", {
   kind: "discardFromPlay",
   target: { kind: "each", query: { categories: ["ally"] } },
 });
 const EAR = stubSupport({ id: "ear", cost: 0, abilities: [HEAR_HEAL.ref, HEAR_DAMAGE.ref] });
 const BUDDY = stubAlly({ id: "buddy", cost: 0, atk: 1, thw: 1, hp: 2 });
+
+const PARTNER = stubAlly({ id: "partner", cost: 0, atk: 1, thw: 1, hp: 2 });
 
 const draw: EffectSpec = { kind: "draw", player: you, amount: n(1) };
 /** "Draw 1 card. Move 2 damage from your identity to the villain. Then, place 1 counter here." */
@@ -196,28 +207,40 @@ const PAID_BY_EFFECT = costed("paidbyeffect", { costEffects: 1 }, [
 const PAID_BY_EXHAUST = costed("paidbyexhaust", { cost: { exhaustSelf: true } }, [move(HERO, VILLAIN, 1)]);
 /** "Spend 1 resource → move 1 damage from your identity to the villain", and an event that costs 1 to do the same. */
 const PAID_IN_RESOURCES = costed("paidinresources", { cost: { resources: 1 } }, [move(HERO, VILLAIN, 1)]);
-const COSTS_ONE = (() => {
-  const use = stubAbility("costsone.action", { trigger: { kind: "action" }, effects: [move(HERO, VILLAIN, 1)] });
-  return { use, card: stubEvent({ id: "costsone", cost: 1, abilities: [use.ref] }) };
-})();
-/** "Resource: Take 1 damage → generate a [wild] resource" (the shape of Grim Resolve, 43010), and one that only exhausts. */
-const resource = (id: string, cost: AbilityDefinition["cost"]) => {
-  const use = stubAbility(`${id}.resource`, {
+const costing = (id: string, cost: number) => {
+  const use = stubAbility(`${id}.action`, { trigger: { kind: "action" }, effects: [move(HERO, VILLAIN, 1)] });
+  return { use, card: stubEvent({ id, cost, abilities: [use.ref] }) };
+};
+const COSTS_ONE = costing("costsone", 1);
+const COSTS_NOTHING = costing("costsnothing", 0);
+/** "Resource: Take 1 damage → generate a [wild] resource" (the shape of Grim Resolve, 43010). */
+const GRIM = (() => {
+  const use = stubAbility("grim.resource", {
     trigger: { kind: "resource" },
-    ...(cost ? { cost } : {}),
+    cost: { damageSelf: 1 },
     generates: 1,
     effects: [],
   });
-  return { use, card: stubSupport({ id, cost: 0, abilities: [use.ref] }) };
-};
-const GRIM = resource("grim", { damageSelf: 1 });
-const PLAIN_RESOURCE = resource("plainresource", { exhaustSelf: true });
+  return { use, card: stubSupport({ id: "grim", cost: 0, abilities: [use.ref] }) };
+})();
+/** "Move 2 damage from your identity to the villain → draw 1 card", and the same as one option of two. */
+const PAID_BY_MOVE = costed("paidbymove", { costEffects: 1 }, [move(HERO, VILLAIN, 2), draw]);
+const MOVE_OR_DRAW = card("moveordraw", [
+  {
+    kind: "chooseOne",
+    chooser: you,
+    options: [
+      { label: "Move", costEffects: 1, effects: [move(HERO, VILLAIN, 2), draw] },
+      { label: "Draw", effects: [draw] },
+    ],
+  },
+]);
 /** "Exhaust an ally → move 1 damage from that ally to the villain." */
-const EXHAUST_ALLY = costed(
-  "exhaustally",
-  { cost: { exhaustCards: { slot: "a", query: { categories: ["ally"], controller: "you" }, min: 1, max: 1 } } },
-  [move(slot("a"), VILLAIN, 1)],
-);
+const exhaustAlly = {
+  cost: { exhaustCards: { slot: "a", query: { categories: ["ally"], controller: "you" }, min: 1, max: 1 } },
+} as const;
+const EXHAUST_ALLY = costed("exhaustally", exhaustAlly, [move(slot("a"), VILLAIN, 1)]);
+const EXHAUST_AND_DRAW = costed("exhaustanddraw", exhaustAlly, [move(slot("a"), VILLAIN, 1), draw]);
 /** "Move 2 damage from your identity to the villain", twice, then what the second one reports. */
 const GIVE_TWICE = card("givetwice", [
   move(HERO, VILLAIN, 2),
@@ -293,15 +316,19 @@ const SUPPORTS = [
   PAID_BY_EXHAUST,
   PAID_IN_RESOURCES,
   COSTS_ONE,
+  COSTS_NOTHING,
   GRIM,
-  PLAIN_RESOURCE,
+  PAID_BY_MOVE,
+  MOVE_OR_DRAW,
+  DRAIN,
   EXHAUST_ALLY,
+  EXHAUST_AND_DRAW,
   GIVE_TWICE,
   GIVE_TWICE_ONLY,
   PLAY_FIRST,
   ARRIVAL,
 ];
-const CARDS = [...SUPPORTS.map((entry) => entry.card), EAR, SEER, BUDDY];
+const CARDS = [...SUPPORTS.map((entry) => entry.card), EAR, SEER, BUDDY, PARTNER];
 const deps = depsOf(...SUPPORTS.map((entry) => entry.use), HEAR_HEAL, HEAR_DAMAGE, SEE_VILLAIN);
 
 const change = (state: GameState, id: InstanceId, patch: object): GameState => ({
@@ -470,6 +497,7 @@ describe("moveDamage before a 'then' (RRG 1.8 p. 44)", () => {
     ["a source that cannot be healed", 3, [NO_HEAL.card], [3, 0]],
     ["a target that cannot take damage", 3, [NO_DAMAGE.card], [3, 0]],
     ["the heal cancelled", 3, [STOP.card], [3, 0]],
+    ["the heal left with less to take", 2, [DRAIN.card], [0, 1]],
   ] as const)("%s: it is skipped", (_why, damaged, others, left) => {
     expect(thens(damaged, ...others)).toEqual({ then: 0, causes: ["moveNotCompleted"], damage: left });
   });
@@ -585,9 +613,7 @@ describe("moveDamage with no valid source or destination is not made", () => {
     refused(state, ids[0]!, PAID_BY_EXHAUST.use);
   });
 
-  it("a cost in resources: judged early unless a resource ability in play could damage the source", () => {
-    const calm = table(0, PAID_IN_RESOURCES.card, PLAIN_RESOURCE.card);
-    refused(calm.state, calm.ids[0]!, PAID_IN_RESOURCES.use);
+  it("a cost in resources, the played card's own included, leaves the move open: what pays may damage the source", () => {
     const { state, ids } = table(0, PAID_IN_RESOURCES.card, GRIM.card);
     expect(offered(state, ids[0]!)).toBe(true);
     const pay: Command = {
@@ -596,16 +622,42 @@ describe("moveDamage with no valid source or destination is not made", () => {
     };
     const after = driveSession(startSession(state), deps, [pay]).session.state;
     expect([damage(after, hero(after)), damage(after, villain(after))]).toEqual([0, 1]);
+    const playable = (event: { readonly card: { readonly id: (typeof EAR)["id"] } }) => {
+      const given = giveCard(table(0).state, P1, event.card.id);
+      const actions = legalActions(given.state, P1, deps);
+      if (actions.kind !== "turn") throw new Error("not P1's turn");
+      return actions.legal.some((a) => a.action.kind === "playCard" && a.action.instanceId === given.id);
+    };
+    expect([playable(COSTS_ONE), playable(COSTS_NOTHING)]).toEqual([true, false]);
   });
 
-  it("the played card's own cost counts too", () => {
-    const playable = (...others: readonly { readonly id: (typeof EAR)["id"] }[]) => {
-      const { state, id } = giveCard(table(0, ...others).state, P1, COSTS_ONE.card.id);
-      const actions = legalActions(state, P1, deps);
-      if (actions.kind !== "turn") throw new Error("not P1's turn");
-      return actions.legal.some((a) => a.action.kind === "playCard" && a.action.instanceId === id);
-    };
-    expect([playable(PLAIN_RESOURCE.card), playable(GRIM.card)]).toEqual([false, true]);
+  it("a move written as the cost must be one that can be made in full (RRG 1.8 'Cost', p. 13)", () => {
+    for (const held of [0, 1]) {
+      const { state, ids } = table(held, PAID_BY_MOVE.card);
+      refused(state, ids[0]!, PAID_BY_MOVE.use);
+      const choice = table(held, MOVE_OR_DRAW.card);
+      const { events } = run(choice.state, choice.ids[0]!, MOVE_OR_DRAW.use);
+      expect(events).toContainEqual(expect.objectContaining({ type: "optionChosen", label: "Draw" }));
+    }
+    const { state, ids } = table(2, PAID_BY_MOVE.card);
+    const hand = mustPlayer(state, P1).hand.length;
+    const after = run(state, ids[0]!, PAID_BY_MOVE.use).state;
+    expect([damage(after, hero(after)), damage(after, villain(after))]).toEqual([0, 2]);
+    expect(mustPlayer(after, P1).hand).toHaveLength(hand + 1);
+  });
+
+  it("a cost's pick takes only who can pay it, and of those only who the move can be made from", () => {
+    const { state, ids } = table(2, EXHAUST_ALLY.card, BUDDY, PARTNER);
+    const spent = change(state, ids[1]!, { damage: 1, exhausted: true });
+    refused(spent, ids[0]!, EXHAUST_ALLY.use);
+    const ready = change(state, ids[1]!, { damage: 1 });
+    const picking = (ally: InstanceId): Command =>
+      ({ ...using(ids[0]!, EXHAUST_ALLY.use), costChoices: { a: [ally] } }) as Command;
+    expect(applyCommand(ready, picking(ids[2]!), deps).ok).toBe(false);
+    expect(applyCommand(ready, picking(ids[1]!), deps).ok).toBe(true);
+    // With a part of its own, the ability can be paid for with an ally the damage cannot leave.
+    const other = table(2, EXHAUST_AND_DRAW.card, BUDDY, PARTNER);
+    expect(offered(change(other.state, other.ids[1]!, { damage: 1, exhausted: true }), other.ids[0]!)).toBe(true);
   });
 
   it("a source picked as the cost is judged by who can be picked", () => {

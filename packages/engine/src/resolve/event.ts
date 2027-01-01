@@ -193,6 +193,7 @@ import { answeredByNoResponse, candidatesFor, eachTimeEffectsFor, hasCandidates,
 import { openHeldSentenceResponses, sentenceHoldsResponses, sentenceWindowConditions } from "./sentence-hold.js";
 import { noteUnoffered, pushWindow } from "./window.js";
 import { countAttackDuringReveal, holdingReveal, holdRetaliateForReveal, retaliateDamage } from "./reveal-hold.js";
+import { noteMovedThreatLeft, settleMovedThreat } from "./moved-threat.js";
 import { markPreThenUnresolved } from "./then.js";
 import { mainSchemePlayAreaOf } from "../per-player-main-schemes.js";
 import {
@@ -1117,16 +1118,15 @@ function openJoinedResponses(ctx: Ctx, frame: Frame<"event">): boolean {
 function reportResults(ctx: Ctx, frame: Frame<"event">, happened: boolean): void {
   if (!frame.reportTo) return;
   const { frameId, gatesThen } = frame.reportTo;
-  if (!happened && gatesThen) {
+  // A removal gates a "then" only when it is a move's, which is made in full when all its threat left its scheme.
+  if (frame.event.kind === "removeThreat" && gatesThen) {
+    if (!settleMovedThreat(ctx, frame.event.movePlacementFrameId))
+      markPreThenUnresolved(ctx, frameId, "moveNotCompleted", frame.event.schemeInstanceId);
+  } else if (!happened && gatesThen) {
     const about = "enemyInstanceId" in frame.event ? (frame.event.enemyInstanceId ?? undefined) : undefined;
-    // An attack gates a "then" only when it moves its damage (`attack.movesDamage`), a removal only when it is a move's.
+    // An attack gates a "then" only when it moves its damage (`attack.movesDamage`).
     const notMade = frame.cancelled ? "attackCancelled" : "attackNotMade";
-    const cause =
-      frame.event.kind === "attack"
-        ? notMade
-        : frame.event.kind === "removeThreat"
-          ? "moveNotCompleted"
-          : "activationDidNotHappen";
+    const cause = frame.event.kind === "attack" ? notMade : "activationDidNotHappen";
     markPreThenUnresolved(ctx, frameId, cause, about);
   }
   // Each place it writes results, once (`ReportTarget.alsoReportTo`: a redirect binding its own damage result also
@@ -3119,8 +3119,10 @@ function applyRemoveThreat(ctx: Ctx, event: Extract<TriggerEvent, { kind: "remov
       { overkill: false, piercing: false },
       { sourceInstanceId: event.sourceInstanceId, fromAttack: false },
     )
-  )
+  ) {
+    noteMovedThreatLeft(ctx, event.movePlacementFrameId, event.amount);
     return;
+  }
   if (event.remoteHit) reportRemoteHit(ctx, event.remoteHit, event.schemeInstanceId, "thwart");
   const scheme = getInstance(ctx.state, event.schemeInstanceId);
   if (!scheme) return;
@@ -3157,6 +3159,7 @@ function applyRemoveThreat(ctx: Ctx, event: Extract<TriggerEvent, { kind: "remov
     recordKeywordsIgnored(ctx, event.parentFrameId, ignored);
   }
   updateInstance(ctx, event.schemeInstanceId, (i) => ({ ...i, threat: i.threat - removed }));
+  noteMovedThreatLeft(ctx, event.movePlacementFrameId, removed);
   emit(ctx, {
     type: "threatRemoved",
     schemeInstanceId: event.schemeInstanceId,

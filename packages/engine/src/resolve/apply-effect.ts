@@ -272,6 +272,7 @@ import { namesYou } from "./you-perform.js";
 import { sentenceHoldsResponses } from "./sentence-hold.js";
 import { canMoveDamageTo, readsDeck, replacesStatusOn } from "./target-validity.js";
 import { isUnpreventableDamage } from "./unpreventable.js";
+import { awaitingMovedThreat, placeLessMovedThreat } from "./moved-threat.js";
 import { markPreThenUnresolved, UNRESOLVED_VAR } from "./then.js";
 import { heldRefKind } from "./targeted.js";
 import { heard } from "./triggers.js";
@@ -656,14 +657,7 @@ export const abilityIdOf = (made: { readonly abilityId?: AbilityId | undefined }
 function redirectMovedThreat(ctx: Ctx, frame: Frame<"effects">, placed: number): void {
   const removal = frame.event;
   if (removal?.kind !== "removeThreat" || !removal.movePlacementFrameId || placed <= 0) return;
-  const placement = findFrame(ctx.state, removal.movePlacementFrameId);
-  if (placement?.kind !== "event" || placement.event.kind !== "placeThreat" || placement.cancelled) return;
-  const left = Math.max(0, placement.event.amount - placed);
-  setFrame(ctx, {
-    ...placement,
-    event: { ...placement.event, amount: left },
-    ...(left === 0 ? { cancelled: true } : {}),
-  });
+  placeLessMovedThreat(ctx, removal.movePlacementFrameId, placed);
 }
 
 /**
@@ -987,6 +981,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           amount: base + bonus,
           sourceInstanceId: replaced ? replaced.sourceInstanceId : frame.selfInstanceId,
           ...(replaced?.parentFrameId ? { parentFrameId: replaced.parentFrameId } : {}),
+          // …and for the same move (`moveThreat`), whose placement then places what this takes.
+          ...(replaced?.movePlacementFrameId ? { movePlacementFrameId: replaced.movePlacementFrameId } : {}),
           playerId: by === undefined ? threatRemoverOf(ctx, frame) : by,
           ...(effect.ignoreCrisis ? { ignoreCrisis: true } : {}),
           ...(by === null ? { noPlayer: true } : {}),
@@ -3689,6 +3685,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         ctx,
         { kind: "placeThreat", schemeInstanceId: to, amount, sourceInstanceId: frame.selfInstanceId },
         reportTo(effect.bind),
+        awaitingMovedThreat(amount),
       );
       pushFrames(ctx, [
         eventFrame(
@@ -3702,7 +3699,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
             movePlacementFrameId: placement.frameId,
             ...abilityIdOf(frame),
           },
-          // Cancelled, it leaves the move unmade: a later "then" is skipped ("'Then'", p. 44).
+          // What it does not take is not placed, and a later "then" is skipped (`settleMovedThreat`).
           { frameId: frame.frameId, prefix: null, gatesThen: true },
         ),
         placement,
@@ -3762,11 +3759,10 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         const moved = Math.min(frame.vars[`${MOVING_DAMAGE}.amount`] ?? 0, most);
         report(moved);
         const inPlay = cardsInPlay(ctx.state);
-        // RRG 1.8 "'Then'" (p. 44): a heal blocked or cancelled, or a destination gone, is a move not fully made.
-        if (moved <= 0 || !waiting.some((id) => inPlay.includes(id))) {
-          markPreThenUnresolved(ctx, frame.frameId, "moveNotCompleted", waiting[0]);
-          return;
-        }
+        // RRG 1.8 "'Then'" (p. 44): a heal blocked, cancelled or short, or a destination gone, is a move not fully made.
+        const gone = !waiting.some((id) => inPlay.includes(id));
+        if (moved < most || gone) markPreThenUnresolved(ctx, frame.frameId, "moveNotCompleted", waiting[0]);
+        if (moved <= 0 || gone) return;
         applyEffect(
           ctx,
           {

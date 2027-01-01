@@ -64,6 +64,26 @@ const HELD = stubAbility("hold.forced-interrupt", {
   trigger: { kind: "interrupt", forced: true, on: { on: "removeThreat" } },
   effects: [{ kind: "cancelTriggeringEvent" }],
 });
+/** "Forced Interrupt: When Then would remove threat", first remove 3 from that scheme, or remove it from Side instead. */
+const byThen = { on: "removeThreat", sourceIs: { name: "then" } } as const;
+const SAPS = stubAbility("sap.forced-interrupt", {
+  trigger: { kind: "interrupt", forced: true, on: byThen },
+  effects: [{ kind: "removeThreat", target: MAIN, amount: n(3) }],
+});
+const SWAPS = stubAbility("swap.forced-interrupt", {
+  trigger: {
+    kind: "interrupt",
+    forced: true,
+    on: { ...byThen, targetIs: { categories: ["mainScheme"] } },
+    would: true,
+  },
+  effects: [
+    {
+      kind: "replaceTriggeringEvent",
+      with: [{ kind: "removeThreat", target: { kind: "each", query: { name: "side" } }, amount: n(4) }],
+    },
+  ],
+});
 /** Beat Cop's shape: "Action: Move 1 threat from a scheme to here." */
 const BEAT = action("beat.action", {
   effects: [aScheme, { kind: "moveThreat", from: chosen, to: SELF, amount: n(1) }],
@@ -94,6 +114,8 @@ const BEAT_CARD = stubSupport({ id: "beat", cost: 0, abilities: [BEAT.ref] });
 const RANGER = stubAlly({ id: "ranger", cost: 0, atk: 1, thw: 1, hp: 3, abilities: [RANGE.ref, RANGE_IGNORES.ref] });
 const LOCK = stubSupport({ id: "lock", cost: 0, abilities: [LOCKED.ref] });
 const HOLD = stubSupport({ id: "hold", cost: 0, abilities: [HELD.ref] });
+const SAP = stubSupport({ id: "sap", cost: 0, abilities: [SAPS.ref] });
+const SWAP = stubSupport({ id: "swap", cost: 0, abilities: [SWAPS.ref] });
 const MAIN_SCHEME = stubMainScheme({
   id: "long-scheme",
   stages: [{ startingThreat: flat(0), targetThreat: flat(200), acceleration: flat(0) }],
@@ -102,7 +124,7 @@ const SIDE = stubSideScheme({ id: "side", startingThreat: 0, boostIcons: 0 });
 const CRISIS = stubSideScheme({ id: "crisis-side", startingThreat: 0, icons: ["crisis"], boostIcons: 0 });
 const BTTF = stubSideScheme({ id: "bttf", startingThreat: 0, boostIcons: 0, abilities: [BOUND.ref] });
 
-const deps: EngineDeps = depsOf(LEAP, THEN, BEAT, RANGE, RANGE_IGNORES, LOCKED, BOUND, HELD);
+const deps: EngineDeps = depsOf(LEAP, THEN, BEAT, RANGE, RANGE_IGNORES, LOCKED, BOUND, HELD, SAPS, SWAPS);
 
 interface Table {
   readonly state: GameState;
@@ -111,11 +133,11 @@ interface Table {
 /** P1's first turn, the main scheme holding `mainThreat`. */
 function table(mainThreat: number, players: 1 | 2 = 1): Table {
   const base = gameAtFirstTurn({
-    cards: [LEAP_CARD, THEN_CARD, BEAT_CARD, RANGER, LOCK, HOLD, SIDE, CRISIS, BTTF],
+    cards: [LEAP_CARD, THEN_CARD, BEAT_CARD, RANGER, LOCK, HOLD, SAP, SWAP, SIDE, CRISIS, BTTF],
     deps,
     mainScheme: MAIN_SCHEME,
     encounter: [SIDE.id, CRISIS.id, BTTF.id, ...copiesOf("treachery" as typeof SIDE.id, 20)],
-    deck: [LEAP_CARD.id, THEN_CARD.id, BEAT_CARD.id, RANGER.id, LOCK.id, HOLD.id],
+    deck: [LEAP_CARD.id, THEN_CARD.id, BEAT_CARD.id, RANGER.id, LOCK.id, HOLD.id, SAP.id, SWAP.id],
     players,
   });
   const main = base.mainScheme.instanceId;
@@ -195,11 +217,19 @@ describe("a named source: 'move 4 threat from the main scheme to here'", () => {
     expect([counters(6), counters(3)]).toEqual([1, 0]);
   });
 
-  it("nor when the removal is cancelled in its window", () => {
+  it("only threat that left the scheme is placed (RRG 1.8 'Move', p. 30), and short of 4 the 'then' is skipped", () => {
     const at = table(6);
-    const card = inPlay(inPlay(at.state, HOLD).state, THEN_CARD);
-    const after = used(card.state, card.id, THEN).state;
-    expect([threat(after, at.main), mustInstance(after, card.id).counters["then"] ?? 0]).toEqual([6, 0]);
+    const side = scheme(at.state, SIDE, 5);
+    const moved = (interrupt: { readonly id: typeof SIDE.id }) => {
+      const card = inPlay(inPlay(side.state, interrupt).state, THEN_CARD);
+      const after = used(card.state, card.id, THEN).state;
+      const then = mustInstance(after, card.id).counters["then"] ?? 0;
+      return [threat(after, at.main), threat(after, side.id), threat(after, card.id), then];
+    };
+    expect(moved(HOLD)).toEqual([6, 5, 0, 0]);
+    expect(moved(SAP)).toEqual([0, 5, 3, 0]);
+    // Removed from another scheme instead (Traffic Jam, 60189): that threat is still the move's.
+    expect(moved(SWAP)).toEqual([6, 1, 4, 1]);
   });
 
   it("under a crisis icon it is not listed, says why, and its command is refused with nothing spent", () => {

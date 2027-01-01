@@ -3,7 +3,7 @@
 import type { EffectSpec } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import { exhaustCardsCost, heroAction } from "./abilities.js";
-import { attack, chooseTarget, dealDamage, draw, ifThen, moveDamage } from "./effects.js";
+import { andThen, attack, chooseTarget, dealDamage, draw, ifThen, moveDamage } from "./effects.js";
 import { validateDefinition } from "./validate.js";
 import {
   chosen,
@@ -39,6 +39,10 @@ describe("moveDamage", () => {
 
   it("refuses a move from a character to itself (RRG 1.8 'Move', p. 30)", () => {
     expect(validateDefinition(heroAction(moveDamage(self, self, { amount: 1 })))).toEqual([
+      "moveDamage: the damage is moved from a character to that same character",
+    ]);
+    // After a "then" too.
+    expect(validateDefinition(heroAction(draw(1), andThen(moveDamage(self, self, { amount: 1 }))))).toEqual([
       "moveDamage: the damage is moved from a character to that same character",
     ]);
   });

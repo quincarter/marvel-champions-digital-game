@@ -165,7 +165,6 @@ import {
 } from "./lasting.js";
 import type {
   CharacterNames,
-  EffectSpec,
   PlayerRef,
   Predicate,
   TargetCategory,
@@ -259,8 +258,8 @@ export interface EffectContext {
    * damaged, can be healed or is in play ("take 1 damage → move 1 damage …"). Set only by `target-validity.ts`.
    */
   readonly costMayChangeMoves?: true;
-  /** The picks that unpaid cost makes ("exhaust an ally → move 1 damage from that ally …"), as the choices they are. */
-  readonly costPicks?: readonly Extract<EffectSpec, { kind: "chooseTarget" }>[];
+  /** By slot, the cards that could pay each pick of that unpaid cost ("exhaust an ally → move 1 damage from that ally"). */
+  readonly costPicks?: Bindings;
   /**
    * The effects are those of an ability labeled "(thwart)", used by a player (RRG 1.8 "Labeled Ability", p. 26: "that
    * ability is considered to be a thwart made by that player's identity"): threat such an ability removes from a
