@@ -250,6 +250,7 @@ export class SetupDealScene extends Phaser.Scene {
     this.#view = null;
     this.#answered = null;
     this.#review = null;
+    this.#continuedAt = null;
     this.#setupVersion = null;
     this.#version = -1;
     this.#leaving = false;
@@ -368,20 +369,29 @@ export class SetupDealScene extends Phaser.Scene {
       zoomEnabled: () => cardHoverFactor(appSession().settings.cardHoverScale) !== null,
     };
     // Before the bindings, so an intent knows whether its key is only being held down.
-    const onKeyHeld = (event: KeyboardEvent): void => void (this.#keyHeld = event.repeat);
+    // Whether the table was already on the move when this press came: a press never finishes the motion it starts
+    // (Continue after the last mulligan starts the closing one).
+    let busyAtPress = false;
+    const notePress = (): void => void (busyAtPress = this.#table?.busy === true);
+    const onKeyHeld = (event: KeyboardEvent): void => {
+      this.#keyHeld = event.repeat;
+      notePress();
+    };
     const onKeyLifted = (): void => void (this.#keyHeld = false);
     this.input.keyboard?.on("keydown", onKeyHeld);
     this.input.keyboard?.on("keyup", onKeyLifted);
+    this.input.gamepad?.on("down", notePress);
     bindKeyboard(this, binding);
     bindGamepad(this, binding);
     // Any key or button finishes the table's motion, one with no meaning of its own too (bound after the two above).
     // (Escape, B and Start are left to their intent, which opens Pause before it finishes: finishing first would hand
     // a closing table over to the Board with the press lost.)
     const onAnyKey = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape" && !event.repeat) this.#table?.finish();
+      if (busyAtPress && event.key !== "Escape" && !event.repeat) this.#table?.finish();
     };
     const onAnyButton = (_pad: unknown, button: { readonly index: number }): void => {
-      if (button.index !== GAMEPAD_BUTTON.b && button.index !== GAMEPAD_BUTTON.menu) this.#table?.finish();
+      if (busyAtPress && button.index !== GAMEPAD_BUTTON.b && button.index !== GAMEPAD_BUTTON.menu)
+        this.#table?.finish();
     };
     this.input.keyboard?.on("keydown", onAnyKey);
     this.input.gamepad?.on("down", onAnyButton);
@@ -395,6 +405,7 @@ export class SetupDealScene extends Phaser.Scene {
       this.input.keyboard?.off("keydown", onKeyHeld);
       this.input.keyboard?.off("keyup", onKeyLifted);
       this.input.gamepad?.off("down", onAnyButton);
+      this.input.gamepad?.off("down", notePress);
       this.#table?.destroy();
       this.#table = null;
       this.input.off("wheel", this.#onHandWheel, this);
@@ -709,9 +720,20 @@ export class SetupDealScene extends Phaser.Scene {
   #continue(): void {
     if (!this.#review || this.#handedOff || this.#leaving) return;
     if (!continueArmed(this.#review.shownAt, performance.now())) return;
+    this.#continuedAt = performance.now();
     this.#review = null;
     this.#focus = null;
     this.#onState(appSession().store.state);
+  }
+
+  /**
+   * Online, the others are not held up by this screen's wait, and their cards can need an answer from this seat before
+   * it has continued: Continue says so. (A mulligan waiting is this device's next hand, which the wait is for.)
+   */
+  #askedWhileReading(): boolean {
+    const choice = appSession().store.state.game?.pendingChoice;
+    if (!choice || choice.prompt.kind === "mulligan") return false;
+    return seatContext() !== null && !this.#heldChoice(choice);
   }
 
   /** The pending choice as this screen shows it: none while a new hand is read. */
@@ -920,7 +942,7 @@ export class SetupDealScene extends Phaser.Scene {
       ...(onTable
         ? { kind: "secondary" as const, type: typeRole.barTitle, tint: YELLOW_TINT.filled }
         : { kind: "primary" as const, type: typeRole.barTitle }),
-      label: t("setupScreen.review.continue"),
+      label: t(this.#askedWhileReading() ? "setupScreen.review.continueAsked" : "setupScreen.review.continue"),
       rect: at,
       onClick: () => this.#continue(),
     });
@@ -1571,12 +1593,16 @@ export class SetupDealScene extends Phaser.Scene {
   #answered: AnsweredMulligan | null = null;
   /** The new hand being read (#1827); `shownAt` is when Continue first stood there. */
   #review: (MulliganReview & { readonly version: number; shownAt: number | null }) | null = null;
+  /** When Continue was last pressed (`#confirm`). */
+  #continuedAt: number | null = null;
   /** The mulligan was answered by key or pad: the ring goes to Continue. */
   #focusContinue = false;
 
   async #confirm(): Promise<void> {
     // (The board is on its way up: what is still on screen is no longer this device's to answer.)
     if (this.#resolving || this.#handedOff || this.#leaving) return;
+    // The next hero's Keep all stands where Continue did: the second half of a double click answers nothing.
+    if (this.#continuedAt !== null && !continueArmed(this.#continuedAt, performance.now())) return;
     this.#resolving = true;
     this.#refusal = null;
     const { game } = appSession().store.state;

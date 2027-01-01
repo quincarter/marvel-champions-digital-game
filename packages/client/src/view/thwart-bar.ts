@@ -10,6 +10,7 @@ import {
   thwartBlockOf,
   type EngineDeps,
   type GameState,
+  type IllegalAction,
   type InstanceId,
   type LegalAction,
   type LegalActions,
@@ -55,6 +56,12 @@ function blocksOf(
   return blocks;
 }
 
+/** The cards that keep threat on every scheme a refused basic thwart could have taken it from; null for another cause. */
+export function thwartRefusedClause(state: GameState, deps: EngineDeps, refused: IllegalAction): string | null {
+  const blocks = refused.reason === "no_valid_target" ? blocksOf(state, deps, refused) : null;
+  return blocks ? threatBlockedClause(state, blocks) : null;
+}
+
 /**
  * `marks` with the Thwart button's reason, and each blocked scheme's hover, naming the card that keeps threat on the
  * scheme. Any reason it cannot name keeps the engine's words.
@@ -79,8 +86,7 @@ export function withThwartBarWording(
     }
   }
   const refused = actions.illegal.find((entry) => entry.action.kind === "basicThwart");
-  const blocks = refused && refused.reason === "no_valid_target" ? blocksOf(state, deps, refused) : null;
-  const reason = blocks ? threatBlockedClause(state, blocks) : null;
+  const reason = refused ? thwartRefusedClause(state, deps, refused) : null;
   const words = refused && basicReasonWording("thwart", refused.reason, refused.message);
   const basics = reason
     ? marks.basics.map((basic) =>

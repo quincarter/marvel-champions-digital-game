@@ -49,15 +49,18 @@ const press = async (page: Page, touch: boolean, key: string): Promise<void> => 
 
 const firstCard = async (page: Page): Promise<string> => (await route(page)).find((key) => key.startsWith("option:"))!;
 
+const chooseLayout = (page: Page, layout: string): Promise<void> =>
+  page.addInitScript((tableLayout) => {
+    const saved = JSON.parse(localStorage.getItem("mc-settings") ?? '{"version":1}') as object;
+    localStorage.setItem("mc-settings", JSON.stringify({ ...saved, tableLayout }));
+  }, layout);
+
 for (const layout of ["classic", "playmat", "face-off"]) {
   test(`${layout}: a new hand waits for Continue, a kept one does not`, async ({ page }, info) => {
     test.setTimeout(180_000);
     const touch = info.project.name === "phone";
     const errors = trackPageErrors(page);
-    await page.addInitScript((tableLayout) => {
-      const saved = JSON.parse(localStorage.getItem("mc-settings") ?? '{"version":1}') as object;
-      localStorage.setItem("mc-settings", JSON.stringify({ ...saved, tableLayout }));
-    }, layout);
+    await chooseLayout(page, layout);
     await openApp(page, "screen=setup-deal", { landing: "SetupDeal" });
 
     await routeHas(page, "confirm");
@@ -119,6 +122,37 @@ for (const layout of ["classic", "playmat", "face-off"]) {
       "the Board takes over",
       60_000,
     );
+    expect(errors).toEqual([]);
+  });
+
+  test(`${layout}: a swipe from the new hand that lifts over Continue fires nothing`, async ({ page }, info) => {
+    test.skip(info.project.name !== "phone", "a touch screen's gesture");
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await chooseLayout(page, layout);
+    await openApp(page, "screen=setup-deal", { landing: "SetupDeal" });
+    await routeHas(page, "confirm");
+    await press(page, true, await firstCard(page));
+    await settle(page);
+    await press(page, true, "confirm");
+    await routeHas(page, "continue");
+    // Past the time a press does not count yet.
+    await page.waitForTimeout(700);
+
+    const stops = (await read<[string, Rect][]>(page, "rects"))!;
+    const centre = (rect: Rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+    const from = centre(stops.find(([key]) => key.startsWith("option:"))![1]);
+    const to = centre(stops.find(([key]) => key === "continue")![1]);
+    const at = (i: number) => ({ x: from.x + ((to.x - from.x) * i) / 10, y: from.y + ((to.y - from.y) * i) / 10 });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at(0)] });
+    for (let i = 1; i <= 10; i++)
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [at(i)] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await settle(page);
+    await page.waitForTimeout(600);
+    expect(await route(page)).toContain("continue");
+    expect(await route(page)).not.toContain("confirm");
     expect(errors).toEqual([]);
   });
 }

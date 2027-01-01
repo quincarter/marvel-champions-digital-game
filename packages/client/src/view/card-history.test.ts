@@ -13,7 +13,6 @@ import { SessionStore } from "../store/session-store.js";
 import {
   appendCardHistory,
   cardHistoryOf,
-  cardHistoryByCommand,
   emptyCardHistoryLog,
   eventRefs,
   type CardHistoryLog,
@@ -232,15 +231,5 @@ describe("a hero identity's history names the face it showed", () => {
     );
     const face = player.identity.form === "hero" ? "Spider-Man (Peter Parker)" : "Peter Parker";
     expect(live[0]!.text).toBe(`1 threat placed on ${face}.`);
-  });
-});
-
-describe("cardHistoryByCommand (#1827)", () => {
-  test("keeps the history after each command, each in a beat of its own", () => {
-    const drawn = (id: string) => [{ type: "cardDrawn", playerId: "p1", instanceId: id } as unknown as GameEvent];
-    const histories = cardHistoryByCommand(emptyCardHistoryLog(), [drawn("a"), drawn("b")]);
-    expect(histories.map((history) => history.entries.length)).toEqual([0, 1, 2]);
-    expect(histories[1]!.entries.map((entry) => entry.beat)).toEqual([1]);
-    expect(histories[2]!.entries.map((entry) => entry.beat)).toEqual([1, 2]);
   });
 });

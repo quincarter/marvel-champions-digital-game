@@ -2679,6 +2679,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "setupScreen.chooseOne": "elige al menos una carta para renovar la mano",
   "setupScreen.review.title": "Tus cartas nuevas",
   "setupScreen.review.continue": "Continuar",
+  "setupScreen.review.continueAsked": "Continuar y responder",
   "setupScreen.review.words": "Lee tu nueva mano y continúa",
   "setupScreen.review.header": "Tu nueva mano — {name}",
   "setupScreen.review.new": "NUEVA",

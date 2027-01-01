@@ -45,16 +45,17 @@ function powersNow(ctx: BoardDrawContext, model: BoardModel) {
 }
 
 /**
- * Whether the hero's side may leave his stats to the powers on the ground (`powersSayStats`). Not while an ally has the
- * block (#1827): those numbers are the ally's, and on a low table nothing else says his. Asked before the side is
- * drawn, which is why this works the block out itself.
+ * Whether the hero's side may leave his stats to the powers on the ground (`powersSayStats`). A low table has no room
+ * for his card, so while an ally has the block (#1827) his side says them after all: those numbers are the ally's. A
+ * full-height table's card prints them, and nothing there moves. Asked before the side is drawn, which is why this
+ * works the block out itself.
  */
 export const heroStatsElsewhere = (
   ctx: BoardDrawContext,
   model: BoardModel,
   layout: Parameters<typeof powersSayStats>[0],
   asking: boolean,
-): boolean => powersSayStats(layout, asking) && powersNow(ctx, model).ally === null;
+): boolean => powersSayStats(layout, asking) && !(layout.lowTable === true && powersNow(ctx, model).ally !== null);
 
 /** The letters printed on the card for each. */
 const LETTERS = { thwart: "THW", attack: "ATK", recover: "REC", defend: "DEF" } as const;

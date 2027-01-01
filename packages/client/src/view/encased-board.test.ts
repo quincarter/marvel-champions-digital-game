@@ -16,6 +16,8 @@ import {
   type LegalActions,
   type OutcomePreview,
 } from "@mc/engine";
+import { BoardController } from "../scenes/board/controller.js";
+import { appSession } from "../session.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { CARDS_BY_ID, POOL_DEPS } from "../content/pool.js";
 import { SessionStore } from "../store/session-store.js";
@@ -34,6 +36,15 @@ import { inspectModel } from "./inspect-model.js";
 import { attachedLinks, placementNotes, tuckedSiblings } from "./inspect-notes.js";
 import { basicRefusals, outcomeLines } from "./targeting-panel.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
+
+/** The app session starts an engine worker, which Node has none of. */
+class NoopWorker {
+  addEventListener(): void {}
+  removeEventListener(): void {}
+  postMessage(): void {}
+  terminate(): void {}
+}
+(globalThis as unknown as { Worker: unknown }).Worker = NoopWorker;
 
 afterEach(useEnglish);
 
@@ -149,6 +160,13 @@ describe("Encased in Ice on the hero", () => {
     )!;
     expect(dimmed.enabled).toBe(false);
     expect(dimmed.reason).toBe(reason);
+    // An ally's block asks the controller, which names the same cause (#1827).
+    (appSession() as unknown as { store: unknown }).store = {
+      state: { game: state, legal: { actions: none }, peekSeat: null },
+      // (A change of language tells the store to.)
+      republish() {},
+    };
+    expect(new BoardController({} as never).basicRefusalFor("attack", hero)).toBe(reason);
     useSpanish();
     const said = withAttackBarWording(highlights(none), none, state, POOL_DEPS).basics.find(
       (b) => b.action === "attack",

@@ -3,6 +3,8 @@
  * the log as it was at each (`appendEvents`' `points`): Undo reaches back past a reload, and puts the log back with it.
  */
 import type { GameEvent } from "@mc/engine";
+import { appendCardHistory, type CardHistoryLog } from "./card-history.js";
+import type { LogState } from "./log-lines.js";
 import { NO_REFILL, trackRefill, type RefillTracker } from "./villain-end-of-turn.js";
 
 export interface CommandPoint {
@@ -40,4 +42,48 @@ export function commandsMissed(
 ): readonly (readonly GameEvent[])[] {
   if (from === null || from < 1 || from >= version) return [];
   return trail.slice(from - 1, version - 1).map(({ events }) => events);
+}
+
+/** The table's records as they stood after `version` commands, for an Undo back to there. */
+export interface KeptRecords {
+  readonly version: number;
+  readonly log: LogState;
+  readonly cardHistory: CardHistoryLog;
+  readonly refill: RefillTracker;
+}
+
+export interface HandOver {
+  /** The records up to, not including, the latest command. */
+  readonly log: LogState;
+  readonly cardHistory: CardHistoryLog;
+  readonly refill: RefillTracker;
+  /** One for each command an Undo can take back, the latest among them. */
+  readonly kept: readonly KeptRecords[];
+}
+
+/**
+ * What a table handed over by the setup screen (`from`, `commandsMissed`) folds before the latest command: each command
+ * it missed, one at a time as live play would have, keeping the records as they stood before each and before the latest.
+ */
+export function handOverOf(input: {
+  readonly trail: readonly { readonly events: readonly GameEvent[] }[];
+  readonly from: number;
+  readonly version: number;
+  readonly log: LogState;
+  readonly cardHistory: CardHistoryLog;
+  readonly append: (log: LogState, events: readonly GameEvent[]) => LogState;
+}): HandOver {
+  const { trail, from, version, append } = input;
+  let { log, cardHistory } = input;
+  let refill = NO_REFILL;
+  const kept: KeptRecords[] = [];
+  commandsMissed(trail, from, version).forEach((events, i) => {
+    kept.push({ version: from - 1 + i, log, cardHistory, refill });
+    log = append(log, events);
+    cardHistory = appendCardHistory(cardHistory, events);
+    refill = trackRefill(refill, events).tracker;
+  });
+  // (Not after an Undo past the command that ended setup.)
+  if (from >= 1 && from <= version) kept.push({ version: version - 1, log, cardHistory, refill });
+  return { log, cardHistory, refill, kept };
 }

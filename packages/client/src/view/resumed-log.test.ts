@@ -5,7 +5,8 @@ import { MemoryGameStorage } from "../engine/game-storage.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import { appendEvents, emptyLog, type LogState } from "./log-lines.js";
-import { commandPoints, commandsMissed } from "./resumed-log.js";
+import { appendCardHistory, emptyCardHistoryLog } from "./card-history.js";
+import { commandPoints, commandsMissed, handOverOf } from "./resumed-log.js";
 import { NO_REFILL, trackRefill } from "./villain-end-of-turn.js";
 
 /** Moves tried, on the way through the first villain phase to the second turn. */
@@ -97,5 +98,48 @@ describe("commandsMissed (#1827)", () => {
     expect(types(4, 4)).toEqual([]);
     expect(types(4, 2)).toEqual([]);
     expect(types(null, 4)).toEqual([]);
+  });
+});
+
+describe("handOverOf (#1827)", () => {
+  it("keeps the records as they stood before each command an Undo can take back, the latest among them", async () => {
+    const store = new SessionStore(new LocalEngineHost(new MemoryGameStorage()));
+    await store.start({
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-spider-man-justice" }],
+      seed: 7,
+    });
+    await store.resolveChoice([]);
+    const from = store.state.version;
+    for (const kind of ["changeForm", "endTurn"]) {
+      const { actions } = store.state.legal!;
+      if (actions.kind !== "turn") throw new Error(`no turn: ${actions.kind}`);
+      await store.dispatch(actions.legal.find((entry) => entry.action.kind === kind)!.example);
+    }
+    const { commandTrail: trail, version, game, perspectiveId } = store.state;
+    expect(version).toBe(from + 2);
+    const append = (log: LogState, events: Parameters<typeof appendEvents>[1]): LogState =>
+      appendEvents(log, events, game!, perspectiveId, POOL_DEPS);
+    // The command that ended setup first, as live play would have logged them.
+    const logs = [emptyLog()];
+    const histories = [emptyCardHistoryLog()];
+    for (const { events } of trail.slice(from - 1)) {
+      logs.push(append(logs.at(-1)!, events));
+      histories.push(appendCardHistory(histories.at(-1)!, events));
+    }
+    const handOver = (start: number) =>
+      handOverOf({ trail, from: start, version, log: logs[0]!, cardHistory: histories[0]!, append });
+
+    const { kept, log, cardHistory } = handOver(from);
+    expect(kept.map((records) => records.version)).toEqual([from - 1, from, from + 1]);
+    expect(kept.map((records) => records.log)).toEqual(logs.slice(0, 3));
+    expect(kept.map((records) => records.cardHistory)).toEqual(histories.slice(0, 3));
+    expect([log, cardHistory]).toEqual([logs[2], histories[2]]);
+
+    // Handed over at once, with nothing missed: the latest can still be taken back.
+    expect(handOver(version).kept.map((records) => records.version)).toEqual([version - 1]);
+    // Undone past the command that ended setup.
+    expect(handOver(version + 1).kept).toEqual([]);
   });
 });

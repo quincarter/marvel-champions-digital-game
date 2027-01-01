@@ -35,10 +35,7 @@ describe("the Board's create", () => {
   it("logs what it missed while the setup screen held the table (#1827), taken once from its start data", () => {
     expect(createBody()).toContain("this.#logFrom = handOver?.logFrom ?? null;");
     expect(createBody()).toContain("delete handOver?.logFrom;");
-    expect(source).toContain("commandsMissed(state.commandTrail, this.#logFrom, state.version)");
-    expect(source).toContain("splitResumedHistory(history, seed)");
-    // Each undo point keeps the cards' history as it stood there, and the hero's side is told when an ally has his row.
-    expect(source).toContain("const then = resumed ? cardHistory : missedHistory[version - missedFrom]!;");
-    expect(source).toContain("statsElsewhere: heroStatsElsewhere(ctx, model, layout, this.#asking()),");
+    // What it then folds, and keeps for Undo, is `handOverOf`'s (`view/resumed-log.test.ts`).
+    expect(source).toContain("const handed = handOverOf({");
   });
 });

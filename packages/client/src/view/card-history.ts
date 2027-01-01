@@ -67,19 +67,6 @@ export function appendCardHistory(log: CardHistoryLog, events: readonly GameEven
 }
 
 /**
- * `commands` appended one at a time: entry `i` is the history after the first `i` of them, so an Undo to any of those
- * points finds what had happened by then (#1827).
- */
-export function cardHistoryByCommand(
-  log: CardHistoryLog,
-  commands: readonly (readonly GameEvent[])[],
-): readonly CardHistoryLog[] {
-  const histories = [log];
-  for (const events of commands) histories.push(appendCardHistory(histories.at(-1)!, events));
-  return histories;
-}
-
-/**
  * Every instance id one event is "about" — broader than `log-lines.ts`'s own
  * needs (which only cares what a *visible* line says), because a card's own
  * history wants to know about it even where the table log stays silent (a

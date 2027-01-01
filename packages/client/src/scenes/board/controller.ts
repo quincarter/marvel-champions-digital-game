@@ -7,6 +7,8 @@
  * whenever the selection changes it asks the scene to redraw.
  */
 
+import { ATTACK_REFUSED_MESSAGE, attackRefusalWording } from "../../view/attack-bar.js";
+import { thwartRefusedClause } from "../../view/thwart-bar.js";
 import type { PlayGroup } from "../../view/play-sheet.js";
 import { gameDeps } from "../../content/game-deps.js";
 import type { AbilityId } from "@mc/content";
@@ -1414,7 +1416,14 @@ export class BoardController {
     const refused = actions.illegal.find(
       ({ action }) => action.kind === kind && "instanceId" in action && action.instanceId === id,
     );
-    return refused ? basicReasonWording(power, refused.reason, refused.message) : null;
+    const { game } = appSession().store.state;
+    if (!refused || !game) return null;
+    // The cause in the cards' names, as the hero's own button words it (`withAttackBarWording`, `withThwartBarWording`).
+    const plain = basicReasonWording(power, refused.reason, refused.message);
+    if (kind === "basicAttack" && refused.message === ATTACK_REFUSED_MESSAGE) {
+      return attackRefusalWording(game, gameDeps(), id, refused.message);
+    }
+    return (kind === "basicThwart" ? thwartRefusedClause(game, gameDeps(), refused) : null) ?? plain;
   }
 
   /** For each character that could make this basic power, whether a status card will replace it: cheap enough to draw. */

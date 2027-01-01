@@ -147,12 +147,7 @@ import { withAttackBarWording } from "../view/attack-bar.js";
 import { withThwartBarWording } from "../view/thwart-bar.js";
 import { withForcedActions } from "../view/forced-actions.js";
 import { withDefenseLockout } from "../view/defense-lockout.js";
-import {
-  appendCardHistory,
-  cardHistoryByCommand,
-  emptyCardHistoryLog,
-  type CardHistoryLog,
-} from "../view/card-history.js";
+import { appendCardHistory, emptyCardHistoryLog, type CardHistoryLog } from "../view/card-history.js";
 import { blindRevealOf, eventsForBlindLog } from "../view/civil-war-blind.js";
 import { appendEvents, withSeedLine, emptyLog, type LogState } from "../view/log-lines.js";
 import { cardNamesReady, loadCardNames } from "../view/card-names.js";
@@ -443,7 +438,7 @@ import { LogPanel, logCardInspect } from "./board/log.js";
 import { playerPickOnTable, type PlayerPick } from "../view/player-pick.js";
 import { logDockWidthFor, logTickerOf, logTypeFor, openLogRect } from "../view/log-dock.js";
 import { undoLinesOf } from "../view/table-log.js";
-import { commandPoints, commandsMissed } from "../view/resumed-log.js";
+import { commandPoints, handOverOf } from "../view/resumed-log.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../art/team-up-art.js";
 import { evidenceInputOf } from "../view/evidence-model.js";
 import type { PileViewData } from "./pile-view.js";
@@ -2243,12 +2238,25 @@ export class BoardScene extends Phaser.Scene {
         !replay && !state.game.outcome && this.#ownsVillainPhase()
           ? villainPhaseToRebuild(readVillainPhaseMarker(state.gameId), state.gameId, state.resumedVillainPhase)
           : null;
-      // What ran while the setup screen still held the table is folded as a resumed game's history is.
-      const resumed = state.resumedHistory.length > 0;
-      const missed = resumed ? [] : commandsMissed(state.commandTrail, this.#logFrom, state.version);
-      const history = resumed ? state.resumedHistory : missed.flat();
-      const missedFrom = (this.#logFrom ?? 1) - 1;
+      // What ran while the setup screen still held the table is folded as it would have been played here.
+      const history = state.resumedHistory;
+      const from = history.length > 0 ? null : this.#logFrom;
       this.#logFrom = null;
+      if (from !== null) {
+        const handed = handOverOf({
+          trail: state.commandTrail,
+          from,
+          version: state.version,
+          log: this.#log,
+          cardHistory: this.#cardHistory,
+          append: (log, events) =>
+            appendEvents(log, eventsForBlindLog(events, blind), state.game!, state.perspectiveId!, gameDeps()),
+        });
+        this.#log = handed.log;
+        this.#cardHistory = handed.cardHistory;
+        this.#refill = handed.refill;
+        for (const { version, ...records } of handed.kept) this.#logAt.set(version, records);
+      }
       if (history.length > 0) {
         const parts = seed
           ? splitResumedHistory(history, seed)
@@ -2257,23 +2265,14 @@ export class BoardScene extends Phaser.Scene {
         const latest = eventsForBlindLog(state.lastEvents, blind);
         const before = eventsForBlindLog(parts.before, blind);
         // Undo reaches back past the reload, so the log is kept as it was at each command it can go back to.
-        // (Missed commands are not the whole game: their points count from the first of them, up to the latest's.)
-        const points = resumed
-          ? commandPoints(
-              before.length + phase.length + latest.length,
-              state.commandTrail.map(({ events }) => eventsForBlindLog(events, blind)),
-            )
-          : commandPoints(before.length, [...missed.map((events) => eventsForBlindLog(events, blind)), []]).map(
-              (point) => ({ ...point, version: point.version + missedFrom }),
-            );
+        const points = commandPoints(
+          before.length + phase.length + latest.length,
+          state.commandTrail.map(({ events }) => eventsForBlindLog(events, blind)),
+        );
         const cardHistory = this.#cardHistory;
-        const missedHistory = cardHistoryByCommand(cardHistory, missed);
         const keep = (log: LogState, at: number): void => {
           for (const { version, start, refill } of points)
-            if (start === at) {
-              const then = resumed ? cardHistory : missedHistory[version - missedFrom]!;
-              this.#logAt.set(version, { log, cardHistory: then, refill });
-            }
+            if (start === at) this.#logAt.set(version, { log, cardHistory, refill });
         };
         this.#log = appendEvents(
           this.#log,
@@ -2304,7 +2303,7 @@ export class BoardScene extends Phaser.Scene {
       const latest = eventsForBlindLog(state.lastEvents, blind);
       logBefore = this.#log;
       this.#log = appendEvents(this.#log, latest, state.game, state.perspectiveId, gameDeps());
-      this.#cardHistory = appendCardHistory(cardHistoryByCommand(this.#cardHistory, missed).at(-1)!, state.lastEvents);
+      this.#cardHistory = appendCardHistory(this.#cardHistory, [...history, ...state.lastEvents]);
       // A game resumed mid-refill has the refill's earlier draws only in its history.
       if (history.length > 0) this.#refill = trackRefill(NO_REFILL, history).tracker;
       const refill = trackRefill(this.#refill, state.lastEvents);

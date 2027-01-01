@@ -26,6 +26,14 @@ const env = vi.hoisted(() => ({
   /** Another device's seat, when a room is on. */
   heldSeat: null as null | string,
   session: null as unknown,
+  /** The table of loose cards' motion: whether one is running, how often it was finished, and Continue's own. */
+  busy: false,
+  finishes: 0,
+  closes: false,
+  /** The intent the next key or pad press carries, and the listeners it reaches, in the order they were bound. */
+  intentOfPress: "activate",
+  keys: [] as ((event: unknown) => void)[],
+  pad: [] as ((pad: unknown, button: unknown) => void)[],
 }));
 
 /** Anything drawn: every read or call answers with another of the same. */
@@ -56,7 +64,19 @@ vi.mock("phaser", () => {
         cameras: drawn(),
         children: { list: [], bringToTop() {} },
         scale: { gameSize: { width: 1440, height: 900 }, on() {}, off() {} },
-        input: { on() {}, off() {}, keyboard: null, gamepad: null },
+        input: {
+          on() {},
+          off() {},
+          keyboard: {
+            on: (event: string, run: (event: unknown) => void) => void (event === "keydown" && env.keys.push(run)),
+            off() {},
+          },
+          gamepad: {
+            on: (event: string, run: (pad: unknown, button: unknown) => void) =>
+              void (event === "down" && env.pad.push(run)),
+            off() {},
+          },
+        },
         events: {
           once: (event: string, run: () => void) => void (event === "create" && queueMicrotask(run)),
           on() {},
@@ -169,11 +189,19 @@ vi.mock("./setup-table/setup-table.js", () => ({
     get detailsOpen() {
       return env.detailsOpen;
     }
-    busy = false;
+    get busy() {
+      return env.busy;
+    }
     observe(): void {}
-    close = () => false;
+    // The closing motion: running from here until it is finished.
+    close = () => {
+      if (env.closes) env.busy = true;
+      return env.closes;
+    };
     release(): void {}
-    finish(): void {}
+    finish(): void {
+      env.finishes++;
+    }
     destroy(): void {}
     update(): void {}
     toggleDetails(): void {}
@@ -191,8 +219,11 @@ vi.mock("./yellow-box.js", () => ({ YELLOW_TINT: {} }));
 vi.mock("./board/input.js", () => ({
   bindKeyboard: (_scene: unknown, binding: { onIntent: (intent: string) => void }) => {
     env.intent = binding.onIntent;
+    env.keys.push(() => binding.onIntent(env.intentOfPress));
   },
-  bindGamepad() {},
+  bindGamepad: (_scene: unknown, binding: { onIntent: (intent: string) => void }) => {
+    env.pad.push(() => binding.onIntent(env.intentOfPress));
+  },
 }));
 vi.mock("./board/tap-target.js", () => ({ addTapTarget() {} }));
 vi.mock("./mission-guide/running-game.js", () => ({ missionGuideNow: () => null }));
@@ -238,8 +269,19 @@ beforeEach(() => {
   env.launched.length = 0;
   env.goneTo.length = 0;
   env.goneWith = undefined;
+  env.busy = false;
+  env.finishes = 0;
+  env.closes = false;
+  env.keys.length = 0;
+  env.pad.length = 0;
+  deal(1);
+});
+
+/** A fresh game at its first mulligan, on the store the screen reads. */
+function deal(heroes: 1 | 2): void {
+  const decks = ["core-spider-man-justice", "core-captain-marvel-leadership"].slice(0, heroes);
   const created = createGame(
-    coreScenario("rhino", { players: [{ starterDeckId: "core-spider-man-justice" }], seed: 7 }),
+    coreScenario("rhino", { players: decks.map((starterDeckId) => ({ starterDeckId })), seed: 7 }),
     CORE_DEPS,
   );
   if (!created.ok) throw new Error(created.error.message);
@@ -255,6 +297,9 @@ beforeEach(() => {
     peekSeat: null,
   };
   now = first;
+}
+
+beforeEach(() => {
   const store = {
     get state() {
       return now;
@@ -427,5 +472,54 @@ describe("the wait after a mulligan, on the setup screen (#1827)", () => {
     env.room({ role: "host" });
     env.room({ role: "host" });
     expect(env.draws).toBe(before);
+  });
+
+  it("a double click on Continue answers nothing of the next hero's mulligan", async () => {
+    deal(2);
+    await mulligan();
+    later();
+    press("Continue");
+    const asked = now.game.pendingChoice!.choiceId;
+    press("Keep all");
+    await Promise.resolve();
+    expect(now.game.pendingChoice!.choiceId).toBe(asked);
+    later();
+    press("Keep all");
+    await vi.waitFor(() => expect(now.game.pendingChoice?.choiceId).not.toBe(asked));
+  });
+
+  it.each(["Enter", "the pad's A"])("%s on Continue leaves the closing motion it starts to play", async (by) => {
+    await mulligan();
+    env.mode = "table";
+    env.closes = true;
+    push({ ...now });
+    later();
+    const pressIt = (): void => {
+      if (by === "Enter") for (const run of env.keys) run({ key: "Enter", repeat: false });
+      else for (const run of env.pad) run(null, { index: 0 });
+    };
+    pressIt();
+    expect(env.busy, "the closing motion has begun").toBe(true);
+    expect(env.finishes).toBe(0);
+    // The next press is what finishes it.
+    pressIt();
+    expect(env.finishes).toBeGreaterThan(0);
+  });
+
+  it("Continue says so when an online game is waiting for this seat meanwhile", async () => {
+    await mulligan();
+    const asked = {
+      choiceId: "forced-3",
+      playerId: first.game.pendingChoice!.playerId,
+      prompt: { kind: "forced" },
+      options: [],
+    };
+    const waiting = { ...now, game: { ...now.game, pendingChoice: asked as never } };
+    // Offline there is nobody to keep waiting.
+    push(waiting);
+    expect(labels()).toContain("Continue");
+    env.heldSeat = "another device's seat";
+    push({ ...waiting });
+    expect(labels()).toContain("Continue to answer");
   });
 });

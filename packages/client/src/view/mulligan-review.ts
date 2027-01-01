@@ -1,7 +1,8 @@
 /**
  * The wait after a mulligan (#1827): the new hand stays until the player presses Continue. This screen's alone: the
- * engine has already moved on, so an online room's other machines are never held up, and only an answer given here
- * asks for it (a watcher, a replay or a dev fixture resolves its mulligan some other way). Pure.
+ * engine has already moved on, and only an answer given here asks for it (a watcher, a replay or a dev fixture
+ * resolves its mulligan some other way). An online room's other machines play on meanwhile, up to the first answer
+ * they need from this seat, which Continue then says (`scenes/setup-deal.ts`). Pure.
  */
 
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";

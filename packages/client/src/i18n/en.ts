@@ -2644,6 +2644,7 @@ export const en = {
   "setupScreen.chooseOne": "choose at least one card to mulligan",
   "setupScreen.review.title": "Your new cards",
   "setupScreen.review.continue": "Continue",
+  "setupScreen.review.continueAsked": "Continue to answer",
   "setupScreen.review.words": "Read your new hand, then continue",
   "setupScreen.review.header": "Your new hand — {name}",
   "setupScreen.review.new": "NEW",
