@@ -67,7 +67,7 @@ export async function graphicsLookRight(): Promise<void> {
   );
 }
 
-/** Tells the shell that the player has got past the title screen, so this launch shows something. */
+/** Tells the shell that the player has gone on from the first screen, so this launch shows something. */
 export function reportPictureSeen(): void {
   void invokeShell("graphics_mode_seen").catch(() => {});
 }

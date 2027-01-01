@@ -28,7 +28,7 @@ const LOOK_EVERY_MS = 500;
 
 /**
  * Tells the shell once the player has gone on from the screen the game opened with (Title, or the one a link or a
- * replay names), and asks the question when it is due.
+ * replay names; a download that is due leaves Title by itself, which counts too), and asks the question when it is due.
  */
 export async function watchPicture(game: Phaser.Game): Promise<void> {
   if (!runningInLinuxDesktopApp()) return;

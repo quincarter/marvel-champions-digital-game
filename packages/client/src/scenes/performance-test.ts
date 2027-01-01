@@ -167,6 +167,10 @@ export async function runPerformanceTest(board: Phaser.Scene): Promise<void> {
   const own = tableLayoutInUse();
   const wanted = appSession().settings.tableLayout;
   const lines: string[] = [];
+  const stopped = (error: unknown): void => {
+    const line = t("perf.stopped", { reason: error instanceof Error ? error.message : String(error) });
+    if (!lines.includes(line)) lines.push(line);
+  };
   try {
     const layouts = [...TABLE_LAYOUTS].sort((a, b) => Number(b.id === own) - Number(a.id === own));
     note.textContent = t("perf.running", { name: layouts[0]!.name[languageNow()] });
@@ -188,7 +192,7 @@ export async function runPerformanceTest(board: Phaser.Scene): Promise<void> {
       }
     }
   } catch (error) {
-    lines.push(t("perf.stopped", { reason: error instanceof Error ? error.message : String(error) }));
+    stopped(error);
   } finally {
     // What holds the player out goes first: nothing below may keep them from the game.
     note.remove();
@@ -202,8 +206,8 @@ export async function runPerformanceTest(board: Phaser.Scene): Promise<void> {
     await chooseTableLayout(now === wanted ? own : now);
     try {
       if (!closed.aborted) rebuild(game);
-    } catch {
-      // The player's own layout is the one that fails: the result says so.
+    } catch (error) {
+      stopped(error);
     }
   }
   if (closed.aborted) return;

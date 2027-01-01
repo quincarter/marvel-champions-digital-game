@@ -15,7 +15,7 @@ import { glyphsFitOverTable } from "../../view/glyph-placement.js";
 import { glyphsForShortcut } from "../../view/input-glyph-model.js";
 import { formFactorFor } from "../../view/layout.js";
 import { looseTableUnder } from "./loose-table.js";
-import { PressGuard } from "../press-guard.js";
+import { anyPadButtonHeld, PressGuard } from "../press-guard.js";
 import { OverlayScene } from "./overlay-scene.js";
 
 export interface ConfirmContent {
@@ -38,8 +38,8 @@ export abstract class ConfirmScene extends OverlayScene<"mc-confirm-prompt"> {
   /** Whether Start answers yes from anywhere (End turn). */
   protected startConfirms = false;
   /**
-   * For a question that comes up on its own while the player is busy: a press of its first half second is not taken, and
-   * backing out (B, Escape, a press beside the box) leaves it unanswered (`dismissed`). Only its buttons answer.
+   * For a question that comes up on its own while the player is busy: a press begun in its first half second is not taken,
+   * however late it lifts, and backing out (B, Escape, a press beside the box) leaves it unanswered (`dismissed`). Only its buttons answer.
    */
   protected buttonsOnly = false;
   /** Whether the confirming button wears a glyph (End turn: A on it, Start otherwise). */
@@ -53,7 +53,7 @@ export abstract class ConfirmScene extends OverlayScene<"mc-confirm-prompt"> {
 
   /** Mounts the box over `fromKey`'s scene and starts routing; call it from `create`. */
   protected begin(fromKey: string): void {
-    const guard = this.buttonsOnly ? new PressGuard(this) : null;
+    const guard = this.buttonsOnly ? this.#guard() : null;
     const early = (): boolean => guard !== null && !guard.armed;
     this.openOverlay({
       tag: "mc-confirm-prompt",
@@ -79,6 +79,19 @@ export abstract class ConfirmScene extends OverlayScene<"mc-confirm-prompt"> {
       },
     });
     this.#draw();
+  }
+
+  /** Armed once the box has been up for half a second with no button or finger down. */
+  #guard(): PressGuard {
+    let down = false;
+    const listening = new AbortController();
+    const hear = (kind: string, now: boolean): void =>
+      window.addEventListener(kind, () => void (down = now), { capture: true, signal: listening.signal });
+    hear("pointerdown", true);
+    hear("pointerup", false);
+    hear("pointercancel", false);
+    this.events.once("shutdown", () => listening.abort());
+    return new PressGuard(this, 500, () => down || anyPadButtonHeld());
   }
 
   #glyphsOf(glyphs: ControlGlyphs, confirmLabel: string | null): ControlGlyphMap {

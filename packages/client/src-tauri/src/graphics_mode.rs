@@ -88,7 +88,7 @@ impl Saved {
     }
   }
 
-  /// The player got past the title screen: enough for a path they have said works, and no news about another.
+  /// The player went on from the first screen: enough for a path they have said works, and no news about another.
   fn seen(self) -> Saved {
     match self {
       Saved::On { seen: true, .. } => Saved::On { seen: true, tries: 0 },
@@ -250,7 +250,7 @@ fn settle(launch: Launch, path: &Path, after: fn(Saved) -> Saved) -> std::io::Re
   write(path, after(saved))
 }
 
-/// The player has got past the title screen.
+/// The player has gone on from the first screen.
 #[tauri::command]
 pub fn graphics_mode_seen() {
   if let (Some(launch), Some(path)) = (LAUNCH.get(), file()) {
