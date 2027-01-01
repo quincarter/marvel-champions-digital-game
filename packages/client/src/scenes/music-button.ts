@@ -191,10 +191,10 @@ export class MusicButtonScene extends Phaser.Scene {
   }
 
   /**
-   * "New song earned" (#191): anything `current` has newly open in Extras (`ExtrasWatch`) gets a tink and a notice, drawn
-   * by the achievement popup (several stack as "N extras in the vault"). Read every second from stored progress, and
-   * handed Game over's own reckoning (`scenes/game-over.ts`) so the notice comes with the result rather than whenever
-   * storage catches up.
+   * "New song earned" (#191): anything `current` has newly open in Extras (`ExtrasWatch`) gets a tink and a notice,
+   * drawn by the achievement popup (several stack as "N extras in the vault"). Read every second from stored progress,
+   * and handed Game over's own reckoning (`scenes/game-over.ts`) so the notice comes with the result rather than
+   * whenever storage catches up.
    */
   extrasOpened(current: Pick<Extras, "isOpen" | "openSlides" | "everything">): void {
     const fresh = this.#watch.look(current);

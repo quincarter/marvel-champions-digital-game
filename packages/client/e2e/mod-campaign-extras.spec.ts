@@ -9,9 +9,9 @@ import { waitForScene } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
 
 /**
- * The pictures a mod campaign gives away (`art.extras`): each is on Extras ▸ Artwork, locked and saying what opens it, and
- * opens with the win it names. Built from the repo's sample scenario pack with a picture added; the run is a row written
- * to the campaign store, since only what it has won matters here.
+ * The pictures a mod campaign gives away (`art.extras`): each is on Extras ▸ Artwork, locked and saying what opens it,
+ * and opens with the win it names. Built from the repo's sample scenario pack with a picture added; the run is a row
+ * written to the campaign store, since only what it has won matters here.
  */
 const PACK = "sample-scenario";
 const CAMPAIGN = "sample-scenario-crisis";
@@ -100,9 +100,9 @@ test("a mod campaign's pictures are locked in Extras until the win that opens ea
 
     await winFirstIssue(page);
     await shelf();
-    await expect(tile("Last Picture, Complete the Clockwork Crisis campaign, LOCKED")).toBeAttached({ timeout: 30_000 });
     const open = tile("First Picture, Clockwork Crisis, VIEW");
-    await expect(open).toBeAttached();
+    await expect(open).toBeAttached({ timeout: 30_000 });
+    await expect(tile("Last Picture, Complete the Clockwork Crisis campaign, LOCKED")).toBeAttached();
     await open.scrollIntoViewIfNeeded();
     await open.click();
     await waitFor(

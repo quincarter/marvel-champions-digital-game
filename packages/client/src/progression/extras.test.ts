@@ -47,8 +47,8 @@ describe("a mod campaign's wins", () => {
 
   it("count for that campaign's own pictures and for nothing of the game's", () => {
     const progress = extrasProgressOf([], [mod("won", { one: "completed", two: "failed" })]);
-    expect(progress.packIssuesWon).toEqual(["my-pack-crisis/one"]);
-    expect(progress.packCampaignsWon).toEqual(["my-pack-crisis"]);
+    expect(progress.packIssuesWon).toEqual(["my-pack/my-pack-crisis/one"]);
+    expect(progress.packCampaignsWon).toEqual(["my-pack/my-pack-crisis"]);
     expect({ ...progress, packIssuesWon: [], packCampaignsWon: [] }).toEqual(NO_EXTRAS_PROGRESS);
   });
 

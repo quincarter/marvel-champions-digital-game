@@ -43,7 +43,12 @@ describe("a promo card", () => {
 });
 
 describe("the watch", () => {
-  const unlock: ExtrasUnlock = { kind: "packCampaignWon", campaignId: "my-pack-crisis", campaign: "Crisis" };
+  const unlock: ExtrasUnlock = {
+    kind: "packCampaignWon",
+    packId: "my-pack",
+    campaignId: "my-pack-crisis",
+    campaign: "Crisis",
+  };
   const fromPack = (id: string, title: string) => ({ ...entry(id, "art", title), unlock });
   const look = (watch: ExtrasWatch, played: string[], list: readonly ExtrasEntry[], won = false, everything = false) =>
     watch

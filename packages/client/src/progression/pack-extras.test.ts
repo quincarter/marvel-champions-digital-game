@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import crisis from "../../../../content-packs/sample-scenario/campaigns/sample-scenario-crisis.json";
 import type { PackRuntime } from "../packs/pack-runtime.js";
-import { Extras, NO_EXTRAS_PROGRESS, unlockHint } from "./extras.js";
+import { Extras, NO_EXTRAS_PROGRESS, packWinKey, unlockHint } from "./extras.js";
 import { openExtrasOf } from "../view/extras-news.js";
 import { packArtEntriesOf } from "./pack-extras.js";
 
@@ -43,8 +43,11 @@ it("opens each picture with the win it names, and says which while locked", () =
   };
   expect(openWith({})).toEqual([false, false]);
   const first = crisis.definition.graph.nodes[0]!.id;
-  expect(openWith({ packIssuesWon: [`${crisis.id}/${first}`] })).toEqual([true, false]);
-  expect(openWith({ packCampaignsWon: [crisis.id] })).toEqual([false, true]);
+  expect(openWith({ packIssuesWon: [packWinKey(pack.id, crisis.id, first)] })).toEqual([true, false]);
+  // A campaign won opens them all: its last issue may never be marked won.
+  expect(openWith({ packCampaignsWon: [packWinKey(pack.id, crisis.id)] })).toEqual([true, true]);
+  // Another pack's campaign of the same id opens nothing.
+  expect(openWith({ packCampaignsWon: [packWinKey("other", crisis.id)] })).toEqual([false, false]);
 });
 
 it("shows the picture with its credit, in the player's language", () => {

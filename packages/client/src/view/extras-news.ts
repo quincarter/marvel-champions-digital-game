@@ -44,8 +44,9 @@ const ofPack = ({ unlock }: ExtrasEntry): boolean =>
   unlock.kind === "packIssueWon" || unlock.kind === "packCampaignWon";
 
 /**
- * What each look at Extras finds newly open. Three things are learned without a word: whatever is open at the first look,
- * everything "Unlock everything" opens, and a picture already earned when its pack loads (packs load after the first look).
+ * What each look at Extras finds newly open. Three things are learned without a word: whatever is open at the first
+ * look, everything "Unlock everything" opens, and a picture already earned when its pack loads (packs load after the
+ * first look).
  */
 export class ExtrasWatch {
   readonly #known = new Set<string>();

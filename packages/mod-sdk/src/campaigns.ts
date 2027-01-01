@@ -422,7 +422,7 @@ function checkStoryComic(
   }
 }
 
-/** `art.extras`: pictures Extras ▸ Artwork opens as the campaign is won, each a listed file, once, at a point it has. */
+/** `art.extras`: pictures that open as the campaign is won, each a listed file, once, at a point it has. */
 function checkExtras(
   at: string,
   extras: unknown,
