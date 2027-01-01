@@ -287,7 +287,7 @@ describe("a card found in a deck flies as the player saw it", () => {
   const hand = (seat: string): ZoneId => ({ kind: "hand", playerId: player(seat) });
   const face = { key: "face", url: "/face.png" };
   const back = { key: "back", url: "/back.png" };
-  const pictureOf = (from: ZoneId, to: ZoneId, shown: boolean) => {
+  const pictureOf = (from: ZoneId, to: ZoneId, shown: boolean, { replaying = false, encounter = false } = {}) => {
     const events = [moved(id("card-1"), from, to)];
     const moves = travelsFrom(
       events,
@@ -296,14 +296,21 @@ describe("a card found in a deck flies as the player saw it", () => {
       () => null,
       () => shown,
     );
-    const look = { face, back, ...flightOf("event", { ownerId: "p1", facedownAs: null }) };
-    return looseTravels(events, moves, () => look, { seat: "p1", replaying: false, spotlit: () => false })[0]?.picture;
+    const look = { face, back, ...flightOf("event", { ownerId: "p1", facedownAs: null }), encounter };
+    return looseTravels(events, moves, () => look, { seat: "p1", replaying, spotlit: () => false })[0]?.picture;
   };
 
   test("faceup to the player's own hand and the discard pile, as its back to another hand", () => {
     expect(pictureOf(deck, hand("p1"), true)).toBe(face);
     expect(pictureOf(deck, { kind: "discard", playerId: player("p1") }, true)).toBe(face);
     expect(pictureOf(deck, hand("p2"), true)).toBe(back);
+  });
+
+  test("an encounter card seen over the table stays faceup in a replay, where an unseen one is a back", () => {
+    const encounterDeck = { kind: "encounterDeck", deckId: "main" } as ZoneId;
+    const play: ZoneId = { kind: "playArea", playerId: player("p1") };
+    expect(pictureOf(encounterDeck, play, true, { replaying: true, encounter: true })).toBe(face);
+    expect(pictureOf(encounterDeck, play, false, { replaying: true, encounter: true })).toBe(back);
   });
 
   test("a card drawn and not shown flies as its back", () => {

@@ -23,6 +23,8 @@ const GAP = 8;
 const EDGE = 8;
 /** Between the cards and what they stay clear of above, and the panel below. */
 const CLEAR = 5;
+/** What is written under each card of a row whose cards say more than their faces do, the gap over it included. */
+export const HELD_CAPTION = 50;
 /** How much of the card at a scrolling row's end shows, so it is seen to go on. */
 const PEEK = { least: 0.25, most: 0.75 } as const;
 
@@ -60,6 +62,8 @@ export interface HeldHandInput {
   readonly inSight?: readonly Rect[];
   /** The same for as long as the cards stay large by it: the hero's health. */
   readonly inSightIfRoom?: readonly Rect[];
+  /** Each card has words under it (`HELD_CAPTION`). */
+  readonly captions?: boolean;
   /** The panel says a card's own question, with its picture: on a phone it takes more lines than a discard's. */
   readonly roomy?: boolean;
   /** The panel has a way back over its answers, a second row of buttons. */
@@ -151,9 +155,10 @@ const footOf = (rects: readonly Rect[] | undefined, span: Span): number =>
       .map((r) => r.y + r.height),
   );
 
-/** One row in `span`, standing on `bottom`. */
-function rowOf(input: HeldHandInput, span: Span, bottom: number): Pick<HeldHand, "cards" | "row"> {
+/** One row in `span`, standing on `foot` with any words under the cards. */
+function rowOf(input: HeldHandInput, span: Span, foot: number): Pick<HeldHand, "cards" | "row"> {
   const { viewport, count } = input;
+  const bottom = input.captions ? foot - HELD_CAPTION : foot;
   const size = !input.corner && isPhoneSetup(viewport) ? "phone" : "wider";
   const least = LEAST_WIDTH[size];
   // The hand keeps to the player's half of the table; a phone held sideways has no lower half.

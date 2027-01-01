@@ -165,13 +165,14 @@ export function bindDragSurface(
   scene: Phaser.Scene,
   zone: Phaser.GameObjects.Zone,
   drag: { onDrag(deltaX: number): void; onDragEnd(velocityPxPerMs: number): void; onPress?(): boolean },
+  /** The surface is itself one button (facedown cards): a press that only stopped the gliding row is no tap on it. */
+  voidsCaught = false,
 ): void {
   zone.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
     const gesture = new HoldGesture({ canInspect: false, canDrag: true });
     livePresses.set(pointer, { downTime: pointer.downTime, key: undefined, gesture });
     gesture.down(pointer.x, pointer.y, pointer.rightButtonDown());
-    // A press that stopped the row is no tap on the surface either (the facedown cards' reveal shares this zone).
-    if (drag.onPress?.()) {
+    if (drag.onPress?.() && voidsCaught) {
       gesture.caught();
       noteRowCaught(pointer);
     }

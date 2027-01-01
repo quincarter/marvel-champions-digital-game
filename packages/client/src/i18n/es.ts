@@ -2082,7 +2082,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "choice.lookAt.advisory": "Solo tú puedes ver esto · se queda donde está",
   "choice.lookAt.advisoryFor": "Solo {name} puede ver esto · se queda donde está",
   "choice.lookAt.gate": "Solo {name} puede mirar.",
-  "choice.lookAt.tapToReveal": "Toca para mostrarlas",
+  "choice.lookAt.tapToReveal": "Toca para mostrar",
   "choice.lookAt.title.top": "Mira las {count} primeras cartas {deck}",
   "choice.lookAt.title.topOne": "Mira la primera carta {deck}",
   "choice.lookAt.title.in": "Mira {count} cartas {deck}",

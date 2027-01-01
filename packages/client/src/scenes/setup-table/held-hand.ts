@@ -9,7 +9,7 @@ import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { SETUP_TIMING } from "../../view/setup-timeline.js";
 import { askingText, cardWords } from "../../view/choice-compact.js";
-import { heldButtons, heldHand, type HeldHandInput } from "../../view/held-hand.js";
+import { HELD_CAPTION, heldButtons, heldHand, type HeldHandInput } from "../../view/held-hand.js";
 import { isPhoneSetup } from "../../view/setup-table-places.js";
 import type { HandScroll } from "../../view/hand-scroll.js";
 import type { Rect } from "../../view/layout.js";
@@ -89,6 +89,8 @@ export interface HeldCard extends Pick<HandCardView, "instanceId" | "name" | "ar
   readonly turnsFrom?: ArtSource;
   /** A scheme, which lies sideways in its place in the row. */
   readonly sideways?: boolean;
+  /** Written under it, a line each. */
+  readonly caption?: readonly string[];
 }
 
 /** Where a card lies in its place in the row: all of it, or as wide and in the middle for one printed sideways. */
@@ -128,6 +130,8 @@ export interface HeldHandDraw {
 }
 
 export interface HeldHandDrawn {
+  /** The window the cards scroll in; null where every one shows whole. */
+  readonly row: Rect | null;
   /** Poses the lift as it is `elapsedMs` after it began; true once every card is in its place. */
   pose(elapsedMs: number): boolean;
   /** Where each card lies now, however far the row has been scrolled since it was drawn. */
@@ -153,6 +157,7 @@ const easeOut = (t: number): number => 1 - (1 - t) ** 3;
 export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHandDrawn {
   const { scene } = ctx;
   const { cards, lift, scroll, viewport } = input;
+  const captions = cards.some((card) => card.caption !== undefined);
   const held = heldHand({
     viewport,
     hero: input.hero,
@@ -162,6 +167,7 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     inSightIfRoom: input.inSightIfRoom,
     ...(input.corner ? { corner: input.corner } : {}),
     count: cards.length,
+    captions,
     cardScale: ctx.cardScale,
     roomy: lift.source !== null,
     back: lift.back !== null,
@@ -173,12 +179,14 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
   const at = row ? scroll.scrollX : 0;
 
   // The gaps between the cards answer nothing on the table below; a drag that starts in one still scrolls the row.
-  const block = around(row ? [row] : held.cards);
+  const words = captions ? HELD_CAPTION : 0;
+  const withWords = (rect: Rect): Rect => ({ ...rect, height: rect.height + words });
+  const block = withWords(around(row ? [row] : held.cards));
   const ground = scene.add.zone(block.x, block.y, block.width, block.height).setOrigin(0, 0);
   ground.setInteractive({ useHandCursor: lift.reveal !== undefined });
   // Facedown cards are one button as wide as the row shows, so none scrolled out of it answers over what lies there.
   if (lift.reveal) onTap(ground, lift.reveal, "foundReveal");
-  if (row) bindDragSurface(scene, ground, scroll.drag);
+  if (row) bindDragSurface(scene, ground, scroll.drag, lift.reveal !== undefined);
   ctx.frame.raisedHand = around([block, held.panel]);
   ctx.frame.innerScroll.push(block, held.panel);
 
@@ -211,13 +219,15 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
       drawHeldCard(scene, ctx.art, rect, card, tag, picked ? "picked" : "blocked");
       if (card.turnsFrom && !input.still)
         back = drawArt(scene, ctx.art.request(scene, card.turnsFrom), whole, { fit: "contain" });
+      if (card.caption)
+        drawCaption(scene, { ...whole, y: whole.y + whole.height + 2, height: words - 2 }, card.caption);
       ctx.makeTapTarget(
-        rect,
+        withWords(rect),
         card.instanceId,
         undefined,
         row ? scroll.drag : undefined,
         undefined,
-        row ? { x: row.x, y: row.y, width: row.width, height: row.height } : undefined,
+        row ? withWords(row) : undefined,
       );
     }
     const box = scene.add.container(0, 0, scene.children.list.slice(start));
@@ -286,6 +296,7 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
   }
 
   return {
+    row,
     slots() {
       const moved = row ? scroll.scrollX - at : 0;
       return new Map(cards.map(({ instanceId }, k) => [instanceId, { ...moving[k]!.to, x: moving[k]!.to.x - moved }]));
@@ -321,6 +332,19 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
       return done;
     },
   };
+}
+
+/** What is written under a card, on a band of its own over the table. */
+function drawCaption(scene: Phaser.Scene, rect: Rect, lines: readonly string[]): void {
+  scene.add.graphics().fillStyle(surface.ink.hex, 0.92).fillRect(rect.x, rect.y, rect.width, rect.height);
+  const words = scene.add
+    .text(rect.x + rect.width / 2, rect.y + rect.height / 2, lines.join("\n"), {
+      ...textStyle(typeRole.label, surface.paper.hex),
+      align: "center",
+    })
+    .setLetterSpacing(0)
+    .setOrigin(0.5);
+  fitWrapped(words, rect.width - 6, 3, typeRole.label.size);
 }
 
 /** The box around `rects`. */

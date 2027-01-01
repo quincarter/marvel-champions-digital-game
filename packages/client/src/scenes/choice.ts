@@ -288,6 +288,7 @@ import {
 } from "../view/report-fact-entry.js";
 import { reportStepperLayout, type ReportStepperLayout } from "../view/report-stepper-layout.js";
 import { breakAnswerAt, breakReadout, breakStartedAt, clearBreakStart, isBreakChoice } from "../view/break-timer.js";
+import { drawnOutQuestionOf } from "../view/drawn-out-cards.js";
 import { foundEnough, foundQuestionOf } from "../view/found-cards.js";
 import { lookAtCaption, lookAtAdvisoryOf, lookAtGateOf, lookAtTitleOf } from "../view/look-at-choice.js";
 import { stepFocus } from "../view/focus.js";
@@ -3103,6 +3104,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     key: string,
     sheet: { canPeek: boolean; host: boolean; guided: boolean; instruction: ReturnType<typeof choiceInstructionOf> },
     source: ChoiceSourcePanel | null,
+    /** The cards in play could not be lit where they lie: they come out over the table instead. */
+    drawnOut = false,
   ): boolean {
     this.#heldTitle = null;
     const game = state.game!;
@@ -3133,7 +3136,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     board.boxAsks(null);
     if (surface !== "table" && surface !== "hand") return board.askOnTable(plan.asked, null);
-    if (!this.#askOnTable(board, game, choice, key, plan, source)) return false;
+    if (!this.#askOnTable(board, game, choice, key, plan, source)) {
+      const comesOut = !drawnOut && plan.question !== null && plan.local === null && board.looseCardsShown();
+      return comesOut && this.#askOverTable(state, choice, key, sheet, source, true);
+    }
     this.#bannerOnly = true;
     // The hand held large has set its own, which waits with its buttons.
     this.#padPeek ??= () => this.#setPeek(key);
@@ -3196,7 +3202,23 @@ export class ChoiceOverlay extends Phaser.Scene {
     const asked = local || !game.pendingChoice ? key : choiceSheetKey(game.pendingChoice);
     // Cards found in a pile come out over a table of loose cards; Classic asks about them on the sheet.
     const offPile = !local && board.looseCardsShown() && board.takesTableAsk(asked, true);
-    const found = offPile ? foundQuestionOf(game, choice, this.#selected, gameDeps()) : null;
+    // So do cards in play, where the table has no way to show every one of them in its place.
+    const inPlace = board.takesTableAsk(asked) || board.takesPickAsk(asked);
+    const out =
+      offPile && !inPlace && source && !isSpendChoice(choice)
+        ? tableQuestionOf(
+            game,
+            choice,
+            [],
+            { label: source.name, name: source.name, instanceId: source.instanceId },
+            gameDeps(),
+          )
+        : null;
+    const found = !offPile
+      ? null
+      : out
+        ? drawnOutQuestionOf(game, out, this.#selected)
+        : foundQuestionOf(game, choice, this.#selected, gameDeps());
     const kind = local ? null : found ? "cards" : heldHereOf(game, choice, source?.instanceId ?? null);
     // Only a table of loose cards holds the hand large for a card's question: elsewhere it is asked as it was.
     const lifts = kind === "discard" || (kind !== null && board.looseCardsShown() && board.takesTableAsk(asked, true));
@@ -3253,6 +3275,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       found,
       inHand,
       question,
+      shared: (out ?? question)?.shared ?? null,
       smallRoom,
       wideRoom,
     };
@@ -3273,7 +3296,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     plan: TablePlan,
     source: ChoiceSourcePanel | null,
   ): boolean {
-    const { local, asked, kind, lifts, discards, title, label, header, spending, found, inHand, question } = plan;
+    const { local, asked, kind, lifts, discards, title, label, header, spending, found, inHand, question, shared } =
+      plan;
     const deps = gameDeps();
     const sheet = spending?.sheet ?? null;
     const ask = found
@@ -3299,7 +3323,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       local && source ? cardName(game, source.instanceId) : header.subtitle,
       choice.prompt.kind === "orderPlayers" || whose === t("decision.yours") ? null : whose,
       choice.soleDecider ? t("choice.peril") : null,
-      question?.shared,
+      shared,
       choiceSheetNoteOf(game, choice, deps),
       // One press answers a single pick: its cards say what each comes to, and nothing is picked to count.
       many ? local?.note(this.#selected) : null,
@@ -5511,10 +5535,9 @@ export class ChoiceOverlay extends Phaser.Scene {
       18,
       ({ width: glyphWidth, height: glyphHeight }) => {
         // Where the tile is on screen now: inside a scrolling grid it moves, and a tile scrolled out of view has no glyph.
-        const rect = this.#optionRegion
-          ? clipHoverRect(this.#screenRect(key) ?? tile, this.#optionRegion.rect)
-          : this.#screenRect(key);
-        if (!rect || rect.height < glyphHeight + 8) return null;
+        const region = this.#optionRegion?.rect ?? (this.#onTable?.held ? this.#boardScene()?.heldRow() : null);
+        const rect = region ? clipHoverRect(this.#screenRect(key) ?? tile, region) : this.#screenRect(key);
+        if (!rect || rect.height < glyphHeight + 8 || (region && rect.width < glyphWidth + 8)) return null;
         // A text row is a strip: the combo is centred on its right end. A tile hangs it in the top-right corner.
         const y = place === "row" ? rect.y + rect.height / 2 : rect.y + 4 + glyphHeight / 2;
         return { x: rect.x + rect.width - insetRight - glyphWidth - (place === "row" ? 10 : 4), y };

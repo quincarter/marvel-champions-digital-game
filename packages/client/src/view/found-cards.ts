@@ -37,6 +37,11 @@ export interface FoundCard {
   readonly facedown: boolean;
   /** Printed sideways, as the schemes are. */
   readonly sideways: boolean;
+  /**
+   * A card in play, out of its place for the question (`drawn-out-cards.ts`): the card that stands for that place where
+   * the table does not draw its own, and what is written under it.
+   */
+  readonly inPlay?: { readonly near: InstanceId | null; readonly caption: readonly string[] };
 }
 
 export interface FoundQuestion extends HandQuestion {

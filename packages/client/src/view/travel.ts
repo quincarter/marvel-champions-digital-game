@@ -267,8 +267,10 @@ export function looseTravels(
     if (from.kind === "boost" && table.spotlit(travel.instanceId)) return [];
     const look = lookOf(travel.instanceId);
     if (table.replaying && look.character && IN_PLAY.has(from.kind) && BEATEN_TO.has(to.kind)) return [];
-    // While the phase replays, a card off the encounter deck or a boost card may be one the rail has not turned over.
-    const unturned = table.replaying && (from.kind === "boost" || (look.encounter && UNREVEALED.has(from.kind)));
+    // While the phase replays, a card off the encounter deck or a boost card may be one the rail has not turned over,
+    // unless it just lay faceup over the table.
+    const unturned =
+      !travel.shown && table.replaying && (from.kind === "boost" || (look.encounter && UNREVEALED.has(from.kind)));
     const facedown =
       unturned ||
       (travel.draw && !travel.shown) ||

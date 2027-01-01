@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { heldButtons, heldHand, LEAST_WIDTH } from "./held-hand.js";
+import { HELD_CAPTION, heldButtons, heldHand, LEAST_WIDTH } from "./held-hand.js";
 import { rectsOverlap, type Rect } from "./layout.js";
 
 const PHONES = [
@@ -196,6 +196,22 @@ describe("the yellow box in its corner, over a hand that keeps its place", () =>
     for (const card of cards) {
       expect(card.y + card.height).toBe(730);
       expect(rectsOverlap(card, panel)).toBe(false);
+    }
+  });
+
+  test("words under the cards have their room over the hand and the box", () => {
+    for (const input of [
+      { ...table, count: 3 },
+      { viewport: { x: 0, y: 0, width: 375, height: 667 }, hero: null, piles: null, count: 3 },
+    ]) {
+      const { cards, panel } = heldHand({ ...input, captions: true });
+      const bare = heldHand(input);
+      const foot = Math.max(...bare.cards.map((card) => card.y + card.height));
+      for (const card of cards) {
+        const whole = { ...card, height: card.height + HELD_CAPTION };
+        expect(whole.y + whole.height).toBeLessThanOrEqual(foot);
+        expect(rectsOverlap(whole, panel)).toBe(false);
+      }
     }
   });
 

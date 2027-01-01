@@ -27,12 +27,21 @@ import { cardRect, cast, centre, expectOnScreen, finger } from "./shared.js";
 type Size = { readonly width: number; readonly height: number };
 type Pick = "few" | "covered" | "covered-many" | "many" | "look" | "order";
 
+/** The games of `store/dev-flyout-game.ts`. */
+type Flyout = "patrol" | "target" | "target-many" | "apartment";
+
 const deckOf = (page: Page) => gameFacts<string[]>(page, "(s) => s.game.players[0].deck");
 
-async function open(page: Page, layout: Layout, pick: Pick, size?: Size): Promise<void> {
+async function open(
+  page: Page,
+  layout: Layout,
+  pick: Pick | Flyout,
+  size?: Size,
+  fixture: "deck-pick" | "flyout" = "deck-pick",
+): Promise<void> {
   if (size) await page.setViewportSize(size);
   await layout.keep(page);
-  await openApp(page, `screen=board&unlock=all&fixture=deck-pick&pick=${pick}`, { landing: "Board" });
+  await openApp(page, `screen=board&unlock=all&fixture=${fixture}&pick=${pick}`, { landing: "Board" });
   await waitFor(async () => (await pending(page)) !== null, "the question", 60_000);
   await waitFor(async () => (await stop(page, "option:held-source")) !== null, "the question on the table", 30_000);
   await ready(page);
@@ -44,6 +53,80 @@ const confirm = async (page: Page) => {
   const at = centre((await stop(page, "confirm"))!);
   await page.mouse.click(at.x, at.y);
 };
+
+/** The table turns down every pick among cards in play, as one with a card it does not draw does. */
+const noRoomInPlay = (page: Page) =>
+  page.addInitScript(() => {
+    interface Board {
+      takesPickAsk?(key: string): boolean;
+      takesTableAsk(key: string, lifts?: boolean): boolean;
+    }
+    const wait = setInterval(() => {
+      const { __mcGame } = window as unknown as { __mcGame?: { scene: { getScene(key: string): Board | null } } };
+      const board = __mcGame?.scene.getScene("Board");
+      if (!board?.takesPickAsk) return;
+      clearInterval(wait);
+      const takes = board.takesTableAsk.bind(board);
+      board.takesPickAsk = () => false;
+      board.takesTableAsk = (key, lifts) => lifts === true && takes(key, lifts);
+    }, 5);
+  });
+
+/** Cards come out of the encounter deck, a search may take nothing, and enemies with no place to be lit come out too. */
+function flyoutsAt(layout: Layout, size: Size) {
+  const at = `${size.width}x${size.height}`;
+  test(`a minion searched for in the encounter deck is picked on the table at ${at}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await open(page, layout, "patrol", size, "flyout");
+    const reveal = centre((await stop(page, "reveal"))!);
+    await page.mouse.click(reveal.x, reveal.y);
+    const [first] = await offeredOf(page);
+    await waitFor(async () => (await stop(page, `option:${first}`)) !== null, "the minions turned over");
+    await ready(page);
+    await press(page, first!);
+    expect(await picked(page)).toEqual([first]);
+    await shot(page, layout.name, "flyout-patrol");
+    await confirm(page);
+    await waitFor(
+      () => gameFacts<boolean>(page, `(s) => s.game.players.some((player) => player.playArea.includes("${first}"))`),
+      "the minion in play",
+    );
+    expect(errors).toEqual([]);
+  });
+
+  test(`a search that may take nothing is passed on the table at ${at}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, layout, "apartment", size, "flyout");
+    const hand = await handOf(page);
+    for (const id of await offeredOf(page)) expectOnScreen(page, await cardRect(page, id), "a found card");
+    await shot(page, layout.name, "flyout-search");
+    const decline = centre((await stop(page, "decline"))!);
+    await page.mouse.click(decline.x, decline.y);
+    await waitFor(async () => (await pending(page)) === null, "the search over");
+    expect(await handOf(page)).toEqual(hand);
+  });
+
+  test(`enemies the table cannot light up come out over it to be picked at ${at}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await noRoomInPlay(page);
+    await open(page, layout, "target", size, "flyout");
+    const offered = await offeredOf(page);
+    const lies = await Promise.all(offered.map((id) => cardRect(page, id)));
+    expect(new Set(lies.map(({ y }) => Math.round(y))).size, "one row").toBe(1);
+    expect(await hasText(page, "Engaged with She-Hulk"), "whose enemy it is").toBe(true);
+    await press(page, offered[1]!);
+    expect(await picked(page)).toEqual([offered[1]]);
+    await shot(page, layout.name, "flyout-target");
+    await confirm(page);
+    await waitFor(
+      () => gameFacts<boolean>(page, `(s) => (s.game.instances["${offered[1]}"]?.damage ?? 9) > 0`),
+      "the damage dealt",
+    );
+    expect(errors).toEqual([]);
+  });
+}
 
 /** One of three: it goes to hand, the others to the discard pile. */
 function fewAt(layout: Layout, size: Size) {
@@ -167,6 +250,8 @@ export function deckPickTests(layout: Layout): void {
   fewAt(layout, { width: 1024, height: 768 });
   fewAt(layout, { width: 768, height: 1024 });
   fewAt(layout, { width: 2560, height: 1080 });
+  flyoutsAt(layout, { width: 1440, height: 900 });
+  flyoutsAt(layout, { width: 1024, height: 768 });
   lookAt(layout, { width: 1440, height: 900 });
   coveredAt(layout, { width: 1440, height: 900 });
   peekAt(layout, { width: 1024, height: 768 });
@@ -285,6 +370,7 @@ export function deckPickTests(layout: Layout): void {
 export function deckPickPhoneTests(layout: Layout): void {
   fewAt(layout, { width: 375, height: 667 });
   fewAt(layout, { width: 860, height: 412 });
+  flyoutsAt(layout, { width: 375, height: 667 });
   coveredAt(layout, { width: 412, height: 924 });
   peekAt(layout, { width: 375, height: 667 });
 

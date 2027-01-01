@@ -29,8 +29,8 @@ export interface HeldAsk {
   readonly tag: string;
   readonly tags?: ReadonlyMap<InstanceId, string>;
   readonly blocked: ReadonlyMap<InstanceId, string>;
-  /** The word that finds the asking part of the card's text. */
-  readonly stem: string;
+  /** The word that finds the asking part of the card's text; null to cut that at its end. */
+  readonly stem: string | null;
   readonly confirm: { readonly label: string; readonly enough: boolean };
 }
 
@@ -53,7 +53,7 @@ export function foundAskOf(
     tag: t(discards ? "handPick.discardTag" : "handPick.pickedTag"),
     tags: foundOrderTagsOf(choice, question, selected),
     blocked: looks ? new Map() : heldBlockedOf(choice, question.optionIds, selected, [...question.optionIds.keys()]),
-    stem: t("deckPick.stem"),
+    stem: question.cards.some((card) => card.inPlay) ? null : t("deckPick.stem"),
     confirm: {
       label: foundConfirmLabelOf(choice, selected.length, discards),
       enough: foundEnough(choice, selected.length),

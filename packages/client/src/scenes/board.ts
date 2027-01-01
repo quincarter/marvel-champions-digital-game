@@ -955,6 +955,8 @@ export class BoardScene extends Phaser.Scene {
     readonly uncovers: boolean;
   } | null = null;
   #liftPose: HeldHandDrawn | null = null;
+  /** The window the lifted cards scroll in; null where they all show, and with none lifted. */
+  #liftRow: Rect | null = null;
   /** Where found cards wait for the next question about them, between it and the last. */
   #foundStay: { readonly key: string; readonly lay: ReadonlyMap<InstanceId, Rect> } | null = null;
   /** The cards the lift holds out of their piles (`TableAsk.hand.found`), and where each lies: they fly back from there. */
@@ -962,6 +964,8 @@ export class BoardScene extends Phaser.Scene {
     readonly key: string;
     readonly cards: readonly FoundCard[];
     lay(): ReadonlyMap<InstanceId, Rect>;
+    /** The window they scroll in, if they do. */
+    readonly row: Rect | null;
   } | null = null;
   /** The decision `askOnTable` was last told of or turned down, so the sheet of cards in play may offer itself. */
   #askRefused: string | null = null;
@@ -4109,7 +4113,7 @@ export class BoardScene extends Phaser.Scene {
       const waiting = new Map(stays.map((card) => [card.instanceId, lay.get(card.instanceId)!]));
       this.#foundStay = next ? { key: choiceSheetKey(next), lay: waiting } : null;
       const leaves = found.cards.filter((card) => !stays.includes(card));
-      this.#motion.foundLeave(leaves, lay, layout, this.#frame);
+      this.#motion.foundLeave(leaves, lay, layout, this.#frame, found.row);
     }
     this.#motion.startTravels(previous, this.#frame, layout, {
       replaying,
@@ -4502,6 +4506,7 @@ export class BoardScene extends Phaser.Scene {
   #drawLiftedHand(ctx: BoardDrawContext, model: BoardModel, layout: BoardLayout, previous: BoardFrame): void {
     const ask = this.#tableAsk;
     this.#liftPose = null;
+    this.#liftRow = null;
     const lift = ask?.hand?.lift;
     if (!ask?.hand || !lift || !this.#handAsks(ask, model)) {
       this.#lift = null;
@@ -4523,7 +4528,7 @@ export class BoardScene extends Phaser.Scene {
       this.#foundStay = null;
       const from = lifts.flatMap(({ instanceId }, index) => {
         const rect = found
-          ? (lying?.get(instanceId) ?? this.#motion.pileRect(found[index]!.pile, layout, this.#frame))
+          ? (lying?.get(instanceId) ?? this.#motion.homeOf(found[index]!, layout, this.#frame))
           : previous.hitRects.get(instanceId);
         return rect ? [[instanceId, rect] as const] : [];
       });
@@ -4534,16 +4539,19 @@ export class BoardScene extends Phaser.Scene {
         stayed: new Set(lift.reveal ? [] : stay?.keys()),
         uncovers,
       };
-      this.#liftScroll.reset();
+      // Turned over, the cards are the same row: it stays where the player scrolled it.
+      if (!uncovers) this.#liftScroll.reset();
       if (found) this.#motion.foundRise(found);
     }
     this.#lift = lifted;
     // Under the cover every card lay as a back, one from a faceup pile too.
     const { stayed, uncovers } = lifted;
     const cards = lifts.map((card): HeldCard =>
-      "back" in card && !stayed.has(card.instanceId) && (card.facedown || lift.reveal || uncovers)
-        ? { ...card, turnsFrom: card.back }
-        : card,
+      "inPlay" in card && card.inPlay
+        ? { ...card, caption: card.inPlay.caption }
+        : "back" in card && !stayed.has(card.instanceId) && (card.facedown || lift.reveal || uncovers)
+          ? { ...card, turnsFrom: card.back }
+          : card,
     );
     const { width, height } = this.scale.gameSize;
     const { hitRects, sideHealth } = this.#frame;
@@ -4571,12 +4579,14 @@ export class BoardScene extends Phaser.Scene {
       still: appSession().settings.reducedMotion,
       moved: () => ask.moved(),
     });
+    this.#liftRow = drawn.row;
     this.#liftPose = drawn.pose(this.time.now - lifted.at) ? null : drawn;
     this.#foundUp = found
       ? {
           key: ask.key,
           cards: lift.reveal ? found.map((card) => ({ ...card, art: card.back, facedown: false })) : found,
           lay: drawn.slots,
+          row: drawn.row,
         }
       : null;
     this.#askShown = "table";
@@ -4787,6 +4797,11 @@ export class BoardScene extends Phaser.Scene {
   drawnCard(id: InstanceId): { rect: Rect | null; parts: readonly Phaser.GameObjects.GameObject[] } {
     const { characterCards, hitRects, cardArt: parts } = this.#frame;
     return { rect: characterCards.get(id)?.out ?? hitRects.get(id) ?? null, parts: parts.get(id) ?? [] };
+  }
+
+  /** The window the cards held large scroll in; null with nothing scrolled out of sight. */
+  heldRow(): Rect | null {
+    return this.#liftRow;
   }
 
   /** Where an offered card is now, the hidden part of a half-hidden one included. */

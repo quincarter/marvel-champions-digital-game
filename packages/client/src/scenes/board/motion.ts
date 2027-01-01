@@ -7,6 +7,7 @@
  * still live, already partway through, at its anchor's current position.
  */
 
+import { clipHoverRect } from "../../view/card-hover.js";
 import type Phaser from "phaser";
 import {
   cardOf,
@@ -1498,6 +1499,8 @@ export class BoardMotion {
     lay: ReadonlyMap<InstanceId, Rect>,
     layout: BoardLayout,
     frame: BoardFrame,
+    /** The window the row scrolled in: one scrolled out of it was not seen, and does not fly back. */
+    row: Rect | null = null,
   ): void {
     // They were just seen large: a strip of the ones discarded would only cover the table again.
     this.#mills = this.#mills.filter(({ reveal }) => !reveal.discarded.every((card) => lay.has(card.instanceId)));
@@ -1507,13 +1510,15 @@ export class BoardMotion {
     const moved = new Map<InstanceId, Rect>();
     for (const card of cards) {
       const from = lay.get(card.instanceId);
-      const now = locateCard(game, card.instanceId);
+      // A villain is in no zone of its own.
+      const now = locateCard(game, card.instanceId) ?? (card.inPlay ? card.pile : null);
       if (!from || !now) continue;
       if (zoneKey(now) !== zoneKey(card.pile)) {
         moved.set(card.instanceId, from);
         continue;
       }
-      const to = this.pileRect(card.pile, layout, frame);
+      if (row && !clipHoverRect(from, row)) continue;
+      const to = this.homeOf(card, layout, frame);
       if (!to) continue;
       const travel: Travel = {
         id: `found-${card.instanceId}`,
@@ -1538,6 +1543,13 @@ export class BoardMotion {
       ),
     );
     this.#foundAt = new Map([...this.#foundAt, ...moved].filter(([id]) => told.has(id)));
+  }
+
+  /** Where a card asked about over the table belongs: its pile, or its own place in play, or the card that stands for it. */
+  homeOf({ instanceId, pile, inPlay }: FoundCard, layout: BoardLayout, frame: BoardFrame): Rect | null {
+    const at =
+      inPlay && (frame.hitRects.get(instanceId) ?? (inPlay.near ? frame.hitRects.get(inPlay.near) : undefined));
+    return at ? cardSized(at, layout.zones.hand?.height ?? at.height) : this.pileRect(pile, layout, frame);
   }
 
   /** Where a card out of `zone` comes from on this draw: its pile, or what stands for one not on the screen. */
