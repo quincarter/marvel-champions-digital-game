@@ -28,6 +28,11 @@ vi.mock("../ui/startup-watchdog.js", () => ({ probeWebgl: () => null }));
 const copied = vi.hoisted(() => ({ works: true }));
 vi.mock("../ui/report-export.js", () => ({ copyText: async () => copied.works }));
 
+const saved = vi.hoisted(() => [] as string[]);
+vi.mock("../save-data/file-transfer.js", () => ({
+  deliverTextFile: async (_name: string, text: string) => void saved.push(text),
+}));
+
 const { inputOwnedElsewhere } = await import("./board/input.js");
 const { runPerformanceTest } = await import("./performance-test.js");
 
@@ -104,7 +109,7 @@ describe("the performance test", () => {
     expect(launch).toHaveBeenCalledOnce();
   });
 
-  it("shows the result again, and says so, when it could not be copied", async () => {
+  it("offers a file when the result could not be copied", async () => {
     copied.works = false;
     const { board, launch } = table();
     const run = runPerformanceTest(board);
@@ -116,6 +121,10 @@ describe("the performance test", () => {
     expect(launch).toHaveBeenCalledTimes(2);
     expect(shown(1).sentence.endsWith(shown(0).sentence)).toBe(true);
     expect(shown(1).sentence).not.toBe(shown(0).sentence);
+    shown(1).onConfirm();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saved).toEqual([shown(0).sentence]);
+    expect(launch).toHaveBeenCalledTimes(2);
     copied.works = true;
   });
 

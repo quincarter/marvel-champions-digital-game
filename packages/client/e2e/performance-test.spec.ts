@@ -32,6 +32,7 @@ test("the performance test times every layout's redraw on the open table and put
 
   await pressKey(page, "Escape");
   await page.locator('#mc-ui [data-scene="PauseOverlay"] [data-stop="settings"]').click();
+  await page.locator('#mc-ui [data-scene="SettingsOverlay"] [data-stop="tab:display"]').click();
   const row = page.locator('#mc-ui [data-scene="SettingsOverlay"] [data-stop="row:performance-test"]');
   await row.scrollIntoViewIfNeeded();
   await row.click();

@@ -22,6 +22,8 @@ import { realDrawingBufferSize } from "../ui/render-scale.js";
 import { probeWebgl } from "../ui/startup-watchdog.js";
 import { copyText } from "../ui/report-export.js";
 import { CLIENT_VERSION } from "../version.js";
+import { runningInLinuxDesktopApp } from "../platform/linux-desktop.js";
+import { deliverTextFile } from "../save-data/file-transfer.js";
 import { frameTimesOf, medianOf, refreshRateOf } from "../view/frame-times.js";
 import { frameRateLabels } from "../view/settings-rows.js";
 import type { EndTurnConfirmData } from "./end-turn-confirm.js";
@@ -86,6 +88,18 @@ function rebuild(game: Phaser.Game): number {
   return performance.now() - start;
 }
 
+/** Saves the result as a text file; false when it was not saved, the player closing the dialog included. */
+function saveResult(result: string): Promise<boolean> {
+  return deliverTextFile("marvel-champions-performance.txt", result, "text/plain", {
+    title: t("perf.save"),
+    filterName: "Text",
+    extension: "txt",
+  }).then(
+    () => true,
+    () => false,
+  );
+}
+
 /** One line of the result: "<layout>: 60 fps, 95% within 17 ms, longest 33 ms. Rebuild 41 ms, longest frame 83 ms." */
 async function measure(game: Phaser.Game, name: string, closed: AbortSignal): Promise<string> {
   rebuild(game);
@@ -109,6 +123,12 @@ async function measure(game: Phaser.Game, name: string, closed: AbortSignal): Pr
   }
 }
 
+/** The graphics card, where the browser names it: WebKit says "Apple GPU" for every card, on Linux too. */
+function rendererName(): string {
+  const name = probeWebgl()?.renderer;
+  return !name || (name === "Apple GPU" && runningInLinuxDesktopApp()) ? "WebGL" : name;
+}
+
 async function deviceLine(game: Phaser.Game, hz: number): Promise<string> {
   const { settings } = appSession();
   const gl = (game.renderer as { gl?: WebGLRenderingContext }).gl;
@@ -121,7 +141,7 @@ async function deviceLine(game: Phaser.Game, hz: number): Promise<string> {
     `${t("settings.couchMode.title")} ${settings.couchMode === "off" ? t("settings.optionOff") : settings.couchMode}`,
     `${t("settings.hardwareAcceleration.title")} ${accelerated ? t("settings.toggleOn") : t("settings.toggleOff")}${shell?.fromEnv ? ` (${shell.fromEnv})` : ""}`,
     `${t("settings.frameRate.title")} ${frameRateLabels()[settings.frameRate]}`,
-    gl ? (probeWebgl()?.renderer ?? "WebGL") : "Canvas",
+    gl ? rendererName() : "Canvas",
     ...(shell?.webkit ? [`WebKit ${shell.webkit}`] : []),
     ...(shell?.gameMode ? [t("perf.gameMode")] : []),
     CLIENT_VERSION,
@@ -214,17 +234,22 @@ export async function runPerformanceTest(board: Phaser.Scene): Promise<void> {
   showResult(board, lines.join("\n"));
 }
 
-/** The result with its copy button. A copy that fails (a pad press may not be allowed to) leaves it up to photograph. */
+/**
+ * The result with its copy button. WebKit refuses a copy asked for by a pad press, so the next try saves a file, which
+ * the desktop app's own dialog does for any press.
+ */
 function showResult(board: Phaser.Scene, result: string, failed = false): void {
   board.scene.launch(SCENES.endTurnConfirm, {
     title: t("perf.title"),
     sentence: failed ? `${t("perf.copyFailed")}\n${result}` : result,
     cancelLabel: t("trophies.close"),
-    confirmLabel: t("perf.copy"),
+    confirmLabel: failed ? t("perf.save") : t("perf.copy"),
     from: board.scene.key,
-    onConfirm: () =>
-      void copyText(result).then((copied) => {
-        if (!copied && board.sys.isActive()) showResult(board, result, true);
-      }),
+    onConfirm: () => {
+      const done = failed ? saveResult(result) : copyText(result);
+      void done.then((worked) => {
+        if (!worked && board.sys.isActive()) showResult(board, result, true);
+      });
+    },
   } satisfies EndTurnConfirmData);
 }
