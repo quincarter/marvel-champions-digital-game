@@ -291,6 +291,8 @@ export class HoverPreview {
   #minHeight = 0;
   /** The finger a long-press Peek is sized around (`peekCardSize`) while its popover is being built, else null. */
   #peekAt: { readonly x: number; readonly y: number } | null = null;
+  /** The finger the shown Peek was sized around, else null. */
+  #shownAt: PinnedHover["at"] | null = null;
   /** A card pressed or scrolled over stays quiet until the pointer moves to another one. */
   #suppressed: string | null = null;
   #destroyed = false;
@@ -405,6 +407,11 @@ export class HoverPreview {
     this.#showPinned(false);
   }
 
+  /** What the resolver names has changed under a popover that is up (a finger sliding along the hand): no fade between. */
+  repin(): void {
+    if (this.#pinned) this.#showPinned(true);
+  }
+
   /** Ends the zoom; the popover returns to following the pointer. */
   unpin(): void {
     if (!this.#pinned) return;
@@ -424,7 +431,8 @@ export class HoverPreview {
       this.#clear();
       return;
     }
-    if (this.#visual && this.#shownId === target.id) {
+    // A Peek is sized around its finger: one that moved has its card built again.
+    if (this.#visual && this.#shownId === target.id && this.#shownAt === (target.at ?? null)) {
       this.#visual.setPosition(...this.#pinnedAt(target));
       this.#coverDom();
       return;
@@ -439,6 +447,7 @@ export class HoverPreview {
     this.#peekAt = null;
     if (!built) return;
     this.#shownId = target.id;
+    this.#shownAt = target.at ?? null;
     this.#adopt(built);
     built.container.setPosition(...this.#pinnedAt(target));
     this.#coverDom();
@@ -985,6 +994,7 @@ export class HoverPreview {
     this.#pendingId = null;
     this.#shownId = null;
     this.#shownPlain = null;
+    this.#shownAt = null;
     this.#builtRoom = null;
     // Already gone when a Board draw destroyed the scene's children; destroying twice is a no-op.
     this.#visual?.destroy();

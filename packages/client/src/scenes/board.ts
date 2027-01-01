@@ -378,6 +378,7 @@ import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, drawPulledCard, HandScroll, shortReason } from "./board/hand.js";
 import { drawHeldHand, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
+import { cardAlong, fingerReaches, PeekSlide } from "../view/peek-slide.js";
 import { StackState, pressHeading, hostOfGroup, villainPlaceOf } from "../view/stack-state.js";
 import { PlayAreaScroll, readyOutOfViewText } from "../view/play-area-row.js";
 import { LiveStatus } from "../dom/live-status.js";
@@ -789,7 +790,14 @@ export class BoardScene extends Phaser.Scene {
   /** A peek its finger let go of (`#peekStays`), open until the next press of anything. */
   #heldOpen: InstanceId | null = null;
   /** The finger holding a table card while long-press Peek shows it (`#startPeek`, #1117), until that finger lifts. */
-  #peek: { readonly pointer: Phaser.Input.Pointer; readonly downTime: number } | null = null;
+  #peek: {
+    readonly pointer: Phaser.Input.Pointer;
+    readonly downTime: number;
+    /** The card shown and the finger it stands clear of. */
+    readonly shown: { id: InstanceId; at: { readonly x: number; readonly y: number } };
+    /** The finger's way along the hand, for a hold that began on a hand card (#1856). */
+    readonly slide: PeekSlide | null;
+  } | null = null;
   /** Whose turn (and which round) focus was last put at the start of the hand for (`turnStartFocus`). */
   #turnFocusKey: string | null = null;
 
@@ -6663,14 +6671,15 @@ export class BoardScene extends Phaser.Scene {
     // The finger already scrolled the table: the press is the scroll's, neither a peek nor Inspect.
     if (this.#tableDrag.scrolling) return true;
     if (!this.#hoverArea("peek")) return false;
-    const at = { x: pointer.x, y: pointer.y };
-    this.#peek = { pointer, downTime: pointer.downTime };
+    const shown = { id, at: { x: pointer.x, y: pointer.y } };
+    const slide = this.handRowIds().includes(id) ? new PeekSlide(pointer.x) : null;
+    this.#peek = { pointer, downTime: pointer.downTime, shown, slide };
     // Read on every Board draw: a card that leaves the table (or a sheet that opens over it) takes the popover down.
     hover.pin(() => {
-      const rect = this.#cardRect(id);
+      const rect = this.#cardRect(shown.id);
       const area = this.#hoverArea("peek");
       if (!rect || !area) return null;
-      return { id, rect, area: stays ? { ...area, height: area.height - PEEK_FOOT } : area, at };
+      return { ...shown, rect, area: stays ? { ...area, height: area.height - PEEK_FOOT } : area };
     });
     // Nothing to show (a hidden card): the hold opens Inspect as it always did, rather than doing nothing.
     if (hover.shownKey === null) {
@@ -6687,10 +6696,33 @@ export class BoardScene extends Phaser.Scene {
    * A scene drawn over the Board (a sheet that opened mid-hold, a chrome button) can take the lift, so the Board never
    * hears it: each frame, a finger that is no longer down (or is down on a new press) ends the peek too.
    */
-  readonly #watchPeek = (): void => {
+  readonly #watchPeek = (_time: number, deltaMs: number): void => {
     const peek = this.#peek;
-    if (peek && (!peek.pointer.isDown || peek.pointer.downTime !== peek.downTime)) this.#peekLifted();
+    if (!peek) return;
+    if (!peek.pointer.isDown || peek.pointer.downTime !== peek.downTime) return this.#peekLifted();
+    this.#slidePeek(deltaMs);
   };
+
+  /** The finger that holds a hand card slides along the hand: the card it is over shows instead (#1856). */
+  #slidePeek(deltaMs: number): void {
+    const hover = this.#hover;
+    if (!hover || !this.#peek?.slide) return;
+    const { pointer, shown, slide } = this.#peek;
+    if (!slide.move(pointer.x) || !this.#hoverArea("peek")) return;
+    // The hand lifted over the table for a question scrolls by itself; the row under it is put away then.
+    const row = [this.#liftScroll, this.#hand].find((scroll) => scroll.canScroll);
+    if (row?.area) row.scrollBy(slide.scroll(pointer.x, row.area, deltaMs));
+    const cards = this.handRowIds().flatMap((id) => {
+      const slot = this.#handSlot(id);
+      return slot ? [{ id, x: slot.x, width: slot.width }] : [];
+    });
+    const id = cardAlong(cards, pointer.x, shown.id);
+    const reached = hover.shownRect !== null && fingerReaches(pointer, hover.shownRect);
+    if (id === shown.id && !reached) return;
+    shown.id = id;
+    shown.at = { x: pointer.x, y: pointer.y };
+    hover.repin();
+  }
 
   /** The finger is off a card it held: the peek goes with it, or stays up for the next press. */
   #peekLifted(): void {
