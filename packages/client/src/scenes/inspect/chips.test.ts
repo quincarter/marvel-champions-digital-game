@@ -111,15 +111,15 @@ describe("named chips over a game", () => {
         subject: { instanceId, card: undefined, reference: undefined, sideStep: 0 },
         cardId: "01043b",
         siblings: [],
-        handRow: false,
+        follows: null,
         deckCopies: null,
       };
     };
     const up = wakanda(true);
     const down = wakanda(false);
-    expect(stillShows(visit(up), "01043b", up)).toBe(true);
-    expect(stillShows(visit(down), "01043b", down)).toBe(false);
-    expect(stillShows(visit(up), "01043a", up)).toBe(false);
+    expect(stillShows(visit(up), "01043b", up, () => undefined)).toBe(true);
+    expect(stillShows(visit(down), "01043b", down, () => undefined)).toBe(false);
+    expect(stillShows(visit(up), "01043a", up, () => undefined)).toBe(false);
   });
 
   test("a villain in play: its chip hovers the stage that pressing it opens", () => {
