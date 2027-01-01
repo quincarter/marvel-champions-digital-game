@@ -46,7 +46,7 @@ export function behind(trail: Trail, shown: Subject): Trail {
   return end === trail.length ? trail : trail.slice(0, end);
 }
 
-/** Whose eyes the sheet reads a card in the game through (`viewOf` in `subject.ts`); undefined for the table's. */
+/** Whose eyes the sheet reads a card in the game through (`viewOf` in `table-card-model.ts`); undefined for the table's. */
 export type ViewOf = (game: GameState, id: InstanceId) => ViewerContext | TableContext | undefined;
 
 /**
