@@ -198,12 +198,21 @@ export function setAsideModularSetCountFor(scenario: Scenario, playerCount: numb
 }
 
 /**
+ * How many modular sets `scenario` calls for: `modularSetCount`, or when a record leaves it out, as many as it
+ * recommends (one drawn at random from a pool, whose recommendation lists the whole pool). Every reader goes through
+ * here, so setup and the game never ask for different numbers (issue #1827).
+ */
+export function modularSetCountOf(scenario: Scenario): number {
+  return scenario.modularSetCount ?? (scenario.modularSetPool ? 1 : scenario.recommendedModularSetIds.length);
+}
+
+/**
  * How many modular sets a setup may pick for `scenario`: `modularSetCountRange` when it has one, otherwise exactly
- * `modularSetCount` (1 when absent). The one reader of the two fields together (docs/phase7-wave10.md §1.4).
+ * `modularSetCountOf`. The one reader of the two fields together (docs/phase7-wave10.md §1.4).
  */
 export function modularSetCountRangeOf(scenario: Scenario): { readonly min: number; readonly max: number } {
   if (scenario.modularSetCountRange) return scenario.modularSetCountRange;
-  const count = scenario.modularSetCount ?? 1;
+  const count = modularSetCountOf(scenario);
   return { min: count, max: count };
 }
 
@@ -544,16 +553,16 @@ export interface Scenario {
    */
   readonly nemesisSetsSetAside?: true;
   /**
-   * How many modular encounter sets the scenario's stage 1A "Contents" calls for. Absent = 1 ("One modular
-   * encounter set", every Core and Green Goblin scenario). The Wrecking Crew insert, "Adjustable Difficulty":
-   * "The Wrecking Crew does not use other encounter sets", so 0.
+   * How many modular encounter sets the scenario's stage 1A "Contents" calls for. Absent = as many as
+   * `recommendedModularSetIds` lists, or 1 with a `modularSetPool`: read it through `modularSetCountOf`. The Wrecking
+   * Crew insert, "Adjustable Difficulty": "The Wrecking Crew does not use other encounter sets", so 0.
    */
   readonly modularSetCount?: number;
   /**
    * The range of modular sets a custom setup may pick, when it is not exactly `modularSetCount` (docs/phase7-wave10.md
    * §1.4). MC56 p. 4: "Select three or four modular sets from the chosen side", so the four Civil War scenarios carry
    * `{ min: 3, max: 4 }` beside a `modularSetCount` of 4 (the precon's recommendation). Read it through
-   * `modularSetCountRangeOf`. Absent: exactly `modularSetCount` (1 when that is absent too).
+   * `modularSetCountRangeOf`. Absent: exactly `modularSetCountOf`.
    */
   readonly modularSetCountRange?: { readonly min: number; readonly max: number };
   /**

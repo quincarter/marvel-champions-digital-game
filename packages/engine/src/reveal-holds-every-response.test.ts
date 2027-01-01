@@ -21,6 +21,7 @@ import type { GameEvent } from "./events.js";
 import type { PlayerId } from "./ids.js";
 import { mustInstance } from "./query.js";
 import type { EffectSpec } from "./spec.js";
+import type { LastingEffect } from "./lasting.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility, type StubAbility } from "./testing/abilities.js";
 import { runCommandsPicking } from "./testing/drive.js";
@@ -73,6 +74,21 @@ const PERILOUS_SCHEMER = stubTreachery({
   boostIcons: 0,
   keywords: [{ name: "peril" }],
   abilities: [whenRevealed("perilous-schemer", { kind: "placeThreat", target: { kind: "mainScheme" }, amount: one })],
+});
+const YOU = { kind: "controller" } as const;
+/** "When Revealed: The villain attacks you." */
+const AMBUSH = stubTreachery({
+  id: "ambush",
+  boostIcons: 0,
+  abilities: [
+    whenRevealed("ambush", { kind: "enemyAttack", enemies: { kind: "named", name: "villain" }, against: YOU }),
+  ],
+});
+/** "When Revealed: Reveal the top card of the encounter deck." */
+const NESTER = stubTreachery({
+  id: "nester",
+  boostIcons: 0,
+  abilities: [whenRevealed("nester", { kind: "revealEncounterCard", player: YOU })],
 });
 const FILLER = stubTreachery({ id: "filler", boostIcons: 0 });
 
@@ -147,6 +163,8 @@ function table(players: 1 | 2, supports: readonly (readonly [CardId, PlayerId])[
       INCITER,
       STRIKER,
       PERILOUS_SCHEMER,
+      AMBUSH,
+      NESTER,
       FILLER,
       THREAT_ALARM,
       DAMAGE_ALARM,
@@ -159,7 +177,15 @@ function table(players: 1 | 2, supports: readonly (readonly [CardId, PlayerId])[
     villain: VILLAIN,
     mainScheme: SCHEME,
     deck: [THREAT_ALARM.id, DAMAGE_ALARM.id, DAMAGE_BRACE.id, THREAT_WATCH.id, REVEAL.id],
-    encounter: [SCHEMER.id, INCITER.id, STRIKER.id, PERILOUS_SCHEMER.id, ...copiesOf(FILLER.id, 20)],
+    encounter: [
+      SCHEMER.id,
+      INCITER.id,
+      STRIKER.id,
+      PERILOUS_SCHEMER.id,
+      AMBUSH.id,
+      NESTER.id,
+      ...copiesOf(FILLER.id, 20),
+    ],
   });
   for (const [card, player] of supports) state = playerCardIntoPlay(state, card, player).state;
   return state;
@@ -220,6 +246,44 @@ describe("responses to a step of a reveal wait until the reveal has finished (RR
     expect(marked(events, "damageBraced")).toBeLessThan(resolvedAt(events, "dealDamage"));
     expect(resolvedAt(events, "dealDamage")).toBeLessThan(marked(events, "revealed"));
     expect(announced(events)).toBeLessThan(marked(events, "damageAnswered"));
+  });
+
+  describe('(e) retaliate, a forced response, waits too (RRG v1.8 p.38 "Retaliate X"; owner decision 2027-01-01, #1827)', () => {
+    /** P1's identity has retaliate 1 for the round. */
+    const bristling = (): GameState => {
+      const state = table(1, []);
+      const grant: LastingEffect = {
+        id: "test.grant",
+        kind: "keywordGrant",
+        keyword: { name: "retaliate", value: 1 },
+        targets: [state.players[0]!.identity.instanceId],
+        affects: null,
+        scope: { selfInstanceId: null, controllerId: null, vars: {}, bindings: {} },
+        duration: { kind: "endOfRound" },
+      };
+      return { ...state, lastingEffects: [...state.lastingEffects, grant] };
+    };
+    const struckBack = (events: readonly GameEvent[]): number[] =>
+      events.flatMap((e, at) => (e.type === "damageDealt" && e.retaliate ? [at] : []));
+    const lastMark = (events: readonly GameEvent[]): number =>
+      events.findLastIndex((e) => e.type === "counterAdded" && e.counterType === "revealed");
+
+    it("against an attack a When Revealed made, once, after the When Revealed", () => {
+      const { state, events } = p1Reveals(bristling(), AMBUSH.id);
+      expect(struckBack(events)).toHaveLength(1);
+      expect(struckBack(events)[0]).toBeGreaterThan(lastMark(events));
+      expect(mustInstance(state, state.villains[0]!.instanceId).damage).toBe(1);
+      expect(state.stack).toEqual([]);
+    });
+
+    it("until the outer reveal is done, when the card was revealed by another's When Revealed", () => {
+      const start = onTopOfEncounterDeck(bristling(), AMBUSH.id);
+      const { state, events } = p1Reveals(start, NESTER.id);
+      expect(counter(state, "revealed")).toBe(2);
+      expect(struckBack(events)).toHaveLength(1);
+      expect(struckBack(events)[0]).toBeGreaterThan(lastMark(events));
+      expect(state.stack).toEqual([]);
+    });
   });
 
   describe("(d) peril still keeps the other players' optional responses out of the held window (RRG v1.8 p.32, p.38)", () => {

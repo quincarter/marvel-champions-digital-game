@@ -48,7 +48,7 @@ Authorities, in the order they win (RRG 1.8 "The Golden Rules", p. 4: card text 
   - `encounterDecks: "perVillain"`, `activation: "activeVillainOnly"`, `winCondition: "allVillainsDefeated"`.
 - **`ScenarioVillain`**: `{ villainCardId, encounterSetIds, signatureSideSchemeCardId? }`.
 - **`SideSchemeCard.signatureOf?: string`**: the printed "Wrecker's Side Scheme.".
-- **`Scenario.usesIdentityEncounterSets?: boolean`** (absent = true) and **`Scenario.modularSetCount?: number`** (absent = 1).
+- **`Scenario.usesIdentityEncounterSets?: boolean`** (absent = true) and **`Scenario.modularSetCount?: number`** (absent = as many as it recommends, `modularSetCountOf`).
 - **Source:** The Wrecking Crew insert.
   - "The Active Villain": "only the active villain will activate during the villain phase … Any card effect that refers to 'the villain' only refers to the active villain. Any card that refers to 'the encounter deck' only refers to the active villain's deck."
   - "Prepare Encounter Decks": "Each villain … has its own encounter deck of 15 cards … Note: Nemesis cards and obligations are not used when playing this scenario."
