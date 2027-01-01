@@ -304,11 +304,11 @@ const FRAMES_UNCHECKED = 12;
 
 /**
  * Which frames take a signature at all. While something moves every signature says "changed" and the frame is drawn
- * anyway, so the walk over every object was for nothing: with a full Playmat table in a 3840x2160 window it was 40% of
+ * anyway, so the walk over every object was for nothing: with a full table in a 3840x2160 window it was 40% of
  * the script's time. Once five in a row have changed, the next frames are drawn unasked, and then the count starts
  * again. Five, because the ring on a target, up for as long as the player thinks, changes up to four frames in a row
- * at 50 frames a second and must not draw the ones between as well. A quicker pulse, or a slower device, draws a few
- * more.
+ * at 50 frames a second and must not draw the ones between as well. A quicker pulse, or a slower device, draws up
+ * to 15% more.
  */
 export class RenderCheck {
   #last: number | null = null;

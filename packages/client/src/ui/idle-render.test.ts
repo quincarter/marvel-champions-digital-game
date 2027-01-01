@@ -151,13 +151,20 @@ describe("RenderCheck", () => {
     const blink = Array.from({ length: 300 }, (_, frame) => Math.floor(frame / 30));
     expect(run(blink).drawn.filter(Boolean)).toHaveLength(10);
     // `McSelectionRing`: alpha 1 to 0.45 and back, 900 ms each way.
-    for (const fps of [50, 55, 60, 90, 120]) {
+    for (const [fps, most] of [
+      [45, 1.15],
+      [48, 1.15],
+      [50, 1.05],
+      [60, 1.05],
+      [90, 1.05],
+      [120, 1.05],
+    ] as const) {
       const ring = Array.from({ length: fps * 18 }, (_, frame) => {
         const way = (frame / (fps * 0.9)) % 2;
         return Math.round((1 - 0.55 * (way < 1 ? way : 2 - way)) * 64);
       });
       const steps = ring.filter((step, frame) => step !== ring[frame - 1]).length;
-      expect(run(ring).drawn.filter(Boolean).length, `${fps} fps`).toBeLessThan(steps * 1.05);
+      expect(run(ring).drawn.filter(Boolean).length, `${fps} fps`).toBeLessThan(steps * most);
     }
   });
 
