@@ -25,7 +25,6 @@ import { artLanguageNow } from "../../art/art-source.js";
 import {
   cardInspectModel,
   inspectModel,
-  inspectViewOf,
   referenceInspectModel,
   type InspectModel,
   type InspectPayment,
@@ -33,7 +32,7 @@ import {
 import { paymentShortBy, sourceCardsOf, type PaymentView } from "../../view/payment-model.js";
 import { tableGame } from "../../view/table-game.js";
 import { handVisibleHere } from "../hand-privacy-here.js";
-import type { ViewOf } from "./opening.js";
+import { viewOf } from "../table-card-model.js";
 import type { ArtSource } from "../../art/art-source.js";
 import { settledActions } from "../../view/pending-targets.js";
 
@@ -150,12 +149,6 @@ export function showsPrintedSide(subject: Subject): boolean {
   const card = cardOf(game, subject.instanceId);
   return printedSideOf(card, shownFaceOf(game, subject.instanceId), rawSideToggleOf(subject), poolOf(game)) !== null;
 }
-
-/** Whose eyes this sheet reads a card in the game through, for its words, its face and its links alike. */
-export const viewOf: ViewOf = (game, id) => {
-  const { perspectiveId } = appSession().store.state;
-  return perspectiveId ? inspectViewOf(game, id, perspectiveId, gameDeps(), handVisibleHere) : undefined;
-};
 
 const shownFaceOf = (game: GameState, id: InstanceId): CardFace => faceOf(game, id, viewOf(game, id));
 
