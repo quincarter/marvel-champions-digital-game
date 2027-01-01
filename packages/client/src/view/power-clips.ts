@@ -96,6 +96,8 @@ export const CHARACTERS: readonly Character[] = [
 
 /** These come down from the sky over the whole table, so they are never turned. */
 const FROM_ABOVE: ReadonlySet<PowerClip> = new Set(["storm", "thor"]);
+/** Thor's hammer is raised over his card, here in the frame, and only then crosses the table. */
+const RAISED = { x: 207, y: 71 } as const;
 
 const HEROES = new Map(CHARACTERS.map((character) => [character.identity, character]));
 const ALLIES = new Map(CHARACTERS.flatMap(({ allies = [], clip }) => allies.map((id) => [id, clip] as const)));
@@ -155,7 +157,6 @@ export interface ClipPlace {
 
 const MOST_TURN = Math.PI / 3;
 const MOST_HIT = 0.36;
-const DASH_MS = 400;
 const REACH = Math.hypot(HIT.x - FIGURE.x, HIT.y - FIGURE.y);
 const DRAWN_TURN = Math.atan2(HIT.y - FIGURE.y, HIT.x - FIGURE.x);
 const clamp = (value: number, least: number, most: number): number => Math.max(least, Math.min(most, value));
@@ -181,10 +182,10 @@ export function placeClip(
   const turn = FROM_ABOVE.has(clip)
     ? 0
     : clamp(Math.atan2(y - from.y, Math.abs(x - from.x)) - DRAWN_TURN, -MOST_TURN, MOST_TURN);
-  const stands = {
-    x: x - Math.cos(DRAWN_TURN + turn) * REACH * scale * (flip ? -1 : 1),
-    y: y - Math.sin(DRAWN_TURN + turn) * REACH * scale,
-  };
+  const { x: across, y: up } = clip === "thor" ? RAISED : FIGURE;
+  const far = Math.hypot(HIT.x - across, HIT.y - up) * scale;
+  const way = Math.atan2(HIT.y - up, HIT.x - across) + turn;
+  const stands = { x: x - Math.cos(way) * far * (flip ? -1 : 1), y: y - Math.sin(way) * far };
   return {
     power: { ...at, scale, rotation: flip ? -turn : turn },
     marks: { ...at, scale: full / MARKS_SHARE, rotation: 0 },
@@ -194,7 +195,7 @@ export function placeClip(
 }
 
 /** How much of its `dash` the figure still has to go, `t` ms from the hit: it is in place before it strikes. */
-export function dashLeft(t: number): number {
-  const done = clamp((t + POWER_LEAD_MS) / DASH_MS, 0, 1);
-  return (1 - done) ** 2;
+export function dashLeft(clip: PowerClip, t: number): number {
+  const [from, to] = clip === "thor" ? [-260, -40] : [-POWER_LEAD_MS, -160];
+  return (1 - clamp((t - from) / (to - from), 0, 1)) ** 2;
 }

@@ -88,7 +88,7 @@ export function playPower(
     place: (t) => {
       shown.now = framesAt(t);
       for (const quad of quads) quad.setVisible(shown.now !== null);
-      const left = dashLeft(t);
+      const left = dashLeft(clip, t);
       power.setPosition(at.power.x + at.dash.x * left, at.power.y + at.dash.y * left);
     },
   };

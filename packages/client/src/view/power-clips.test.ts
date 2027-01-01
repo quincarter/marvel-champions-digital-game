@@ -113,9 +113,9 @@ describe("where a clip lies", () => {
   const target = { x: 400, y: 100, width: 120, height: 174 };
   const middle = { x: 460, y: 187 };
   /** Where the figure stands on the table: 120, 250 in the frame, whose hit point is 456.6, 130.8. */
-  const figure = ({ power }: ReturnType<typeof placeClip>): { x: number; y: number } => {
-    const dx = (120 - 456.6) * power.scale * (power.flip ? -1 : 1);
-    const dy = (250 - 130.8) * power.scale;
+  const figure = ({ power }: ReturnType<typeof placeClip>, px = 120, py = 250): { x: number; y: number } => {
+    const dx = (px - 456.6) * power.scale * (power.flip ? -1 : 1);
+    const dy = (py - 130.8) * power.scale;
     const [cos, sin] = [Math.cos(power.rotation), Math.sin(power.rotation)];
     return { x: power.x + dx * cos - dy * sin, y: power.y + dx * sin + dy * cos };
   };
@@ -142,14 +142,15 @@ describe("where a clip lies", () => {
     ["what comes down from above", "thor", { x: 460, y: 700 }, target],
   ])("dashes out of the card at its start, to strike in time: %s", (_, clip, from, far) => {
     const placed = placeClip(clip, from, far, 900);
-    const stands = figure(placed);
+    // Thor is there with his hammer raised.
+    const stands = clip === "thor" ? figure(placed, 207, 71) : figure(placed);
     const at = (t: number) => ({
-      x: stands.x + placed.dash.x * dashLeft(t),
-      y: stands.y + placed.dash.y * dashLeft(t),
+      x: stands.x + placed.dash.x * dashLeft(clip, t),
+      y: stands.y + placed.dash.y * dashLeft(clip, t),
     });
     expect(at(-POWER_LEAD_MS).x).toBeCloseTo(from.x, 0);
     expect(at(-POWER_LEAD_MS).y).toBeCloseTo(from.y, 0);
-    expect(at(-100)).toEqual(stands);
+    expect(at(-40)).toEqual(stands);
   });
 
   it("leaves its marks upright on the target", () => {
