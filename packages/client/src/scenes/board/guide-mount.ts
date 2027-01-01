@@ -39,7 +39,7 @@
 import { takesTouch } from "../../platform/takes-touch.js";
 import { guideHintText } from "../../view/guide-hint.js";
 import { inputDevice } from "../../platform/input-device.js";
-import { cardsInPlay, isMinion, type GameEvent, type InstanceId } from "@mc/engine";
+import { isMinion, type GameEvent, type InstanceId } from "@mc/engine";
 import type { CardId } from "@mc/content";
 import type { BoardScene } from "../board.js";
 import type { ChoiceOverlay } from "../choice.js";
