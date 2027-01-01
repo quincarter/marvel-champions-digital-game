@@ -16,6 +16,7 @@ import type { Command } from "./commands.js";
 import type { GameEvent } from "./events.js";
 import { playerId, type InstanceId } from "./ids.js";
 import { isFixedOrderDeck, mayLookThroughSeparateDeck, mustInstance, mustPlayer, separateDeckOf } from "./query.js";
+import { faceVisible } from "./visibility.js";
 import { createGame } from "./setup.js";
 import type { EffectSpec } from "./spec.js";
 import type { GameState } from "./state.js";
@@ -181,5 +182,16 @@ describe("§3.1 a separate deck in fixed order, open to its owner (the Sense dec
     expect(mayLookThroughSeparateDeck(state, p2, p1, SENSE)).toBe(false);
     expect(mayLookThroughSeparateDeck(state, p1, p1, WEATHER)).toBe(false);
     expect(mayLookThroughSeparateDeck(state, p1, p1, "Nonexistent")).toBe(false);
+  });
+
+  it("its owner reads every card; another player, the log and a deck without the flag only the top (#1834)", () => {
+    const { state } = created();
+    const seenBy = (ids: readonly InstanceId[], viewer?: string) =>
+      ids.map((id) => faceVisible(state, id, viewer ? { viewer: playerId(viewer), deps } : undefined));
+    const topOnly = sense(state).map((_id, index) => index === 0);
+    expect(seenBy(sense(state), "p1")).toEqual(sense(state).map(() => true));
+    expect(seenBy(sense(state), "p2")).toEqual(topOnly);
+    expect(seenBy(sense(state))).toEqual(topOnly);
+    expect(seenBy(weather(state), "p1")).toEqual(weather(state).map(() => false));
   });
 });

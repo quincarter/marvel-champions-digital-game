@@ -161,6 +161,45 @@ export async function playsTheTop(page: Page, layout: string, how: How): Promise
   expect(errors).toEqual([]);
 }
 
+/** Daredevil looks through his Sense deck: a press reads its top card, and the sheet steps through the rest (#1834). */
+export async function looksThroughTheDeck(page: Page, layout: string, how: How): Promise<void> {
+  const errors = trackPageErrors(page);
+  await openHero(page, layout, how, "hero=daredevil&side=hero");
+  const deck = await gameFacts<string[]>(page, "(s) => s.game.players[0].separateDecks.Sense.deck");
+  const names = await gameFacts<string[]>(
+    page,
+    "(s) => s.game.players[0].separateDecks.Sense.deck.map((id) => s.game.cardPool[s.game.instances[id].cardId].name)",
+  );
+  await pressStop(page, how, `card:${deck[0]}`);
+  await sceneUp(page, "InspectOverlay", true);
+  const shows = (index: number) =>
+    waitFor(
+      async () => {
+        const [position, title] = await Promise.all([
+          findText(page, `Card ${index + 1} of ${names.length}`, "InspectOverlay"),
+          findText(page, names[index]!, "InspectOverlay"),
+        ]);
+        return position.length > 0 && title.length > 0 ? true : null;
+      },
+      `${names[index]} as card ${index + 1}`,
+    );
+  for (const index of names.keys()) {
+    await shows(index);
+    await settle(page);
+    if (how === "pad") await padTap(page, PAD.right);
+    else {
+      // By its stop: Enhanced Olfaction's own text says "next card" too.
+      const box = await page.locator('mc-inspect-page [data-stop="step:next"]').first().boundingBox();
+      const next = centre(box!);
+      if (how === "mouse") await pressAt(page, next.x, next.y);
+      else await (await finger(page)).tap(next);
+    }
+  }
+  // Past the last card, back at the top.
+  await shows(0);
+  expect(errors).toEqual([]);
+}
+
 /**
  * Hercules with one Labor on Rhino and one in the victory display: the pad reaches the second at his decks, where a
  * press lays out both, and the first where it lies, on Rhino.

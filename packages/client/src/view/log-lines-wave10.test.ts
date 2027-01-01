@@ -303,7 +303,7 @@ describe("hero pack and box hero events (docs/phase7-wave10-hero-packs.md, -box-
         me,
         POOL_DEPS,
       )?.text,
-    ).toBe(`${named(a)} goes back into Your Labor deck, facedown, instead of leaving it.`);
+    ).toBe(`${named(a)} goes back into Your Labor deck instead of leaving it.`);
     const victory = {
       type: "cardMoved",
       instanceId: a,

@@ -10,8 +10,11 @@ import { setArtLanguage } from "../../art/art-source.js";
 import { loadCardText } from "../../view/card-text.js";
 import { hiddenStageName, hiddenStageText } from "../../view/civil-war-blind.js";
 import { LocalEngineHost } from "../../engine/local-host.js";
+import { NO_ROOM, type RoomState } from "../../live/room-state.js";
 import { startEnchantressGame } from "../../store/dev-enchantress-game.js";
+import { startDevSenseHeroGame } from "../../store/dev-sense-game.js";
 import { SessionStore } from "../../store/session-store.js";
+import { setSeatContextSource } from "../../view/seat-context.js";
 
 const session = { store: { state: { config: null as unknown, game: null as unknown } as Record<string, unknown> } };
 vi.mock("../../session.js", () => ({ appSession: () => session }));
@@ -171,4 +174,35 @@ describe("Inspect's side toggle in a game (issue #1493)", () => {
     }
     expect(sideToggleOf(sheet)?.label).toBe("Show A side");
   });
+});
+
+/** MC60 p. 26: "you can look through it at any time", "you" being its owner; who must act decides neither (#1834). */
+describe("Inspect in a deck its owner may look through", () => {
+  test("is read on the owner's device on anyone's turn, and on no other device on the owner's", async () => {
+    const store = new SessionStore(new LocalEngineHost());
+    await startDevSenseHeroGame(store);
+    const owner = store.state.game!.players[0]!;
+    const second = owner.separateDecks["Sense"]!.deck[1]!;
+    const hidden = (perspectiveId: string) => {
+      session.store.state = { ...store.state, perspectiveId };
+      return modelOf({ instanceId: second, card: undefined, reference: undefined, sideStep: 0 }, null)!.hidden;
+    };
+    // One device with every seat, while a teammate must act.
+    expect(hidden("p9")).toBe(false);
+    // A room's guest that holds another seat, while the owner must act; then the owner's own device.
+    const guest = (mine: string) => () =>
+      ({
+        ...NO_ROOM,
+        role: "guest",
+        seats: [owner.playerId, "p9"].map((player) => ({ id: player, player, mine: player === mine })),
+      }) as unknown as RoomState;
+    try {
+      setSeatContextSource(guest("p9"));
+      expect(hidden(owner.playerId)).toBe(true);
+      setSeatContextSource(guest(owner.playerId));
+      expect(hidden("p9")).toBe(false);
+    } finally {
+      setSeatContextSource(null);
+    }
+  }, 120_000);
 });

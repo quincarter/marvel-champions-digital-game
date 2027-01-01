@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { activeScenes, clickText, pressAt, settle, waitFor } from "./helpers.js";
+import { activeScenes, clickText, findText, pressAt, settle, waitFor } from "./helpers.js";
 import { installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
 
 /**
@@ -54,6 +54,22 @@ test("the Sense deck's top card offers Play it, which runs Superhuman Senses", a
   );
   await pressAt(page, pile.x + pile.width / 2, pile.y + pile.height / 2);
   await waitFor(async () => ((await activeScenes(page)).includes("InspectOverlay") ? true : null), "Inspect", 10_000);
+  await settle(page, { quietMs: 300, maxMs: 1500 });
+  // Its owner may look through the whole deck (MC60 p. 26, #1834): the sheet steps on through it, and back to the top.
+  await waitFor(
+    async () => ((await findText(page, "Card 1 of 5", "InspectOverlay")).length > 0 ? true : null),
+    "card 1",
+  );
+  await page.keyboard.press("ArrowRight");
+  await waitFor(
+    async () => ((await findText(page, "Card 2 of 5", "InspectOverlay")).length > 0 ? true : null),
+    "card 2",
+  );
+  await page.keyboard.press("ArrowLeft");
+  await waitFor(
+    async () => ((await findText(page, "Card 1 of 5", "InspectOverlay")).length > 0 ? true : null),
+    "card 1",
+  );
   await settle(page, { quietMs: 300, maxMs: 1500 });
   await clickText(page, "Play it", { sceneKey: "InspectOverlay" });
   await settle(page, { quietMs: 500, maxMs: 4000 });
