@@ -157,6 +157,7 @@ import { turnSpotlightsOfCommand } from "../view/turn-spotlights.js";
 import type { PaymentView } from "../view/payment-model.js";
 import { tabKeysTouchedBy } from "../view/tab-badges.js";
 import { playerName, shortPlayerName } from "../view/names.js";
+import { INLINE_ARM_MS } from "../view/villain-walkthrough.js";
 import { directionOf, GAMEPAD_BUTTON, linearIntent, type GamepadIntent } from "../view/gamepad.js";
 import { reachStep, spatialStep, type FocusDirection } from "../view/spatial-nav.js";
 import {
@@ -164,6 +165,7 @@ import {
   heldBarStop,
   type BarHeld,
   primaryPressOf,
+  questionStartFocus,
   sameTarget,
   stepFocus,
   turnKeyOf,
@@ -915,6 +917,17 @@ export class BoardScene extends Phaser.Scene {
   /** Where the ring was as a prompt box came up (`#leavePromptBox`), and whether one is up. */
   #focusBeforeBox: FocusTarget | null = null;
   #promptBoxUp = false;
+  /**
+   * The stop a question put the ring on by itself, and the one it took it from, until the player moves it. `at` is when,
+   * for a question that takes no doubled press (`#focusJustOpened`).
+   */
+  #focusOpened: {
+    readonly target: FocusTarget;
+    readonly from: FocusTarget | null;
+    readonly at: number | null;
+  } | null = null;
+  /** Where the ring stays when the stop a question gives it back to has gone: the enemy, once Attack is used. */
+  #focusElse: FocusTarget | null = null;
   /** The top bar's foot as last drawn: the key legend stays under it. */
   #barBottom = 0;
   /** Set while targets are picked on the table itself (`board/table-targeting.ts`): its dim and burst. */
@@ -1389,6 +1402,7 @@ export class BoardScene extends Phaser.Scene {
     this.#focusBeforeSheet = null;
     this.#promptBoxUp = false;
     this.#focusBeforeBox = null;
+    this.#focusOpened = null;
     this.#turnFocusKey = null;
     this.#zoomOn = false;
     this.#endPeek();
@@ -4898,7 +4912,10 @@ export class BoardScene extends Phaser.Scene {
         const held = focus?.kind === "card" && targets.includes(focus.instanceId) && seen(focus.instanceId);
         // A pad always starts on a target. A mouse counts as the keyboard's side, so with nothing focused there is no
         // ring until the first key.
-        if (!held && (mode === "pad" || focus !== null)) this.#focus = { kind: "card", instanceId: first };
+        if (!held && (mode === "pad" || focus !== null)) {
+          this.#focus = { kind: "card", instanceId: first };
+          this.#focusOpened = { target: this.#focus, from: this.#focusOpened?.from ?? focus, at: null };
+        }
       }
     }
     const focused = !this.#tableAsk && this.#focus?.kind === "card" ? this.#focus.instanceId : null;
@@ -5208,7 +5225,8 @@ export class BoardScene extends Phaser.Scene {
         // A replay's discard pile opens to read, as its click does; the read-only controller holds every other stop back.
         else if (this.#replay && this.#focus?.kind === "discard" && !this.#logFocused) this.#openMyDiscard();
         else if (this.#focus && !this.#logFocused) {
-          if (!this.#news.swallows(this.#focus, this.time.now)) this.#controller.activate(this.#focus);
+          if (!this.#news.swallows(this.#focus, this.time.now) && !this.#focusJustOpened())
+            this.#controller.activate(this.#focus);
         } else if (this.#focus === null && !this.#logFocused) this.#focusPrimary();
         // The log has no stop of its own: with its ring up, the press takes the "newer" chip when it is showing, else
         // opens the card name marked in view (issue #1340).
@@ -6817,6 +6835,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.#onBar && focus?.kind === "prompt" && this.#focus?.kind !== "prompt") this.#news.entered(this.#focus);
     const from = this.#focus;
     this.#focus = focus;
+    this.#focusOpened = null;
     this.#handResting = null;
     this.#logFocused = false;
     // The focused target takes over from a mouse left resting on another one.
@@ -7376,9 +7395,19 @@ export class BoardScene extends Phaser.Scene {
     return this.#model?.hand.some((card) => card.instanceId === id) === true;
   }
 
-  /** Before the table is drawn with the question gone: the ring goes back where it was as the box came up. */
+  /**
+   * Before the table is drawn with the question gone: the ring goes back where it was as the question came up, unless
+   * the player moved it to another card. Whether that stop is still one is known once the table is drawn (`#focusElse`).
+   */
   #leavePromptBox(): void {
-    if (!this.#promptBoxUp || this.#controller.selection.kind !== "idle") return;
+    if (this.#controller.selection.kind !== "idle") return;
+    const opened = this.#focusOpened;
+    this.#focusOpened = null;
+    if (opened?.from && sameTarget(this.#focus, opened.target)) {
+      this.#focus = opened.from;
+      this.#focusElse = opened.target;
+    }
+    if (!this.#promptBoxUp) return;
     this.#promptBoxUp = false;
     if (this.#focus === null || this.#focus.kind === "bar" || this.#focus.kind === "cancel")
       this.#focus = this.#focusBeforeBox;
@@ -7463,6 +7492,48 @@ export class BoardScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
   }
 
+  /** A hand card scrolled out of its row takes no ring: it would land on what lies beside the hand. */
+  #scrolledOutOfHand(target: FocusTarget, rect: Rect): boolean {
+    const row = this.#frame.handStrip[0];
+    if (target.kind !== "card" || !row) return false;
+    const mid = rect.x + rect.width / 2;
+    const outside = mid < row.x || mid > row.x + row.width;
+    return outside && this.#model?.hand.some((card) => card.instanceId === target.instanceId) === true;
+  }
+
+  /**
+   * Where a controller's ring goes when the stop it was on (`from`) is gone. In a question whose answers leave it out
+   * (paying, an attacker to choose) it goes to one of them; on the table again after a card is played, to the hand's
+   * first card. A mouse counts as the keyboard's side, so there the first key brings the ring.
+   */
+  #focusInstead(from: FocusTarget | null): FocusTarget | null {
+    if (inputDevice().mode !== "pad" || this.#controller.readOnly) return null;
+    const order = this.#controller.focusOrder();
+    const ringable = (stop: FocusTarget): boolean => {
+      const rect = this.#frame.focusRects.get(focusKey(stop));
+      if (!rect || this.#scrolledOutOfHand(stop, rect)) return false;
+      return stop.kind !== "card" || !this.#hiddenByScroll(stop.instanceId, rect);
+    };
+    if (this.#controller.selection.kind === "idle") {
+      if (!from || this.#tableViewCovered) return null;
+      const hand = this.#model?.hand.map((card) => card.instanceId) ?? [];
+      return turnStartFocus(
+        hand.filter((instanceId) => ringable({ kind: "card", instanceId })),
+        order,
+      );
+    }
+    const target = questionStartFocus(order, this.#frame.barStops, ringable);
+    if (target) this.#focusOpened = { target, from: this.#focusOpened?.from ?? from, at: Date.now() };
+    return target;
+  }
+
+  /** The press of A that raised a question, doubled, is no answer to it. */
+  #focusJustOpened(): boolean {
+    const opened = this.#focusOpened;
+    if (!opened || opened.at === null || !sameTarget(this.#focus, opened.target)) return false;
+    return Date.now() - opened.at < INLINE_ARM_MS;
+  }
+
   /** Draws the focus ring; returns the focused card's rect when the legend strip belongs over it, else null. */
   #placeFocusRing(over?: Phaser.GameObjects.GameObject): Rect | null {
     this.#focusRing?.destroy();
@@ -7491,6 +7562,9 @@ export class BoardScene extends Phaser.Scene {
     if (this.#focus) this.#tableViewCovered = false;
     else if (this.#tableViewCovered && this.#frame.focusRects.has(focusKey({ kind: "tableView" })))
       this.#focus = { kind: "tableView" };
+    const instead = this.#focusElse;
+    this.#focusElse = null;
+    this.#focus ??= this.#focusInstead(null);
     const focus = this.#focus;
     if (!focus) return null;
     if (!isPassingStop(focus)) this.#focusBeforeStory = focus;
@@ -7510,18 +7584,16 @@ export class BoardScene extends Phaser.Scene {
       this.#barStopCard = null;
       if (start >= 0) this.#focus = { kind: "bar", index: start };
       // One of a card's several payment tiles (Support Staff), gone with the payment: the ring goes to the card.
-      else this.#focus = shown && this.#controller.focusOrder().some((t) => sameTarget(t, shown)) ? shown : null;
+      else if (shown && this.#controller.focusOrder().some((t) => sameTarget(t, shown))) this.#focus = shown;
+      else if (instead && this.#controller.focusOrder().some((t) => sameTarget(t, instead))) this.#focus = instead;
+      else this.#focus = this.#focusInstead(focus);
       return this.#focus ? this.#placeFocusRing() : null;
     }
     this.#barHeld = focus.kind === "bar" ? { index: focus.index, key: this.#frame.barStops[focus.index]?.key } : null;
     this.#barStopCard = focus.kind === "bar" ? (this.#frame.barStops[focus.index]?.zoom?.id ?? null) : null;
     const rect = this.#frame.focusRects.get(focusKey(focus));
     if (!rect) return null;
-    // A hand card scrolled out of its row takes no ring: it would land on what lies beside the hand.
-    const row = this.#frame.handStrip[0];
-    const mid = rect.x + rect.width / 2;
-    const inHand = focus.kind === "card" && this.#model?.hand.some((card) => card.instanceId === focus.instanceId);
-    if (inHand && row && (mid < row.x || mid > row.x + row.width)) return null;
+    if (this.#scrolledOutOfHand(focus, rect)) return null;
     // Its buttons are DOM, over the canvas: so is their ring.
     if (focus.kind === "missionCard") {
       this.#missionCard?.showRing(rect);

@@ -72,6 +72,19 @@ export function firstPickTarget(
 }
 
 /**
+ * Where the ring stands as a question opens on the table for a controller, so it is never without one: on Confirm once
+ * that can be pressed, which is what A means there, else on the first answer not picked yet, else the first stop.
+ */
+export function openingFocus(
+  route: readonly ChoiceFocusTarget[],
+  selected: readonly string[],
+  ready: boolean,
+): ChoiceFocusTarget | null {
+  const confirm = ready ? route.find((target) => target.kind === "confirm") : undefined;
+  return confirm ?? firstPickTarget(route, selected) ?? route[0] ?? null;
+}
+
+/**
  * What a freshly opened choice starts with selected. A lone option ("Trigger an ability? · Backflip", "Choose a
  * target · The Break-In!") starts picked, so the sheet reads as the yes/no question it is: Confirm takes it, Decline
  * doesn't. Anything with more than one option starts empty — picking is the question.

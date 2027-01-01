@@ -1,0 +1,166 @@
+/**
+ * With a controller in hand, a question on the table (#659) always shows the focus ring: as it comes up, after B, and on
+ * the table again once it is gone. Each layout's own specs call these with its way of opening the app.
+ */
+import { expect, test, type Page } from "@playwright/test";
+import { settle, trackPageErrors, waitFor } from "../helpers.js";
+import { installPad, PAD, padTap, padWake } from "../pad-e2e-helpers.js";
+import { gameFacts, openApp } from "../wave6-helpers-b.js";
+import { installWave6Helpers } from "../wave6-helpers-a.js";
+import type { Layout } from "./asked-box.js";
+import { focusedKey, padTo, teamUpGone } from "./layout-helpers.js";
+
+interface Hook {
+  __mcBoardDebug: { focusRingShown(): boolean; selectionKind(): string };
+  __mcChoiceDebug: { focusKey(): string | null; ringShown(): boolean };
+}
+
+/** What a question on the table opens with the ring on, by the dev table that asks it. */
+const QUESTIONS = [
+  ["several effects", "asked-box&pick=effects", /^option:/],
+  ["a Response to use", "asked-box&pick=response", /^confirm$/],
+  ["a pick of schemes", "asked-box&pick=scheme", /^option:/],
+  ["cards of the hand", "hand-pick&pick=cards", /^option:/],
+  ["a player to pick", "player-pick&pick=one", /^option:/],
+] as const;
+
+const pending = (page: Page) => gameFacts<boolean>(page, "(s) => s.game.pendingChoice != null");
+const asked = (page: Page) =>
+  page.evaluate(() => {
+    const { focusKey, ringShown } = (window as unknown as Hook).__mcChoiceDebug;
+    return { at: focusKey(), ring: ringShown() };
+  });
+const onBoard = async (page: Page) => ({
+  at: await focusedKey(page),
+  ring: await page.evaluate(() => (window as unknown as Hook).__mcBoardDebug.focusRingShown()),
+});
+const selection = (page: Page) => page.evaluate(() => (window as unknown as Hook).__mcBoardDebug.selectionKind());
+
+async function open(page: Page, layout: Layout, fixture: string): Promise<void> {
+  await installPad(page);
+  await installWave6Helpers(page);
+  await layout.keep(page);
+  // No guide: its strip has stops of its own.
+  await page.addInitScript(() =>
+    localStorage.setItem("mc-guide", JSON.stringify({ version: 1, level: "off", chooserSeen: true })),
+  );
+  await openApp(page, `screen=board&unlock=all&fixture=${fixture}`, { landing: "Board" });
+  await settle(page);
+  await padWake(page);
+}
+
+const shot = async (page: Page, layout: Layout, name: string) => {
+  const { width, height } = page.viewportSize()!;
+  if (process.env.SHOT_DIR)
+    await page.screenshot({ path: `${process.env.SHOT_DIR}/${layout.name}-${name}-${width}x${height}.png` });
+};
+
+export function questionRingTests(layout: Layout): void {
+  for (const [what, fixture, first] of QUESTIONS)
+    test(`a controller's ring is on ${what} from the start, and B never loses it`, async ({ page }) => {
+      test.setTimeout(150_000);
+      const errors = trackPageErrors(page);
+      await open(page, layout, fixture);
+      await waitFor(async () => (await pending(page)) || null, "the question", 60_000);
+      // Hero cards fly out first: the ring comes as they land.
+      await waitFor(async () => (await asked(page)).ring || null, "the ring, with nothing pressed");
+      const start = await asked(page);
+      expect(start.at).toMatch(first);
+      await shot(page, layout, `ring-${fixture.replace(/\W+/g, "-")}`);
+
+      // The ring follows a step, and B brings it back to where it began.
+      for (const way of ["down", "right", "up", "left"] as const) {
+        await padTap(page, PAD[way]);
+        if ((await asked(page)).at !== start.at) break;
+      }
+      expect(await asked(page)).not.toEqual(start);
+      await padTap(page, PAD.b);
+      expect(await asked(page)).toEqual(start);
+      expect(errors).toEqual([]);
+    });
+
+  test("the A that raised a question, doubled, does not answer it, and a moment later A does", async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, layout, "asked-box&pick=effects");
+    await waitFor(async () => (await asked(page)).ring || null, "the ring");
+    // B puts the ring back afresh, as the question did, and the clock is held so the next press comes at once after.
+    await padTap(page, PAD.down);
+    await page.evaluate(() => {
+      const now = Date.now();
+      Date.now = () => now;
+    });
+    await padTap(page, PAD.b);
+    await padTap(page, PAD.a);
+    expect(await pending(page)).toBe(true);
+    await page.evaluate(() => {
+      const later = Date.now() + 600;
+      Date.now = () => later;
+    });
+    await padTap(page, PAD.a);
+    await waitFor(async () => !(await pending(page)) || null, "the answer");
+  });
+
+  test("B out of picking an enemy gives a controller's ring back to Attack", async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, layout, "play-area-full&enemies=1");
+    await teamUpGone(page);
+    await padTo(page, "basic:changeForm");
+    await padTap(page, PAD.a);
+    await settle(page);
+    await padTo(page, "basic:attack");
+    await padTap(page, PAD.a);
+    await waitFor(async () => (await selection(page)) === "targeting" || null, "the enemies to pick from");
+    await settle(page);
+    expect(await onBoard(page)).toEqual({ at: expect.stringMatching(/^card:/), ring: true });
+    await padTap(page, PAD.b);
+    await settle(page);
+    expect(await onBoard(page)).toEqual({ at: "basic:attack", ring: true });
+  });
+
+  test("a controller keeps a ring on the table once the power it stood on is used", async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, layout, "abilities");
+    await padTo(page, "basic:attack");
+    await padTap(page, PAD.a);
+    const attacked = "(s) => s.game.players[0].playArea.some((id) => s.game.instances[id].exhausted)";
+    await waitFor(async () => (await gameFacts<boolean>(page, attacked)) || null, "the ally's attack");
+    await settle(page);
+    expect(await onBoard(page)).toEqual({ at: expect.stringMatching(/^card:/), ring: true });
+  });
+
+  test("a controller's ring is on an attacker to choose, and B gives it back to Attack", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await open(page, layout, "attackers");
+    await padTo(page, "basic:attack");
+    await padTap(page, PAD.a);
+    await waitFor(async () => (await selection(page)) === "choosingSource" || null, "the attackers");
+    await settle(page);
+    expect(await onBoard(page)).toEqual({ at: expect.stringMatching(/^card:/), ring: true });
+    await shot(page, layout, "ring-attackers");
+    await padTap(page, PAD.b);
+    await settle(page);
+    expect(await selection(page)).toBe("idle");
+    expect(await onBoard(page)).toEqual({ at: "basic:attack", ring: true });
+    expect(errors).toEqual([]);
+  });
+
+  test("a controller's ring is on a card to pay with, and B gives it back to the card played", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await open(page, layout, "abilities");
+    const [card] = await gameFacts<string[]>(page, "(s) => s.game.players[0].hand");
+    await padTo(page, `card:${card}`);
+    await padTap(page, PAD.a);
+    await waitFor(async () => (await selection(page)) === "paying" || null, "the payment");
+    await settle(page);
+    const paying = await onBoard(page);
+    expect(paying).toEqual({ at: expect.stringMatching(/^(card|bar):/), ring: true });
+    expect(paying.at).not.toBe(`card:${card}`);
+    await shot(page, layout, "ring-paying");
+    await padTap(page, PAD.b);
+    await settle(page);
+    expect(await onBoard(page)).toEqual({ at: `card:${card}`, ring: true });
+    expect(errors).toEqual([]);
+  });
+}
