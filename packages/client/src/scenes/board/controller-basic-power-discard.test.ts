@@ -102,3 +102,24 @@ describe("Wonder Man's attack asks which card to discard", () => {
     expect(game().players[0]!.hand).toEqual(handBefore);
   });
 });
+
+describe("the basic powers named for an ally (#1827)", () => {
+  /** One character can attack (the engine's first), and the block is named for `named`. */
+  const pressed = (named: (only: InstanceId) => InstanceId): string => {
+    let only: InstanceId | null = null;
+    const controller = new BoardController({ ...host(), powersAlly: () => named(only!) });
+    const source = controller.powerSourcesFor("attack")[0]!;
+    only = source.instanceId;
+    vi.spyOn(controller, "powerSourcesFor").mockReturnValue([source]);
+    controller.chooseBasic("attack");
+    return controller.selection.kind;
+  };
+
+  test("asks before it acts for a character the block is not named for", () => {
+    expect(pressed(() => "someone-else" as InstanceId)).toBe("choosingSource");
+  });
+
+  test("goes straight ahead for the one it is named for", () => {
+    expect(pressed((only) => only)).not.toBe("choosingSource");
+  });
+});

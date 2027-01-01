@@ -86,6 +86,8 @@ export interface BasicButtonOptions {
   readonly whyRoom?: WhyRoom | undefined;
   /** Change form's label is shorter on a stacked bar. */
   readonly stacked: boolean;
+  /** The button stands in an ally's block: its statuses and its own refusal, not the identity's (#1827). */
+  readonly ally?: { readonly disabledActions: readonly ("attack" | "thwart")[]; readonly reason: string | null };
   /** A square cell on a phone: Change form says "Flip" and no more. */
   readonly brief?: boolean;
   /** The control is painted by the caller, over a button that draws nothing. Returns the redraw for hover. */
@@ -96,7 +98,7 @@ export function drawBasicButton(
   ctx: BoardDrawContext,
   model: BoardModel,
   action: BasicAction,
-  { cell, home, whyRoom: ownRoom, stacked, brief = false, paint }: BasicButtonOptions,
+  { cell, home, whyRoom: ownRoom, stacked, brief = false, paint, ally }: BasicButtonOptions,
 ): void {
   const whyRoom = phoneWhyRoom(ctx) ?? ownRoom;
   const { scene, controller, marks } = ctx;
@@ -132,18 +134,21 @@ export function drawBasicButton(
   // legal play that spends the stun, and sometimes the right one.
   const basic = action === "attack" || action === "thwart" ? action : null;
   const cancelledBy =
-    basic && model.me.disabledActions.includes(basic) ? status[basic === "attack" ? "stunned" : "confused"] : null;
+    basic && (ally ?? model.me).disabledActions.includes(basic)
+      ? status[basic === "attack" ? "stunned" : "confused"]
+      : null;
   // How many characters could go. More than one opens the "Attack with" picker, so the count is on the button;
   // and the ✕ only stays while every one of them is cancelled — a stunned hero with a ready ally can still attack.
   const cancelled = basic ? controller.powerCancelledFor(basic) : [];
-  const allCancelled = cancelled.every(Boolean);
+  const allCancelled = ally ? true : cancelled.every(Boolean);
   const choosingSource = selection.kind === "choosingSource" && selection.power === action;
   const choosingForm = action === "changeForm" && selection.kind === "choosingForm";
   const choosingStat = action === "thwart" && selection.kind === "choosingThwartStat";
   // A greyed basic button says why on hover (pointer, focus) and on press (touch, Enter), as Undo does: "threat
   // cannot be removed from … (crisis icon: Team Leader on Hobgoblin)" (#1298), "Your alter-ego is exhausted …" (#1441).
   // The bar is rebuilt on every change, so which button shows its line is kept per scene (`basicWhyShown`).
-  const why = button?.reason ? button.reason.charAt(0).toUpperCase() + button.reason.slice(1) : null;
+  const said = ally?.reason ?? button?.reason;
+  const why = said ? said.charAt(0).toUpperCase() + said.slice(1) : null;
   // Built only while shown (not hidden), so a greyed button's reason is never a second copy of a card's tag text.
   // Recover and Change form too (#1441): a greyed Recover that said nothing left its player guessing why.
   const canWhy = Boolean(button && !button.enabled && why);
@@ -203,7 +208,7 @@ export function drawBasicButton(
     enabled: button?.enabled ?? false,
     selected: chosen,
     ...(cancelledBy ? { hatch: cancelledBy.hex } : {}),
-    ...(button?.reason ? { reason: button.reason } : {}),
+    ...(said ? { reason: said } : {}),
     ...(canWhy
       ? {
           // A finger's lift ends its touch hover in the same input event as the tap, after it: that hover-off would

@@ -129,6 +129,7 @@ import {
   type Highlights,
   type UsableAbilityAction,
   hasOffTurnAction,
+  basicReasonWording,
 } from "../../view/highlights.js";
 import { readyEntries } from "../../view/pending-targets.js";
 import { seatIdentityName } from "../../view/names.js";
@@ -200,6 +201,8 @@ const intoOf = (entry: LegalAction): string | undefined =>
 /** What the controller reads from, and asks of, the scene that owns it. */
 export interface BoardControllerHost {
   model(): BoardModel | null;
+  /** The ally the basic powers' block is named for on this draw (`BoardFrame.powersAlly`). */
+  powersAlly?(): InstanceId | null;
   /** What A on this idle card does instead of opening Inspect on this draw, if anything (`BoardFrame.cardActivate`). */
   cardActivate?(instanceId: InstanceId): (() => void) | undefined;
   marks(): Highlights | null;
@@ -1046,7 +1049,9 @@ export class BoardController {
       // More than one character could go — the hero and an ally, say — so who goes (and so in what order their
       // effects land) is the player's pick, not whichever the engine happened to list first.
       const sources = this.powerSourcesFor(action);
-      if (sources.length > 1) {
+      // The block in an ally's name (#1827) never acts for someone else unasked: the one who could is named first.
+      const named = this.#host.powersAlly?.() ?? null;
+      if (sources.length > 1 || (named !== null && sources.length === 1 && sources[0]!.instanceId !== named)) {
         this.#selection = { kind: "choosingSource", power: action, sources };
         this.#host.redraw();
         return;
@@ -1384,6 +1389,27 @@ export class BoardController {
     const { game, legal } = appSession().store.state;
     if (!game) return [];
     return powerSources(game, powerEntries(legal?.actions, power), power, gameDeps());
+  }
+
+  /** Who the engine lists a basic attack or thwart for on this seat's own turn; empty otherwise. */
+  basicActors(): ReadonlySet<InstanceId> {
+    const actions = this.#turnActions();
+    return new Set(
+      (["attack", "thwart"] as const).flatMap((power) =>
+        powerEntries(actions, power).flatMap(({ action }) => ("instanceId" in action ? [action.instanceId] : [])),
+      ),
+    );
+  }
+
+  /** Why this character cannot make this basic power, in the button's words; null when the engine says nothing. */
+  basicRefusalFor(power: PowerKind, id: InstanceId): string | null {
+    const actions = this.#turnActions();
+    if (actions?.kind !== "turn") return null;
+    const kind = BASIC_TO_KIND[power];
+    const refused = actions.illegal.find(
+      ({ action }) => action.kind === kind && "instanceId" in action && action.instanceId === id,
+    );
+    return refused ? basicReasonWording(power, refused.reason, refused.message) : null;
   }
 
   /** For each character that could make this basic power, whether a status card will replace it: cheap enough to draw. */
