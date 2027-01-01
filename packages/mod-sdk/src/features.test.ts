@@ -353,6 +353,10 @@ describe("dslFeatures", () => {
     }
     // "Heal 2 damage for each card remaining in the Stabilized Powers deck" (Super-Skrull, #1191).
     expect(SUPPORTED_DSL_FEATURES).toContain("expr:scenarioDeckCount");
+    // Moving damage between characters, one option of That Shouldn't Be There (`gwenpool-ptt`, #1827).
+    for (const feature of ["effect:moveDamage", "effect:moveDamage.amount", "effect:moveDamage.bind"]) {
+      expect(SUPPORTED_DSL_FEATURES).toContain(feature);
+    }
     // Costs with a chosen or variable size (#1172): "deal X damage to a character you control →" (`powerhouse-dh` Twice
     // the Genius), "reduce your REC by X →" (Franklin Richards), "discard any number of tough status cards from
     // characters you control →" (`invisible-woman-dh` Forceful).

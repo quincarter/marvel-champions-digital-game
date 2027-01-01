@@ -5992,6 +5992,33 @@ export type EffectSpec =
       readonly bind?: string;
     }
   /**
+   * "Move 1 damage from him to the attacking enemy" (Daredevil, `spdr` 31014), "move 1 damage from one character to
+   * another": `moveThreat`'s damage. `amount` absent moves all of it. An "(attack)" that moves its damage ("Special
+   * (attack): Move 1 damage from your hero to an enemy", Vibranium Suit) is `attack.moveDamageFrom` instead; the two
+   * fields are named as they are there.
+   *
+   * RRG 1.8 "Move" (p. 30): the damage moved off `moveDamageFrom` is healed from it and the damage moved to `target` is
+   * dealt to it, so a `healDamage` event, then a `dealDamage` event of the damage healed, never more than `amount` asked.
+   * It is one occurrence, so the responses to both share one window after both ("Triggering Condition", p. 45), and a
+   * later `then` is skipped when the move is not made in full ("'Then'", p. 44). Each half keeps its own rules: the heal takes no more than the damage there ("Heal", p. 22); the damage discards a tough status card
+   * (FAQ "Vibranium Suit (#49)", p. 58: "Does moving damage discard tough status cards …? Yes") and can be prevented, increased or defeat the
+   * character, none of which changes what was healed (rulings RRG 1.0 to 1.4, Vibranium Suit with Warrior Skill).
+   *
+   * "If there is no valid source or destination for a move, the move cannot be made": nothing happens, neither half,
+   * with no damage on the source, a source that cannot be healed (ruling Dec 8, 2023, Ruling 125), a target that
+   * cannot take damage ("Target", p. 43), no target, or the source as its own target. Both refs name one character.
+   *
+   * `bind`: `<bind>.amount` is the damage moved off the source (0 when no move was made), and `<bind>.dealt.…` what the
+   * damage did, as `dealDamage`'s own `bind` reports it (`<bind>.dealt.amount` taken, slot `<bind>.dealt.damaged`).
+   */
+  | {
+      readonly kind: "moveDamage";
+      readonly moveDamageFrom: TargetRef;
+      readonly target: TargetRef;
+      readonly amount?: ValueSpec;
+      readonly bind?: string;
+    }
+  /**
    * "Place the active counter on Wrecker" / "Move the active counter to the villain whose scheme has the most
    * threat" (The Wrecking Crew insert, "The Active Villain"). Moves it to the first undefeated villain `villain`
    * names; to choose among several (a tie), bind them with `chooseTarget` first. Logged as `activeVillainChanged`.

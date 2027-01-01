@@ -1114,7 +1114,9 @@ function reportResults(ctx: Ctx, frame: Frame<"event">, happened: boolean): void
   const { frameId, gatesThen } = frame.reportTo;
   if (!happened && gatesThen) {
     const about = "enemyInstanceId" in frame.event ? (frame.event.enemyInstanceId ?? undefined) : undefined;
-    markPreThenUnresolved(ctx, frameId, "activationDidNotHappen", about);
+    // An attack gates a "then" only when it moves its damage (`attack.movesDamage`).
+    const cause = frame.event.kind === "attack" ? "attackCancelled" : "activationDidNotHappen";
+    markPreThenUnresolved(ctx, frameId, cause, about);
   }
   // Each place it writes results, once (`ReportTarget.alsoReportTo`: a redirect binding its own damage result also
   // reports where the damage it replaced would have).
@@ -3282,6 +3284,58 @@ function attackOfEliminatedResolves(
 }
 
 /**
+ * The heal of an attack that moves its damage (`attack.movesDamage`; RRG 1.8 "Move", p. 30), made as the attack deals it.
+ * Returns the damage the attack deals: `declared`, less what could no longer be moved. With no valid source or
+ * destination any more (the attack's window healed the source, or turned the attack onto that same character or one that
+ * cannot take damage) no damage is moved and none is dealt (engine reading: what the card adds to it goes with it).
+ *
+ * The heal and the damage are one occurrence (RRG 1.8 "Triggering Condition", p. 45), so what answers the heal joins the
+ * attack's response window. There it is one of the attack's own conditions, all forced responses before any optional one
+ * (p. 9), where `moveDamage`'s two halves are condition groups of their own (`sentence-hold.ts`). Nothing interrupts
+ * this heal: it opens no window of its own (engine reading).
+ */
+function moveAttackDamage(
+  ctx: Ctx,
+  event: Extract<TriggerEvent, { kind: "attack" }> & { readonly targetInstanceId: InstanceId },
+  frameId: FrameId,
+  declared: number,
+  keywords: readonly AttackKeyword[],
+): number {
+  const moves = event.movesDamage;
+  if (!moves) return declared;
+  const { fromInstanceId: from } = moves;
+  const source = event.sourceInstanceId ?? null;
+  const to = event.targetInstanceId;
+  const inPlay = cardsInPlay(ctx.state);
+  const immune = cannotTakeDamage(ctx.state, ctx.deps, to, [event.attackerInstanceId, source], {
+    attackerInstanceId: event.attackerInstanceId,
+    cardInstanceId: source,
+    keywords: event.overkill === true && !keywords.includes("overkill") ? [...keywords, "overkill"] : keywords,
+  });
+  const possible = from !== to && inPlay.includes(from) && inPlay.includes(to) && !immune;
+  const moved = possible ? healDamage(ctx, from, moves.amount, source) : 0;
+  const frame = findFrame(ctx.state, frameId);
+  if (moved < moves.amount && frame?.kind === "event") {
+    if (immune)
+      emit(ctx, { type: "damagePrevented", targetInstanceId: to, amount: declared, reason: "cannotTakeDamage" });
+    markPreThenUnresolved(ctx, frame.reportTo?.frameId, "moveNotCompleted", from);
+  }
+  if (moved <= 0) return 0;
+  const healed: TriggerEvent = {
+    kind: "healDamage",
+    targetInstanceId: from,
+    amount: moved,
+    sourceInstanceId: source,
+    playerId: moves.playerId,
+    results: { amount: moved },
+  };
+  updateFrame(ctx, frameId, (f) =>
+    f.kind === "event" ? { ...f, joinedResponses: [...(f.joinedResponses ?? []), healed] } : f,
+  );
+  return Math.max(0, declared - (moves.amount - moved));
+}
+
+/**
  * A player's attack, after its interrupt window. An attack whose attacker has left play by now ends: no damage, and none
  * of its other results (`characterAttacked`, which retaliate and "after … attacks" hang off). This mirrors RRG 1.8
  * "Activation" (p. 6), which ends an enemy's attack when the enemy leaves play; RRG 1.8 "Attack (Player Ability Type)"
@@ -3410,7 +3464,7 @@ function applyPlayerAttack(
   // the attack's total, as step 4 of an enemy attack takes it off (RRG 1.8 "Attack (Enemy Activation)", p. 9).
   const defense =
     event.basicDefense === true ? (characterProfile(ctx.state, event.targetInstanceId, ctx.deps)?.def ?? 0) : 0;
-  const amount = Math.max(0, computed + extra - defense);
+  const declared = Math.max(0, computed + extra - defense);
   // "Uses their ATK to attack and damage" (docs/phase7-wave10.md §3.17): the attack in progress records the stat its
   // damage is dealt with, and that damage carries it (ruling December 17, 2025 (2) #3).
   const usedStat = useThw ? "thw" : attackUsesAtk(event, undefined) ? "atk" : undefined;
@@ -3440,6 +3494,7 @@ function applyPlayerAttack(
       event.ignoresGuard === true,
     ),
   );
+  const amount = event.movesDamage ? moveAttackDamage(ctx, event, frameId, declared, keywords) : declared;
   const damage: DamageEvent = {
     kind: "dealDamage",
     targetInstanceId: event.targetInstanceId,

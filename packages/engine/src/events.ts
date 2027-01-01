@@ -117,7 +117,14 @@ export type PreThenFailure =
    * status (RRG 1.8 "Status Cards", p. 41) or is not a character in play. "Place 3 threat on the main scheme and stun
    * your identity" with the identity already stunned does not fully resolve (MC65 Shadowland insert, FAQ p. 18).
    */
-  | "statusNotGiven";
+  | "statusNotGiven"
+  /**
+   * A `moveDamage`, `moveThreat` or `attack.moveDamageFrom` was not made in full: no valid source or destination (RRG
+   * 1.8 "Move", p. 30), less there than the number the text moves (read as `countersNotRemoved`), the heal that takes
+   * the damage off its source blocked or cancelled, or the destination gone. `instanceId`: the source, or the
+   * destination once the heal was under way.
+   */
+  | "moveNotCompleted";
 
 /** What the game itself discarded a card from a hand for (`cardDiscardedFromHand.why`). */
 export type HandDiscardWhy =

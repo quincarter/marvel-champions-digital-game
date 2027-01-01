@@ -189,6 +189,8 @@ import { placeThreat } from "./effects.js";
 // Find Invisible Components (#1230).
 import { alterEgoResponse } from "./abilities.js";
 import { eventPaidAmount } from "./values.js";
+// Moving damage between characters (#1827).
+import { moveDamage } from "./effects.js";
 
 /**
  * DSL shapes the engine supports that no base card uses yet, so the mod SDK's feature walk over the base registry
@@ -899,6 +901,14 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   "engine-only.paid-amount-of": alterEgoResponse(
     on.youPaidFor(query("upgrade"), { amountOf: "mental" }),
     addCounters("item", eventPaidAmount("mental")),
+  ),
+  // Move 1 damage from one character to another (one of the things That Shouldn't Be There, community pack
+  // `gwenpool-ptt`, can move; #1827), and the damage moved read back: `moveDamage`'s `bind`, which Daredevil (31014) does not use.
+  "engine-only.move-damage": action(
+    chooseTarget("from", query("character")),
+    chooseTarget("to", query("character")),
+    moveDamage(chosen("from"), chosen("to"), { amount: 1, bind: "moved" }),
+    ifThen(varAtLeast("moved.amount", 1), [draw(1)]),
   ),
 };
 

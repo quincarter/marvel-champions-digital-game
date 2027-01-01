@@ -67,6 +67,7 @@ export function validateDefinition(definition: AbilityDefinition): readonly stri
   checkPaidAmountReads(definition, problems);
   checkLabels(definition, problems);
   checkBoostCards(definition, problems);
+  checkDamageMoves(definition, problems);
   checkMoments(definition, problems);
   checkEncounterDeckDiscard(definition, problems);
   checkLastingEncounterWouldDiscard(definition.effects, "definition.effects", problems);
@@ -1811,6 +1812,22 @@ function nestedLists(effect: EffectSpec): (readonly EffectSpec[])[] {
 }
 
 /**
+ * A move needs two placements: damage cannot move to where it is (RRG 1.8 "Move", p. 30). It goes from one character to
+ * one other, so an `each(...)` end, which names several, would silently move to or from the first.
+ */
+function checkDamageMoves(definition: AbilityDefinition, problems: string[]): void {
+  for (const effect of allEffects(definition.effects)) {
+    if (effect.kind !== "moveDamage") continue;
+    if (JSON.stringify(effect.moveDamageFrom) === JSON.stringify(effect.target))
+      problems.push("moveDamage: the damage is moved from a character to that same character");
+    if (effect.moveDamageFrom.kind === "each" || effect.target.kind === "each")
+      problems.push(
+        "moveDamage: damage moves from one character to one other; choose each with chooseTarget, not each(...)",
+      );
+  }
+}
+
+/**
  * An attack/thwart effect is what the engine resolves as the labeled action, so
  * it must sit on an ability with that label (stunned/confused cancel it). The
  * converse isn't required: a label can decorate other effects (Emergency is a
@@ -2109,6 +2126,8 @@ function bindsOf(effect: EffectSpec, scope: Scope): void {
     case "friendlyCharacterAttacks":
     case "dealIndirectDamage":
     case "moveThreat":
+    // `<bind>.amount` moved, `<bind>.dealt.…` what the damage did.
+    case "moveDamage":
     case "divide":
     // `<bind>.amount` prevented, `<bind>.made` set shuffled in (docs/phase7-wave4.md §3.20, §3.18).
     case "preventDamage":

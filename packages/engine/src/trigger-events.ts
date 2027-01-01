@@ -432,6 +432,17 @@ export type TriggerEventBody =
        */
       readonly additionalResolution?: true;
       /**
+       * The damage this attack moves (`EffectSpec attack.moveDamageFrom`, Vibranium Suit), healed off `fromInstanceId`
+       * by `playerId` as the attack deals its damage, so an attack cancelled in its window heals nothing. Its
+       * `amount` is part of the event's own (which adds the card's bonuses). Absent on an attack that moves none, and on
+       * one saved by an earlier version, whose source was healed as it was declared.
+       */
+      readonly movesDamage?: {
+        readonly fromInstanceId: InstanceId;
+        readonly amount: number;
+        readonly playerId: PlayerId | null;
+      };
+      /**
        * The attacked character as this attack's damage was dealt to it (`TargetSnapshot`), copied from that damage as
        * it is applied: absent in the attack's interrupt window (which reads the live card) and for an attack that
        * dealt its target no damage, present in its response window. So a status card the attack's own ability gave

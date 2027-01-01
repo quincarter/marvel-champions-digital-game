@@ -51,6 +51,14 @@ const LEAP = action("leap.action", {
   cost: { exhaustSelf: true },
   effects: [draw1, { kind: "moveThreat", from: MAIN, to: SELF, amount: n(4) }],
 });
+/** "Action: Draw 1 card. Move 4 threat from the main scheme to here. Then, place 1 counter here." */
+const THEN = action("then.action", {
+  effects: [
+    draw1,
+    { kind: "moveThreat", from: MAIN, to: SELF, amount: n(4) },
+    { kind: "then", effects: [{ kind: "addCounters", target: SELF, counterType: "then", amount: n(1) }] },
+  ],
+});
 /** Beat Cop's shape: "Action: Move 1 threat from a scheme to here." */
 const BEAT = action("beat.action", {
   effects: [aScheme, { kind: "moveThreat", from: chosen, to: SELF, amount: n(1) }],
@@ -76,6 +84,7 @@ const BOUND = constant(
 );
 
 const LEAP_CARD = stubSupport({ id: "leap", cost: 0, abilities: [LEAP.ref] });
+const THEN_CARD = stubSupport({ id: "then", cost: 0, abilities: [THEN.ref] });
 const BEAT_CARD = stubSupport({ id: "beat", cost: 0, abilities: [BEAT.ref] });
 const RANGER = stubAlly({ id: "ranger", cost: 0, atk: 1, thw: 1, hp: 3, abilities: [RANGE.ref, RANGE_IGNORES.ref] });
 const LOCK = stubSupport({ id: "lock", cost: 0, abilities: [LOCKED.ref] });
@@ -87,7 +96,7 @@ const SIDE = stubSideScheme({ id: "side", startingThreat: 0, boostIcons: 0 });
 const CRISIS = stubSideScheme({ id: "crisis-side", startingThreat: 0, icons: ["crisis"], boostIcons: 0 });
 const BTTF = stubSideScheme({ id: "bttf", startingThreat: 0, boostIcons: 0, abilities: [BOUND.ref] });
 
-const deps: EngineDeps = depsOf(LEAP, BEAT, RANGE, RANGE_IGNORES, LOCKED, BOUND);
+const deps: EngineDeps = depsOf(LEAP, THEN, BEAT, RANGE, RANGE_IGNORES, LOCKED, BOUND);
 
 interface Table {
   readonly state: GameState;
@@ -96,11 +105,11 @@ interface Table {
 /** P1's first turn, the main scheme holding `mainThreat`. */
 function table(mainThreat: number, players: 1 | 2 = 1): Table {
   const base = gameAtFirstTurn({
-    cards: [LEAP_CARD, BEAT_CARD, RANGER, LOCK, SIDE, CRISIS, BTTF],
+    cards: [LEAP_CARD, THEN_CARD, BEAT_CARD, RANGER, LOCK, SIDE, CRISIS, BTTF],
     deps,
     mainScheme: MAIN_SCHEME,
     encounter: [SIDE.id, CRISIS.id, BTTF.id, ...copiesOf("treachery" as typeof SIDE.id, 20)],
-    deck: [LEAP_CARD.id, BEAT_CARD.id, RANGER.id, LOCK.id],
+    deck: [LEAP_CARD.id, THEN_CARD.id, BEAT_CARD.id, RANGER.id, LOCK.id],
     players,
   });
   const main = base.mainScheme.instanceId;
@@ -170,6 +179,14 @@ describe("a named source: 'move 4 threat from the main scheme to here'", () => {
     expect([threat(after, at.main), threat(after, leap.id)]).toEqual([2, 4]);
     expect(mustInstance(after, leap.id).exhausted).toBe(true);
     expect(mustPlayer(after, P1).hand).toHaveLength(hand + 1);
+  });
+
+  it("a following 'then' resolves only when all 4 moved (RRG 1.8 \"'Then'\", p. 44)", () => {
+    const counters = (mainThreat: number): number => {
+      const card = inPlay(table(mainThreat).state, THEN_CARD);
+      return mustInstance(used(card.state, card.id, THEN).state, card.id).counters["then"] ?? 0;
+    };
+    expect([counters(6), counters(3)]).toEqual([1, 0]);
   });
 
   it("under a crisis icon it is not listed, says why, and its command is refused with nothing spent", () => {

@@ -1484,6 +1484,8 @@ export function resumeBegunAttack(
     readonly usesAtk?: boolean;
     /** "This attack ignores guard" (`attack.ignores`) of the instruction taking the attack over. */
     readonly ignoresGuard?: boolean;
+    /** The damage the instruction moves (`attack.moveDamageFrom`). */
+    readonly movesDamage?: Attack["movesDamage"];
   },
   reportTo: ReportTarget | null,
 ): void {
@@ -1503,6 +1505,7 @@ export function resumeBegunAttack(
       ...(made.keywords.length > 0 ? { keywords: made.keywords } : {}),
       ...(made.usesAtk ? { usedStat: "atk" as const } : {}),
       ...(made.ignoresGuard ? { ignoresGuard: true as const } : {}),
+      ...(made.movesDamage ? { movesDamage: made.movesDamage } : {}),
     },
   };
   ctx.state = {

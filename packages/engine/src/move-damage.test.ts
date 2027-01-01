@@ -1,0 +1,450 @@
+/**
+ * `EffectSpec moveDamage`: move 1 damage from one character to another (one of the things That Shouldn't Be There,
+ * community pack `gwenpool-ptt`, can move; #1827), not an attack.
+ *
+ * RRG 1.8 "Move" (p. 30): "If damage is moved off a character, the moved damage is considered to be healed from that
+ * character", "If damage is moved to a character, the moved damage is considered to be dealt to that character", "When
+ * an element moves, it cannot move to its same (current) placement", and "If there is no valid source or destination
+ * for a move, the move cannot be made." So each half keeps its own rules, and a move with one end missing does neither.
+ *
+ * "Triggering Condition" (p. 45) and "Response" (p. 38): one move is one occurrence that heals and deals damage, so the
+ * responses to both halves share one window, after both (rulings Dec 8, 2023, 126; Jan 11, 2024, 137).
+ */
+
+import { describe, expect, it } from "vitest";
+import type { AbilityDefinition, RuleSpec } from "./abilities.js";
+import type { Command } from "./commands.js";
+import { applyCommand, replay, startSession } from "./engine.js";
+import type { InstanceId } from "./ids.js";
+import { legalActions } from "./legal.js";
+import { getInstance, mustInstance, mustPlayer } from "./query.js";
+import type { EffectSpec, TargetRef } from "./spec.js";
+import type { GameState } from "./state.js";
+import { depsOf, stubAbility, type StubAbility } from "./testing/abilities.js";
+import { driveSession, runCommandsPicking } from "./testing/drive.js";
+import { stubAlly, stubSupport } from "./testing/fixtures.js";
+import { defaultPick, TREACHERY } from "./testing/scenario.js";
+import { copiesOf, gameAtFirstTurn, P1, playerCardIntoPlay } from "./testing/wave3.js";
+
+const n = (value: number) => ({ kind: "const", value }) as const;
+const you = { kind: "controller" } as const;
+const HERO: TargetRef = { kind: "identityOf", player: you };
+const VILLAIN: TargetRef = { kind: "villain" };
+const SELF: TargetRef = { kind: "self" };
+const slot = (name: string): TargetRef => ({ kind: "slot", slot: name });
+const pickCharacter = (name: string): EffectSpec => ({
+  kind: "chooseTarget",
+  slot: name,
+  chooser: you,
+  query: { categories: ["character"] },
+});
+const move = (from: TargetRef, to: TargetRef, amount?: number): EffectSpec => ({
+  kind: "moveDamage",
+  moveDamageFrom: from,
+  target: to,
+  ...(amount !== undefined ? { amount: n(amount) } : {}),
+  bind: "moved",
+});
+/** `amount` of the var, as counters on the ability's own card, so a test can read it. */
+const note = (counterType: string, name: string): EffectSpec => ({
+  kind: "addCounters",
+  target: SELF,
+  counterType,
+  amount: { kind: "var", name },
+});
+const ability = (id: string, trigger: AbilityDefinition["trigger"], effects: readonly EffectSpec[]): StubAbility =>
+  stubAbility(id, { trigger, effects });
+const card = (id: string, effects: readonly EffectSpec[]) => {
+  const use = ability(`${id}.action`, { kind: "action" }, effects);
+  return { use, card: stubSupport({ id, cost: 0, abilities: [use.ref] }) };
+};
+const rule = (id: string, ...rules: RuleSpec[]) => {
+  const constant = ability(`${id}.constant`, { kind: "constant", rules }, []);
+  return { use: constant, card: stubSupport({ id, cost: 0, abilities: [constant.ref] }) };
+};
+
+/** "Move 2 damage from your identity to the villain." */
+const GIVE = card("give", [move(HERO, VILLAIN, 2), note("moved", "moved.amount"), note("taken", "moved.dealt.amount")]);
+/** "Move all damage from your identity to the villain." */
+const DUMP = card("dump", [move(HERO, VILLAIN)]);
+/** "Move 1 damage from one character to another." */
+const SWITCH = card("switch", [pickCharacter("from"), pickCharacter("to"), move(slot("from"), slot("to"), 1)]);
+/** "Move 2 damage from your identity to the villain. Draw 1 card." */
+const GIVE_AND_DRAW = card("givedraw", [move(HERO, VILLAIN, 2), { kind: "draw", player: you, amount: n(1) }]);
+const NO_HEAL = rule("noheal", { kind: "cannotBeHealed", target: { categories: ["identity"] } });
+const NO_DAMAGE = rule("nodamage", { kind: "cannotTakeDamage", target: { categories: ["villain"] } });
+/** "Forced Response: After a character is healed / dealt damage, place 1 counter here", one each, to see what is heard. */
+const HEAR_HEAL = ability(
+  "ear.heal",
+  { kind: "response", forced: true, on: { on: "healDamage", playerIs: "controller" } },
+  [{ kind: "addCounters", target: SELF, counterType: "heals", amount: n(1) }],
+);
+const HEAR_DAMAGE = ability("ear.damage", { kind: "response", forced: true, on: { on: "dealDamage" } }, [
+  { kind: "addCounters", target: SELF, counterType: "hits", amount: n(1) },
+]);
+/** "Response: After a character is healed, place 1 counter here for each damage on the villain", optional. */
+const SEE_VILLAIN = ability(
+  "seer.heal",
+  { kind: "response", forced: false, on: { on: "healDamage", playerIs: "controller" } },
+  [{ kind: "addCounters", target: SELF, counterType: "seen", amount: { kind: "damage", of: VILLAIN } }],
+);
+const SEER = stubSupport({ id: "seer", cost: 0, abilities: [SEE_VILLAIN.ref] });
+/** "Forced Interrupt: When a character would be healed", then `effect`. */
+const whenHealed = (id: string, effect: EffectSpec) => {
+  const use = ability(`${id}.interrupt`, { kind: "interrupt", forced: true, on: { on: "healDamage" } }, [effect]);
+  return { use, card: stubSupport({ id, cost: 0, abilities: [use.ref] }) };
+};
+const MORE = whenHealed("more", { kind: "increaseAmount", amount: n(2) });
+const STOP = whenHealed("stop", { kind: "cancelTriggeringEvent" });
+const LEAVE = whenHealed("leave", {
+  kind: "discardFromPlay",
+  target: { kind: "each", query: { categories: ["ally"] } },
+});
+const EAR = stubSupport({ id: "ear", cost: 0, abilities: [HEAR_HEAL.ref, HEAR_DAMAGE.ref] });
+const BUDDY = stubAlly({ id: "buddy", cost: 0, atk: 1, thw: 1, hp: 2 });
+
+const draw: EffectSpec = { kind: "draw", player: you, amount: n(1) };
+/** "Draw 1 card. Move 2 damage from your identity to the villain. Then, place 1 counter here." */
+const THEN = card("then", [
+  draw,
+  move(HERO, VILLAIN, 2),
+  { kind: "then", effects: [{ kind: "addCounters", target: SELF, counterType: "then", amount: n(1) }] },
+]);
+/** "Move 2 damage from your identity to an ally. Then, place 1 counter here." */
+const TO_ALLY = card("toally", [
+  { kind: "chooseTarget", slot: "to", chooser: you, query: { categories: ["ally"] } },
+  move(HERO, slot("to"), 2),
+  { kind: "then", effects: [{ kind: "addCounters", target: SELF, counterType: "then", amount: n(1) }] },
+]);
+/** "Move 1 damage from one friendly character to another": the destination is chosen first. */
+const friendly = (name: string): EffectSpec => ({
+  kind: "chooseTarget",
+  slot: name,
+  chooser: you,
+  query: { categories: ["identity", "ally"] },
+});
+const SHARE = card("share", [friendly("to"), friendly("from"), move(slot("from"), slot("to"), 1)]);
+const SHARE_FROM = card("sharefrom", [friendly("from"), friendly("to"), move(slot("from"), slot("to"), 1)]);
+/** "Choose one: move 1 damage from one friendly character to another, or draw 1 card." */
+const OPTION = card("option", [
+  {
+    kind: "chooseOne",
+    chooser: you,
+    options: [
+      { label: "Move", effects: [friendly("from"), friendly("to"), move(slot("from"), slot("to"), 1)] },
+      { label: "Draw", effects: [draw] },
+    ],
+  },
+]);
+/** "Choose one: move 1 damage from your identity to an ally, or to the villain", both options using slot "to". */
+const SAME_SLOT = card("sameslot", [
+  {
+    kind: "chooseOne",
+    chooser: you,
+    options: (["ally", "villain"] as const).map((category) => ({
+      label: category,
+      effects: [
+        friendly("from"),
+        { kind: "chooseTarget", slot: "to", chooser: you, query: { categories: [category] } } as EffectSpec,
+        move(slot("from"), slot("to"), 1),
+      ],
+    })),
+  },
+]);
+/** "Move 1 damage from a friendly character to an enemy", written twice with the same slots. */
+const enemyTo: EffectSpec = { kind: "chooseTarget", slot: "to", chooser: you, query: { categories: ["villain"] } };
+const TWICE = card("twice", [
+  friendly("from"),
+  { kind: "chooseTarget", slot: "to", chooser: you, query: { categories: ["ally"] } },
+  move(slot("from"), slot("to"), 1),
+  friendly("from"),
+  enemyTo,
+  move(slot("from"), slot("to"), 1),
+]);
+/** "Choose the villain. Deal 2 damage to your identity. Move 2 damage from it to that enemy." */
+const HURT_FIRST = card("hurtfirst", [
+  enemyTo,
+  { kind: "dealDamage", target: HERO, amount: n(2) },
+  move(HERO, slot("to"), 2),
+]);
+/** "Move 1 damage from your identity to a minion" that names its minion instead of choosing it. */
+const NOBODY = card("nobody", [move(HERO, { kind: "each", query: { categories: ["minion"] } }, 1)]);
+
+const SUPPORTS = [
+  GIVE,
+  DUMP,
+  SWITCH,
+  GIVE_AND_DRAW,
+  NO_HEAL,
+  NO_DAMAGE,
+  MORE,
+  STOP,
+  LEAVE,
+  THEN,
+  TO_ALLY,
+  SHARE,
+  SHARE_FROM,
+  OPTION,
+  NOBODY,
+  SAME_SLOT,
+  TWICE,
+  HURT_FIRST,
+];
+const CARDS = [...SUPPORTS.map((entry) => entry.card), EAR, SEER, BUDDY];
+const deps = depsOf(...SUPPORTS.map((entry) => entry.use), HEAR_HEAL, HEAR_DAMAGE, SEE_VILLAIN);
+
+const change = (state: GameState, id: InstanceId, patch: object): GameState => ({
+  ...state,
+  instances: { ...state.instances, [id]: { ...mustInstance(state, id), ...patch } },
+});
+const hero = (state: GameState) => mustPlayer(state, P1).identity.instanceId;
+const villain = (state: GameState) => state.villains[0]!.instanceId;
+const damage = (state: GameState, id: InstanceId) => mustInstance(state, id).damage;
+
+/** P1's first turn, their identity holding `damaged`, with these cards in play; `ids` in the same order. */
+function table(damaged: number, ...cards: readonly { readonly id: (typeof EAR)["id"] }[]) {
+  let state = gameAtFirstTurn({
+    cards: CARDS,
+    deps,
+    deck: CARDS.map((entry) => entry.id),
+    encounter: copiesOf(TREACHERY.id, 30),
+  });
+  const ids = cards.map((entry) => {
+    const placed = playerCardIntoPlay(state, entry.id);
+    state = placed.state;
+    return placed.id;
+  });
+  return { state: change(state, hero(state), { damage: damaged }), ids };
+}
+const using = (id: InstanceId, use: StubAbility): Command => ({
+  type: "useAbility",
+  playerId: P1,
+  cardInstanceId: id,
+  abilityId: use.ref.id as Extract<Command, { type: "useAbility" }>["abilityId"],
+  payment: [],
+});
+/** Uses the ability, and checks the log replays to the same state: the wait between the halves is in the state. */
+function run(state: GameState, id: InstanceId, use: StubAbility) {
+  const driven = driveSession(startSession(state), deps, [using(id, use)]);
+  const replayed = replay(driven.session.log, deps);
+  if (!replayed.ok) throw new Error(replayed.error.message);
+  expect(replayed.state).toEqual(driven.session.state);
+  return { state: driven.session.state, events: driven.events };
+}
+function offered(state: GameState, id: InstanceId): boolean {
+  const actions = legalActions(state, P1, deps);
+  if (actions.kind !== "turn") throw new Error("not P1's turn");
+  return actions.legal.some((a) => a.action.kind === "useAbility" && a.action.instanceId === id);
+}
+
+describe("moveDamage: healed off one character, dealt to the other", () => {
+  it("moves the amount, each half heard once, the heal credited to the player using the card", () => {
+    const { state, ids } = table(5, GIVE.card, EAR);
+    const after = run(state, ids[0]!, GIVE.use);
+    expect([damage(after.state, hero(state)), damage(after.state, villain(state))]).toEqual([3, 2]);
+    expect(mustInstance(after.state, ids[1]!).counters).toMatchObject({ heals: 1, hits: 1 });
+    expect(
+      after.events.flatMap((e) => (e.type === "damageHealed" || e.type === "damageDealt" ? [e.type] : [])),
+    ).toEqual(["damageHealed", "damageDealt"]);
+    // Read back through `bind`.
+    expect(mustInstance(after.state, ids[0]!).counters).toMatchObject({ moved: 2, taken: 2 });
+  });
+
+  it("moves no more than the damage there, and all of it with no amount", () => {
+    const one = table(1, GIVE.card);
+    const capped = run(one.state, one.ids[0]!, GIVE.use).state;
+    expect([damage(capped, hero(capped)), damage(capped, villain(capped))]).toEqual([0, 1]);
+    const all = table(7, DUMP.card);
+    const dumped = run(all.state, all.ids[0]!, DUMP.use).state;
+    expect([damage(dumped, hero(dumped)), damage(dumped, villain(dumped))]).toEqual([0, 7]);
+  });
+
+  it("a tough status card on the target is discarded for the damage, which is healed off the source all the same", () => {
+    const { state, ids } = table(5, GIVE.card);
+    const tough = change(state, villain(state), {
+      statuses: { ...mustInstance(state, villain(state)).statuses, tough: 1 },
+    });
+    const after = run(tough, ids[0]!, GIVE.use).state;
+    expect([damage(after, hero(after)), damage(after, villain(after))]).toEqual([3, 0]);
+    expect(mustInstance(after, villain(after)).statuses.tough).toBe(0);
+    expect(mustInstance(after, ids[0]!).counters).toMatchObject({ moved: 2 });
+    expect(mustInstance(after, ids[0]!).counters["taken"] ?? 0).toBe(0);
+  });
+
+  it("the moved damage can defeat the character it reaches", () => {
+    const { state, ids } = table(1, SWITCH.card, BUDDY);
+    const hurt = change(state, ids[1]!, { damage: 1 });
+    const answers = [hero(hurt), ids[1]!];
+    const after = runCommandsPicking(
+      hurt,
+      deps,
+      (s) => (s.pendingChoice?.prompt.kind === "chooseTarget" ? [answers.shift()!] : defaultPick(s)),
+      using(ids[0]!, SWITCH.use),
+    ).state;
+    expect(damage(after, hero(after))).toBe(0);
+    expect(mustPlayer(after, P1).discard).toContain(ids[1]!);
+    expect(getInstance(after, ids[1]!)?.damage ?? 0).toBe(0);
+  });
+});
+
+describe("moveDamage: one occurrence, one response window after both halves", () => {
+  it("a response to the heal finds the damage already on the villain, and shares the window of the damage's", () => {
+    const { state, ids } = table(5, GIVE.card, SEER, EAR);
+    let windows = 0;
+    const after = runCommandsPicking(
+      state,
+      deps,
+      (s) => {
+        const options = (s.pendingChoice?.options ?? []).filter((o) => o.optionId.includes("seer.heal"));
+        if (options.length === 0) return defaultPick(s);
+        windows += 1;
+        return [options[0]!.optionId];
+      },
+      using(ids[0]!, GIVE.use),
+    );
+    expect(mustInstance(after.state, ids[1]!).counters).toMatchObject({ seen: 2 });
+    expect(mustInstance(after.state, ids[2]!).counters).toMatchObject({ heals: 1, hits: 1 });
+    expect(windows).toBe(1);
+    // Every opening (forced and optional tiers) lists both halves.
+    const opened = after.events.flatMap((e) =>
+      e.type === "windowOpened" && e.timing === "response"
+        ? [[...(e.alsoEvents ?? []), e.event].map((condition) => condition.kind)]
+        : [],
+    );
+    expect(opened.length).toBeGreaterThan(0);
+    for (const conditions of opened) expect(conditions).toEqual(["healDamage", "dealDamage"]);
+  });
+
+  it("the destination leaves play during the heal: the heal stands, no damage is dealt, and a 'then' is skipped", () => {
+    const { state, ids } = table(5, TO_ALLY.card, LEAVE.card, BUDDY);
+    const after = run(state, ids[0]!, TO_ALLY.use);
+    expect(mustPlayer(after.state, P1).discard).toContain(ids[2]!);
+    expect(damage(after.state, hero(after.state))).toBe(3);
+    expect(after.events.some((e) => e.type === "damageDealt")).toBe(false);
+    expect(mustInstance(after.state, ids[0]!).counters["then"] ?? 0).toBe(0);
+  });
+
+  it("an increased heal heals more, and moves no more than the effect asked", () => {
+    const { state, ids } = table(5, GIVE.card, MORE.card);
+    const after = run(state, ids[0]!, GIVE.use).state;
+    expect([damage(after, hero(after)), damage(after, villain(after))]).toEqual([1, 2]);
+    expect(mustInstance(after, ids[0]!).counters).toMatchObject({ moved: 2, taken: 2 });
+  });
+});
+
+describe("moveDamage before a 'then' (RRG 1.8 p. 44)", () => {
+  const thens = (damaged: number, ...others: readonly { readonly id: (typeof EAR)["id"] }[]) => {
+    const { state, ids } = table(damaged, THEN.card, ...others);
+    const { state: after, events } = run(state, ids[0]!, THEN.use);
+    return {
+      then: mustInstance(after, ids[0]!).counters["then"] ?? 0,
+      causes: events.flatMap((e) => (e.type === "preThenUnresolved" ? [e.cause] : [])),
+      damage: [damage(after, hero(after)), damage(after, villain(after))],
+    };
+  };
+  it("the move made in full: it resolves", () => {
+    expect(thens(3)).toEqual({ then: 1, causes: [], damage: [1, 2] });
+  });
+  it.each([
+    ["no damage to move", 0, [], [0, 0]],
+    ["less there than the text moves", 1, [], [0, 1]],
+    ["a source that cannot be healed", 3, [NO_HEAL.card], [3, 0]],
+    ["a target that cannot take damage", 3, [NO_DAMAGE.card], [3, 0]],
+    ["the heal cancelled", 3, [STOP.card], [3, 0]],
+  ] as const)("%s: it is skipped", (_why, damaged, others, left) => {
+    expect(thens(damaged, ...others)).toEqual({ then: 0, causes: ["moveNotCompleted"], damage: left });
+  });
+});
+
+describe("moveDamage with no valid source or destination is not made", () => {
+  const refused = (state: GameState, id: InstanceId, use: StubAbility) => {
+    expect(offered(state, id)).toBe(false);
+    const result = applyCommand(state, using(id, use), deps);
+    expect(result.ok ? null : result.error.code).toBe("no_valid_target");
+  };
+
+  it("no damage on the source, a source that cannot be healed, a target that cannot take damage: not offered", () => {
+    const control = table(3, GIVE.card);
+    expect(offered(control.state, control.ids[0]!)).toBe(true);
+    const unhurt = table(0, GIVE.card);
+    refused(unhurt.state, unhurt.ids[0]!, GIVE.use);
+    const unhealable = table(3, GIVE.card, NO_HEAL.card);
+    refused(unhealable.state, unhealable.ids[0]!, GIVE.use);
+    const immune = table(3, GIVE.card, NO_DAMAGE.card);
+    refused(immune.state, immune.ids[0]!, GIVE.use);
+  });
+
+  it("beside another effect the ability resolves, and neither half of the move happens", () => {
+    for (const bar of [NO_HEAL, NO_DAMAGE]) {
+      const { state, ids } = table(3, GIVE_AND_DRAW.card, bar.card);
+      const hand = mustPlayer(state, P1).hand.length;
+      const after = run(state, ids[0]!, GIVE_AND_DRAW.use).state;
+      expect([damage(after, hero(after)), damage(after, villain(after))]).toEqual([3, 0]);
+      expect(mustPlayer(after, P1).hand).toHaveLength(hand + 1);
+    }
+  });
+
+  it("'from one character to another' offers only damaged characters, then only other ones", () => {
+    const { state, ids } = table(2, SWITCH.card, BUDDY);
+    const opened = applyCommand(state, using(ids[0]!, SWITCH.use), deps);
+    if (!opened.ok) throw new Error(opened.error.message);
+    const first = opened.state.pendingChoice!;
+    expect(first.options.map((o) => o.optionId)).toEqual([hero(state)]);
+    const next = applyCommand(
+      opened.state,
+      { type: "resolveChoice", playerId: P1, choiceId: first.choiceId, selectedOptionIds: [hero(state)] },
+      deps,
+    );
+    if (!next.ok) throw new Error(next.error.message);
+    expect(next.state.pendingChoice!.options.map((o) => o.optionId).sort()).toEqual([ids[1]!, villain(state)].sort());
+  });
+
+  it("only one friendly character, damaged: it is its own only partner, so neither order of choosing is offered", () => {
+    for (const shared of [SHARE, SHARE_FROM]) {
+      const alone = table(2, shared.card);
+      refused(alone.state, alone.ids[0]!, shared.use);
+      const two = table(2, shared.card, BUDDY);
+      expect(offered(two.state, two.ids[0]!)).toBe(true);
+    }
+  });
+
+  it("choosing the destination first offers only a character with another to take the damage from", () => {
+    const { state, ids } = table(2, SHARE.card, BUDDY);
+    const opened = applyCommand(state, using(ids[0]!, SHARE.use), deps);
+    if (!opened.ok) throw new Error(opened.error.message);
+    expect(opened.state.pendingChoice!.options.map((o) => o.optionId)).toEqual([ids[1]!]);
+  });
+
+  it("a 'choose one' option with no pair is not available", () => {
+    const { state, ids } = table(2, OPTION.card);
+    const alone = run(state, ids[0]!, OPTION.use);
+    expect(alone.events).toContainEqual(expect.objectContaining({ type: "optionChosen", label: "Draw" }));
+    expect(damage(alone.state, hero(alone.state))).toBe(2);
+  });
+
+  it("a fixed end that names nobody in play: not offered", () => {
+    const { state, ids } = table(2, NOBODY.card);
+    refused(state, ids[0]!, NOBODY.use);
+  });
+
+  it("two options using one slot name are each judged by their own choice", () => {
+    const { state, ids } = table(2, SAME_SLOT.card);
+    expect(offered(state, ids[0]!)).toBe(true);
+    const after = run(state, ids[0]!, SAME_SLOT.use);
+    expect(after.events).toContainEqual(expect.objectContaining({ type: "optionChosen", label: "villain" }));
+    expect([damage(after.state, hero(after.state)), damage(after.state, villain(after.state))]).toEqual([1, 1]);
+  });
+
+  it("a slot chosen again is judged by its new choice, not by what it held", () => {
+    // The first move takes the identity's only damage to the ally, so the second can only come from the ally.
+    const { state, ids } = table(1, TWICE.card, BUDDY);
+    const after = run(state, ids[0]!, TWICE.use).state;
+    expect([hero(after), ids[1]!, villain(after)].map((id) => damage(after, id))).toEqual([0, 0, 1]);
+  });
+
+  it("an effect before the move that damages its source: the destination is still offered, and the move made", () => {
+    const { state, ids } = table(0, HURT_FIRST.card);
+    const after = run(state, ids[0]!, HURT_FIRST.use).state;
+    expect([damage(after, hero(after)), damage(after, villain(after))]).toEqual([0, 2]);
+  });
+});

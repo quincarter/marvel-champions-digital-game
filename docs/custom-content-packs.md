@@ -764,6 +764,27 @@ What this means in practice:
   is now, even when the host has left play too (then its out-of-play copy is read): an attachment discarded from a
   minion does not match `query("villain")`, and a card attached to nothing never matches.
   `on.encounterCardDiscardedFromPlay(who, { by: "you" })` is the same `by` for encounter cards only.
+- **Moving damage between characters** (#1827): "Move 1 damage from one character to another", such as the
+  damage token That Shouldn't Be There can move, is
+
+  ```ts
+  chooseTarget("from", query("character")),
+  chooseTarget("to", query("character")),
+  moveDamage(chosen("from"), chosen("to"), { amount: 1 }),
+  ```
+
+  (`effect:moveDamage`). What leaves `from` counts as healed there and what reaches `to` counts as dealt there (RRG 1.8
+  "Move", p. 30), so "after … is healed" and "after … takes damage" abilities each hear their half, in one window once
+  both halves have happened. At most the damage on `from` moves; without `amount`, all of it does. On `to` it is damage like any other: a tough status card is discarded
+  for it, it can be prevented, and it can defeat the character; `from` is healed all the same. It is not an attack.
+  Nothing moves, neither half, when `from` has no damage or cannot be healed, when `to` cannot take damage, or when both
+  are the same character: the two choices above offer only characters the damage can move from and to, and an ability or
+  a `chooseOne` option that could only make such a move is not offered. With `bind: "moved"`, `varOf("moved.amount")` is
+  the damage moved and `varOf("moved.dealt.amount")` the damage `to` took. A following `andThen` is skipped when the move
+  is not made in full (RRG 1.8 "'Then'", p. 44). Each end names one character: `validatePack` refuses `each(...)`. For an "(attack)" ability whose damage is moved
+  ("Special (attack): Move 1 damage from your hero to an enemy"), use `attack(1, chosen("enemy"), { moveDamageFrom:
+  yourIdentity })`, which guard, retaliate and "after you attack" see.
+
 - **Scenarios** are `Scenario` records from `@mc/content` plus the encounter cards' scripts. A scenario whose setup
   fits the generic builder is pure data; one that needs a bespoke builder (like the Civil War leaders) needs app code
   first, the same rule as a new primitive. The generic builder takes the plain `Scenario` fields only (the ids and
