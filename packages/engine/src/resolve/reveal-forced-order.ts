@@ -23,7 +23,6 @@ import {
 } from "../rules.js";
 import type { RevealForcedStep, RevealKeyword } from "../stack.js";
 import { getsBoostCard, legalDefenders } from "./enemy-activation.js";
-import { teamworkPartners } from "./enter-play.js";
 
 /** One forced response of the `keywords` stage that would do something if it resolved now (`RevealForcedStep`). */
 export type ForcedStep =
@@ -48,13 +47,13 @@ interface MinionStep {
 /**
  * Whether the order of two forced responses can change what they do, `live` being all of those waiting now:
  * - toughness and a retaliate against that same character: the damage removes the tough status card, or lands before it;
- * - a revealed minion's quickstrike or teamwork and a retaliate against that minion, when the retaliates waiting could
- *   defeat it (`couldBeDefeated`) or their damage changes its ATK or SCH;
+ * - a revealed minion's quickstrike or teamwork and a retaliate that could defeat its attacker or end a villain's stage
+ *   (`couldBeDefeated`), whoever that is: the minion itself, the last one its teamwork needs, or an enemy whose defeat
+ *   sets something off; or a retaliate against that minion whose damage changes its ATK or SCH;
  * - two retaliates against different attackers, when one of the two attackers could be defeated or lose its stage: what
  *   that sets off (a When Defeated, the game's end) can change what the other does;
  * - two against one attacker, of different amounts, when a tough status card or its next stage would take one of them
  *   (`unevenRetaliatesMatter`);
- * - teamwork and a retaliate that could defeat the last minion it needs in play (`couldEndTeamwork`);
  * - a quickstrike or teamwork attack and a retaliate by a character that attack could defeat, or whose retaliate its
  *   damage changes ("while your hero's remaining hit points are …", Dauntless 16016; `attackChangesRetaliate`);
  * - the revealed minion's toughness and its quickstrike or teamwork, when the hero it is engaged with has retaliate: that
@@ -81,14 +80,13 @@ function retaliateMatters(
   other: Exclude<ForcedStep, HeldRetaliateStep>,
 ): boolean {
   if (other.kind !== "minion") return retaliate.attacker === other.character;
+  if (couldBeDefeated(ctx, live, retaliate.attacker)) return true;
   if (retaliate.attacker === other.character) {
-    if (couldBeDefeated(ctx, live, other.character)) return true;
     const damage = sum(retaliatesLanding(ctx, live, other.character));
     const activationsAt = (at: Ctx) =>
       (["atk", "sch"] as const).map((stat) => activationStatTotal(at.state, at.deps, other.character, stat, 0)).join();
     if (damagedWays(ctx, other.character, damage).some((at) => activationsAt(at) !== activationsAt(ctx))) return true;
   }
-  if (other.id === "teamwork" && couldEndTeamwork(ctx, live, other.character, retaliate.attacker)) return true;
   return attackChangesRetaliate(ctx, live, other.character, retaliate.character);
 }
 
@@ -170,15 +168,6 @@ function hasNextStage(ctx: Ctx, id: InstanceId): boolean {
     villain.stageIndex < villain.lastStageIndex &&
     villain.stageIndex + 1 < villainStageCount(ctx.state, id)
   );
-}
-
-/**
- * Whether `attacker` is a minion the teamwork of `minion` counts, and the retaliates waiting could defeat every one it
- * counts: with none left the teamwork does nothing (RRG 1.8 "Teamwork (Trait)", p. 43).
- */
-function couldEndTeamwork(ctx: Ctx, live: readonly ForcedStep[], minion: InstanceId, attacker: InstanceId): boolean {
-  const partners = teamworkPartners(ctx, minion);
-  return partners.includes(attacker) && partners.every((partner) => couldBeDefeated(ctx, live, partner));
 }
 
 /**

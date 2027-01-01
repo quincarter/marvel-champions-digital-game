@@ -518,28 +518,17 @@ function teamworkActivation(ctx: Ctx, id: InstanceId): { readonly playerId: Play
   const engagedWith = getInstance(ctx.state, id)?.engagedWith;
   const player = engagedWith ? getPlayer(ctx.state, engagedWith) : undefined;
   if (!player || player.eliminated) return null;
-  const trait = teamworkTraits(ctx, id).find((shared) => minionsSharing(ctx, id, shared).length > 0);
-  return trait === undefined ? null : { playerId: player.playerId, trait };
-}
-
-/** The traits the minion's teamwork keywords name. */
-const teamworkTraits = (ctx: Ctx, id: InstanceId): readonly Trait[] =>
-  keywordsOf(ctx.state, id, ctx.deps).flatMap((keyword) => (keyword.name === "teamwork" ? [keyword.sharedTrait] : []));
-
-/** The other minions in play with `trait`, as the teamwork of `id` counts them. */
-const minionsSharing = (ctx: Ctx, id: InstanceId, trait: Trait): readonly InstanceId[] =>
-  cardsInPlay(ctx.state).filter(
-    (other) =>
-      other !== id &&
-      isMinion(ctx.state, other) &&
-      !defeatedAwaitingLeave(ctx.state, other) &&
-      traitsOf(ctx.state, other, ctx.deps).includes(trait),
+  const others = inPlay.filter(
+    (other) => other !== id && isMinion(ctx.state, other) && !defeatedAwaitingLeave(ctx.state, other),
   );
-
-/** Every other minion in play that meets the condition of the minion's teamwork; with none left it does nothing. */
-export const teamworkPartners = (ctx: Ctx, id: InstanceId): readonly InstanceId[] => [
-  ...new Set(teamworkTraits(ctx, id).flatMap((trait) => minionsSharing(ctx, id, trait))),
-];
+  for (const keyword of keywordsOf(ctx.state, id, ctx.deps)) {
+    if (keyword.name !== "teamwork") continue;
+    const trait = keyword.sharedTrait;
+    if (others.some((other) => traitsOf(ctx.state, other, ctx.deps).includes(trait)))
+      return { playerId: player.playerId, trait };
+  }
+  return null;
+}
 
 /**
  * Whether the minion's teamwork would activate it if it resolved now: what makes its order against quickstrike a

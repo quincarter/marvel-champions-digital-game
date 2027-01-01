@@ -587,12 +587,22 @@ describe("teamwork and quickstrike against a retaliate that a defeat would decid
     expect(attacksMade(crewed(1, "teamwork").events)).toBe(2);
   });
 
-  it("nobody is asked when that minion survives, or another one shares the trait", () => {
+  it("nobody is asked when that minion survives", () => {
     expect(crewed(0).asked).toEqual([]);
-    const first = engaged(bristling(), MATE);
-    const second = engaged(first.state, MATE);
-    // Only the first is close to defeat, so the second still makes teamwork resolve: only the two attackers are ordered.
-    expect(offered(reveals(worn(second.state, first.id, 1), CAPTAIN).asked)).toEqual([["retaliate:0", "retaliate:1"]]);
+  });
+
+  it("the retaliate could end the villain's stage before the quickstrike attack, or after it", () => {
+    const start = bristling(table(STAGED_VILLAIN));
+    const scouted = (first?: string) => reveals(worn(start, villainOf(start), 9), SCOUT, first);
+    /** Whether the villain's stage ended before the last attack of the reveal. */
+    const stageFirst = (events: readonly GameEvent[]) =>
+      events.findIndex((e) => e.type === "villainStageAdvanced") <
+      events.findLastIndex(
+        (e) => e.type === "triggerEvent" && e.phase === "resolved" && e.event.kind === "enemyAttack",
+      );
+    expect(offered(scouted("retaliate:").asked)).toEqual([["retaliate:0", "quickstrike"]]);
+    expect(stageFirst(scouted("retaliate:").events)).toBe(true);
+    expect(stageFirst(scouted("quickstrike").events)).toBe(false);
   });
 
   it("a retaliate against the revealed minion itself: nobody is asked when it survives", () => {
