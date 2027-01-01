@@ -21,3 +21,16 @@ export const deckKeyOfId = (deckId: string, isPrecon: (id: string) => boolean): 
 /** Whether the seat at `index` of the game's config is this device's (every seat, unless it is a room row). */
 export const isMySeatIndex = (meta: SaveMeta, index: number): boolean =>
   mySeatsOf(meta).includes(`p${index + 1}` as never);
+
+/** The key of games no deck can be told for (a save from before decks had ids): its hero and aspects. */
+export const looseDeckKeyOf = (identityCardId: string, aspects: readonly string[]): string =>
+  `loose:${identityCardId}:${[...aspects].sort().join("+")}`;
+
+/** The loose key of the seat at `index`, or null for a precon seat of an older save (its key is the precon's). */
+export function looseKeyOfSeat(meta: SaveMeta, index: number): string | null {
+  const seat = meta.summary?.seats?.[index];
+  const player = meta.config.players[index];
+  const listed = player && !("starterDeckId" in player) ? player : undefined;
+  const identity = seat?.identityCardId ?? listed?.identityCardId;
+  return identity ? looseDeckKeyOf(identity, seat?.aspects ?? listed?.aspects ?? []) : null;
+}

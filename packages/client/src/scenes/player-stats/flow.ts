@@ -35,6 +35,9 @@ import { statsInputOf } from "../player-stats-input.js";
 import { playerStatsLooks } from "../player-stats-looks.js";
 import { cursorOf, mem, nextFilterOf, setCursor } from "../player-stats-state.js";
 import { listKeysOf, pagedKeyOf, revealListStop, type StatsListPage } from "../player-stats-stops.js";
+import { artLanguageNow } from "../../art/art-source.js";
+import { assignDeckGames, unassignDeckGames } from "../../platform/deck-assignments.js";
+import { assignModelOf, deckActionsOf, playedDeckOf, type AssignState } from "./deck-actions.js";
 import { showcaseFromStats, withCurrentNames, type StatsDecks } from "./deck-showcase.js";
 
 /** The page's focus, as the flow moves it. */
@@ -75,6 +78,9 @@ export interface PlayerStatsFlowDeps {
   readonly close: () => void;
   /** Device sync's chip press. */
   readonly syncNow?: () => void;
+  /** Moves a record's games to a deck and back (`platform/deck-assignments.ts`, #1827); false when not saved. */
+  readonly assign?: (from: string, to: string) => boolean;
+  readonly unassign?: (from: string) => boolean;
 }
 
 export interface StatsPageBuild {
@@ -87,6 +93,8 @@ export class PlayerStatsFlow {
   /** The strip whose "Show more" popup is open; the page builds only its list. */
   #moreId: string | null = null;
   #decks: StatsDecks = new Map();
+  /** "These games belong to a deck", while it is up. */
+  #assign: AssignState | null = null;
   /** Whether what the visit opened on (tab, hero, focus) is still to apply: the first read to publish does it. */
   #opening = true;
 
@@ -184,8 +192,13 @@ export class PlayerStatsFlow {
       });
     }
     env.leases.begin();
+    const named = stats && withCurrentNames(stats, this.#decks);
+    const lang = artLanguageNow();
+    const assign = this.#assign && named ? assignModelOf(this.#assign, named, this.#decks, lang) : null;
+    // A sync or a deleted deck can take the row or the picked deck away under the question.
+    if (named && !assign) this.#assign = null;
     const input = statsInputOf({
-      stats: stats && withCurrentNames(stats, this.#decks),
+      stats: named,
       failed: st.failed,
       global: st.everyone.global,
       shareFailed: st.everyone.shareFailed,
@@ -197,9 +210,14 @@ export class PlayerStatsFlow {
       looks: playerStatsLooks(env.leases),
       sync: env.sync,
       moreId: this.#moreId,
-      showcaseDecks: this.#decks,
+      deckActions: (deckKey) => {
+        const view = named?.decks.find((deck) => deck.id === deckKey);
+        if (!view) return [];
+        const isCard = (cardId: string): boolean => currentCardsById().has(cardId);
+        return deckActionsOf(view, this.#decks, { lang, showcase: st.data.overlay !== true, isCard });
+      },
     });
-    return { model: statsPageModelOf(input), mode: phone ? "phone" : "wide" };
+    return { model: { ...statsPageModelOf(input), assign }, mode: phone ? "phone" : "wide" };
   }
 
   /** The page said something (a tap, or the focus's press on a stop). */
@@ -245,6 +263,16 @@ export class PlayerStatsFlow {
         return this.#openGame(detail.gameId);
       case "showcase":
         return this.#openShowcase(detail.deckKey);
+      case "assign":
+        return this.#ask({ from: detail.deckKey, to: null });
+      case "assign-pick":
+        return this.#assign ? this.#ask({ from: this.#assign.from, to: detail.deckKey }) : undefined;
+      case "assign-confirm":
+        return void this.#confirmAssign();
+      case "assign-cancel":
+        return this.#closeAssign();
+      case "unassign":
+        return void this.#unassign(detail.deckKey);
       case "card":
         return this.inspectCard(detail.cardId, detail.face);
     }
@@ -254,6 +282,9 @@ export class PlayerStatsFlow {
   back(): void {
     // A "Show more" popup open over the list closes first (Esc, B): Back leaves the screen only with none.
     if (this.#deps.page()?.closeMore?.()) return;
+    // The deck question next: back to the list from its second step, then closed.
+    if (this.#assign?.to) return this.#ask({ from: this.#assign.from, to: null });
+    if (this.#assign) return this.#closeAssign();
     const data = this.#st.data;
     if (data.overlay) return this.#deps.close();
     this.#deps.host.leave(data.from ?? SCENES.trophyRoom, data.backData ?? {});
@@ -344,7 +375,7 @@ export class PlayerStatsFlow {
 
   /** Whether a strip's "Show more" popup is open over the page (#1135). */
   moreOpen(): boolean {
-    return this.#deps.page()?.more != null;
+    return this.#assign !== null || this.#deps.page()?.more != null;
   }
 
   /** The popup opened or closed: keeps which strip (only that one's list is built) and, on keys, moves the focus ring. */
@@ -457,8 +488,57 @@ export class PlayerStatsFlow {
 
   /** Opens a deck's Showcase; closing it comes back to the Decks tab. */
   #openShowcase(deckKey: string): void {
-    const deck = this.#decks.get(deckKey);
-    if (deck) this.#deps.host.leave(SCENES.deckCheck, showcaseFromStats(deck, deckKey, this.#st.data));
+    const saved = this.#decks.get(deckKey);
+    const view = saved ? undefined : this.#st.stats?.decks.find((deck) => deck.id === deckKey);
+    // No deck to go back to: the list its newest game recorded (#1827), under the name its row has.
+    const deck = saved ?? (view ? playedDeckOf(view, (id) => currentCardsById().has(id)) : null);
+    if (!deck) return;
+    this.#deps.host.leave(SCENES.deckCheck, showcaseFromStats(deck, deckKey, this.#st.data, view?.played?.at));
+  }
+
+  /** Shows a step of the question; the keys land on its first deck, or on the answer. */
+  #ask(state: AssignState): void {
+    const back = this.#assign?.to;
+    this.#assign = state;
+    this.#changed();
+    if (!this.#deps.byKeys()) return;
+    const first = this.#st.stats && assignModelOf(state, this.#st.stats, this.#decks, artLanguageNow())?.choices[0];
+    this.#focusAfterDraw(state.to ? "assign:confirm" : `assign-to:${back ?? first?.deckKey}`);
+  }
+
+  #closeAssign(): void {
+    const from = this.#assign?.from;
+    if (from === undefined) return;
+    this.#assign = null;
+    this.#changed();
+    if (this.#deps.byKeys()) this.#focusAfterDraw(`assign:${from}`);
+  }
+
+  async #confirmAssign(): Promise<void> {
+    const state = this.#assign;
+    if (!state?.to) return;
+    if (!(this.#deps.assign ?? assignDeckGames)(state.from, state.to)) {
+      this.#assign = { ...state, failed: true };
+      return this.#changed();
+    }
+    this.#assign = null;
+    this.#changed();
+    await this.#readThenShow(`unassign:${state.from}`);
+  }
+
+  async #unassign(from: string): Promise<void> {
+    if (!(this.#deps.unassign ?? unassignDeckGames)(from)) return;
+    await this.#readThenShow(`assign:${from}`);
+  }
+
+  /** Folds the games again, then brings `stop` (the row they are on now) into view, focused for the keys. */
+  async #readThenShow(stop: string): Promise<void> {
+    await this.load();
+    if (!this.#deps.alive()) return;
+    if (this.#deps.byKeys()) return this.#focusAfterDraw(stop);
+    if (!(await this.#deps.afterDraw())) return;
+    const page = this.#deps.page();
+    if (page) revealListStop(page, stop);
   }
 
   /** Opens a record's game in Game review (Past games); its Back comes back here, to the same tab. */

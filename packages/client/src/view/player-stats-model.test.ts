@@ -1178,3 +1178,53 @@ describe("the Cards tab's version 8 lists (#1424)", () => {
     expect(row(spanish, "fun:damage-source")).toMatchObject({ label: "Daño por fuente" });
   });
 });
+
+describe("games moved to a deck (#1827)", () => {
+  const LOOSE = "loose:spidey:justice";
+  const campaign = (overrides: Partial<SaveMeta> = {}): SaveMeta =>
+    meta({
+      config: {
+        ...CONFIG,
+        players: [{ identityCardId: "spidey", deck: ["aunt", "aunt", "bot"], aspects: ["justice"] }],
+      },
+      summary: summary(),
+      ...overrides,
+    });
+  const own = (): SaveMeta =>
+    meta({
+      status: "lost",
+      config: {
+        ...CONFIG,
+        players: [{ identityCardId: "spidey", deck: ["bot"], aspects: ["justice"], deckId: "d1", deckName: "Mine" }],
+      },
+      summary: summary({ seats: [seat({ deckId: "d1", deckName: "Mine" })] }),
+    });
+
+  test("count in the deck's row, which says where they came from; the loose row is gone", () => {
+    const saves = [own(), campaign(), campaign()];
+    expect(playerStatsOf(saves, NAMES).decks.map((d) => [d.id, d.wins, d.losses])).toEqual([
+      [LOOSE, 2, 0],
+      ["custom:d1", 0, 1],
+    ]);
+    const [deck, ...rest] = playerStatsOf(saves, NAMES, {}, "en", { [LOOSE]: "custom:d1" }).decks;
+    expect(rest).toEqual([]);
+    expect([deck!.id, deck!.wins, deck!.losses, deck!.allGames, deck!.name]).toEqual(["custom:d1", 2, 1, 3, "Mine"]);
+    expect(deck!.assigned).toEqual([{ from: LOOSE, name: "Spider-Man · Justice", games: 2 }]);
+  });
+
+  test("the number moved is every game, whatever the filter shows", () => {
+    const saves = [campaign({ config: { ...campaign().config, difficulty: "expert" } }), campaign()];
+    const [row] = playerStatsOf(saves, NAMES, { difficulty: "expert" }).decks;
+    expect([row!.games, row!.allGames]).toEqual([1, 2]);
+  });
+
+  test("a loose row carries its newest game's card list; a precon's carries none", () => {
+    const newest = campaign({
+      updatedAt: 999,
+      config: { ...CONFIG, players: [{ identityCardId: "spidey", deck: ["tac"], aspects: ["justice"] }] },
+    });
+    const views = playerStatsOf([campaign(), newest, meta({ summary: summary() })], NAMES).decks;
+    expect(views.find((d) => d.id === LOOSE)!.played).toMatchObject({ at: 999, cards: ["tac"] });
+    expect(playerStatsOf([meta()], NAMES).decks[0]!.played).toBeNull();
+  });
+});

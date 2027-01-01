@@ -10,6 +10,7 @@
  * Each action runs against the epoch it began in (`current`): Back bumps it, so a Share or Export still running stands down
  * rather than say or draw anything for a screen that has gone.
  */
+import { assignedDeckNamesNow } from "../../view/assigned-decks-now.js";
 import type { PastGamesEventDetail } from "../../components/past-games/shared/past-games-events.types.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { PictureLeases } from "../../dom/picture-leases.js";
@@ -24,6 +25,7 @@ import { PAST_GAME_NAMES } from "../../view/game-label-names.js";
 import {
   PAST_GAME_FILTERS,
   pastGameRowsOf,
+  type AssignedDeckNames,
   type PastGameFilter,
   type PastGameRow,
 } from "../../view/past-games-model.js";
@@ -76,6 +78,7 @@ export interface PastGamesDevice {
 export class PastGamesFlow {
   readonly #deps: PastGamesFlowDeps;
   #epoch = 0;
+  #assignedDeck: AssignedDeckNames | undefined;
   readonly #actions: PastGamesActions;
 
   constructor(deps: PastGamesFlowDeps) {
@@ -138,6 +141,7 @@ export class PastGamesFlow {
       glyphs,
       removal: st.removal,
       folded: st.folded,
+      assignedDeck: this.#assignedDeck,
     });
     if (build.dropSelection) st.kept.selectedId = null;
     st.rows = build.rows;
@@ -157,6 +161,16 @@ export class PastGamesFlow {
       if (drawn) this.#revealSelected();
     });
     void this.#readFolded();
+    void this.#readAssigned();
+  }
+
+  /** Names the decks games were moved to; a read that fails leaves each row with its own record. */
+  async #readAssigned(): Promise<void> {
+    const visit = this.#epoch;
+    const names = await assignedDeckNamesNow();
+    if (!names || !this.#current(visit)) return;
+    this.#assignedDeck = names;
+    this.#deps.store.changed();
   }
 
   /** Reads which games the campaign logs hold; unread (or failed) leaves campaign games out of every removal. */

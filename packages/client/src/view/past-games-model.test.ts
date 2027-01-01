@@ -11,6 +11,7 @@ import {
   pastGameMatches,
   isPastGame,
   pastGameCounts,
+  assignedDeckNamesOf,
   pastGameRowsOf,
   pastGamesSidePanel,
   partialLogStop,
@@ -569,5 +570,24 @@ describe("removing games from the history (#1159)", () => {
     expect(dayStartOf("2026-12-09")).toBe(new Date(2026, 11, 9).getTime());
     expect(dayStartOf("")).toBeNull();
     expect(dayStartOf("12/09/2026")).toBeNull();
+  });
+});
+
+describe("games moved to a deck (#1827)", () => {
+  const LOOSE = "loose:01001a:justice";
+  const moved = save("m", 1, {
+    config: {
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ identityCardId: "01001a", deck: [], aspects: ["justice"] }],
+      seed: 1,
+    },
+  });
+
+  test("the row names the deck, and a search for it finds the game", () => {
+    const names = assignedDeckNamesOf({ [LOOSE]: "custom:d1" }, (key) => (key === "custom:d1" ? "Tempo" : undefined));
+    expect(pastGameRowsOf([moved], NAMES, "all", undefined, "tempo")).toEqual([]);
+    const [row] = pastGameRowsOf([moved], NAMES, "all", undefined, "tempo", names);
+    expect(row!.seats[0]!.deckName).toBe("Tempo");
   });
 });

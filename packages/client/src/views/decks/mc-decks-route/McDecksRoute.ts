@@ -35,6 +35,7 @@ import { freshDeckVisit, keepDecksView, readLastDeckList, takeDecksView } from "
 import { DeckSearchClient, POOL_WORKER_IDLE_MS } from "../../../view/deck-search-client.js";
 import { PoolClient } from "../../../view/pool-client.js";
 import { loadDeckInsights } from "../../../view/player-stats-client.js";
+import { readDeckAssignments, resolveDeckAssignments } from "../../../platform/deck-assignments.js";
 import { resultsHistoryOf } from "../../../view/results-history.js";
 import { installFocusHooks, revealStopIn } from "../../../services/focus/focus-hooks.js";
 import { decksFocusHandlers, decksStopsOf, type DecksStops } from "./decks-route-focus.js";
@@ -247,7 +248,9 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     const foldHistory = (): void => {
       if (!saves) return;
       const precons = new Set(currentStarterDecks().map((deck) => deck.id as string));
-      st.history = resultsHistoryOf(saves, (id) => precons.has(id));
+      const live = new Set((st.savedDecks ?? []).map((deck) => `custom:${deck.id as string}`));
+      const assigned = resolveDeckAssignments(readDeckAssignments(), (key) => live.has(key));
+      st.history = resultsHistoryOf(saves, (id) => precons.has(id), assigned);
     };
     visit.add(
       onLoadedPacksChange(() => {
@@ -270,6 +273,8 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     visit.then(deckStorage().list(), (decks) => {
       if (!alive()) return;
       st.savedDecks = decks;
+      // The saves may have been read first: games moved to a deck are counted once the decks are known (#1827).
+      foldHistory();
       queueRebuild();
     });
     // A community deck is offered only when its hero and cards are open; the wins that decide that load here.

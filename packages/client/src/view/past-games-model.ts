@@ -22,6 +22,8 @@ import {
   type SaveMeta,
 } from "../engine/game-storage.js";
 import type { SessionConfig } from "../engine/host.js";
+import type { AssignedKeys } from "../platform/deck-assignments.js";
+import { looseKeyOfSeat } from "./deck-attribution.js";
 import { CLIENT_VERSION } from "../version.js";
 import { aspectName, aspectStampOf, type AspectStamp } from "./aspect-stamp.js";
 import { queryScoreOf } from "./deck-search.js";
@@ -220,7 +222,7 @@ function topCardsOf(plays: Readonly<Record<string, number>>, names: PastGameName
     .slice(0, TOP_CARDS);
 }
 
-function seatsOf(save: SaveMeta, names: PastGameNames): readonly PastGameSeat[] {
+function seatsOf(save: SaveMeta, names: PastGameNames, assigned?: AssignedDeckNames): readonly PastGameSeat[] {
   const named = (identityCardId: string): string => names.identityName(identityCardId) ?? identityCardId;
   // A game left or given up before its end: a hero still up then did not stand to the end of anything.
   const result = resultOf(save);
@@ -239,7 +241,7 @@ function seatsOf(save: SaveMeta, names: PastGameNames): readonly PastGameSeat[] 
               thwart: seat.thwart,
               aspects: (seat.aspects ?? []).map((aspect) => aspectWordOf(aspect)),
               aspectIds: [...(seat.aspects ?? [])],
-              deckName: deckNameOf(seat, save.config.players[index], names),
+              deckName: assigned?.(save, index) ?? deckNameOf(seat, save.config.players[index], names),
               topCards: topCardsOf(seat.plays ?? {}, names),
             },
           ],
@@ -247,7 +249,7 @@ function seatsOf(save: SaveMeta, names: PastGameNames): readonly PastGameSeat[] 
   }
   // Every hero falls when every hero is defeated, even without a summary to say so.
   const wiped = reasonOf(save, resultOf(save) ?? "unfinished") === "heroesDefeated";
-  return save.config.players.flatMap((player: SessionConfig["players"][number]) => {
+  return save.config.players.flatMap((player: SessionConfig["players"][number], index) => {
     const identity =
       "identityCardId" in player ? (player.identityCardId as string) : names.starterIdentity(player.starterDeckId);
     if (!identity) return [];
@@ -262,12 +264,26 @@ function seatsOf(save: SaveMeta, names: PastGameNames): readonly PastGameSeat[] 
         thwart: null,
         aspects: ownAspects.map((aspect) => aspectWordOf(aspect)),
         aspectIds: [...ownAspects],
-        deckName: deckNameOf(null, player, names),
+        deckName: assigned?.(save, index) ?? deckNameOf(null, player, names),
         topCards: [],
       },
     ];
   });
 }
+
+/** The name of the deck the seat at `index` was moved to, or undefined (`assignedDeckNamesOf`). */
+export type AssignedDeckNames = (save: SaveMeta, index: number) => string | undefined;
+
+/** The names of the games moved to a deck, from the resolved assignments and the saved decks' names by record key. */
+export const assignedDeckNamesOf =
+  (assigned: AssignedKeys, nameOf: (key: string) => string | undefined): AssignedDeckNames =>
+  (save, index) => {
+    const player = save.config.players[index];
+    const deckId = save.summary?.seats?.[index]?.deckId ?? (player && "deckId" in player ? player.deckId : undefined);
+    const raw = deckId !== undefined ? `custom:${deckId}` : looseKeyOfSeat(save, index);
+    const to = raw === null ? undefined : assigned[raw];
+    return to === undefined ? undefined : nameOf(to);
+  };
 
 /** The catalog's rows for `filter`, most recently ended first. */
 export function pastGameRowsOf(
@@ -276,6 +292,8 @@ export function pastGameRowsOf(
   filter: PastGameFilter = "all",
   appVersion: string = CLIENT_VERSION,
   query = "",
+  /** The deck a seat's game was moved to (#1827): the row names it, so a search for the deck finds the game. */
+  assignedDeck?: AssignedDeckNames,
 ): readonly PastGameRow[] {
   return saves
     .filter((save) => isPastGame(save, appVersion))
@@ -298,7 +316,7 @@ export function pastGameRowsOf(
         playedMs: save.playedMs ?? null,
         villainCardId: names.scenarioCardId(save.config.scenarioId) ?? null,
         villainName: names.scenarioName(save.config.scenarioId) ?? null,
-        seats: seatsOf(save, names),
+        seats: seatsOf(save, names, assignedDeck),
         save,
       };
     })
@@ -332,11 +350,11 @@ export function pastGameMatches(row: PastGameRow, query: string): boolean {
 export function pastGameCounts(
   saves: readonly SaveMeta[],
   appVersion: string = CLIENT_VERSION,
-  search?: { readonly query: string; readonly names: PastGameNames },
+  search?: { readonly query: string; readonly names: PastGameNames; readonly assignedDeck?: AssignedDeckNames },
 ): Readonly<Record<PastGameFilter, number>> {
   // With a search typed, each tab counts what the search leaves it, so the tabs and the list agree.
   if (search && search.query.trim() !== "") {
-    const rows = pastGameRowsOf(saves, search.names, "all", appVersion, search.query);
+    const rows = pastGameRowsOf(saves, search.names, "all", appVersion, search.query, search.assignedDeck);
     const won = rows.filter((row) => row.result === "won").length;
     const lost = rows.filter((row) => row.result === "lost").length;
     return { all: rows.length, won, lost };
