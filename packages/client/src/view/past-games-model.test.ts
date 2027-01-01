@@ -617,6 +617,6 @@ describe("games moved to a deck (#1827)", () => {
     const names = assignedDeckNamesOf({ [LOOSE]: "custom:d1" }, () => "Tempo");
     const theirs = { ...moved, roomPlay: { mySeats: ["p2"] } } as unknown as SaveMeta;
     expect(names(theirs, 0, () => false)).toBeUndefined();
-    expect(names(moved, 0, () => false)).toBe("Tempo");
+    expect(names(moved, 0, () => false)).toEqual({ name: "Tempo", deckId: "d1" });
   });
 });

@@ -334,6 +334,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "stats.viewGame": "Ver partida ▸",
   "stats.showcaseOf": "Escaparate: {name}",
   "stats.showcaseAsPlayed": "Escaparate (tal como se jugó el {date})",
+  "stats.showcaseAsPlayedOf": "Escaparate (tal como se jugó el {date}): {name}",
+  "stats.assign.precon": "{name} (preconstruido)",
   "stats.assign": "Estas partidas son de un mazo",
   "stats.assignOf": "Estas partidas son de un mazo: {name}",
   "stats.assign.intro_one": "{name}: {count} partida",

@@ -50,3 +50,21 @@ test("a renamed deck goes by its name now, whatever its newest game recorded; a 
   const { decks } = withCurrentNames({ decks: views } as unknown as PlayerStats, await readStatsDecks());
   expect(decks.map((deck) => deck.name)).toEqual(["Arrow", "Long gone", "Spider-Man (Justicia)"]);
 });
+
+test("a row made of moved games shows the saved deck's aspect, not the one they were played with", async () => {
+  h.list.mockResolvedValue([{ ...mine, aspects: ["aggression"] }]);
+  const view = {
+    id: "custom:deck-1",
+    name: "Quiver",
+    heroName: "Spider-Man",
+    aspects: ["justice"],
+    detail: "Spider-Man · Justicia · 2 partidas",
+    tally: "2 partidas",
+    movedOnly: true,
+  };
+  const decks = await readStatsDecks();
+  const [moved] = withCurrentNames({ decks: [view] } as unknown as PlayerStats, decks, "es").decks;
+  expect([moved!.aspects, moved!.detail]).toEqual([["aggression"], "Spider-Man · Agresividad · 2 partidas"]);
+  const own = withCurrentNames({ decks: [{ ...view, movedOnly: false }] } as unknown as PlayerStats, decks, "es");
+  expect(own.decks[0]!.detail).toBe(view.detail);
+});

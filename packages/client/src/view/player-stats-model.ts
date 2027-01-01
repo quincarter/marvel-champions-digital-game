@@ -20,9 +20,11 @@ import { isPastGame } from "./past-games-model.js";
 import type { GameSummary, SeatSummary } from "../engine/game-summary.js";
 import type { AssignedKeys } from "../platform/deck-assignments.js";
 import { dedupeRoomGames, isRoomCheatSave, villainNameOf } from "./deck-insights.js";
+import { localizedNameOf } from "./card-names.js";
 import { byDesigner, matchupsOf, winTierOf, type MatchupAxes, type Matchups, type WinTier } from "./matchup-grid.js";
 import type { CardLanguage } from "../art/card-language.js";
 import { cardFaceOfKey, type OtherIdentityFace } from "../engine/identity-face-key.js";
+import { aspectName } from "./aspect-stamp.js";
 import { t, tPlural, type MessageKey, type Params } from "../i18n/translate.js";
 
 export interface StatsNames {
@@ -211,6 +213,10 @@ export interface DeckView {
   readonly losses: number;
   /** "Spider-Man · Justice · 4 games · 75% won", for the row's second line. */
   readonly detail: string;
+  /** The detail's last part, "2 games · 100% won". */
+  readonly tally: string;
+  /** Every game of the row was moved here: its aspect is the saved deck's, which only the screen knows. */
+  readonly movedOnly: boolean;
   /** Games of the deck that carry card numbers; the cards below come from those only. */
   readonly tracked: number;
   /** How many of `cards` the Decks tab shows before "Show more". */
@@ -1692,16 +1698,29 @@ function decksOf(
   const recordName = (entries: readonly { game: GameFacts; seat: SeatFacts }[]): string => {
     const newest = [...entries].sort((a, b) => b.game.at - a.game.at);
     const recorded = newest.map((e) => e.seat.deckName).find((name): name is string => name !== null);
-    const aspects = newest[0]!.seat.aspects.filter((a) => ASPECTS.has(a)).map(aspectLabel);
-    return recorded ?? [heroName(newest[0]!.seat.identityCardId), ...aspects].join(" · ");
+    const aspects = newest[0]!.seat.aspects.filter((a) => ASPECTS.has(a)).map((a) => aspectName(a, lang));
+    return recorded ?? [rowHero(newest[0]!.seat.identityCardId), ...aspects].join(" · ");
+  };
+  /** The hero as a deck row names it: in the screen's language where the card table is in, its alter ego kept. */
+  const rowHero = (id: string): string => {
+    const english = heroName(id);
+    const local = localizedNameOf(id, lang);
+    return local === null ? english : local + (local.includes("(") ? "" : (/ \(.*\)$/.exec(english)?.[0] ?? ""));
   };
   const views = [...byDeck.entries()].map(([id, entries]): DeckView => {
     const newest = [...entries].sort((a, b) => b.game.at - a.game.at)[0]!;
     const identityCardId = newest.seat.identityCardId;
-    const hero = heroName(identityCardId);
+    const hero = rowHero(identityCardId);
+    const all = [...everyByDeck.get(id)!].sort((a, b) => b.game.at - a.game.at);
+    // A moved game was played with whatever it was played with: the deck's aspect is its own games'.
+    const own = all.find((e) => e.seat.movedFrom === undefined);
     const wins = entries.filter((e) => e.game.result === "won").length;
-    const aspects = newest.seat.aspects.filter((a) => ASPECTS.has(a));
-    const aspectText = aspects.map(aspectLabel).join(" + ");
+    const aspects = (own ?? newest).seat.aspects.filter((a) => ASPECTS.has(a));
+    const aspectText = aspects.map((a) => aspectName(a, lang)).join(" + ");
+    const tally = [
+      tPlural("stats.deckRow.games", entries.length, {}, lang),
+      t("stats.deckRow.won", { share: shareOf(wins, entries.length, lang) }, lang),
+    ].join(" · ");
     // The newest game's name for the deck (a renamed deck shows its current name), else the nearest older one.
     const recorded = [...entries]
       .sort((a, b) => b.game.at - a.game.at)
@@ -1725,7 +1744,6 @@ function decksOf(
           ...(drawn.has(cardId) ? [t("stats.deckRow.cardDrawn", { times: drawn.get(cardId)!.total }, lang)] : []),
         ].join(" · "),
       }));
-    const all = [...everyByDeck.get(id)!].sort((a, b) => b.game.at - a.game.at);
     const moved = new Map<string, typeof all>();
     for (const entry of all) {
       const from = entry.seat.movedFrom;
@@ -1743,12 +1761,9 @@ function decksOf(
       games: entries.length,
       wins,
       losses: entries.length - wins,
-      detail: [
-        hero,
-        ...(aspectText ? [aspectText] : []),
-        tPlural("stats.deckRow.games", entries.length, {}, lang),
-        t("stats.deckRow.won", { share: shareOf(wins, entries.length, lang) }, lang),
-      ].join(" · "),
+      detail: [hero, ...(aspectText ? [aspectText] : []), tally].join(" · "),
+      tally,
+      movedOnly: own === undefined,
       tracked: seats.length,
       limit: DECK_TOP,
       cards,

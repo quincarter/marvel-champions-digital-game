@@ -320,6 +320,8 @@ export const en = {
   "stats.viewGame": "View game ▸",
   "stats.showcaseOf": "Showcase: {name}",
   "stats.showcaseAsPlayed": "Showcase (as played on {date})",
+  "stats.showcaseAsPlayedOf": "Showcase (as played on {date}): {name}",
+  "stats.assign.precon": "{name} (precon)",
   "stats.assign": "These games belong to a deck",
   "stats.assignOf": "These games belong to a deck: {name}",
   "stats.assign.intro_one": "{name}: {count} game",

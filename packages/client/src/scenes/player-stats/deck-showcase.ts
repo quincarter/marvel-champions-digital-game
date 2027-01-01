@@ -8,7 +8,9 @@ import type { Deck } from "@mc/content";
 import { POOL_VERSION } from "../../content/pool.js";
 import { deckStorage } from "../../session.js";
 import { deckKeyToString } from "../../view/results-history.js";
-import type { PlayerStats } from "../../view/player-stats-model.js";
+import type { CardLanguage } from "../../art/card-language.js";
+import { aspectName } from "../../view/aspect-stamp.js";
+import type { DeckView, PlayerStats } from "../../view/player-stats-model.js";
 import { seatableDecksOf } from "../../view/seatable-decks.js";
 import type { DeckCheckSceneData } from "../deck-check.js";
 import { deckKeyOf } from "../../view/deck-attribution.js";
@@ -35,12 +37,25 @@ export async function readStatsDecks(): Promise<StatsDecks> {
  * The stats with each saved deck under the name it has now. A game records the name of its day, and a campaign's games
  * the one its deck was seated with, so the newest game can hold an old name.
  */
-export function withCurrentNames(stats: PlayerStats, decks: StatsDecks): PlayerStats {
+export function withCurrentNames(stats: PlayerStats, decks: StatsDecks, lang: CardLanguage = "en"): PlayerStats {
   const nameOf = (id: string): string | undefined => {
     const deck = decks.get(id);
     return deck && deck.source.kind !== "precon" ? deck.name.trim() || undefined : undefined;
   };
-  return { ...stats, decks: stats.decks.map((view) => ({ ...view, name: nameOf(view.id) ?? view.name })) };
+  /** A row made of moved games only shows the deck's own aspect, not the one they were played with. */
+  const aspectsOf = (view: DeckView): Partial<DeckView> => {
+    const deck = view.movedOnly ? decks.get(view.id) : undefined;
+    if (!deck) return {};
+    const text = deck.aspects.map((aspect) => aspectName(aspect, lang)).join(" + ");
+    return {
+      aspects: deck.aspects,
+      detail: [view.heroName, text, view.tally].filter((part) => part !== "").join(" · "),
+    };
+  };
+  return {
+    ...stats,
+    decks: stats.decks.map((view) => ({ ...view, ...aspectsOf(view), name: nameOf(view.id) ?? view.name })),
+  };
 }
 
 /** The focus stop of a deck's Showcase button (`mc-stats-list`). */

@@ -266,7 +266,8 @@ function rowOf(row: PastGameRow, input: TrackerExportInput): TrackerExportRow {
       seat.aspects.join("; "),
       "Yes",
       seat.deckName ?? "",
-      (deckId ? input.deckLinks?.get(deckId) : undefined) ?? "",
+      // The link of the deck the row names: a moved game's is its deck's, blank with none (a precon, a built deck).
+      input.deckLinks?.get(seat.movedTo ?? deckId ?? "") ?? "",
     );
   }
   const notes = [

@@ -2,7 +2,7 @@
  * The buttons of the Decks tab's rows and the "These games belong to a deck" question (#1827): what each row offers, from
  * the folded stats and the decks there are. A row is loose when no deck answers for its key (`loose:<hero>:<aspects>`, or
  * a deleted deck's `custom:<id>`): its games can be moved to a saved deck of the same hero, and its Showcase is built
- * from the newest game's card list, labelled with that game's day.
+ * from the newest game's card list, labelled with that game's day. A precon of the hero can take them too.
  */
 import type { CardId, Deck, DeckId } from "@mc/content";
 import type { StatsRowAction } from "../../components/player-stats/mc-stats-list/mc-stats-list.types.js";
@@ -12,6 +12,8 @@ import { t, tPlural } from "../../i18n/translate.js";
 import type { CardLanguage } from "../../art/card-language.js";
 import { keysMovedBy, readDeckAssignments, type DeckAssignments } from "../../platform/deck-assignments.js";
 import { aspectName } from "../../view/aspect-stamp.js";
+import { deckKeyOf } from "../../view/deck-attribution.js";
+import { deckKeyToString } from "../../view/results-history.js";
 import type { DeckView, PlayerStats } from "../../view/player-stats-model.js";
 import type { StatsDecks } from "./deck-showcase.js";
 
@@ -50,13 +52,18 @@ export function playedDeckOf(view: DeckView, isCard: (cardId: string) => boolean
   };
 }
 
-/** The saved decks the row's games can be moved to: the same hero's, by name. */
-export const assignTargetsOf = (view: DeckView, decks: StatsDecks): readonly Deck[] =>
-  isLoose(view, decks)
-    ? (decks.saved ?? [])
-        .filter((deck) => (deck.identityCardId as string) === view.identityCardId)
-        .sort((a, b) => a.name.localeCompare(b.name))
-    : [];
+/**
+ * The decks the row's games can be moved to, the same hero's: the saved ones by name, then the precons (old campaign
+ * games played with one can go back to it).
+ */
+export function assignTargetsOf(view: DeckView, decks: StatsDecks): readonly Deck[] {
+  if (!isLoose(view, decks)) return [];
+  const byName = (list: readonly Deck[]): Deck[] =>
+    list
+      .filter((deck) => (deck.identityCardId as string) === view.identityCardId)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  return [...byName(decks.saved ?? []), ...byName([...decks.values()].filter((deck) => deck.source.kind === "precon"))];
+}
 
 export function deckActionsOf(
   view: DeckView,
@@ -72,17 +79,24 @@ export function deckActionsOf(
 ): readonly StatsRowAction[] {
   const { lang } = options;
   const actions: StatsRowAction[] = [];
-  const showcase = (label: string): void => {
+  const showcase = (label: string, accessibleLabel: string): void => {
     actions.push({
       stop: `showcase:${view.id}`,
       label,
-      accessibleLabel: t("stats.showcaseOf", { name: view.name }, lang),
+      accessibleLabel,
       detail: { type: "showcase", deckKey: view.id },
     });
   };
-  if (options.showcase && decks.has(view.id)) showcase(t("deckCheck.showcase", undefined, lang));
-  else if (options.showcase && isLoose(view, decks) && playedDeckOf(view, options.isCard))
-    showcase(t("stats.showcaseAsPlayed", { date: dayOf(view.played!.at, lang) }, lang));
+  if (options.showcase && decks.has(view.id))
+    showcase(t("deckCheck.showcase", undefined, lang), t("stats.showcaseOf", { name: view.name }, lang));
+  else if (options.showcase && isLoose(view, decks) && playedDeckOf(view, options.isCard)) {
+    // A screen reader's name holds the words on the button, then the row's.
+    const date = dayOf(view.played!.at, lang);
+    showcase(
+      t("stats.showcaseAsPlayed", { date }, lang),
+      t("stats.showcaseAsPlayedOf", { date, name: view.name }, lang),
+    );
+  }
   if (assignTargetsOf(view, decks).length > 0)
     actions.push({
       stop: `assign:${view.id}`,
@@ -106,7 +120,8 @@ export function deckActionsOf(
   return actions;
 }
 
-const aspectsText = (aspects: readonly string[]): string => aspects.map((aspect) => aspectName(aspect)).join(" + ");
+const aspectsText = (aspects: readonly string[], lang: CardLanguage): string =>
+  aspects.map((aspect) => aspectName(aspect, lang)).join(" + ");
 
 /** The question's state: the row's key, and the deck picked (null while picking). */
 export interface AssignState {
@@ -137,7 +152,7 @@ export function assignModelOf(
   const view = stats.decks.find((deck) => deck.id === state.from);
   if (!view) return null;
   const targets = assignTargetsOf(view, decks);
-  const keyOf = (deck: Deck): string => `custom:${deck.id as string}`;
+  const keyOf = (deck: Deck): string => deckKeyToString(deckKeyOf(deck));
   const picked = state.to === null ? null : targets.find((deck) => keyOf(deck) === state.to);
   if (targets.length === 0 || picked === undefined) return null;
   // Every game that would then count in the deck: this row's, and those of keys already moved to it. The number is the
@@ -148,15 +163,17 @@ export function assignModelOf(
     (sum, key) => sum + (key === view.id ? view.allGames : (stats.recordGames[key] ?? 0)),
     0,
   );
-  const labelOf = (deck: Deck): string =>
-    [deck.name, aspectsText(deck.aspects)].filter((part) => part !== "").join(" · ");
+  const labelOf = (deck: Deck): string => {
+    const name = deck.source.kind === "precon" ? t("stats.assign.precon", { name: deck.name }, lang) : deck.name;
+    return [name, aspectsText(deck.aspects, lang)].filter((part) => part !== "").join(" · ");
+  };
   const aspectsDiffer = picked !== null && [...view.aspects].sort().join() !== [...picked.aspects].sort().join();
   const note = state.failed
     ? t("stats.assign.failed", undefined, lang)
     : aspectsDiffer
       ? t(
           "stats.assign.aspects",
-          { games: aspectsText(view.aspects) || "–", deck: aspectsText(picked.aspects) || "–" },
+          { games: aspectsText(view.aspects, lang) || "–", deck: aspectsText(picked.aspects, lang) || "–" },
           lang,
         )
       : null;

@@ -88,6 +88,8 @@ export interface PastGameSeat {
   readonly aspects: readonly string[];
   /** The same aspects as raw ids ("pool"), in the same order, for the chips' colors (`aspectChipsOf`). */
   readonly aspectIds: readonly string[];
+  /** The id of the deck the game was moved to (#1827), whose name `deckName` then is. */
+  readonly movedTo?: string;
   /** The deck the seat played: a precon's name or the saved deck's name then; null when the save does not say. */
   readonly deckName: string | null;
   /** The cards the seat played most (at most three), most first; empty without card numbers (an older game, or none played). */
@@ -224,6 +226,15 @@ function topCardsOf(plays: Readonly<Record<string, number>>, names: PastGameName
 
 function seatsOf(save: SaveMeta, names: PastGameNames, assigned?: AssignedDeckNames): readonly PastGameSeat[] {
   const isPrecon = (id: string): boolean => names.starterDeckName(id) !== undefined;
+  const deckOf = (
+    seat: Parameters<typeof deckNameOf>[0],
+    index: number,
+  ): Pick<PastGameSeat, "deckName" | "movedTo"> => {
+    const moved = assigned?.(save, index, isPrecon);
+    return moved
+      ? { deckName: moved.name, movedTo: moved.deckId }
+      : { deckName: deckNameOf(seat, save.config.players[index], names) };
+  };
   const named = (identityCardId: string): string => names.identityName(identityCardId) ?? identityCardId;
   // A game left or given up before its end: a hero still up then did not stand to the end of anything.
   const result = resultOf(save);
@@ -242,7 +253,7 @@ function seatsOf(save: SaveMeta, names: PastGameNames, assigned?: AssignedDeckNa
               thwart: seat.thwart,
               aspects: (seat.aspects ?? []).map((aspect) => aspectWordOf(aspect)),
               aspectIds: [...(seat.aspects ?? [])],
-              deckName: assigned?.(save, index, isPrecon) ?? deckNameOf(seat, save.config.players[index], names),
+              ...deckOf(seat, index),
               topCards: topCardsOf(seat.plays ?? {}, names),
             },
           ],
@@ -265,21 +276,27 @@ function seatsOf(save: SaveMeta, names: PastGameNames, assigned?: AssignedDeckNa
         thwart: null,
         aspects: ownAspects.map((aspect) => aspectWordOf(aspect)),
         aspectIds: [...ownAspects],
-        deckName: assigned?.(save, index, isPrecon) ?? deckNameOf(null, player, names),
+        ...deckOf(null, index),
         topCards: [],
       },
     ];
   });
 }
 
-/** The name of the deck the seat at `index` was moved to, or undefined (`assignedDeckNamesOf`). */
+/** The deck a seat's game was moved to: its name and its id (a saved deck's, or a precon's). */
+export interface AssignedDeck {
+  readonly name: string;
+  readonly deckId: string;
+}
+
+/** The deck the seat at `index` was moved to, or undefined (`assignedDeckNamesOf`). */
 export type AssignedDeckNames = (
   save: SaveMeta,
   index: number,
   isPrecon: (id: string) => boolean,
-) => string | undefined;
+) => AssignedDeck | undefined;
 
-/** The names of the games moved to a deck, from the resolved assignments and the saved decks' names by record key. */
+/** The decks games were moved to, from the resolved assignments and the decks' names by record key. */
 export const assignedDeckNamesOf =
   (assigned: AssignedKeys, nameOf: (key: string) => string | undefined): AssignedDeckNames =>
   (save, index, isPrecon) => {
@@ -287,7 +304,8 @@ export const assignedDeckNamesOf =
     if (!isMySeatIndex(save, index)) return undefined;
     const raw = rawDeckKeyOfSeat(save, index, isPrecon);
     const to = raw === null ? undefined : assigned[raw];
-    return to === undefined ? undefined : nameOf(to);
+    const name = to === undefined ? undefined : nameOf(to);
+    return name === undefined ? undefined : { name, deckId: to!.slice(to!.indexOf(":") + 1) };
   };
 
 /** The catalog's rows for `filter`, most recently ended first. */

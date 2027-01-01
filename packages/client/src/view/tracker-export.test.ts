@@ -454,19 +454,29 @@ describe("runTrackerExport (#757)", () => {
     expect(deliver).not.toHaveBeenCalled();
   });
 
-  test("a row names the deck its game was moved to, as Past games does (#1827)", async () => {
-    let csv = "";
-    await runTrackerExport({
-      saves: [save("a", DAY(3))],
-      names: NAMES,
-      listDecks: async () => [],
-      assignedDeck: async () => () => "Tempo",
-      isCurrent: () => true,
-      deliver: async (text) => void (csv = text),
-      now: () => DAY(4),
-    });
-    expect(csv).toContain("Tempo");
-    expect(csv).not.toContain("Web Slinger");
+  test("a row names the deck its game was moved to, with that deck's link (#1827)", async () => {
+    const link = (id: string) => `https://marvelcdb.com/deck/view/${id}`;
+    const imported = (id: string) => ({ id, source: { kind: "imported", url: link(id) } });
+    const csvFor = async (deckId: string, name: string) => {
+      let csv = "";
+      await runTrackerExport({
+        saves: [save("a", DAY(3))],
+        names: NAMES,
+        listDecks: async () => [imported("d1"), imported("d2")],
+        assignedDeck: async () => () => ({ name, deckId }),
+        isCurrent: () => true,
+        deliver: async (text) => void (csv = text),
+        now: () => DAY(4),
+      });
+      return csv;
+    };
+    const moved = await csvFor("d2", "Tempo");
+    expect(moved).toContain("Tempo");
+    expect(moved).toContain(link("d2"));
+    expect(moved).not.toContain(link("d1"));
+    expect(moved).not.toContain("Web Slinger");
+    // A deck with no link (a precon, one built here) leaves the cell empty rather than another deck's.
+    expect(await csvFor("she-hulk-aggression", "Starter")).not.toContain("marvelcdb.com");
   });
 
   test("still on the screen: the CSV is delivered, and a failing deck list still exports", async () => {

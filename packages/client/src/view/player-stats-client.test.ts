@@ -1,6 +1,12 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import { loadCardNames } from "./card-names.js";
 import { loadPlayerStats, type StatsWorkerLike } from "./player-stats-client.js";
 import type { PlayerStats } from "./player-stats-model.js";
+
+vi.mock("./card-names.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./card-names.js")>();
+  return { ...actual, loadCardNames: vi.fn(actual.loadCardNames) };
+});
 
 const ANSWER: PlayerStats = {
   header: { record: "1–0", rate: "100% win rate", played: "1 game played", streak: "", fraction: 1 },
@@ -48,8 +54,11 @@ describe("loadPlayerStats", () => {
   });
 
   test("with no worker at all, the stats are worked out here", async () => {
+    vi.mocked(loadCardNames).mockClear();
     const stats = await loadPlayerStats([], () => null);
     expect(stats.sections.map((s) => s.id)).toEqual(["overview"]);
+    // The card names of the screen's language are in before the deck rows are worded (#1827).
+    expect(loadCardNames).toHaveBeenCalledWith("en");
   });
 });
 

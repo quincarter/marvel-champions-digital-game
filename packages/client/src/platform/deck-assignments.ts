@@ -160,7 +160,8 @@ export function resolveDeckAssignments(stored: DeckAssignments, isLive: (key: st
     const seen = new Set([from]);
     for (let at = stored[from]?.to; at && !seen.has(at); at = stored[at]?.to) {
       seen.add(at);
-      if (!isLive(at)) continue;
+      // A precon is always there to count in; as a `from` it is never live, so its own games can still be moved on.
+      if (!at.startsWith("starter:") && !isLive(at)) continue;
       out[from] = at;
       break;
     }

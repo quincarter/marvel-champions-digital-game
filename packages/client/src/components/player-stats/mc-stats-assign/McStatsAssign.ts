@@ -36,6 +36,8 @@ export class McStatsAssign extends LitElement implements McStatsAssignProps {
   #button(stop: string, label: string, detail: StatsEventDetail, kind: "primary" | "secondary" = "secondary") {
     return html`<mc-button
       kind=${kind}
+      wrap
+      grow
       data-stop=${stop}
       .label=${label}
       @mc-press=${(event: Event) => {

@@ -13,6 +13,7 @@ import { loadedPacks } from "../packs/pack-registry.js";
 import type { PackDesigners } from "./player-stats-names.js";
 import { artLanguageNow } from "../art/art-source.js";
 import type { CardLanguage } from "../art/card-language.js";
+import { loadCardNames } from "./card-names.js";
 
 export interface StatsRequest {
   readonly saves: readonly SaveMeta[];
@@ -62,6 +63,7 @@ async function statsHere(
   const [{ playerStatsOf }, { statsNamesForSaves }] = await Promise.all([
     import("./player-stats-model.js"),
     import("./player-stats-names.js"),
+    loadCardNames(lang),
   ]);
   return playerStatsOf(saves, statsNamesForSaves(saves, undefined, designers), filter, lang, assigned);
 }

@@ -85,6 +85,40 @@ describe("a deck row's buttons (#1827)", () => {
     expect(deckActionsOf(row(), unread, options)).toEqual([]);
   });
 
+  test("a precon of the hero comes after the saved decks, as somewhere to put the games", () => {
+    const precon = {
+      ...deck("Spider-Man (Justice)"),
+      source: { kind: "precon", starterDeckId: "spidey-justice" },
+    } as unknown as Deck;
+    const withPrecon = Object.assign(new Map([...decks, ["starter:spidey-justice", precon]]), { saved });
+    const stats = { decks: [row()], recordGames: { [row().id]: 5 } } as unknown as PlayerStats;
+    const picking = assignModelOf({ from: row().id, to: null }, stats, withPrecon, "en", {})!;
+    expect(picking.choices.map((c) => [c.deckKey, c.label])).toEqual([
+      ["custom:brawl", "brawl · Aggression"],
+      ["custom:tempo", "tempo · Justice"],
+      ["starter:spidey-justice", "Spider-Man (Justice) (precon) · Justice"],
+    ]);
+    const asked = assignModelOf({ from: row().id, to: "starter:spidey-justice" }, stats, withPrecon, "en", {})!;
+    expect(asked.confirm!.text).toContain("Count 5 games in Spider-Man (Justice)'s record?");
+    // With no saved deck of the hero, the precon is still offered.
+    const alone = Object.assign(new Map([["starter:spidey-justice", precon]]), { saved: [] });
+    expect(deckActionsOf(row(), alone, options).map((a) => a.stop)).toContain(`assign:${row().id}`);
+  });
+
+  test("the choices and the aspect note are in the screen's language", () => {
+    const stats = { decks: [row()], recordGames: { [row().id]: 5 } } as unknown as PlayerStats;
+    const asked = assignModelOf({ from: row().id, to: "custom:brawl" }, stats, decks, "es", {})!;
+    expect(asked.confirm!.note).toContain("Justicia");
+    expect(asked.confirm!.note).toContain("Agresividad");
+    const picking = assignModelOf({ from: row().id, to: null }, stats, decks, "es", {})!;
+    expect(picking.choices[1]!.label).toBe("tempo · Justicia");
+  });
+
+  test("the as-played Showcase is read out by the words on it, then the row's", () => {
+    const [showcase] = deckActionsOf(row(), decks, options);
+    expect(showcase!.accessibleLabel).toBe("Showcase (as played on Jan 1, 2027): Spider-Man · Justice");
+  });
+
   test("the recorded list becomes a deck, copies counted", () => {
     const played = playedDeckOf(row({ id: "custom:deleted" }), () => true)!;
     expect(played.id).toBe("deleted");

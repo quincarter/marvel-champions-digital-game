@@ -3,6 +3,7 @@ import { mergerFor } from "../sync/sync-merge.js";
 import {
   assignDeckGames,
   DECK_ASSIGNMENTS_KEY,
+  keysMovedBy,
   readDeckAssignments,
   resolveDeckAssignments,
   unassignDeckGames,
@@ -78,6 +79,20 @@ describe("deck assignments (#1827)", () => {
           "loose:b:": { to: "custom:d2", at: 5 },
         },
       });
+  });
+
+  test("a precon can take old games, through a chain and back out again", () => {
+    const saved = store();
+    assignDeckGames("loose:a:justice", "custom:gone", 1, saved);
+    assignDeckGames("custom:gone", "starter:a-justice", 2, saved);
+    const stored = readDeckAssignments(saved);
+    expect(resolveDeckAssignments(stored, live())).toEqual({
+      "loose:a:justice": "starter:a-justice",
+      "custom:gone": "starter:a-justice",
+    });
+    expect(keysMovedBy(stored, live(), "custom:gone", null)).toEqual(["custom:gone", "loose:a:justice"]);
+    unassignDeckGames("custom:gone", 3, saved);
+    expect(resolveDeckAssignments(readDeckAssignments(saved), live())).toEqual({});
   });
 
   test("sync keeps both devices' choices, and the later one for a key, so an undo holds", () => {

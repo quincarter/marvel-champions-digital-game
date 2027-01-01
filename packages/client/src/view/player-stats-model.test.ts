@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { loadCardNames, resetCardNamesForTest } from "./card-names.js";
 import type { SessionConfig } from "../engine/host.js";
 import { SAVE_SCHEMA, type SaveMeta } from "../engine/game-storage.js";
 import type { GameSummary, SeatSummary } from "../engine/game-summary.js";
@@ -1219,6 +1220,30 @@ describe("games moved to a deck (#1827)", () => {
     const [english] = playerStatsOf([campaign(), campaign()], NAMES).decks;
     expect(english!.detail).toContain("2 games · 100% won");
     expect(english!.cards[0]!.detail).toMatch(/^In \d of 2 games/);
+  });
+
+  test("the row keeps its own games' aspect, not a newer moved game's", () => {
+    const moved = campaign({ updatedAt: 9_000_000_000_000 });
+    const mine = own();
+    const aggression = {
+      ...mine,
+      summary: summary({ seats: [seat({ deckId: "d1", deckName: "Mine", aspects: ["aggression"] })] }),
+    };
+    const [deck] = playerStatsOf([aggression, moved], NAMES, {}, "en", { [LOOSE]: "custom:d1" }).decks;
+    expect([deck!.aspects, deck!.movedOnly]).toEqual([["aggression"], false]);
+    expect(deck!.detail).toContain("Aggression");
+    expect(deck!.detail).not.toContain("Justice");
+    const [all] = playerStatsOf([moved], NAMES, {}, "en", { [LOOSE]: "custom:d1" }).decks;
+    expect(all!.movedOnly).toBe(true);
+  });
+
+  test("a deck row names its aspect and hero in the language asked for", async () => {
+    await loadCardNames("es", async () => ({ spidey: "Hombre Araña" }));
+    const named = { ...NAMES, cardName: (id: string) => (id === "spidey" ? "Spider-Man (Peter Parker)" : id) };
+    const [row] = playerStatsOf([campaign()], named, {}, "es").decks;
+    expect(row!.detail).toContain("Hombre Araña (Peter Parker) · Justicia");
+    expect(row!.name).toBe("Hombre Araña (Peter Parker) · Justicia");
+    resetCardNamesForTest();
   });
 
   test("the number moved is every game, whatever the filter shows", () => {

@@ -192,8 +192,8 @@ export class PlayerStatsFlow {
       });
     }
     env.leases.begin();
-    const named = stats && withCurrentNames(stats, this.#decks);
     const lang = artLanguageNow();
+    const named = stats && withCurrentNames(stats, this.#decks, lang);
     const assign = this.#assign && named ? assignModelOf(this.#assign, named, this.#decks, lang) : null;
     // A sync or a deleted deck can take the row or the picked deck away under the question.
     if (named && !assign) this.#assign = null;

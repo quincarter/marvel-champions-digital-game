@@ -44,6 +44,12 @@ describe("mc-stats-assign", () => {
     ]);
   });
 
+  it("lets a long deck name wrap onto as many lines as it needs", async () => {
+    const t = await mount(picking);
+    const choice = t.element.shadowRoot!.querySelector('[data-stop="assign-to:custom:d1"]')!;
+    expect(choice.hasAttribute("wrap") && choice.hasAttribute("grow")).toBe(true);
+  });
+
   it("asks before moving, with a way back to the list", async () => {
     const t = await mount(asking);
     expect(t.element.shadowRoot!.textContent).toContain("Count 2 games?");
