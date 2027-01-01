@@ -94,6 +94,11 @@ export interface SeatModel {
   readonly cardId?: string | null;
   /** The ✕'s accessible name; a filled card has one. */
   readonly clearLabel: string | null;
+  /**
+   * Addition (#1827): which deck is seated, as the wide card words it under the meta line. Absent or null: an empty seat,
+   * or a deck whose name says no more than the hero's.
+   */
+  readonly deck?: string | null;
   /** The narrow chip's own words, where they are shorter than the card's (`SEAT 1`, `Justice · 10 HP`, `Empty` / `Picking`). */
   readonly chip?: { readonly label: string; readonly meta: string | null; readonly empty: string | null };
 }
@@ -124,6 +129,11 @@ export interface SeatsTeamModel {
   readonly status: string | null;
   /** The seated heroes ("Spider-Man + Iron Man", or "No heroes yet"): the line that truncates on its own. */
   readonly heroes: string;
+  /**
+   * Addition (#1827): "<hero> · <deck>" for the seat last seated or being edited, one line under the heroes. Only the
+   * narrow layouts' shut bubble has it (they have no detail panel, and open, the summary strip says it).
+   */
+  readonly deck?: string | null;
   /** "Edit seats ▾" shut, "Done ▴" open. */
   readonly action: string;
 }
@@ -144,6 +154,11 @@ export interface SeatSummaryModel {
   readonly clearLabel: string;
   /** Why Clear does nothing (the last hero stays), or null when it works. */
   readonly clearBlocked: string | null;
+  /**
+   * Addition (#1827): which deck the active seat has, shown inside the toggle under its label (so shut or open).
+   * Absent or null: none to name.
+   */
+  readonly deck?: string | null;
   /**
    * The strip is a disclosure (the narrow layouts: "this stuff should be collapsible", the owner, 2026-09-21): a one-line
    * button, "Seat 2 · Justice · 14 HP ▸", that opens the hint or the lines and Clear seat under it. Null shows them always.
@@ -304,8 +319,10 @@ export interface TinkererSheetModel {
 // ---- Hero detail panel (stage 4): `mc-seats-detail` --------------------------------------------------------------------
 
 export interface HeroDetailModel {
+  /** Addition (#1827): the deck seated, its own line under the hero's name; absent or null: none to name. */
+  readonly deck?: string | null;
   readonly name: string;
-  /** "Deck name · tested by ...", or null. */
+  /** "By ... · MarvelCDB", with the deck's name before it only where `deck` is null; or null. */
   readonly credit: string | null;
   readonly stats: string;
   readonly obligationLabel: string;

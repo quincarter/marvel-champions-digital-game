@@ -74,6 +74,25 @@ export function deckDisplayName(
     : deck.name;
 }
 
+/**
+ * What a precon is, without the hero its title opens with ("Core Set starter deck"): a "Hero / Aspect" precon is its
+ * hero's starter deck. Null for any other deck, and for a pack's own wording, whose dash does not follow a hero.
+ */
+export function preconProductOf(
+  deck: Pick<Deck, "name" | "source" | "identityCardId">,
+  identityName: string | null,
+  lang: CardLanguage = artLanguageNow(),
+): string | null {
+  if (deck.source.kind !== "precon") return null;
+  const printed = PRINTED.exec(deck.name);
+  const bare = (name: string): string => name.replace(/ \([^()]*\)$/, "").toLowerCase();
+  let title: string | null = null;
+  if (printed && identityName !== null && bare(printed[1]!) === bare(identityName))
+    title = productTitle("", printed[3]!, lang) ?? ` — ${printed[3]!}`;
+  else if (!printed && SLASHED.test(deck.name)) title = t("deckTitle.starter", { hero: "" }, lang);
+  return title === null ? null : title.slice(title.indexOf("—") + 1).trim();
+}
+
 /** The deck's hero as a list names it in `lang`: the engine's identity name (qualified) through the card text table; null when it has none. */
 export function identityLabelOf(
   option: { readonly identityName: string | null; readonly deck: Pick<Deck, "identityCardId"> },

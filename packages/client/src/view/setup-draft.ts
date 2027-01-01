@@ -93,6 +93,8 @@ export interface SetupDraft {
    * and back, per the brief.
    */
   readonly activeSeatIndex: number;
+  /** The seat the last pick filled, until the seats change any other way: `seatDetailSubject` describes it (#1827). */
+  readonly lastSeatedIndex?: number | undefined;
   /**
    * The Standard and Expert encounter sets in use (Standard II or III, Expert II; docs/phase7-wave8.md section 4.1
    * Q10): `null` means the printed sets, and each of `standard` and `expert` is chosen on its own. Only ever holds
@@ -245,7 +247,12 @@ function defaultCivilWar(scenarioId: string, blind: boolean): CivilWarDraft | nu
  */
 function withSeats(draft: SetupDraft, patch: Partial<SetupDraft> & { readonly seats: readonly string[] }): SetupDraft {
   const everyoneStays = draft.seats.every((id) => patch.seats.includes(id));
-  return { ...draft, ...patch, ...(everyoneStays ? {} : { deckSwaps: [], keptConflicts: [] }) };
+  return {
+    ...draft,
+    lastSeatedIndex: undefined,
+    ...patch,
+    ...(everyoneStays ? {} : { deckSwaps: [], keptConflicts: [] }),
+  };
 }
 
 /** Records the player's answer to a conflict: replaced with `swap`, or kept as a resource. */
@@ -511,7 +518,7 @@ export function assignToActiveSeat(draft: SetupDraft, deckId: string, maxSeats =
     return draft;
   }
   const activeSeatIndex = seats.length < maxSeats ? seats.length : index;
-  return withSeats(draft, { seats, activeSeatIndex });
+  return withSeats(draft, { seats, activeSeatIndex, lastSeatedIndex: index });
 }
 
 /** Which seated hero the detail panel describes, and whether a different (empty) seat is the one being chosen. */
@@ -527,13 +534,13 @@ export interface SeatDetailSubject {
 /**
  * What the Take-your-seats detail panel shows. Normally the active seat's own hero. Once a pick has advanced the
  * active seat to the next empty chair (`assignToActiveSeat`), that chair has nothing to describe, so the panel keeps
- * describing the hero just seated (the last filled seat) and says which seat is being chosen, instead of dropping to
+ * describing the hero just seated (`lastSeatedIndex`, else the last filled seat) and says which seat is being chosen, instead of dropping to
  * a bare "select a hero" line with no detail at all.
  */
 export function seatDetailSubject(draft: SetupDraft): SeatDetailSubject {
   const active = draft.seats[draft.activeSeatIndex];
   if (active !== undefined) return { deckId: active, seatIndex: draft.activeSeatIndex, pickingSeatIndex: null };
-  const lastIndex = draft.seats.length - 1;
+  const lastIndex = draft.lastSeatedIndex ?? draft.seats.length - 1;
   if (lastIndex < 0) return { deckId: null, seatIndex: null, pickingSeatIndex: draft.activeSeatIndex };
   return { deckId: draft.seats[lastIndex]!, seatIndex: lastIndex, pickingSeatIndex: draft.activeSeatIndex };
 }

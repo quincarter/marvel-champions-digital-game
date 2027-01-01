@@ -39,6 +39,22 @@ describe("mc-seat-card", () => {
     expect(stops(card)).toEqual(["seat:1", "seat-clear:precon:core-spider-man-justice"]);
   });
 
+  it("names the seated deck under the meta line and in the press's accessible name", async () => {
+    const card = await mount(seat({ deck: "Web Warriors" }));
+    const deck = card.shadowRoot!.querySelector(".deck")!;
+    expect(deck.textContent).toBe("Web Warriors");
+    expect(deck.previousElementSibling!.className).toBe("meta");
+    const press = card.shadowRoot!.querySelector('[data-stop="seat:1"]')!;
+    expect(press.getAttribute("aria-label")).toBe("SEAT 1 · YOU, Spider-Man, Web Warriors");
+  });
+
+  it("has no deck line without a deck to name", async () => {
+    const card = await mount(seat({ deck: null }));
+    expect(card.shadowRoot!.querySelector(".deck")).toBeNull();
+    const press = card.shadowRoot!.querySelector('[data-stop="seat:1"]')!;
+    expect(press.getAttribute("aria-label")).toBe("SEAT 1 · YOU, Spider-Man");
+  });
+
   it("says what an empty seat says and has no clear stop", async () => {
     const card = await mount(seat({ index: 2, deckId: null, frame: "empty", name: null, meta: null, empty: "Empty" }));
     expect(card.shadowRoot!.querySelector(".empty")!.textContent).toBe("Empty");

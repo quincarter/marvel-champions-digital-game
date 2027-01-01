@@ -628,6 +628,14 @@ describe("seatDetailSubject", () => {
     expect(seatDetailSubject(second)).toEqual({ deckId: "c", seatIndex: 1, pickingSeatIndex: 2 });
   });
 
+  test("after another deck is seated in an earlier seat, describes that seat and not the last one (#1827)", () => {
+    const two = assignToActiveSeat(assignToActiveSeat(base, "b"), "c");
+    const rerolled = assignToActiveSeat(setActiveSeat(two, 0), "d");
+    expect(rerolled.seats).toEqual(["d", "c"]);
+    expect(seatDetailSubject(rerolled)).toEqual({ deckId: "d", seatIndex: 0, pickingSeatIndex: 2 });
+    expect(seatDetailSubject(clearSeat(rerolled, 0))).toMatchObject({ deckId: "c", seatIndex: 0 });
+  });
+
   test("selecting a filled seat describes that one again, and a full table has no empty seat to name", () => {
     let draft = assignToActiveSeat(base, "b");
     draft = setActiveSeat(draft, 0);
