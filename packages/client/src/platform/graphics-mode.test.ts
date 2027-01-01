@@ -11,7 +11,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 const { knownGraphicsMode, readGraphicsMode, saveGraphicsMode } = await import("./graphics-mode.js");
 
-const MODE: GraphicsMode = { on: false, active: false, failed: false, fromEnv: false, ask: false };
+const MODE: GraphicsMode = { on: false, active: false, failed: false, fromEnv: null, ask: false };
 
 describe("the Linux app's graphics choice", () => {
   beforeEach(() => void Object.assign(shell, { answer: MODE, writable: true }));

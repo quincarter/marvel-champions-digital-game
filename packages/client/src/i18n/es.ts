@@ -4434,7 +4434,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.frameRate.detailCapped": "Limita el juego a {fps} fps, lo que ahorra batería y calor.",
   "graphicsCheck.title": "¿Se ve bien la imagen?",
   "graphicsCheck.body":
-    "Ahora el juego dibuja con tu tarjeta gráfica. Si algo se ve mal o en blanco, elige No y el juego volverá al modo seguro la próxima vez que lo abras. Puedes cambiarlo después en Opciones > Pantalla.",
+    "Ahora el juego dibuja con tu tarjeta gráfica. Mira las cartas de la mesa y su texto. Si algo se ve mal o en blanco, elige No y el juego volverá al modo seguro la próxima vez que lo abras. Puedes cambiarlo después en Opciones > Pantalla.",
   "graphicsCheck.no": "No, desactivar",
   "graphicsCheck.yes": "Sí, dejarlo",
   "settings.hardwareAcceleration.unsaved":
@@ -4444,9 +4444,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.hardwareAcceleration.detail":
     "Dibuja el juego con tu tarjeta gráfica. Desactívala solo si la imagen se ve mal: el juego irá más lento y perderá algunos efectos. Se aplica la próxima vez que abras el juego.",
   "settings.hardwareAcceleration.detailLinux":
-    "Dibuja la ventana del juego con tu tarjeta gráfica, lo que la hace más fluida en una pantalla grande. Desactívala si las imágenes se ven mal o en blanco. Se aplica la próxima vez que abras el juego.",
+    "Dibuja la ventana del juego con tu tarjeta gráfica, lo que la hace más fluida en una pantalla grande. Desactívala si las imágenes se ven mal o en blanco. El modo Juego de Steam y el escritorio guardan cada uno su propia elección. Se aplica la próxima vez que abras el juego.",
   "settings.hardwareAcceleration.failed":
-    "El juego no pudo dibujar con esto activado, así que volvió al modo seguro. Puedes activarlo para probar otra vez. Se aplica la próxima vez que abras el juego.",
+    "El juego volvió al modo seguro porque no pudo dibujar con esto activado o se cerró antes de que dijeras que la imagen se ve bien. Puedes activarlo para probar otra vez. Se aplica la próxima vez que abras el juego.",
   "settings.hardwareAcceleration.fromEnv":
     "Una opción WEBKIT con la que se inició el juego decide esto. Si acabas de actualizar, cierra el juego y ábrelo otra vez. Si la pusiste tú, quítala para usar el interruptor.",
   "settings.resolution.title": "Resolución",
@@ -4524,6 +4524,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "pause.q.music.detail": "Lo que suena y las canciones que has ganado.",
   "perf.title": "Prueba de rendimiento",
   "perf.detail": "Mide con qué fluidez dibuja la mesa este dispositivo. Tarda alrededor de medio minuto.",
+  "perf.needsGame": "Abre antes una partida tuya. La prueba mide su mesa.",
+  "perf.notLoaded": "No se pudo cargar la prueba. Comprueba la conexión, o recarga el juego, e inténtalo de nuevo.",
   "perf.copyFailed": "Aquí no se pudo copiar. Hazle una foto.",
   "perf.run": "Iniciar",
   "perf.running": "Probando {name}. Tu partida no cambia.",

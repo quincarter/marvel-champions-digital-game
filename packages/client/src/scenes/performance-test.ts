@@ -21,7 +21,7 @@ import { holdRenderCheck } from "../ui/idle-render.js";
 import { realDrawingBufferSize } from "../ui/render-scale.js";
 import { probeWebgl } from "../ui/startup-watchdog.js";
 import { copyText } from "../ui/report-export.js";
-import { frameTimesOf, medianOf } from "../view/frame-times.js";
+import { frameTimesOf, medianOf, refreshRateOf } from "../view/frame-times.js";
 import type { EndTurnConfirmData } from "./end-turn-confirm.js";
 import { SCENES } from "./keys.js";
 import { holdAllInput, lockInput, releaseInput, silenceInput } from "./overlay/silenced-input.js";
@@ -48,10 +48,11 @@ function wait(ms: number, closed: AbortSignal): Promise<void> {
 /** The times between the game's own draws while `work` runs, so that a frame rate cap shows as what it is. */
 async function gapsDuring(game: Phaser.Game, work: () => Promise<void>): Promise<readonly number[]> {
   const gaps: number[] = [];
-  let last = 0;
+  // From the start, so that work done before the first draw counts toward that frame.
+  let last = performance.now();
   const drawn = (): void => {
     const now = performance.now();
-    if (last) gaps.push(now - last);
+    gaps.push(now - last);
     last = now;
   };
   game.events.on("postrender", drawn);
@@ -61,6 +62,18 @@ async function gapsDuring(game: Phaser.Game, work: () => Promise<void>): Promise
     game.events.off("postrender", drawn);
   }
   return gaps;
+}
+
+/** How often the screen takes a new picture: the page is called that often while nothing holds it up. */
+async function screenRate(closed: AbortSignal): Promise<number> {
+  const calls: number[] = [];
+  let id = requestAnimationFrame(function next(now) {
+    calls.push(now);
+    id = requestAnimationFrame(next);
+  });
+  await wait(SETTLE_MS, closed);
+  cancelAnimationFrame(id);
+  return refreshRateOf(calls);
 }
 
 /** Draws the table anew: the board does so whenever its size is said to have changed. */
@@ -94,17 +107,17 @@ async function measure(game: Phaser.Game, name: string, closed: AbortSignal): Pr
   }
 }
 
-async function deviceLine(game: Phaser.Game): Promise<string> {
+async function deviceLine(game: Phaser.Game, hz: number): Promise<string> {
   const { settings } = appSession();
   const gl = (game.renderer as { gl?: WebGLRenderingContext }).gl;
   const buffer = realDrawingBufferSize() ?? game.canvas;
   const shell = knownGraphicsMode() ?? (await readGraphicsMode());
   const accelerated = shell ? shell.active : gl !== undefined;
   return [
-    `${Math.round(screen.width * devicePixelRatio)}x${Math.round(screen.height * devicePixelRatio)}`,
+    `${Math.round(screen.width * devicePixelRatio)}x${Math.round(screen.height * devicePixelRatio)}, ${hz} Hz`,
     `${t("perf.drawn")} ${buffer.width}x${buffer.height}`,
     `${t("settings.couchMode.title")} ${settings.couchMode}`,
-    `${t("settings.hardwareAcceleration.title")} ${accelerated ? t("settings.toggleOn") : t("settings.toggleOff")}${shell?.fromEnv ? " (WEBKIT_*)" : ""}`,
+    `${t("settings.hardwareAcceleration.title")} ${accelerated ? t("settings.toggleOn") : t("settings.toggleOff")}${shell?.fromEnv ? ` (${shell.fromEnv})` : ""}`,
     `${t("settings.frameRate.title")} ${settings.frameRate}`,
     gl ? (probeWebgl()?.renderer ?? "WebGL") : "Canvas",
   ].join(" · ");
@@ -147,10 +160,12 @@ export async function runPerformanceTest(board: Phaser.Scene): Promise<void> {
   const releaseAll = holdAllInput();
   const releaseKeys = holdKeys();
   const own = tableLayoutInUse();
+  const wanted = appSession().settings.tableLayout;
   const lines: string[] = [];
   try {
     const layouts = [...TABLE_LAYOUTS].sort((a, b) => Number(b.id === own) - Number(a.id === own));
-    lines.push(await deviceLine(game));
+    note.textContent = t("perf.running", { name: layouts[0]!.name[languageNow()] });
+    lines.push(await deviceLine(game, await screenRate(closed)));
     for (const { id, name } of layouts) {
       if (closed.aborted) break;
       const label = name[languageNow()];
@@ -175,7 +190,9 @@ export async function runPerformanceTest(board: Phaser.Scene): Promise<void> {
     releaseInput(silenced, true);
     board.events.off("shutdown", close);
     running = false;
-    await chooseTableLayout(own);
+    // Another of the player's devices may have changed the layout in the meantime (`save-data/synced-settings.ts`).
+    const now = appSession().settings.tableLayout;
+    await chooseTableLayout(now === wanted ? own : now);
     if (!closed.aborted) rebuild(game);
   }
   if (closed.aborted) return;

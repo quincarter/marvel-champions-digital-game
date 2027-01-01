@@ -11,8 +11,8 @@ export interface GraphicsMode {
   readonly active: boolean;
   /** The last launch that tried it never drew, so the shell went back to the safe path. */
   readonly failed: boolean;
-  /** The player's own WEBKIT_ environment variable decides instead. */
-  readonly fromEnv: boolean;
+  /** The player's own WEBKIT_ environment variable, when one decides instead. */
+  readonly fromEnv: string | null;
   /** This launch draws the new way, and the player has not said yet whether the picture looks right. */
   readonly ask: boolean;
   /** The last press could not be saved (a folder the app can't write to). */
@@ -28,7 +28,7 @@ const NO_ANSWER: GraphicsMode = {
   on: false,
   active: false,
   failed: false,
-  fromEnv: false,
+  fromEnv: null,
   ask: false,
   unsaved: true,
   fixed: true,

@@ -11,8 +11,9 @@
  *    own (Android never gets the Windows app's window mode, and a file from a phone never resets it on the PC). With no
  *    platform in the file (one written before it said), the file's value is taken when this device can use it.
  *  - `HARDWARE_SETTINGS`: fields every platform reads but each device tunes to its own screen and GPU (render
- *    resolution, sharper text, frame rate, couch mode, hardware acceleration; the owner's call A, 2026-12-11). Taken from a file this same platform wrote;
- *    otherwise, an older file of unknown origin included, the device keeps its own.
+ *    resolution, sharper text, frame rate, couch mode, hardware acceleration; the owner's call A, 2026-12-11). Taken
+ *    from a file this same platform wrote; otherwise, an older file of unknown origin included, the device keeps its
+ *    own.
  *
  * Whole `mc-*` entries about this machine or install are in `device-keys.ts`.
  *

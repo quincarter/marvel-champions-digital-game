@@ -11,9 +11,13 @@
 //! in the page's storage, and a change takes effect at the next launch. A launch that tries the faster path counts
 //! itself in that file before any window exists, so one that crashes while making its window is counted too, and the
 //! count goes back to none once the launch is known to work:
-//! - Until the player has said the picture looks right (the question on Title, `graphics_mode_looks_right`), only that
-//!   answer does: a page can run its script behind a blank or broken window.
+//! - Until the player has said the picture looks right (the question over the first table, `graphics_mode_looks_right`),
+//!   only that answer does: a page can run its script behind a blank or broken window.
 //! - After that, drawing some frames is enough (`graphics_mode_drew`).
+//!
+//! That answer holds for the WebKit it was given for, so a new one is asked about again. Steam's Game Mode, which shows
+//! the window by a path of its own, keeps a choice and an answer of its own, in a file of its own.
+//!
 //! Two launches in a row that never got there send the next one back to the safe path for good. Two, because a player
 //! can also close the game before it has finished loading.
 //!
@@ -33,6 +37,7 @@ const OURS_ENV: &str = "MC_GRAPHICS_SET";
 /// The app's identifier (tauri.conf.json), the folder Tauri keeps its data in.
 const APP_FOLDER: &str = "com.quincarter.marvelchampions";
 const FILE: &str = "graphics-mode";
+const GAME_MODE_FILE: &str = "graphics-mode-gamescope";
 
 /// Launches in a row that may fail before the next one goes back to the safe path.
 const TRIES: u8 = 2;
@@ -48,23 +53,27 @@ pub enum Saved {
 }
 
 impl Saved {
-  /// "on" or "new" (not seen yet), with the launches under way after it: "new 1".
-  fn parse(text: &str) -> Self {
+  /// "on" or "new" (not seen yet), with the launches under way after it, and the WebKit an "on" was given for:
+  /// "new 1", "on 0 2.52.6".
+  fn parse(text: &str, webkit: &str) -> Self {
     let mut words = text.split_whitespace();
     let word = words.next();
     let tries = words.next().and_then(|count| count.parse().ok()).unwrap_or(0);
     match word {
-      Some("on") => Saved::On { seen: true, tries },
+      // Seen on another WebKit says nothing about this one, and the count starts again with it.
+      Some("on") if words.next() == Some(webkit) => Saved::On { seen: true, tries },
+      Some("on") => Saved::On { seen: false, tries: 0 },
       Some("new") => Saved::On { seen: false, tries },
       Some("failed") => Saved::Failed,
       _ => Saved::Off,
     }
   }
 
-  fn text(self) -> String {
+  fn text(self, webkit: &str) -> String {
     match self {
       Saved::Off => "off".into(),
-      Saved::On { seen, tries } => format!("{} {tries}", if seen { "on" } else { "new" }),
+      Saved::On { seen: true, tries } => format!("on {tries} {webkit}"),
+      Saved::On { seen: false, tries } => format!("new {tries}"),
       Saved::Failed => "failed".into(),
     }
   }
@@ -95,50 +104,70 @@ pub struct GraphicsMode {
   pub active: bool,
   /// The last launch that tried it never drew.
   pub failed: bool,
-  /// The player's own environment variable decides; the switch does nothing.
-  pub from_env: bool,
+  /// The player's own environment variable, which decides instead of the switch.
+  pub from_env: Option<&'static str>,
   /// This launch draws the new way and the player has not said yet whether the picture looks right.
   pub ask: bool,
 }
 
-fn mode_of(saved: Saved, active: bool, from_env: bool) -> GraphicsMode {
+fn mode_of(saved: Saved, active: bool, from_env: Option<&'static str>) -> GraphicsMode {
   GraphicsMode {
     on: matches!(saved, Saved::On { .. }),
     active,
     failed: saved == Saved::Failed,
     from_env,
-    ask: active && !from_env && matches!(saved, Saved::On { seen: false, tries } if tries > 0),
+    ask: active && from_env.is_none() && matches!(saved, Saved::On { seen: false, tries } if tries > 0),
   }
 }
 
 #[derive(Clone, Copy)]
 struct Launch {
   active: bool,
-  from_env: bool,
+  from_env: Option<&'static str>,
   next: Saved,
 }
 
 static LAUNCH: OnceLock<Launch> = OnceLock::new();
 
+/// The WebKit this launch runs on.
+#[cfg(target_os = "linux")]
+fn webkit() -> String {
+  // SAFETY: each returns a constant of the library and needs nothing set up.
+  unsafe {
+    use webkit2gtk::ffi::{webkit_get_major_version, webkit_get_micro_version, webkit_get_minor_version};
+    format!("{}.{}.{}", webkit_get_major_version(), webkit_get_minor_version(), webkit_get_micro_version())
+  }
+}
+#[cfg(not(target_os = "linux"))]
+fn webkit() -> String {
+  "none".into()
+}
+
 /// Tauri's own data folder for the app, worked out here because this runs before Tauri does.
-fn file_in(data_home: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
+fn file_in(data_home: Option<PathBuf>, home: Option<PathBuf>, game_mode: bool) -> Option<PathBuf> {
   let base = data_home.filter(|path| path.is_absolute()).or_else(|| home.map(|home| home.join(".local/share")))?;
-  Some(base.join(APP_FOLDER).join(FILE))
+  Some(base.join(APP_FOLDER).join(if game_mode { GAME_MODE_FILE } else { FILE }))
 }
 
 fn file() -> Option<PathBuf> {
-  file_in(std::env::var_os("XDG_DATA_HOME").map(PathBuf::from), std::env::var_os("HOME").map(PathBuf::from))
+  let folder = |name| std::env::var_os(name).map(PathBuf::from);
+  file_in(folder("XDG_DATA_HOME"), folder("HOME"), crate::keep_awake::in_game_mode())
 }
 
 fn read(path: &Path) -> Saved {
-  std::fs::read_to_string(path).map_or(Saved::Off, |text| Saved::parse(&text))
+  std::fs::read_to_string(path).map_or(Saved::Off, |text| Saved::parse(&text, &webkit()))
 }
 
 fn write(path: &Path, saved: Saved) -> std::io::Result<()> {
   if let Some(folder) = path.parent() {
     std::fs::create_dir_all(folder)?;
   }
-  std::fs::write(path, saved.text())
+  std::fs::write(path, saved.text(&webkit()))
+}
+
+/// Whether a try could be counted: one that can't would leave no way back. Opens the file and changes nothing in it.
+fn can_count(path: &Path) -> bool {
+  std::fs::OpenOptions::new().write(true).open(path).is_ok()
 }
 
 /// Whether a variable of WebKit's is set to something that turns it on (WebKit reads "0" as off).
@@ -166,12 +195,17 @@ pub fn choose() {
   }
   std::env::remove_var(OURS_ENV);
   let (safe, shm) = (std::env::var_os(SAFE_ENV), std::env::var_os(SHM_ENV));
-  let from_env = safe.is_some() || shm.is_some();
-  let saved = file().map_or(Saved::Off, |path| read(&path));
-  let (active, next) = if from_env { (!turns_on(safe) && !turns_on(shm), saved) } else { saved.launch() };
-  if active && !from_env && std::env::var_os(CPU_CANVAS_ENV).is_none() {
+  let from_env = safe.as_ref().map(|_| SAFE_ENV).or(shm.as_ref().map(|_| SHM_ENV));
+  let path = file();
+  let saved = path.as_deref().map_or(Saved::Off, read);
+  let (active, next) = match from_env {
+    Some(_) => (!turns_on(safe) && !turns_on(shm), saved),
+    None if path.as_deref().is_some_and(can_count) => saved.launch(),
+    None => (false, saved),
+  };
+  if active && from_env.is_none() && std::env::var_os(CPU_CANVAS_ENV).is_none() {
     set_ours(CPU_CANVAS_ENV);
-  } else if !active && !from_env {
+  } else if !active && from_env.is_none() {
     set_ours(SAFE_ENV);
   }
   let _ = LAUNCH.set(Launch { active, from_env, next });
@@ -191,7 +225,7 @@ pub fn plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
 }
 
 fn launched(launch: Launch, path: &Path) {
-  if launch.from_env || read(path) == launch.next {
+  if launch.from_env.is_some() || read(path) == launch.next {
     return;
   }
   // A try that can't be counted would leave no way back, so the next launch goes the safe way.
@@ -204,7 +238,7 @@ fn launched(launch: Launch, path: &Path) {
 fn settle(launch: Launch, path: &Path, after: fn(Saved) -> Saved) -> std::io::Result<()> {
   let saved = read(path);
   // `next` only: the player may have changed the switch since, and that is for the next launch.
-  if !launch.active || launch.from_env || saved != launch.next || after(saved) == saved {
+  if !launch.active || launch.from_env.is_some() || saved != launch.next || after(saved) == saved {
     return Ok(());
   }
   write(path, after(saved))
@@ -252,7 +286,7 @@ mod tests {
   /// A launch as the app makes it: choose from the file, then count it in the file.
   fn start(path: &Path) -> Launch {
     let (active, next) = read(path).launch();
-    let launch = Launch { active, from_env: false, next };
+    let launch = Launch { active, from_env: None, next };
     launched(launch, path);
     launch
   }
@@ -273,7 +307,7 @@ mod tests {
         assert!(start(path).active);
         assert!(!start(path).active);
         assert!(!start(path).active);
-        let mode = mode_of(read(path), false, false);
+        let mode = mode_of(read(path), false, None);
         assert!(mode.failed && !mode.on && !mode.ask);
       });
     }
@@ -285,7 +319,7 @@ mod tests {
       write(path, NEW).unwrap();
       for _ in 0..2 {
         let launch = start(path);
-        assert!(launch.active && mode_of(read(path), true, false).ask);
+        assert!(launch.active && mode_of(read(path), true, None).ask);
         settle(launch, path, Saved::drew).unwrap();
       }
       assert!(!start(path).active);
@@ -298,13 +332,39 @@ mod tests {
       write(path, NEW).unwrap();
       let launch = start(path);
       settle(launch, path, |_| SEEN).unwrap();
-      assert!(!mode_of(read(path), true, false).ask);
+      assert!(!mode_of(read(path), true, None).ask);
       for _ in 0..5 {
         let launch = start(path);
         assert!(launch.active);
         settle(launch, path, Saved::drew).unwrap();
         assert_eq!(read(path), SEEN);
       }
+    });
+  }
+
+  #[test]
+  fn another_webkit_is_asked_about_again_and_can_fail_again() {
+    let text = Saved::On { seen: true, tries: 1 }.text("2.52.6");
+    assert_eq!(Saved::parse(&text, "2.52.6"), Saved::On { seen: true, tries: 1 });
+    assert_eq!(Saved::parse(&text, "2.54.0"), NEW);
+    let (active, next) = Saved::parse(&text, "2.54.0").launch();
+    assert!(active && mode_of(next, active, None).ask);
+  }
+
+  #[test]
+  fn a_try_that_could_not_be_counted_is_not_made() {
+    in_folder("readonly", |path| {
+      assert!(!can_count(path));
+      write(path, NEW).unwrap();
+      assert!(can_count(path));
+      assert_eq!(read(path), NEW);
+      let mut rights = std::fs::metadata(path).unwrap().permissions();
+      rights.set_readonly(true);
+      std::fs::set_permissions(path, rights.clone()).unwrap();
+      assert!(!can_count(path));
+      #[allow(clippy::permissions_set_readonly_false)]
+      rights.set_readonly(false);
+      std::fs::set_permissions(path, rights).unwrap();
     });
   }
 
@@ -336,8 +396,8 @@ mod tests {
 
   #[test]
   fn without_a_choice_the_app_draws_the_way_it_always_has() {
-    assert_eq!(Saved::parse("").launch(), (false, Saved::Off));
-    assert_eq!(Saved::parse("something else"), Saved::Off);
+    assert_eq!(Saved::parse("", "2.52.6").launch(), (false, Saved::Off));
+    assert_eq!(Saved::parse("something else", "2.52.6"), Saved::Off);
     assert_eq!(read(Path::new("/no/such/folder/graphics-mode")), Saved::Off);
   }
 
@@ -356,9 +416,11 @@ mod tests {
   fn the_file_sits_in_the_apps_data_folder() {
     let home = std::env::temp_dir();
     let expected = home.join(".local/share").join(APP_FOLDER).join(FILE);
-    assert_eq!(file_in(None, Some(home.clone())), Some(expected.clone()));
+    assert_eq!(file_in(None, Some(home.clone()), false), Some(expected.clone()));
     // A relative XDG_DATA_HOME is ignored, as the XDG specification asks.
-    assert_eq!(file_in(Some(PathBuf::from("data")), Some(home.clone())), Some(expected));
-    assert_eq!(file_in(Some(home.join("data")), None), Some(home.join("data").join(APP_FOLDER).join(FILE)));
+    assert_eq!(file_in(Some(PathBuf::from("data")), Some(home.clone()), false), Some(expected));
+    assert_eq!(file_in(Some(home.join("data")), None, false), Some(home.join("data").join(APP_FOLDER).join(FILE)));
+    // Game Mode's answer is its own.
+    assert_ne!(file_in(None, Some(home.clone()), true), file_in(None, Some(home), false));
   }
 }

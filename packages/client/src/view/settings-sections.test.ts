@@ -264,7 +264,12 @@ describe("the Screen section (#320)", () => {
       (t) => t.id === "display",
     )!;
     expect(display.sections.map((s) => s.id)).toEqual(["screen", "motion"]);
-    expect(display.sections[0]!.items).toEqual(["render-scale", "frame-rate", "hardware-acceleration"]);
+    expect(display.sections[0]!.items).toEqual([
+      "render-scale",
+      "frame-rate",
+      "hardware-acceleration",
+      "performance-test",
+    ]);
   });
 
   test("in the desktop app it follows the Window section", () => {

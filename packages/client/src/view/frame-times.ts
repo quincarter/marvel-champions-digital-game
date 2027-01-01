@@ -18,6 +18,15 @@ export function frameTimesOf(gaps: readonly number[]): FrameTimes {
   };
 }
 
+/** The refresh rate behind these times of calls, one a refresh: a call that came late stands for the ones it missed. */
+export function refreshRateOf(calls: readonly number[]): number {
+  const gaps = calls.slice(1).map((call, index) => call - calls[index]!);
+  if (gaps.length === 0) return 0;
+  const usual = [...gaps].sort((a, b) => a - b)[Math.floor(gaps.length / 2)]!;
+  const refreshes = gaps.reduce((sum, gap) => sum + Math.max(1, Math.round(gap / usual)), 0);
+  return Math.round((1000 * refreshes) / (calls.at(-1)! - calls[0]!));
+}
+
 /** The middle one, so that a single slow rebuild does not stand for all of them. */
 export function medianOf(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);

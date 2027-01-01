@@ -1183,7 +1183,7 @@ describe("withChangesOf: a press answered later lays only its own changes over t
 });
 
 describe("hardwareAccelerationRowInfoOf", () => {
-  const shell = { on: true, active: true, failed: false, fromEnv: false, ask: false };
+  const shell = { on: true, active: true, failed: false, fromEnv: null, ask: false };
 
   test("follows the setting where the page decides, and the shell's answer in the Linux app", () => {
     expect(hardwareAccelerationRowInfoOf({ ...BASE, hardwareAcceleration: false }, null).on).toBe(false);
@@ -1202,6 +1202,9 @@ describe("hardwareAccelerationRowInfoOf", () => {
     expect(failed.on).toBe(false);
     expect(failed.detail).not.toBe(fine.detail);
     expect(fine.unavailable).toBeUndefined();
-    expect(hardwareAccelerationRowInfoOf(BASE, { ...shell, fromEnv: true }).unavailable).toBeTruthy();
+    const fromEnv = "WEBKIT_DISABLE_DMABUF_RENDERER";
+    expect(hardwareAccelerationRowInfoOf(BASE, { ...shell, on: false, fromEnv }).unavailable).toBeTruthy();
+    // Set to get out of a blank window: the switch must still turn off, or the window is blank again without it.
+    expect(hardwareAccelerationRowInfoOf(BASE, { ...shell, fromEnv }).unavailable).toBeUndefined();
   });
 });

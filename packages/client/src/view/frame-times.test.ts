@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { frameTimesOf, medianOf } from "./frame-times.js";
+import { frameTimesOf, medianOf, refreshRateOf } from "./frame-times.js";
 
 test("a steady 60 with one long frame keeps its p95 and reports the long one", () => {
   const gaps = [...Array.from({ length: 99 }, () => 1000 / 60), 120];
@@ -13,4 +13,13 @@ test("nothing measured reads as zero, not as NaN", () => {
 
 test("one slow rebuild does not stand for the rest", () => {
   expect(medianOf([40, 300, 42])).toBe(42);
+});
+
+test("a screen's refresh rate reads through calls that came late", () => {
+  // 180 Hz as WebKit's whole milliseconds show it, with one call in ten missed.
+  const calls = Array.from({ length: 200 }, (_, n) => n)
+    .filter((n) => n % 10 !== 5)
+    .map((n) => Math.round((n * 1000) / 180));
+  expect(Math.abs(refreshRateOf(calls) - 180)).toBeLessThanOrEqual(2);
+  expect(refreshRateOf([])).toBe(0);
 });

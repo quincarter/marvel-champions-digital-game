@@ -146,6 +146,12 @@ and on), the app restarts WebKit's stuck page process and reloads the game once 
 seconds while its window is focused, and prints a `hang watchdog:` line to the terminal; your game in progress is
 under Continue on the Title screen. `MC_DISABLE_HANG_WATCHDOG=1` turns this off.
 
+**If the window is blank or the cards look broken** after turning on Hardware acceleration: close the game and open it
+again. After two launches without an answer to "Does the picture look right?" it goes back to the safe way by itself. If
+it broke later, after a driver update for example, start the game once with `WEBKIT_DISABLE_DMABUF_RENDERER=1` as above,
+turn Hardware acceleration off in Settings → Display, then start it without. Steam's Game Mode and the desktop each keep
+their own choice, so turn it off in the one that is broken.
+
 **Reporting a freeze or crash on Linux:** run the game from a terminal with its output saved, then attach `mc-log.txt`
 to the issue. The last lines before the problem matter most.
 

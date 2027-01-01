@@ -71,6 +71,7 @@ import { onFirstScreen } from "./first-screen.js";
 import { loadMediaStore } from "./shared/stores/media-store-loader.js";
 import { appRouter } from "./router/app-router.js";
 import { installRouting } from "./router/install-router.js";
+import { askAboutPictureOverTable } from "./scenes/graphics-check.js";
 import { confirmGraphicsDrew } from "./platform/graphics-mode.js";
 import { runningInLinuxDesktopApp } from "./platform/linux-desktop.js";
 import { startHangWatchdogHeartbeat } from "./platform/hang-watchdog.js";
@@ -454,6 +455,7 @@ else game.events.once(Phaser.Core.Events.READY, () => game.events.once(Phaser.Co
 // moves the session's defaults (a 30 fps cap, 1x text), so they are applied again whenever it changes.
 applyScreenSettings(game, settings);
 void readRefreshInfo();
+void askAboutPictureOverTable(game);
 // The hardware check: the GPU is known once the renderer exists, and the Android app reports the rest. A fuller reading
 // moves the defaults of a player who never set Resolution or Frame rate (`platform/device-tier.ts`).
 onHardwareChange(() => applyScreenSettings(game, appSession().settings));

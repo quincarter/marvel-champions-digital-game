@@ -4371,7 +4371,7 @@ export const en = {
   "settings.frameRate.detailCapped": "Holds the game to {fps} fps, which saves battery and heat.",
   "graphicsCheck.title": "Does the picture look right?",
   "graphicsCheck.body":
-    "The game is now drawing with your graphics card. If anything looks broken or blank, choose No and the game goes back to the safe way the next time it opens. You can change this later in Settings > Display.",
+    "The game is now drawing with your graphics card. Look at the cards and their text on the table. If anything looks broken or blank, choose No and the game goes back to the safe way the next time it opens. You can change this later in Settings > Display.",
   "graphicsCheck.no": "No, turn it off",
   "graphicsCheck.yes": "Yes, keep it",
   "settings.hardwareAcceleration.unsaved": "This could not be saved. Check that the game can write to its data folder.",
@@ -4380,9 +4380,9 @@ export const en = {
   "settings.hardwareAcceleration.detail":
     "Draws the game with your graphics card. Turn it off only if the picture is broken: the game gets slower and loses some effects. Takes effect the next time the game opens.",
   "settings.hardwareAcceleration.detailLinux":
-    "Draws the game window with your graphics card, which is smoother on a big screen. Turn it off if pictures look broken or blank. Takes effect the next time the game opens.",
+    "Draws the game window with your graphics card, which is smoother on a big screen. Turn it off if pictures look broken or blank. Steam's Game Mode and the desktop each keep their own choice. Takes effect the next time the game opens.",
   "settings.hardwareAcceleration.failed":
-    "The game could not draw with this on, so it went back to the safe way. You can turn it on to try again. Takes effect the next time the game opens.",
+    "The game went back to the safe way, because it could not draw with this on, or closed before you said the picture looks right. You can turn it on to try again. Takes effect the next time the game opens.",
   "settings.hardwareAcceleration.fromEnv":
     "A WEBKIT setting in how the game was started decides this. If you just updated, close the game and open it again. If you set it yourself, remove it to use the switch.",
   "settings.resolution.title": "Resolution",
@@ -4458,6 +4458,8 @@ export const en = {
   "pause.q.music.detail": "What is playing, and the songs you have earned.",
   "perf.title": "Performance test",
   "perf.detail": "Measures how smoothly this device draws the table. Takes about half a minute.",
+  "perf.needsGame": "Open a game of your own first. The test measures its table.",
+  "perf.notLoaded": "The test could not be loaded. Check your connection, or reload the game, and try again.",
   "perf.copyFailed": "This could not be copied here. Take a photo of it instead.",
   "perf.run": "Run",
   "perf.running": "Testing {name}. Your game is not changed.",

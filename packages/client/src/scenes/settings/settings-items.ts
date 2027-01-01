@@ -11,6 +11,7 @@ import { applyTextResolution, drawnDensity } from "../../platform/screen-setting
 import { applyDesktopWindow } from "../../platform/desktop-window.js";
 import { applyEarnedItems } from "../../progression/progression.js";
 import { nextSettingsAfterToggle } from "../../view/settings-rows.js";
+import { ownGameOnTable } from "../own-game.js";
 import type { SettingsDoors } from "./settings-doors.js";
 import { windowRows } from "./settings-window-rows.js";
 import { mediaRow, offerV2Art } from "./settings-media-rows.js";
@@ -51,6 +52,7 @@ import {
   fadedCampaignArtRowInfoOf,
   frameRateRowInfoOf,
   hardwareAccelerationRowInfoOf,
+  performanceTestRowInfoOf,
   gameVolumeRowInfoOf,
   guideRowDetailOf,
   heroArtRowInfoOf,
@@ -519,7 +521,12 @@ export class SettingsItems {
     door(SAVE_DATA_ROW, saveDataRowTitle(), saveDataRowDetail(), () => host.doors.openSaveData());
     door(CONTROLS_ROW, t("settings.controls.title"), controlsRowDetail(), () => host.doors.openControls());
     door(RULES_ROW, rulesRowTitle(), rulesRowDetail(), () => host.doors.openRules());
-    door("performance-test", t("perf.title"), t("perf.detail"), () => host.doors.runPerformanceTest(), t("perf.run"));
+    switchItem(
+      "performance-test",
+      performanceTestRowInfoOf(ownGameOnTable(host.game), host.doors.testNotLoaded),
+      () => void host.doors.runPerformanceTest(),
+      t("perf.run"),
+    );
     door("steam-install", steamInstallRowTitle(), steamInstallRowDetail(), () => host.doors.openSteamUpdate());
     door(
       "steam-add",

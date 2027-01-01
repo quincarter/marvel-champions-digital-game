@@ -35,6 +35,12 @@ export class SettingsDoors {
   readonly #scene: Phaser.Scene;
   readonly #hooks: SettingsDoorHooks;
   #openingMediaSetup = false;
+  #testNotLoaded = false;
+
+  /** The last press on Run found no test to run (offline, or a tab older than the site). */
+  get testNotLoaded(): boolean {
+    return this.#testNotLoaded;
+  }
 
   constructor(scene: Phaser.Scene, hooks: SettingsDoorHooks) {
     this.#scene = scene;
@@ -59,16 +65,18 @@ export class SettingsDoors {
   }
 
   /** Closes what is over the table and measures how fast this device draws it (`scenes/performance-test.ts`). */
-  runPerformanceTest(): void {
+  async runPerformanceTest(): Promise<void> {
+    // Loaded while Settings is still up, so that a press which can't work says so on its row.
+    const test = await import("../performance-test.js").catch(() => null);
+    this.#testNotLoaded = test === null;
+    if (test === null) return this.#hooks.redraw();
     this.#hooks.exit(() => {
       const { scene } = this.#scene;
       const board = scene.get(SCENES.board);
       for (const overlay of [SCENES.pause, SCENES.settings])
         if (scene.isActive(overlay) || scene.isSleeping(overlay) || scene.isPaused(overlay)) scene.stop(overlay);
-      void import("../performance-test.js").then((test) => {
-        // The code may have taken a moment to load: the table can have closed since.
-        if (ownGameOnTable(board.game)) void test.runPerformanceTest(board);
-      });
+      // The code may have taken a moment to load: the table can have closed since.
+      if (ownGameOnTable(board.game)) void test.runPerformanceTest(board);
     });
   }
 

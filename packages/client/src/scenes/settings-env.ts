@@ -14,7 +14,6 @@ import { detectPlatform } from "../platform/platform.js";
 import { canReadPowerSaving, powerSavingOn, powerSavingState } from "../platform/power-saving.js";
 import { drawsAtScreenDensity, screenEnvironment } from "../platform/screen-density.js";
 import { knownSteamInstall } from "../platform/steam-install.js";
-import { ownGameOnTable } from "./own-game.js";
 import { runningInLinuxDesktopApp } from "../platform/linux-desktop.js";
 import { knownGraphicsMode } from "../platform/graphics-mode.js";
 import { knownSteamAdd } from "../platform/steam-add.js";
@@ -212,7 +211,6 @@ export function settingsTabsFor(
     powerSaving:
       canReadPowerSaving(detectPlatform(), globalThis.navigator?.userAgent ?? "") || powerSavingState().detected,
     screenSettings: screenSettingsShown(),
-    performanceTest: ownGameOnTable(game),
     controls: controlsShown(),
     cheats: !seatNoRewind(),
   });

@@ -1862,10 +1862,23 @@ export function hardwareAccelerationRowInfoOf(
   if (shell === null)
     return { title, detail: t("settings.hardwareAcceleration.detail"), on: settings.hardwareAcceleration };
   const row = { title, detail: t("settings.hardwareAcceleration.detailLinux"), on: shell.on };
-  if (shell.fromEnv) return { ...row, unavailable: t("settings.hardwareAcceleration.fromEnv") };
+  // Still a way to turn it off: for a player who set the variable to get out of a blank window.
+  if (shell.fromEnv) {
+    const detail = t("settings.hardwareAcceleration.fromEnv");
+    return shell.on ? { ...row, detail } : { ...row, unavailable: detail };
+  }
   if (shell.fixed) return { ...row, unavailable: t("settings.hardwareAcceleration.unsaved") };
   if (shell.unsaved) return { ...row, detail: t("settings.hardwareAcceleration.unsaved") };
   return shell.failed ? { ...row, detail: t("settings.hardwareAcceleration.failed") } : row;
+}
+
+/** The performance test measures the table, so it needs a game of the player's own on it. */
+export function performanceTestRowInfoOf(
+  gameOpen: boolean,
+  notLoaded = false,
+): { readonly title: string; readonly detail: string; readonly on: boolean; readonly unavailable?: string } {
+  const row = { title: t("perf.title"), detail: t(notLoaded ? "perf.notLoaded" : "perf.detail"), on: false };
+  return gameOpen ? row : { ...row, unavailable: t("perf.needsGame") };
 }
 
 export interface ResolutionRowInfo {

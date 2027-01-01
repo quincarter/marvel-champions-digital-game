@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const layouts = vi.hoisted(() => ({ inUse: "own", chosen: [] as string[], onChoose: (_id: string): void => {} }));
 const screens = vi.hoisted(() => ({ couch: [] as string[] }));
-const session = vi.hoisted(() => ({ settings: { couchMode: "250", frameRate: "screen" } }));
+const session = vi.hoisted(() => ({ settings: { couchMode: "250", frameRate: "screen", tableLayout: "own" } }));
 
 vi.mock("../table-layouts/index.js", () => ({
   TABLE_LAYOUTS: ["second", "own", "third"].map((id) => ({ id, name: { en: id, es: id } })),
@@ -127,6 +127,37 @@ describe("the performance test", () => {
     expect(layouts.chosen).toEqual(["own", "second", "third", "own"]);
     expect(screens.couch).toEqual(["off", "250"]);
     expect((launch.mock.calls[0]![1] as { sentence: string }).sentence.split("\n")).toHaveLength(5);
+  });
+
+  it("leaves the layout another of the player's devices chose meanwhile", async () => {
+    const { board } = table();
+    const run = runPerformanceTest(board);
+    await vi.advanceTimersByTimeAsync(3000);
+    session.settings.tableLayout = "third";
+    await vi.advanceTimersByTimeAsync(60_000);
+    await run;
+    session.settings.tableLayout = "own";
+    expect(layouts.inUse).toBe("third");
+  });
+
+  it("counts what the first rebuild does before its frame is drawn", async () => {
+    const { board, launch, resize } = table();
+    const { events } = board.game as unknown as { events: ReturnType<typeof emitter> };
+    // The second redraw is the first one measured: it takes 300 ms, and is the first thing drawn in its run.
+    let redraws = 0;
+    let stalled = 0;
+    resize.on("resize", () => {
+      if (++redraws === 2) stalled = 300;
+      events.emit("postrender");
+    });
+    const real = performance.now.bind(performance);
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => real() + stalled);
+    const run = runPerformanceTest(board);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await run;
+    clock.mockRestore();
+    const line = (launch.mock.calls[0]![1] as { sentence: string }).sentence.split("\n")[1]!;
+    expect(line).toMatch(/longest frame 3\d\d ms/);
   });
 
   it("stops at once when the table closes, and puts the layout and Couch mode back", async () => {
