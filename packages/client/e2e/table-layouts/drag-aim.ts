@@ -4,7 +4,7 @@ import { gameFacts, openApp } from "../wave6-helpers-b.js";
 import { keepDrag, keepLayoutIn, pickBehind } from "./layout-helpers.js";
 import { countBuilds, pointer, type At } from "./scroll-press.js";
 
-/** Dragging a hero or an ally onto an enemy or a scheme (issue #1341), on a table of loose cards. */
+/** Dragging a hero, an ally, an upgrade or a support onto an enemy or a scheme (issue #1341), on a table of loose cards. */
 
 interface Aim {
   readonly source?: string;
@@ -359,4 +359,103 @@ export async function swipeScrollsTheTable(page: Page, layout: string): Promise<
   expect(after === null || Math.abs(after.y - rect.y) > 20, "the table scrolled").toBe(true);
   expect(await activeScenes(page)).not.toContain("InspectOverlay");
   expect(await cast(page)).toEqual(start);
+}
+
+/**
+ * Iron Man's upgrades and Tac Team are dragged onto what their ability is for: the cost is paid as printed, and the
+ * enemy it was dropped on is not asked for again, though there were two to choose from.
+ */
+export async function dragsUpgradesAndSupports(
+  page: Page,
+  layout: string,
+  size: { width: number; height: number },
+  touch: boolean,
+): Promise<void> {
+  const errors = trackPageErrors(page);
+  await page.setViewportSize(size);
+  await keepLayoutIn(page, layout);
+  await openApp(page, "screen=board&unlock=all&fixture=ability-drag", { landing: "Board" });
+  const table = () =>
+    gameFacts<
+      Record<"gauntlets" | "helmet" | "team" | "villain" | "minion" | "side", string> & {
+        tired: string[];
+        damage: Record<string, number>;
+        threat: number;
+        counters: number;
+        asking: boolean;
+      }
+    >(
+      page,
+      `({ game }) => {
+        const all = Object.keys(game.instances);
+        const inPlay = [...game.players[0].playArea, ...game.villainArea];
+        const the = (code) => inPlay.find((id) => game.instances[id].cardId === code) ?? all.find((id) => game.instances[id].cardId === code);
+        const [gauntlets, helmet, team, minion, side] = ["01038", "01037", "01056", "01101", "01108"].map(the);
+        const villain = game.activeVillainId;
+        const of = (id) => game.instances[id];
+        return {
+          gauntlets, helmet, team, minion, side, villain,
+          tired: [gauntlets, helmet, team].filter((id) => of(id).exhausted),
+          damage: { [villain]: of(villain).damage, [minion]: of(minion)?.damage },
+          threat: of(side)?.threat,
+          counters: Object.values(of(team).counters ?? {}).reduce((sum, n) => sum + n, 0),
+          asking: game.pendingChoice !== null,
+        };
+      }`,
+    );
+  await settle(page);
+  const start = await table();
+  const press = await pointer(page, touch);
+  /** Upward first: a row of cards that scrolls keeps the sideways swipe for itself. */
+  const pull = async (from: string, to: string) => {
+    const at = await middle(page, from);
+    await press.down(at);
+    await press.move({ x: at.x + 2, y: at.y - 12 });
+    await press.move({ x: at.x + 6, y: at.y - 30 });
+    await press.move(await middle(page, to));
+    await page.waitForTimeout(60);
+  };
+
+  // Guard keeps the villain out of an attack: the arrow names the card, and a drop there costs nothing.
+  await pull(start.gauntlets, start.villain);
+  expect(await aimOf(page)).toMatchObject({ over: start.villain, words: { power: "attack", allowed: false } });
+  await press.up();
+  await page.waitForTimeout(200);
+  expect(await table()).toEqual(start);
+
+  await pull(start.gauntlets, start.minion);
+  expect(await aimOf(page)).toMatchObject({ over: start.minion, words: { power: "attack", allowed: true } });
+  await press.up();
+  await waitFor(async () => (await table()).tired.includes(start.gauntlets), "the Gauntlets to be used");
+  await settle(page);
+  expect((await table()).damage).toEqual({ ...start.damage, [start.minion]: 1 });
+
+  await pull(start.helmet, start.side);
+  expect(await aimOf(page)).toMatchObject({ over: start.side, words: { power: "thwart", allowed: true } });
+  await press.up();
+  await waitFor(async () => (await table()).threat === start.threat - 1 || null, "the Helmet's thwart");
+  await settle(page);
+
+  // Not an attack, so guard does not matter and both enemies could be chosen: only the drop says which.
+  await pull(start.team, start.villain);
+  expect(await aimOf(page)).toMatchObject({ over: start.villain, words: { allowed: true } });
+  await press.up();
+  await waitFor(async () => (await table()).damage[start.villain] === 2 || null, "Tac Team's damage");
+  const after = await table();
+  expect(after).toMatchObject({ asking: false, counters: start.counters - 1 });
+  expect(after.damage[start.minion]).toBe(1);
+  expect([...after.tired].sort()).toEqual([start.gauntlets, start.helmet, start.team].sort());
+  await settle(page);
+
+  // Nothing left in it: the pull says so.
+  await pull(start.gauntlets, start.minion);
+  expect((await aimOf(page))?.note).toBeTruthy();
+  await press.up();
+
+  // A press still opens the card.
+  const at = await middle(page, start.helmet);
+  await press.down(at);
+  await press.up();
+  await waitFor(async () => (await activeScenes(page)).includes("InspectOverlay") || null, "the card to open");
+  expect(errors).toEqual([]);
 }

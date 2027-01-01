@@ -13,6 +13,7 @@ import {
   currentName,
   guardMinionsEngagedWith,
   isAttackTarget,
+  type AttackBar,
   type EngineDeps,
   type GameState,
   type InstanceId,
@@ -62,6 +63,13 @@ export function attackRefusalWording(
   const by = targetId ? attackForbiddenBy(state, attackerId, targetId, deps, true)?.byInstanceId : null;
   const bar = by ? nameOf(state, by) : attackBarName(state, attackerId, deps);
   return bar ? t("refusal.stopsAttack", { bar, name: nameOf(state, attackerId) }) : basicRefusalWords(message);
+}
+
+/** What bars an enemy from an attack, as the engine names it (`abilityTargets`); null when no card says so. */
+export function nameOfAttackBar(state: GameState, bar: AttackBar): string | null {
+  if (bar.kind === "cost" || bar.byInstanceId === null) return null;
+  const name = nameOf(state, bar.byInstanceId);
+  return bar.kind === "guard" ? t("refusal.guard", { names: name }) : t("drag.barredBy", { name });
 }
 
 /** "Hydra Mercenary has Guard", when guard alone keeps `attackerId` off this target (RRG 1.8 "Guard", p. 21); else null. */

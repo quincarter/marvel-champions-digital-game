@@ -25,8 +25,9 @@ export class TableAnswerer extends SoleTargetAnswerer {
   #leftOut: { readonly key: string; readonly explains: boolean } | null = null;
 
   /**
-   * `known`: the answer the room knows for a choice, if any (`talkedAnswer` in `platform/room.ts`): The Merc with the
-   * Mouth's "yes" for a seat that talked in the chat this player phase (Q50). `local` is any seat this device plays,
+   * `known`: the answer already known for a choice, if any: the target an upgrade or support was dropped on
+   * (`BoardController.droppedAnswer`), or the room's (`talkedAnswer` in `platform/room.ts`), The Merc with the Mouth's
+   * "yes" for a seat that talked in the chat this player phase (Q50). `local` is any seat this device plays,
    * never another device's (#1320, A).
    */
   constructor(
@@ -48,9 +49,15 @@ export class TableAnswerer extends SoleTargetAnswerer {
     const { local } = situation;
     // An attack whose other enemies can't be attacked (Face the Past, guard) is asked on the sheet, which says why, so
     // the player sees the villain was left out rather than the game picking a minion for them (issue #1236).
-    if (soleMandatoryTargetOf(choice, local) !== null && this.#explainsLeftOut(state.game, choice, state.version, deps))
+    // Not one the player has just aimed themselves: they were told as they aimed it.
+    const knownAnswer = this.known(choice, local);
+    if (
+      knownAnswer === null &&
+      soleMandatoryTargetOf(choice, local) !== null &&
+      this.#explainsLeftOut(state.game, choice, state.version, deps)
+    )
       return "manual";
-    return this.sync(choice, state.version, { ...situation, knownAnswer: this.known(choice, local) }, store);
+    return this.sync(choice, state.version, { ...situation, knownAnswer }, store);
   }
 
   #explainsLeftOut(game: GameState, choice: PendingChoice, version: number, deps: EngineDeps): boolean {

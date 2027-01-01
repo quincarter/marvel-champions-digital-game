@@ -1556,6 +1556,75 @@ export function openingTargetsOf(
   return { targets: [...new Set(targets)], barred };
 }
 
+/** What an ability that opens by choosing one card in play, or by affecting every card of a kind, could reach now. */
+export interface FirstTargets {
+  readonly targets: readonly InstanceId[];
+  /** True: nothing is chosen, every one of `targets` is affected ("remove 1 threat from each scheme"). */
+  readonly each: boolean;
+  /** Enemies the choice would offer but for what bars the attacker from them. */
+  readonly barred: readonly { readonly instanceId: InstanceId; readonly bar: AttackBar }[];
+  /** Schemes with threat the choice would offer but that threat cannot be removed from now (crisis, patrol, a rule). */
+  readonly unremovable: readonly InstanceId[];
+}
+
+/**
+ * The first thing an ability does once its cost is paid, when that is its controller choosing exactly one card in play
+ * or an attack, thwart, damage or removal on each card of a kind; null for any other ability. An opening `if` is read
+ * as the game stands ("1 threat from a scheme, or from each scheme instead if you have the Aerial trait", Mark V
+ * Helmet 01037), and one that waits on how the cost is paid is not read at all. A cost scripted as leading effects
+ * comes before the choice, so such an ability is left out.
+ */
+export function firstTargetsOf(
+  state: GameState,
+  deps: EngineDeps,
+  definition: AbilityDefinition,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+): FirstTargets | null {
+  if ((definition.costEffects ?? 0) > 0) return null;
+  const context = abilityContext(state, deps, definition, sourceId, playerId, null);
+  let effects = inlineSentences(definition.effects);
+  while (effects[0]?.kind === "if") {
+    const [opening, ...after] = effects as readonly [Branching, ...EffectSpec[]];
+    if (readsBindings(opening.condition) || readsPayment(opening.condition)) return null;
+    const branch = evaluate(state, opening.condition, context) ? opening.then : (opening.otherwise ?? []);
+    effects = branch.length > 0 ? branch : after;
+  }
+  const [first, ...rest] = effects;
+  const heldSchemes = (reachable: readonly InstanceId[], targets: readonly InstanceId[]) =>
+    reachable.filter((id) => !targets.includes(id) && isScheme(state, id) && (getInstance(state, id)?.threat ?? 0) > 0);
+  if (first?.kind === "chooseTarget") {
+    const one = isRequiredChoice(first) && (first.count ?? 1) === 1 && first.chooser.kind === "controller";
+    if (!one || readsBindings(first.query)) return null;
+    const targets = choiceCandidates(state, deps, first, rest, context, true);
+    const reachable = choiceCandidates(state, deps, first, rest, context, false);
+    return {
+      targets,
+      each: false,
+      barred: context.attackLabeled
+        ? (choiceAttackBars(state, deps, context, effects, first) ?? []).flatMap(({ instanceId, bar }) =>
+            bar ? [{ instanceId, bar }] : [],
+          )
+        : [],
+      // Threat moved off a scheme is removed from it (Beat Cop, 10029; RRG 1.8 p. 30).
+      unremovable:
+        removesThreat(rest) || rest.some((effect) => effect.kind === "moveThreat")
+          ? heldSchemes(reachable, targets)
+          : [],
+    };
+  }
+  const each =
+    first?.kind === "thwart" ||
+    first?.kind === "removeThreat" ||
+    first?.kind === "attack" ||
+    first?.kind === "dealDamage";
+  if (!each || first.target.kind !== "each" || readsBindings(first.target)) return null;
+  const all = resolveRef(state, first.target, context);
+  const targets = all.filter((id) => judgedCanAffect(state, deps, first, id, context));
+  const removes = first.kind === "thwart" || first.kind === "removeThreat";
+  return { targets, each: true, barred: [], unremovable: removes ? heldSchemes(all, targets) : [] };
+}
+
 /**
  * `abilityTargetFault` for an effect list read in the context it resolves in: an ability's own effects, or those of
  * one option of a "choose one" (`optionLacksValidTarget`). `costEffects`: how many of the leading effects are the

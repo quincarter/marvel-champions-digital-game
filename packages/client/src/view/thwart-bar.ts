@@ -7,13 +7,17 @@
  */
 import {
   controllerOf,
+  getPlayer,
+  removalBlockOf,
   thwartBlockOf,
   type EngineDeps,
   type GameState,
   type InstanceId,
   type LegalAction,
   type LegalActions,
+  type PlayerId,
 } from "@mc/engine";
+import type { AbilityId } from "@mc/content";
 import { t } from "../i18n/translate.js";
 import { basicReasonWording, type Highlights } from "./highlights.js";
 import { threatBlockCause, threatBlockedClause, type SchemeBlock } from "./threat-block.js";
@@ -37,6 +41,27 @@ export function thwartRefusalWording(
   const cause = block && threatBlockCause(state, block);
   if (cause) return cause.charAt(0).toUpperCase() + cause.slice(1);
   return state.instances[schemeId]?.threat === 0 ? t("refusal.noThreat") : null;
+}
+
+/** The same for a card's own ability, whose player's identity makes the thwart of a "(thwart)" one. */
+export function abilityRemovalRefusal(
+  state: GameState,
+  deps: EngineDeps,
+  use: {
+    readonly playerId: PlayerId;
+    readonly source: InstanceId;
+    readonly abilityId: AbilityId;
+    readonly thwart: boolean;
+  },
+  schemeId: InstanceId,
+): string {
+  const { playerId, source, abilityId } = use;
+  const identity = use.thwart ? getPlayer(state, playerId)?.identity.instanceId : undefined;
+  const block = identity
+    ? thwartBlockOf(state, deps, { thwarterInstanceId: identity, playerId, abilityId }, schemeId)
+    : removalBlockOf(state, deps, schemeId, source, false, abilityId);
+  const cause = block && threatBlockCause(state, { schemeInstanceId: schemeId, ...block });
+  return cause ? cause.charAt(0).toUpperCase() + cause.slice(1) : t("drag.threatStays");
 }
 
 /** The refused schemes of one basic thwart entry, each with its block; null when any of them is refused otherwise. */

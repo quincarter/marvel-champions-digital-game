@@ -664,9 +664,12 @@ export class BoardScene extends Phaser.Scene {
   >();
   #choiceOpen = false;
   /** Sole-target picks sent, answered or refused, so a redraw or a refusal's republish never sends one twice. */
-  #soleTarget = new TableAnswerer(() => {
-    if (!this.#leaving && this.sys.isActive()) this.#syncChoiceOverlay(appSession().store.state);
-  }, talkedAnswer);
+  #soleTarget = new TableAnswerer(
+    () => {
+      if (!this.#leaving && this.sys.isActive()) this.#syncChoiceOverlay(appSession().store.state);
+    },
+    (choice, local) => this.#controller.droppedAnswer(choice, local) ?? talkedAnswer(choice, local),
+  );
   /** The hold layer LT / RT has the pad in (`view/pad-layers.ts`), its ability page, and the sheet drawn for it. */
   #padLayer: PadLayer | null = null;
   #layerPage = 0;
@@ -2015,7 +2018,7 @@ export class BoardScene extends Phaser.Scene {
         // The last motion planned for loose cards, and whether it is still playing (#659).
         looseMotion: () => this.#motion.loose.debug(),
         openingTurn: () => this.#motion.debugOpeningTurn(),
-        // The arrow a hero or an ally is being dragged by, and what it says (#1341).
+        // The arrow a hero, an ally, an upgrade or a support is being dragged by, and what it says (#1341).
         dragAim: () => this.#aim?.debug() ?? null,
         // The card being pulled out of the hand, and what letting go would do (#1800).
         handDrag: () => this.#pull?.debug() ?? null,
@@ -7134,10 +7137,13 @@ export class BoardScene extends Phaser.Scene {
     return { view, under: this.#layout?.tableWindow.y ?? view.y, buttons: log ? log.x + log.width : view.x };
   }
 
-  /** A press has left a hero or an ally: an arrow follows the pointer, or the card says it is exhausted. */
+  /**
+   * A press has left a hero, an ally, or an upgrade or support with an ability to aim: an arrow follows the pointer, or
+   * the card says it is exhausted.
+   */
   #startAim(id: InstanceId, pointer: Phaser.Input.Pointer): void {
     const aim = this.#aim;
-    if (!aim || this.#dragging || this.#controller.dragHeldBack()) return;
+    if (!aim || this.#dragging || this.#controller.dragHeldBack(id)) return;
     const start = this.#controller.dragStart(id);
     if (!start) return;
     this.#tableDrag.up(pointer.id);
@@ -7256,9 +7262,12 @@ export class BoardScene extends Phaser.Scene {
     if (cancelled) return this.#aim?.cancel();
     const drop = this.#aim?.drop();
     if (!drop) return;
+    const { power, use } = drop.words;
+    if (use) return this.#controller.commitAbilityDrag(drop.source, use, drop.target);
+    if (power === "play") return;
     const { loose } = this.#motion;
     loose.dropped = drop.source;
-    await this.#controller.commitDrag(drop.source, drop.power, drop.target);
+    await this.#controller.commitDrag(drop.source, power, drop.target);
     // It asked something first, or was refused: the blow comes later, with its line of aim.
     if (loose.dropped === drop.source) loose.dropped = null;
   }
@@ -7627,7 +7636,8 @@ export class BoardScene extends Phaser.Scene {
             },
           }
         : {}),
-      ...(this.#layout?.looseCards && (!host || host === id) && this.#controller.dragsFrom(id)
+      ...(this.#layout?.looseCards &&
+      (!host || host === id ? this.#controller.dragsFrom(id) : this.#controller.dragsAbility(id))
         ? {
             aim: {
               axis: (pointer) =>

@@ -3,8 +3,8 @@
  * for a client's card view. It reads the same opening target choices `abilityTargetFault` judges an ability by, so it
  * claims nothing the play itself would not offer.
  */
-import type { AnyCard } from "@mc/content";
-import type { AbilityDefinition, EngineDeps } from "./abilities.js";
+import type { AbilityId, AnyCard } from "@mc/content";
+import type { AbilityCost, AbilityDefinition, EngineDeps } from "./abilities.js";
 import {
   eventActions,
   eventActionToExplain,
@@ -17,7 +17,7 @@ import type { InstanceId, PlayerId } from "./ids.js";
 import { paymentFor } from "./legal.js";
 import { cardOf } from "./query.js";
 import { labelStatusesCancelling } from "./resolve/ability.js";
-import { openingTargetsOf, readsPayment } from "./resolve/target-validity.js";
+import { firstTargetsOf, openingTargetsOf, readsPayment, type FirstTargets } from "./resolve/target-validity.js";
 import { cardsInPlay, controllerOf, printedAbilityRefs, type AttackBar } from "./select.js";
 import type { GameState } from "./state.js";
 
@@ -84,6 +84,70 @@ export function playTargets(
     labels: [...labels],
     replacedBy: resolving.length > 0 ? [] : [...new Set(read.flatMap((each) => each.cancelledBy))],
   };
+}
+
+/** What a card in play's own ability could be aimed at before its cost is paid (`abilityTargets`). */
+export interface AbilityTargets extends FirstTargets {
+  readonly labels: readonly string[];
+  /** Status cards that would cancel the ability whole, so that it only removes them (RRG 1.8 p. 26). */
+  readonly replacedBy: readonly ("stunned" | "confused")[];
+}
+
+/**
+ * The costs that leave every enemy and scheme as they were and show the player nothing new. A cost with any other part
+ * may defeat a guard, change what can be chosen or turn up a hidden card before the choice, so what the choice would
+ * offer is not known until it is paid.
+ */
+const QUIET_COSTS: ReadonlySet<string> = new Set([
+  "exhaustSelf",
+  "exhaustIdentity",
+  "discardSelf",
+  "discardFromHand",
+  "damageSelf",
+  "spendCounters",
+  "resources",
+  "resourcesX",
+  "resourcesEqualTo",
+] as const satisfies readonly (keyof AbilityCost)[]);
+
+const leavesTheTable = (cost: AbilityCost): boolean =>
+  Object.entries(cost).every(([part, value]) =>
+    value === undefined || QUIET_COSTS.has(part)
+      ? true
+      : part === "either"
+        ? (cost.either ?? []).every(leavesTheTable)
+        : part === "conditional" && cost.conditional !== undefined
+          ? leavesTheTable(cost.conditional.then) && leavesTheTable(cost.conditional.else)
+          : false,
+  );
+
+/**
+ * What an ability of a card in play would be aimed at, for a client that lets the player point at the target first.
+ * Null when it does not open on a target (`firstTargetsOf`), or when paying its cost could change what the choice
+ * offers or show the player something they would choose by (Domino's Pistol, 40046, discards the top card of the deck):
+ * a target is chosen after the cost is paid (RRG 1.8 "Initiating Abilities", p. 24). Legality is `legalActions`' to
+ * say, and the choice itself still is the engine's: this claims only what it would offer as the game stands. A friendly
+ * card the payment itself makes a target is not foreseen (C.I.T.T., 17021, readies a character exhausted to pay).
+ *
+ * While a stun or a confusion would cancel the ability whole, nothing bars a card from it: it may be used even with no
+ * valid target, and only the status card goes (RRG 1.8 "Confuse, Confused", p. 13, and "Stun, Stunned", p. 41).
+ */
+export function abilityTargets(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  cardInstanceId: InstanceId,
+  abilityId: AbilityId,
+): AbilityTargets | null {
+  const definition = deps.abilities[abilityId];
+  if (!definition || !leavesTheTable(definition.cost ?? {})) return null;
+  const first = firstTargetsOf(state, deps, definition, cardInstanceId, playerId);
+  if (!first) return null;
+  const labels = definition.label ?? [];
+  const replacedBy = labelStatusesCancelling(state, deps, playerId, labels, cardInstanceId).statuses;
+  if (replacedBy.length === 0) return { ...first, labels, replacedBy };
+  const targets = [...first.targets, ...first.barred.map(({ instanceId }) => instanceId), ...first.unremovable];
+  return { targets: [...new Set(targets)], each: first.each, barred: [], unremovable: [], labels, replacedBy };
 }
 
 /** What a play of a hand card may be paid with, and whether that choice could change what it does. */

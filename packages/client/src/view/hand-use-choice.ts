@@ -7,6 +7,7 @@
  */
 import type { AbilityId } from "@mc/content";
 import { cardOf, type EngineDeps, type GameState, type InstanceId } from "@mc/engine";
+import { t } from "../i18n/translate.js";
 import { abilityShortLabelOf } from "./ability-label.js";
 import type { UsableAbilityAction } from "./highlights.js";
 
@@ -23,14 +24,15 @@ export function handUseOptions(
   deps: EngineDeps,
 ): readonly HandUseOption[] {
   const card = cardOf(state, instanceId);
-  const cost = card && "cost" in card && typeof card.cost === "number" ? ` · costs ${card.cost}` : "";
-  const play: readonly HandUseOption[] = playable ? [{ kind: "play", label: `Play it${cost}` }] : [];
+  const cost =
+    card && "cost" in card && typeof card.cost === "number" ? ` · ${t("handUse.costs", { cost: card.cost })}` : "";
+  const play: readonly HandUseOption[] = playable ? [{ kind: "play", label: `${t("board.bar.playIt")}${cost}` }] : [];
   return [
     ...play,
     ...abilities.map((entry): HandUseOption => {
       const { abilityId } = entry.action;
       const short = abilityShortLabelOf(state, instanceId, abilityId, deps);
-      return { kind: "ability", abilityId, label: short ? `Action · ${short}` : "Action" };
+      return { kind: "ability", abilityId, label: short ? `${t("handUse.action")} · ${short}` : t("handUse.action") };
     }),
   ];
 }

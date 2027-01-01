@@ -3,11 +3,13 @@ import {
   dragEndsWithTheLayout,
   dragsATurn,
   dragsOntoEveryEnemy,
+  dragsUpgradesAndSupports,
   dragsAcrossATallTable,
   mouseDragsNothingWhenOff,
   phoneDragsWhenAsked,
   swipeScrollsTheTable,
 } from "../drag-aim.js";
+import { keepDrag } from "../layout-helpers.js";
 
 /** Dragging a hero or an ally to attack and thwart on this layout (issue #1341). */
 
@@ -44,3 +46,19 @@ test.describe("a finger on a table that scrolls", () => {
   test.use({ hasTouch: true });
   test("a swipe from an ally scrolls it and nothing else", async ({ page }) => swipeScrollsTheTable(page, "playmat"));
 });
+
+for (const [name, size, touch] of [
+  ["a mouse", { width: 1440, height: 900 }, false],
+  ["a finger on a tablet", { width: 1180, height: 820 }, true],
+  ["a finger on a tablet held upright", { width: 820, height: 1180 }, true],
+  ["a finger on a phone", { width: 412, height: 924 }, true],
+  ["a finger on a small phone", { width: 375, height: 667 }, true],
+  ["a finger on a phone held sideways", { width: 860, height: 412 }, true],
+] as const)
+  test.describe(`upgrades and supports, with ${name}`, () => {
+    test.use({ hasTouch: touch });
+    test("are dragged onto what their ability is for", async ({ page }) => {
+      if (size.width < 768 || size.height < 500) await keepDrag(page, "dragToTarget", true);
+      await dragsUpgradesAndSupports(page, "playmat", size, touch);
+    });
+  });

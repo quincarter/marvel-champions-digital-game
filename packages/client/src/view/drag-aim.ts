@@ -7,6 +7,7 @@
 
 import type { EngineDeps, GameState, IllegalAction, InstanceId, LegalAction, LegalActions } from "@mc/engine";
 import { getInstance } from "@mc/engine";
+import type { AbilityId } from "@mc/content";
 import { t } from "../i18n/translate.js";
 import type { PowerKind } from "./attacker-choice.js";
 import type { AimAxis } from "./hold-gesture.js";
@@ -15,13 +16,18 @@ import { cardName } from "./names-shown.js";
 import type { Point } from "./side-panel-layout.js";
 import { basicRefusals, type TargetingPanel } from "./targeting-panel.js";
 
+/** What the arrow is for: an attack, a thwart, or an ability used on a card of the player's own side. */
+export type AimTone = PowerKind | "play";
+
 /** What the label by the arrow says of one target. */
 export interface AimWords {
-  readonly power: PowerKind;
+  readonly power: AimTone;
   /** False: it cannot be chosen, and `lines` say why. */
   readonly allowed: boolean;
   readonly title: string;
   readonly lines: readonly string[];
+  /** The card's own abilities a drop here could use (`view/ability-aim.ts`); absent for a basic attack or thwart. */
+  readonly use?: readonly AbilityId[];
 }
 
 export interface DragAim {

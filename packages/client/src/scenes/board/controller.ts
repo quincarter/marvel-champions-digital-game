@@ -66,6 +66,7 @@ import {
   type DiscardChoiceView,
 } from "../../view/discard-choice-model.js";
 import { beginDividePower, divideCommand, dividePanelOf, tapDivideTarget } from "../../view/divide-power.js";
+import { abilityDrags, abilityDragStartOf, droppedUses, type AbilityTable } from "../../view/ability-aim.js";
 import { dragStartOf, hasBasicPower, type DragStart } from "../../view/drag-aim.js";
 import { playablePull, refusedPull, usablePull, type HandPull } from "../../view/hand-drag.js";
 import { endTurnConfirmOf } from "../../view/end-turn-confirm.js";
@@ -609,6 +610,7 @@ export class BoardController {
   /** Backs out of whatever mode is open, and redraws. */
   cancel(): void {
     this.#selection = { kind: "idle" };
+    this.#aimedUse = null;
     this.#queuedBasic = null;
     this.#host.redraw();
   }
@@ -1122,17 +1124,37 @@ export class BoardController {
     return state.peekSeat === null ? (state.legal?.actions ?? null) : null;
   }
 
-  /** Whether a card is one that can be dragged onto a target: the hero, or an ally the player controls, on their turn. */
+  /**
+   * Whether a card is one that can be dragged onto a target: the hero, or an ally the player controls, on their turn, or
+   * an upgrade or support whose own ability goes at an enemy or a scheme.
+   */
   dragsFrom(id: InstanceId): boolean {
-    return !this.#readOnly && hasBasicPower(this.#turnActions(), id);
+    const actions = this.#turnActions();
+    if (this.#readOnly || !actions) return false;
+    return hasBasicPower(actions, id) || this.dragsAbility(id);
+  }
+
+  /** The second of those. A guide's step talks the player through the questions a drop would answer, so not during one. */
+  dragsAbility(id: InstanceId): boolean {
+    const table = this.#abilityTable();
+    return table !== null && !this.#host.guideStepActive?.() && abilityDrags(table, id);
+  }
+
+  #abilityTable(): AbilityTable | null {
+    const { game, legal } = appSession().store.state;
+    const actions = this.#turnActions();
+    if (this.#readOnly || !game || !legal || !actions) return null;
+    return { state: game, deps: gameDeps(), actions, playerId: legal.playerId };
   }
 
   /** What dragging this card starts now (`view/drag-aim.ts`); null while anything else is being decided. */
   dragStart(id: InstanceId): DragStart | null {
-    const { game } = appSession().store.state;
-    if (this.#readOnly || !game || this.#selection.kind !== "idle") return null;
+    const { game, inFlight } = appSession().store.state;
+    if (this.#readOnly || !game || inFlight || this.#selection.kind !== "idle") return null;
     const powers = (["attack", "thwart"] as const).filter((power) => this.#guideGate.allowsAction(power));
     const actions = this.#turnActions();
+    const table = this.dragsAbility(id) ? this.#abilityTable() : null;
+    if (table) return abilityDragStartOf(table, id);
     return dragStartOf(game, gameDeps(), actions, id, powers, (entry) =>
       targetingPanelOf(
         game,
@@ -1145,7 +1167,8 @@ export class BoardController {
   }
 
   /** A guided step holds back every move a drag could make: the press counts as one on anything else it holds back. */
-  dragHeldBack(): boolean {
+  dragHeldBack(id: InstanceId): boolean {
+    if (this.dragsAbility(id) && this.#guideGate.allowsAbility(id)) return false;
     if (this.#guideGate.allowsAction("attack") || this.#guideGate.allowsAction("thwart")) return false;
     this.#guideGate.noteInertClick();
     return true;
@@ -1168,6 +1191,52 @@ export class BoardController {
     }
     this.#selection = { kind: "targeting", action: entry, prompt: "" };
     await this.#commitTarget(target);
+  }
+
+  /** The target an ability in use was dropped on, while its cost is still being asked about. */
+  #aimedUse: { readonly source: InstanceId; readonly abilityId: AbilityId; readonly target: InstanceId } | null = null;
+  /** The same once the use is sent, and the one choice it answers once that is asked. */
+  #sentAim: {
+    readonly source: InstanceId;
+    readonly abilityId: AbilityId;
+    readonly target: InstanceId;
+    choiceId: string | null;
+  } | null = null;
+
+  /** An upgrade or support dropped on a target: its ability is used as from Inspect, the target already chosen. */
+  async commitAbilityDrag(source: InstanceId, abilities: readonly AbilityId[], target: InstanceId): Promise<void> {
+    const table = this.#abilityTable();
+    if (!table || appSession().store.state.inFlight || this.#selection.kind !== "idle") return;
+    if (!this.#guideGate.allowsAbility(source)) return;
+    const uses = droppedUses(table, source, abilities, target);
+    const [use] = uses;
+    if (!use) return;
+    this.#queuedBasic = null;
+    if (uses.length > 1) {
+      const entries = uses.map(({ entry }) => entry);
+      const options = handUseOptions(table.state, source, false, entries, table.deps);
+      this.#selection = { kind: "choosingHandUse", instanceId: source, options, target };
+      this.#host.redraw();
+      return;
+    }
+    this.#aimedUse = use.each ? null : { source, abilityId: use.entry.action.abilityId, target };
+    await this.#useAbility(use.entry);
+  }
+
+  /**
+   * The option a choice is answered with because an upgrade or support was dropped on it: the first target its ability
+   * asks for, when that is still on offer. Anything else the ability asks is the player's to answer, so the drop is
+   * spent on the first choice this is asked about.
+   */
+  droppedAnswer(choice: PendingChoice, local: boolean): string | null {
+    const sent = this.#sentAim;
+    if (!sent || !local || choice.prompt.kind !== "chooseTarget") return null;
+    const asking = appSession().store.state.game?.stack.find((frame) => frame.frameId === choice.frameId);
+    if (asking?.kind !== "effects" || asking.selfInstanceId !== sent.source || asking.abilityId !== sent.abilityId)
+      return null;
+    sent.choiceId ??= choice.choiceId;
+    if (sent.choiceId !== choice.choiceId || choice.minSelections !== 1 || choice.maxSelections !== 1) return null;
+    return choice.options.find(({ ref }) => ref.kind === "card" && ref.instanceId === sent.target)?.optionId ?? null;
   }
 
   /**
@@ -1633,11 +1702,13 @@ export class BoardController {
   /** The hand card's "Which one?" answer, by its place on the bar: the play goes on as a tap's would, an Action as Inspect's. */
   async chooseHandUse(index: number): Promise<void> {
     if (this.#readOnly || this.#selection.kind !== "choosingHandUse") return;
-    const { instanceId, options } = this.#selection;
+    const { instanceId, options, target } = this.#selection;
     const option = options[index];
     if (!option) return;
     this.#selection = { kind: "idle" };
-    if (option.kind === "play") await this.playCard(instanceId);
+    if (option.kind === "ability" && target !== undefined)
+      await this.commitAbilityDrag(instanceId, [option.abilityId], target);
+    else if (option.kind === "play") await this.playCard(instanceId);
     else this.useAbilityById(instanceId, option.abilityId);
   }
 
@@ -2024,6 +2095,7 @@ export class BoardController {
       return;
     }
     const entry = this.usableAbilitiesFor(instanceId).find((candidate) => candidate.action.abilityId === abilityId);
+    this.#aimedUse = null;
     if (entry) void this.#useAbility(entry);
   }
 
@@ -3163,7 +3235,13 @@ export class BoardController {
    */
   async #dispatch(command: Command): Promise<void> {
     if (this.#readOnly) return;
-    const asked = this.#exhaustAllowed(command);
+    const aimed = this.#aimedUse;
+    this.#aimedUse = null;
+    const dropped =
+      command.type === "useAbility" &&
+      command.cardInstanceId === aimed?.source &&
+      command.abilityId === aimed.abilityId;
+    const asked = this.#exhaustAllowed(command, dropped);
     if (asked && !(await asked)) {
       // Callers have already cleared their selection, so redraw to drop the payment bar and target highlights.
       this.#host.redraw();
@@ -3171,6 +3249,8 @@ export class BoardController {
     }
     const { store } = appSession();
     const before = store.state.version;
+    // While a use is still on its way the store takes nothing else, and the target it was dropped on stays its own.
+    if (!store.state.inFlight) this.#sentAim = dropped ? { ...aimed, choiceId: null } : null;
     await store.dispatch(command);
     // A rejection doesn't change the version, so redraw to show the message.
     if (store.state.version === before) this.#host.redraw();
@@ -3178,9 +3258,10 @@ export class BoardController {
 
   /**
    * "Exhaust <hero>?" (`view/exhaust-before-defense.ts`): a promise that is false when the player backs out of a
-   * command that would exhaust the hero the villain's coming attack needs ready; null when nothing warns.
+   * command that would exhaust the hero the villain's coming attack needs ready; null when nothing warns. `aimed`: its
+   * target is chosen already, so guard has nothing to warn of.
    */
-  #exhaustAllowed(command: Command): Promise<boolean> | null {
+  #exhaustAllowed(command: Command, aimed: boolean): Promise<boolean> | null {
     const { game } = appSession().store.state;
     const host = this.#host;
     if (!game || !host.confirmExhaust) return null;
@@ -3202,7 +3283,9 @@ export class BoardController {
     // RRG 1.8 Guard p.21 (blocks attacks on villains only); Initiating Abilities p.24 step 2 (a valid target must exist
     // before paying); the target is picked after paying (step 6; ruling #175, May 10, 2024).
     const guard =
-      exhaust || host.guideStepActive?.() ? null : guardAttackWarningOf(game, gameDeps(), command, this.#guardWarned);
+      exhaust || aimed || host.guideStepActive?.()
+        ? null
+        : guardAttackWarningOf(game, gameDeps(), command, this.#guardWarned);
     // Once per guard minion per game, whether the player confirms or cancels.
     if (guard) this.#guardWarned.add(guard.guardInstanceId);
     const warning = exhaust ?? guard;
