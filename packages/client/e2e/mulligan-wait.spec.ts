@@ -14,7 +14,7 @@ interface Rect {
   readonly height: number;
 }
 
-type Read = "route" | "focus" | "rects";
+type Read = "route" | "focus" | "rects" | "handScroll";
 
 const read = <T>(page: Page, name: Read): Promise<T | null> =>
   page.evaluate(
@@ -24,6 +24,7 @@ const read = <T>(page: Page, name: Read): Promise<T | null> =>
     name,
   ) as Promise<T | null>;
 
+const handScroll = (page: Page): Promise<number | null> => read<number>(page, "handScroll");
 const route = async (page: Page): Promise<readonly string[]> => (await read<string[]>(page, "route")) ?? [];
 const focus = async (page: Page): Promise<string> => (await read<string>(page, "focus")) ?? "";
 
@@ -45,6 +46,18 @@ const press = async (page: Page, touch: boolean, key: string): Promise<void> => 
   const rect = (await read<[string, Rect][]>(page, "rects"))!.find(([k]) => k === key)![1];
   const [x, y] = [rect.x + rect.width / 2, rect.y + rect.height / 2];
   await (touch ? tapAt(page, x, y) : pressAt(page, x, y));
+};
+
+/**
+ * Continue takes no press in its first moment, and the next answer none just after it (`CONTINUE_ARM_MS`, 350 ms), so a
+ * double click passes neither. A spec is quicker than that.
+ */
+const pastTheArmTime = (page: Page): Promise<void> => page.waitForTimeout(500);
+
+const passContinue = async (page: Page, press_: () => Promise<void>): Promise<void> => {
+  await pastTheArmTime(page);
+  await press_();
+  await pastTheArmTime(page);
 };
 
 const firstCard = async (page: Page): Promise<string> => (await route(page)).find((key) => key.startsWith("option:"))!;
@@ -74,7 +87,7 @@ for (const layout of ["classic", "playmat", "face-off"]) {
     await page.waitForTimeout(1500);
     expect(await route(page)).toContain("continue");
     expect(await route(page)).not.toContain("confirm");
-    await press(page, touch, "continue");
+    await passContinue(page, () => press(page, touch, "continue"));
 
     // The second seat keeps: nothing drawn, so the third is asked at once.
     await routeHas(page, "confirm");
@@ -102,16 +115,18 @@ for (const layout of ["classic", "playmat", "face-off"]) {
     await page.keyboard.press("Enter");
     await routeHas(page, "continue");
     await waitFor(async () => ((await focus(page)) === "continue" ? true : null), "Continue has the ring");
-    await pressKey(page, "Enter");
+    await passContinue(page, () => pressKey(page, "Enter"));
 
     // The last seat: its new hand is read too before the Board takes over.
     await routeHas(page, "confirm");
+    // On a narrow screen the hand is a strip, which the new hand before this one was scrolled along.
+    expect(await handScroll(page)).toBe(0);
     await press(page, touch, await firstCard(page));
     await settle(page);
     await press(page, touch, "confirm");
     await routeHas(page, "continue");
     expect(await pendingChoice(page)).toBeNull();
-    await press(page, touch, "continue");
+    await passContinue(page, () => press(page, touch, "continue"));
     await waitFor(
       async () =>
         (await page.evaluate(() =>

@@ -723,6 +723,8 @@ export class SetupDealScene extends Phaser.Scene {
     this.#continuedAt = performance.now();
     this.#review = null;
     this.#focus = null;
+    // The next hero's hand starts at its first card, not where the new ones were brought into view.
+    this.#hand.toStart();
     this.#onState(appSession().store.state);
   }
 
