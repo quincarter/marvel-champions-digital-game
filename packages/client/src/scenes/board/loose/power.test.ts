@@ -32,7 +32,7 @@ const game = (turn: string): GameState =>
 const p1 = "p1" as PlayerId;
 
 describe("the sheets of the powers", () => {
-  const scene = {} as never;
+  const scene = { renderer: { gl: {} } } as never;
   afterEach(() => {
     releasePowers(scene);
     vi.clearAllMocks();
@@ -50,6 +50,12 @@ describe("the sheets of the powers", () => {
     expect(loaded()).toEqual([]);
   });
 
+  it("loads nothing for the canvas renderer, which cannot draw them", () => {
+    install("thor");
+    readyPowers({ renderer: {} } as never, game("p1"), p1);
+    expect(loaded()).toEqual([]);
+  });
+
   it("has the power of whoever's turn it is too, and lets it go once it is not", () => {
     install("thor", "iron-man");
     readyPowers(scene, game("p2"), p1);
@@ -58,11 +64,63 @@ describe("the sheets of the powers", () => {
     expect(released()).toEqual(["art/powers/iron-man"]);
   });
 
+  it("keeps the power being played though the ally who used it is gone", () => {
+    install("thor", "hawkeye");
+    readyPowers(scene, game("p1"), p1);
+    const after = game("p1");
+    readyPowers(scene, { ...after, players: after.players.map((p) => ({ ...p, playArea: [] })) }, p1, ["hawkeye"]);
+    expect(released()).toEqual([]);
+  });
+
   it("lets them all go as the table closes", () => {
     install("thor", "thor-marks");
     readyPowers(scene, game("p1"), p1);
     releasePowers(scene);
     expect(released()).toEqual(["art/powers/thor", "art/powers/thor-marks"]);
+  });
+
+  it("draws the two nearest frames over the target, mirrored from the right, and nothing once it is over", () => {
+    install("iron-man");
+    interface Quad {
+      visible: boolean;
+      scale: number[];
+      uniforms: () => Record<string, unknown>;
+    }
+    const drawn: Quad[] = [];
+    const table = {
+      textures: { exists: () => true },
+      scale: { gameSize: { width: 1440, height: 900 } },
+      add: {
+        shader: (config: { setupUniforms: (set: (name: string, value: unknown) => void) => void }) => {
+          const quad = {
+            visible: true,
+            scale: [] as number[],
+            uniforms: () => {
+              const all: Record<string, unknown> = {};
+              config.setupUniforms((name, value) => void (all[name] = value));
+              return all;
+            },
+            setOrigin: () => quad,
+            setRotation: () => quad,
+            setPosition: () => quad,
+            setScale: (x: number, y: number) => ((quad.scale = [x, y]), quad),
+            setVisible: (on: boolean) => ((quad.visible = on), quad),
+          };
+          drawn.push(quad);
+          return quad;
+        },
+      },
+    } as never;
+    const clip = playPower(table, "iron-man", { x: 900, y: 600 }, { x: 300, y: 100, width: 120, height: 174 })!;
+    const [quad] = drawn;
+    expect(quad!.scale[0]).toBe(-quad!.scale[1]!);
+    clip.place(-560);
+    // Rows are counted from the bottom, so the first frame is in the top one, the ninth.
+    expect(quad!.uniforms()).toMatchObject({ uFrame: [0, 8], uNext: [1, 8], uMix: 0 });
+    clip.place(1100);
+    expect(quad!.uniforms()).toMatchObject({ uFrame: [5, 0], uNext: [5, 0] });
+    clip.place(1101);
+    expect(quad!.visible).toBe(false);
   });
 
   it("plays nothing while a sheet is still on its way", () => {

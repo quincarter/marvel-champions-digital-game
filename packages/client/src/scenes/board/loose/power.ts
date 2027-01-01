@@ -1,4 +1,4 @@
-/** Plays a power from the card that used it to what it hits: sprites stepping through sheets of ready-made frames. */
+/** Plays a power from the card that used it to what it hits, out of sheets of ready-made frames. */
 import { getInstance, type GameState, type PlayerId } from "@mc/engine";
 import type Phaser from "phaser";
 import { shownPicture } from "../../../art/art-url.js";
@@ -7,7 +7,10 @@ import { POWER_ART } from "../../../art/power-art.js";
 import type { Rect } from "../../../view/layout.js";
 import {
   clipsOf,
-  frameAt,
+  dashLeft,
+  FRAME_TIMES,
+  framesAt,
+  HIT,
   MARKS_SHARE,
   placeClip,
   SHEET,
@@ -16,7 +19,7 @@ import {
   type PowerClip,
 } from "../../../view/power-clips.js";
 
-/** A sheet takes up to 58 MB of graphics memory with its marks, so a table full of allies does not load them all. */
+/** A sheet takes up to 75 MB of graphics memory with its marks, so a table full of allies does not load them all. */
 const MOST_READY = 3;
 
 /** The sheets each scene asked for, by texture key. */
@@ -29,16 +32,23 @@ const arrived = (): void => undefined;
 
 /**
  * Has ready the powers of whoever is looked at, of whose turn it is and of their allies, and lets go of any other. One
- * still on its way when it is wanted is simply not played.
+ * still on its way when it is wanted is simply not played. `playing` are kept whatever became of who uses them.
  */
-export function readyPowers(scene: Phaser.Scene, game: GameState, perspectiveId: PlayerId | null): void {
+export function readyPowers(
+  scene: Phaser.Scene,
+  game: GameState,
+  perspectiveId: PlayerId | null,
+  playing: readonly PowerClip[] = [],
+): void {
+  // The plain canvas renderer has no shaders to draw them with.
+  if (!("gl" in scene.renderer)) return;
   const turn = "activePlayerId" in game.step ? game.step.activePlayerId : game.firstPlayerId;
   const players = game.players.filter(({ playerId }) => playerId === perspectiveId || playerId === turn);
   const ids = [
     ...players.map((player) => player.identity.instanceId),
     ...players.flatMap((player) => player.playArea),
   ].flatMap((id) => getInstance(game, id)?.cardId ?? []);
-  const sheets = clipsOf(ids)
+  const sheets = [...new Set([...playing, ...clipsOf(ids)])]
     .slice(0, MOST_READY)
     .flatMap((clip) => [sheetOf(clip), sheetOf(marksOf(clip))])
     .filter((sheet) => sheet !== null);
@@ -54,45 +64,91 @@ export function releasePowers(scene: Phaser.Scene): void {
   claimed.delete(scene);
 }
 
+/** Whether `playPower` would play it now. */
+export function powerReady(scene: Phaser.Scene, clip: PowerClip): boolean {
+  const key = sheetOf(clip)?.key;
+  return key !== undefined && scene.textures.exists(key);
+}
+
 /** What draws the clip, the marks it leaves first, and what sets it to `t` ms from the hit; null while it is not loaded. */
 export function playPower(
   scene: Phaser.Scene,
   clip: PowerClip,
   from: Point,
   target: Rect,
-): { readonly sprites: readonly Phaser.GameObjects.Image[]; readonly place: (t: number) => void } | null {
+): { readonly quads: readonly Phaser.GameObjects.Shader[]; readonly place: (t: number) => void } | null {
   const at = placeClip(clip, from, target, scene.scale.gameSize.height);
-  const power = spriteOf(scene, clip, 1, at.power);
+  const shown: { now: ReturnType<typeof framesAt> } = { now: null };
+  const power = quadOf(scene, clip, 1, at.power, shown);
   if (!power) return null;
-  const marks = spriteOf(scene, marksOf(clip), MARKS_SHARE, at.marks);
-  const sprites = marks ? [marks, power] : [power];
+  const marks = quadOf(scene, marksOf(clip), MARKS_SHARE, at.marks, shown);
+  const quads = marks ? [marks, power] : [power];
   return {
-    sprites,
+    quads,
     place: (t) => {
-      const frame = frameAt(t);
-      for (const sprite of sprites) {
-        sprite.setVisible(frame !== null);
-        // The origin is the clip's own: a frame set the usual way would put it back.
-        if (frame !== null) sprite.setFrame(frame, false, false);
-      }
+      shown.now = framesAt(t);
+      for (const quad of quads) quad.setVisible(shown.now !== null);
+      const left = dashLeft(t);
+      power.setPosition(at.power.x + at.dash.x * left, at.power.y + at.dash.y * left);
     },
   };
 }
 
-function spriteOf(scene: Phaser.Scene, name: string, share: number, at: ClipPlace): Phaser.GameObjects.Image | null {
+/** Mixes two frames of a sheet: drawn as two sprites, the table would show through a solid figure halfway between. */
+const MIX = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D uSheet;
+uniform vec2 uCell;
+uniform vec2 uFrame;
+uniform vec2 uNext;
+uniform float uMix;
+varying vec2 outTexCoord;
+void main() {
+  gl_FragColor = mix(
+    texture2D(uSheet, (uFrame + outTexCoord) * uCell),
+    texture2D(uSheet, (uNext + outTexCoord) * uCell),
+    uMix
+  );
+}`;
+
+const ROWS = Math.ceil(FRAME_TIMES.length / SHEET.columns);
+/** A frame's column, and its row counted from the bottom, as a texture is. */
+const cellOf = (frame: number): [number, number] => [
+  frame % SHEET.columns,
+  ROWS - 1 - Math.floor(frame / SHEET.columns),
+];
+
+function quadOf(
+  scene: Phaser.Scene,
+  name: string,
+  share: number,
+  at: ClipPlace,
+  shown: { readonly now: ReturnType<typeof framesAt> },
+): Phaser.GameObjects.Shader | null {
   const key = sheetOf(name)?.key;
   if (key === undefined || !scene.textures.exists(key)) return null;
-  const texture = scene.textures.get(key);
-  if (!texture.has("0")) {
-    const width = SHEET.frameWidth * share;
-    const height = SHEET.frameHeight * share;
-    for (let i = 0; i < SHEET.frames; i++)
-      texture.add(i, 0, (i % SHEET.columns) * width, Math.floor(i / SHEET.columns) * height, width, height);
-  }
+  const setupUniforms = (set: (name: string, value: unknown) => void): void => {
+    if (!shown.now) return;
+    set("uSheet", 0);
+    set("uCell", [1 / SHEET.columns, 1 / ROWS]);
+    set("uFrame", cellOf(shown.now.frame));
+    set("uNext", cellOf(shown.now.next));
+    set("uMix", shown.now.mix);
+  };
   return scene.add
-    .image(at.x, at.y, key, 0)
-    .setOrigin(at.originX, at.originY)
-    .setScale(at.scale)
-    .setRotation(at.rotation)
-    .setFlipX(at.flip);
+    .shader(
+      { name: "PowerClip", fragmentSource: MIX, setupUniforms },
+      at.x,
+      at.y,
+      SHEET.frameWidth * share,
+      SHEET.frameHeight * share,
+      [key],
+    )
+    .setOrigin(HIT.x / SHEET.frameWidth, HIT.y / SHEET.frameHeight)
+    .setScale(at.flip ? -at.scale : at.scale, at.scale)
+    .setRotation(at.rotation);
 }

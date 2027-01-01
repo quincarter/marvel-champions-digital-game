@@ -1,10 +1,15 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CARDS_BY_ID } from "../content/pool.js";
 import { POWER_ART } from "../art/power-art.js";
 import {
   CHARACTERS,
   clipsOf,
-  frameAt,
+  dashLeft,
+  FRAME_TIMES,
+  MARKS_SHARE,
+  framesAt,
   placeClip,
   POWER_AFTER_MS,
   POWER_LEAD_MS,
@@ -42,6 +47,21 @@ describe("the clip of a power", () => {
       expect(POWER_ART.has(clip), clip).toBe(true);
   });
 
+  it("is cut up the way its sheet was made", () => {
+    const folder = fileURLToPath(new URL("../../../../art/powers/", import.meta.url));
+    if (!existsSync(folder)) return;
+    const rows = Math.ceil(FRAME_TIMES.length / SHEET.columns);
+    for (const name of readdirSync(folder).filter((each) => each.endsWith(".webp"))) {
+      const share = name.endsWith("-marks.webp") ? MARKS_SHARE : 1;
+      const file = readFileSync(folder + name);
+      // A WebP with transparency keeps its size less one, in three bytes each, in its first chunk.
+      expect([file.readUIntLE(24, 3) + 1, file.readUIntLE(27, 3) + 1], name).toEqual([
+        SHEET.columns * SHEET.frameWidth * share,
+        rows * SHEET.frameHeight * share,
+      ]);
+    }
+  });
+
   it("is the hero's for their attack and events, or a card's own", () => {
     expect(powerClip(source({}), "damage")).toBe("thor");
     expect(powerClip(source({ role: "event", cardId: "01088", signature: false }), "damage")).toBe("thor");
@@ -66,11 +86,26 @@ describe("the clip of a power", () => {
     expect(clipsOf(["mod:hero"])).toEqual([]);
   });
 
-  it("follows the clock, so a slow table skips frames and ends on time", () => {
-    expect(frameAt(-POWER_LEAD_MS)).toBe(0);
-    expect(frameAt(0)).toBe(Math.floor((POWER_LEAD_MS * SHEET.fps) / 1000));
-    expect(frameAt(-POWER_LEAD_MS - 1)).toBeNull();
-    expect(frameAt(POWER_AFTER_MS + 1)).toBeNull();
+  it("moves with every draw of the screen, however often that is, and ends on time", () => {
+    for (const hz of [18, 60, 120, 180]) {
+      const shown: number[] = [];
+      for (let t = -POWER_LEAD_MS; t <= POWER_AFTER_MS; t += 1000 / hz) {
+        const { frame, next, mix } = framesAt(t)!;
+        expect(next - frame).toBeLessThanOrEqual(1);
+        shown.push(frame + mix * (next - frame));
+      }
+      const moving = shown.filter((at) => at < FRAME_TIMES.length - 1);
+      expect(
+        moving.every((at, i) => i === 0 || at > moving[i - 1]!),
+        `${hz} Hz`,
+      ).toBe(true);
+    }
+    expect(framesAt(-POWER_LEAD_MS - 1)).toBeNull();
+    expect(framesAt(POWER_AFTER_MS + 1)).toBeNull();
+  });
+
+  it("fits a sheet no side of which passes 4096, the most some phones can draw", () => {
+    expect(Math.ceil(FRAME_TIMES.length / SHEET.columns) * SHEET.frameHeight).toBeLessThanOrEqual(4096);
   });
 });
 
@@ -96,6 +131,27 @@ describe("where a clip lies", () => {
     expect(figure(placed).y).toBeCloseTo(from.y, 0);
   });
 
+  it.each([
+    ["a minion across the table", "iron-man", { x: 130, y: 700 }, { x: 800, y: 100, width: 90, height: 130 }],
+    [
+      "a villain's side on an ultrawide table",
+      "iron-man",
+      { x: 200, y: 700 },
+      { x: 2960, y: 0, width: 480, height: 1440 },
+    ],
+    ["what comes down from above", "thor", { x: 460, y: 700 }, target],
+  ])("dashes out of the card at its start, to strike in time: %s", (_, clip, from, far) => {
+    const placed = placeClip(clip, from, far, 900);
+    const stands = figure(placed);
+    const at = (t: number) => ({
+      x: stands.x + placed.dash.x * dashLeft(t),
+      y: stands.y + placed.dash.y * dashLeft(t),
+    });
+    expect(at(-POWER_LEAD_MS).x).toBeCloseTo(from.x, 0);
+    expect(at(-POWER_LEAD_MS).y).toBeCloseTo(from.y, 0);
+    expect(at(-100)).toEqual(stands);
+  });
+
   it("leaves its marks upright on the target", () => {
     expect(placeClip("iron-man", { x: 790, y: 320 }, target, 900).marks).toMatchObject({
       ...middle,
@@ -108,8 +164,10 @@ describe("where a clip lies", () => {
     expect(placeClip("thor", { x: 460, y: 700 }, target, 900).power.rotation).toBe(0);
   });
 
-  it("does not grow past the table over a villain who fills a side", () => {
+  it("keeps near the size it has for a card over a villain who fills a side", () => {
     const side = { x: 900, y: 0, width: 600, height: 900 };
-    expect(placeClip("iron-man", { x: 100, y: 800 }, side, 900).power.scale * SHEET.frameHeight).toBeLessThan(1040);
+    const { power, marks } = placeClip("iron-man", { x: 100, y: 800 }, side, 900);
+    expect(power.scale * SHEET.frameHeight).toBeLessThan(1250);
+    expect(marks.scale * MARKS_SHARE * SHEET.frameHeight).toBeLessThan(1040);
   });
 });

@@ -17,7 +17,13 @@ const filled = vi.hoisted(() => [] as { x: number; y: number }[]);
 vi.mock("phaser", () => ({
   default: { Input: { Events: { POINTER_DOWN: "pointerdown" } }, Math: { Vector2: class {} } },
 }));
-vi.mock("./power.js", () => ({ playPower: () => null, readyPowers: () => undefined, releasePowers: () => undefined }));
+const powers = vi.hoisted(() => ({
+  powerReady: vi.fn(() => false),
+  playPower: vi.fn((): object | null => null),
+  readyPowers: vi.fn(),
+  releasePowers: vi.fn(),
+}));
+vi.mock("./power.js", () => powers);
 vi.mock("../../../ui/rex.js", () => ({ setMask: () => undefined }));
 vi.mock("../../../session.js", () => ({ appSession: () => ({ settings: session }) }));
 // Read off whole games (`loose-campaign-motion.test.ts`); these tables are too little of one.
@@ -641,6 +647,82 @@ describe("a second deck's card in flight", () => {
       const { motion, card } = away();
       cut(motion);
       expect(card.visible).toBe(true);
+    });
+
+    const hawkeye = {
+      ...game,
+      instances: { ...game.instances, ally: { ...game.instances["ally" as InstanceId], cardId: "01066" } },
+      cardPool: { ...game.cardPool, "01066": { type: "ally" } },
+    } as unknown as GameState;
+
+    const spidey = {
+      ...game,
+      instances: {
+        ...hawkeye.instances,
+        hero: { instanceId: "hero", cardId: "01001a", controllerId: "p1" },
+        kick: { instanceId: "kick", cardId: "01005", ownerId: "p1" },
+        webs: { instanceId: "webs", cardId: "01009", controllerId: "p1" },
+      },
+      cardPool: {
+        ...hawkeye.cardPool,
+        "01001a": { type: "hero" },
+        "01005": { type: "event" },
+        "01009": { type: "upgrade", aspect: "hero:01001a" },
+      },
+    } as unknown as GameState;
+    const hit = { type: "damageDealt", targetInstanceId: "minion", amount: 2 };
+    const kick = [
+      { type: "cardPlayed", playerId: "p1", instanceId: "kick" },
+      { ...hit, sourceInstanceId: "kick" },
+    ] as unknown as GameEvent[];
+    const webs = [
+      { type: "abilityResolved", instanceId: "webs" },
+      { ...hit, sourceInstanceId: "webs" },
+    ] as unknown as GameEvent[];
+    it.each([
+      ["an ally", events, 450],
+      ["a played event", kick, 590],
+      ["an upgrade", webs, 590],
+    ])("keeps %s by its place while its power strikes, and not with no power to send", (_, list, home) => {
+      for (const sheet of ["ready", "late", "none"]) {
+        powers.powerReady.mockReturnValue(sheet === "ready");
+        powers.playPower.mockReturnValue(sheet === "ready" ? { quads: [], place: () => undefined } : null);
+        const { clock, motion, made } = table();
+        const frame = attacking(art());
+        motion.land(list, spidey, { frame, model: before, game: spidey });
+        motion.render(frame);
+        // One that arrives midway leaves the flight as it began.
+        if (sheet === "late") powers.powerReady.mockReturnValue(true);
+        const strike = motion.lastPlan!.acts.find((act) => act.kind === "lunge" || act.kind === "throw")!;
+        play(clock, motion, strike.start + 20);
+        // The table redrawn on the way: only what it draws now counts.
+        made.length = 0;
+        motion.render(frame);
+        play(clock, motion, strike.hit);
+        // The target is 300 or more to the left of each.
+        const reached = made.some((each) => each.state.x > 140 && each.state.x < 300 && each.state.depth !== 998);
+        const near = made.some((each) => Math.abs(each.state.x - home) < 60);
+        expect([reached, near], sheet).toEqual(sheet === "ready" ? [false, true] : [true, false]);
+        motion.finish();
+      }
+      powers.powerReady.mockReturnValue(false);
+      powers.playPower.mockReturnValue(null);
+    });
+
+    it("sends its power from where the card is when it sets out", () => {
+      powers.playPower.mockClear();
+      const { motion } = table();
+      const out = { x: 40, y: 500, width: 100, height: 140 };
+      const frame = {
+        ...attacking(art()),
+        characterCards: new Map([["ally", { mode: "shown", rest: inPlay, out }]]),
+      } as unknown as BoardFrame;
+      motion.land(events, hawkeye, { frame, model: before, game: hawkeye });
+      motion.render(frame);
+      expect(powers.playPower).toHaveBeenCalledWith(expect.anything(), "hawkeye", { x: 90, y: 570 }, deckBox);
+      // Still loading as it began: not tried again halfway through.
+      motion.render(frame);
+      expect(powers.playPower).toHaveBeenCalledTimes(1);
     });
 
     it("is never taken off with less motion", () => {

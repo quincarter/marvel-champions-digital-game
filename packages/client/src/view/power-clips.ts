@@ -10,14 +10,25 @@ import type { MotionRole, MotionTone } from "./loose-motion.js";
 export type PowerClip = string;
 
 /** Every sheet is laid out the same way, so a clip needs no data of its own beside its picture. */
-export const SHEET = { frameWidth: 660, frameHeight: 438, columns: 6, frames: 40, fps: 24 } as const;
+export const SHEET = { frameWidth: 660, frameHeight: 438, columns: 6 } as const;
 /** The marks are soft enough to be kept at half the size. */
 export const MARKS_SHARE = 0.5;
 /** How long before the hit the first frame is. */
 export const POWER_LEAD_MS = 560;
-export const POWER_AFTER_MS = (SHEET.frames * 1000) / SHEET.fps - POWER_LEAD_MS;
+export const POWER_AFTER_MS = 1100;
+/** How many frames a second a sheet holds until each moment: most of them around the strike, where things move fast. */
+const PACE = [
+  { until: -200, fps: 30 },
+  { until: 260, fps: 60 },
+  { until: POWER_AFTER_MS, fps: 17 },
+] as const;
+/** When each frame is, in ms from the hit. */
+export const FRAME_TIMES: readonly number[] = PACE.reduce<number[]>((times, { until, fps }) => {
+  for (let t = (times.at(-1) ?? -POWER_LEAD_MS - 1000 / fps) + 1000 / fps; t < until; t += 1000 / fps) times.push(t);
+  return times;
+}, []);
 /** In a frame's own pixels: the middle of what is hit, how tall that is, and where the figure stands. */
-const HIT = { x: 456.6, y: 130.8, height: 174 } as const;
+export const HIT = { x: 456.6, y: 130.8, height: 174 } as const;
 const FIGURE = { x: 120, y: 250 } as const;
 
 export interface Point {
@@ -118,18 +129,23 @@ export function clipsOf(cardIds: readonly string[]): readonly PowerClip[] {
   return [...new Set(clips)];
 }
 
-/** The frame showing `t` ms from the hit, read from the clock so a slow table skips frames; null outside the clip. */
-export function frameAt(t: number): number | null {
-  const frame = Math.floor(((t + POWER_LEAD_MS) * SHEET.fps) / 1000);
-  return frame < 0 || frame >= SHEET.frames ? null : frame;
+/**
+ * What shows `t` ms from the hit: two frames next to each other and how far it is from the first to the second, so the
+ * clip moves as often as the screen draws, 180 times a second where it can. Null outside the clip.
+ */
+export function framesAt(t: number): { readonly frame: number; readonly next: number; readonly mix: number } | null {
+  if (t < -POWER_LEAD_MS || t > POWER_AFTER_MS) return null;
+  const after = FRAME_TIMES.findIndex((at) => at > t);
+  const frame = (after < 0 ? FRAME_TIMES.length : after) - 1;
+  const next = Math.min(frame + 1, FRAME_TIMES.length - 1);
+  const gap = FRAME_TIMES[next]! - FRAME_TIMES[frame]!;
+  return { frame, next, mix: gap > 0 ? (t - FRAME_TIMES[frame]!) / gap : 0 };
 }
 
 export interface ClipPlace {
-  /** Where the frame's hit point goes, and that point as a share of the frame. */
+  /** Where the frame's hit point goes. */
   readonly x: number;
   readonly y: number;
-  readonly originX: number;
-  readonly originY: number;
   readonly scale: number;
   /** In radians, clockwise. */
   readonly rotation: number;
@@ -138,37 +154,47 @@ export interface ClipPlace {
 }
 
 const MOST_TURN = Math.PI / 3;
+const MOST_HIT = 0.36;
+const DASH_MS = 400;
 const REACH = Math.hypot(HIT.x - FIGURE.x, HIT.y - FIGURE.y);
 const DRAWN_TURN = Math.atan2(HIT.y - FIGURE.y, HIT.x - FIGURE.x);
 const clamp = (value: number, least: number, most: number): number => Math.max(least, Math.min(most, value));
 
 /**
  * Lays a clip so its figure stands at the card it comes from and it lands on the middle of what it hits. It is turned
- * and sized for that only as far as it still looks right, and what it hits wins. `marks` are left upright on the target.
+ * and sized for that only as far as it still looks right, and what it hits wins: across a wide table the figure stands
+ * short of its card, `dash` being the way back to it. `marks` are left upright on the target.
  */
 export function placeClip(
   clip: PowerClip,
   from: Point,
   target: Rect,
   tableHeight: number,
-): { readonly power: ClipPlace; readonly marks: ClipPlace } {
+): { readonly power: ClipPlace; readonly marks: ClipPlace; readonly dash: Point } {
   const x = target.x + target.width / 2;
   const y = target.y + target.height / 2;
   const flip = from.x > x;
-  const share = HIT.x / SHEET.frameWidth;
-  const at = { x, y, originX: flip ? 1 - share : share, originY: HIT.y / SHEET.frameHeight, flip };
-  const full = target.height / HIT.height;
-  const most = (tableHeight * 1.15) / SHEET.frameHeight;
-  const reach = Math.hypot(x - from.x, y - from.y) / REACH;
+  const at = { x, y, flip };
+  // A villain can fill a side of the table: what hits them is still the size it would be for a card.
+  const full = Math.min(target.height, tableHeight * MOST_HIT) / HIT.height;
+  const scale = clamp(Math.hypot(x - from.x, y - from.y) / REACH, full * 0.7, full * 1.5);
   const turn = FROM_ABOVE.has(clip)
     ? 0
     : clamp(Math.atan2(y - from.y, Math.abs(x - from.x)) - DRAWN_TURN, -MOST_TURN, MOST_TURN);
-  return {
-    power: {
-      ...at,
-      scale: Math.min(most, clamp(reach, full * 0.7, full * 1.25)),
-      rotation: flip ? -turn : turn,
-    },
-    marks: { ...at, scale: full / MARKS_SHARE, rotation: 0 },
+  const stands = {
+    x: x - Math.cos(DRAWN_TURN + turn) * REACH * scale * (flip ? -1 : 1),
+    y: y - Math.sin(DRAWN_TURN + turn) * REACH * scale,
   };
+  return {
+    power: { ...at, scale, rotation: flip ? -turn : turn },
+    marks: { ...at, scale: full / MARKS_SHARE, rotation: 0 },
+    // A storm covers the table: moved, its edge would show.
+    dash: clip === "storm" ? { x: 0, y: 0 } : { x: from.x - stands.x, y: from.y - stands.y },
+  };
+}
+
+/** How much of its `dash` the figure still has to go, `t` ms from the hit: it is in place before it strikes. */
+export function dashLeft(t: number): number {
+  const done = clamp((t + POWER_LEAD_MS) / DASH_MS, 0, 1);
+  return (1 - done) ** 2;
 }
