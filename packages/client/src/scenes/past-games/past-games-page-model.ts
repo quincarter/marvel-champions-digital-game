@@ -14,6 +14,7 @@ import {
   PAST_GAME_FILTERS,
   pastGameCounts,
   pastGameRowsOf,
+  type AssignedDeckNames,
   pastGamesSidePanel,
   type PastGameAction,
   type PastGameFilter,
@@ -65,6 +66,8 @@ export interface PastGamesPageInput {
   readonly removal?: PastGamesRemoval | null;
   /** The game ids the campaign logs hold, or null while unread (`removableRowsOf`). */
   readonly folded?: ReadonlySet<string> | null;
+  /** The decks games were moved to (#1827), so a row names its deck and a search for it finds the game. */
+  readonly assignedDeck?: AssignedDeckNames | undefined;
 }
 
 export interface PastGamesPageBuild {
@@ -111,8 +114,12 @@ export function buildPastGamesPage(input: PastGamesPageInput): PastGamesPageBuil
   const side = pastGamesSidePanel(width);
   const list = saves ?? [];
   const removableCount = removableRowsOf(pastGameRowsOf(list, PAST_GAME_NAMES, "all"), input.folded ?? null).length;
-  const counts = pastGameCounts(list, undefined, { query, names: PAST_GAME_NAMES });
-  const rows = pastGameRowsOf(list, PAST_GAME_NAMES, filter, undefined, query);
+  const counts = pastGameCounts(list, undefined, {
+    query,
+    names: PAST_GAME_NAMES,
+    ...(input.assignedDeck ? { assignedDeck: input.assignedDeck } : {}),
+  });
+  const rows = pastGameRowsOf(list, PAST_GAME_NAMES, filter, undefined, query, input.assignedDeck);
   // The side panel always shows a game: the one picked, else the newest. A phone opens its popup only on a tap.
   let selected = rows.find((row) => row.id === input.selectedId) ?? null;
   if (!selected && side) selected = rows[0] ?? null;

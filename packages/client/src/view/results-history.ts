@@ -71,6 +71,9 @@
  * storage — or saying it no longer resolves — is for whatever reads
  * `decks` here.
  *
+ * **Games moved to a deck** (`platform/deck-assignments.ts`, issue #1827): a seat whose key, or whose loose key when it
+ * has none, is assigned counts in that deck instead.
+ *
  * **A game with N seats credits each *distinct* deck once, not once per
  * seat.** Two seats playing the same deck (if that's even legal) still only
  * add one win/loss/played to that deck's record for that game — the game
@@ -78,7 +81,8 @@
  */
 import type { CorePlayer } from "@mc/cards";
 import type { SessionConfig } from "../engine/host.js";
-import { deckKeyOfId, isMySeatIndex } from "./deck-attribution.js";
+import type { AssignedKeys } from "../platform/deck-assignments.js";
+import { deckKeyOfId, isMySeatIndex, looseKeyOfSeat } from "./deck-attribution.js";
 import {
   isAdjustedSave,
   isCompetitiveSave,
@@ -179,13 +183,18 @@ interface MutableDeckRecord {
 function seatKeysOf(
   meta: SaveMeta,
   isPrecon: (deckId: string) => boolean,
+  assigned: AssignedKeys,
 ): { readonly keys: ReadonlyMap<string, DeckKey>; readonly unattributedSeats: number } {
   const keys = new Map<string, DeckKey>();
   let unattributedSeats = 0;
   for (const [index, seat] of meta.config.players.entries()) {
     // Another player's seat in a room game is their deck's game, as in Statistics.
     if (!isMySeatIndex(meta, index)) continue;
-    const key = keyOfSeat(seat, isPrecon);
+    const own = keyOfSeat(seat, isPrecon);
+    const raw = own ? deckKeyToString(own) : looseKeyOfSeat(meta, index);
+    const moved = raw === null ? undefined : assigned[raw];
+    // Only saved decks are assigned to (`custom:<id>`).
+    const key: DeckKey | null = moved?.startsWith("custom:") ? { kind: "custom", deckId: moved.slice(7) } : own;
     if (key) keys.set(deckKeyToString(key), key);
     else unattributedSeats += 1;
   }
@@ -199,6 +208,7 @@ function seatKeysOf(
 export function resultsHistoryOf(
   saves: readonly SaveMeta[],
   isPrecon: (deckId: string) => boolean = () => false,
+  assigned: AssignedKeys = {},
 ): ResultsHistory {
   // A Try-it lesson is a teaching game, never a record row.
   const played = saves.filter(
@@ -222,7 +232,7 @@ export function resultsHistoryOf(
     scenario.byDifficulty.set(difficulty, foldInto(scenario.byDifficulty.get(difficulty) ?? emptyTally(), meta));
     scenario.combined = foldInto(scenario.combined, meta);
 
-    const { keys, unattributedSeats } = seatKeysOf(meta, isPrecon);
+    const { keys, unattributedSeats } = seatKeysOf(meta, isPrecon, assigned);
     if (unattributedSeats > 0) {
       unattributedGameCount += 1;
       unattributedSeatCount += unattributedSeats;

@@ -2,6 +2,7 @@
  * What Your stats' page model is built from (`view/player-stats-page-model.ts`), gathered from the scene's memory
  * (`player-stats-state.ts`), the saves' fold, the leased pictures and the key and pad glyphs the controls wear.
  */
+import type { StatsRowAction } from "../components/player-stats/mc-stats-list/mc-stats-list.types.js";
 import type { SyncChipInput } from "../components/sync/mc-sync-chip/mc-sync-chip.types.js";
 import type { ControlGlyph } from "@mc/ui";
 import { t, type MessageKey } from "../i18n/translate.js";
@@ -45,8 +46,8 @@ export interface StatsInputEnv {
   readonly looks: StatsLooks;
   /** The strip whose "Show more" popup is open. */
   readonly moreId?: string | null;
-  /** The decks whose rows carry a Showcase button, by deck key. */
-  readonly showcaseDecks?: { readonly has: (deckKey: string) => boolean };
+  /** A deck row's buttons, by deck key. */
+  readonly deckActions?: (deckKey: string) => readonly StatsRowAction[];
   /** Device sync's chip, or null when this device is not synced. */
   readonly sync?: SyncChipInput | null;
 }
@@ -96,7 +97,7 @@ export function statsInputOf(env: StatsInputEnv): StatsPageInput {
     deps: {
       ...env.looks.deps,
       linkGames: !env.overlay,
-      hasShowcase: (deckKey) => !env.overlay && env.showcaseDecks?.has(deckKey) === true,
+      ...(env.deckActions ? { deckActions: env.deckActions } : {}),
       cardName: (cardId, face) => {
         const card = currentCardsById().get(cardId as never);
         // The name table holds whole cards: another face goes by the name printed on it.

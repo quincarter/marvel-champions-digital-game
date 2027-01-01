@@ -4,6 +4,7 @@
  * (`progression/unlocks.ts`) plus `version`; this module reads it as plain JSON so sync doesn't import the content
  * pool.
  */
+import { DECK_ASSIGNMENTS_KEY, mergeDeckAssignments } from "../platform/deck-assignments.js";
 import { UNLOCK_SPLASH_SEEN_KEY, mergeUnlockSplashSeen } from "../platform/unlock-splash-seen.js";
 import { CAMPAIGN_SEATS_KEY, mergeCampaignSeats } from "../live/campaign-seat-memory.js";
 import { mergeSeatBeacons, SEAT_BEACON_KEY } from "../live/seat-beacon.js";
@@ -210,6 +211,7 @@ export const DEFAULT_MERGERS: Readonly<Record<string, (local: unknown, remote: u
   [`ls:${UNLOCK_SPLASH_SEEN_KEY}`]: mergeUnlockSplashSeen,
   [`ls:${SEAT_BEACON_KEY}`]: mergeSeatBeacons,
   [`ls:${CAMPAIGN_SEATS_KEY}`]: mergeCampaignSeats,
+  [`ls:${DECK_ASSIGNMENTS_KEY}`]: mergeDeckAssignments,
   [`ls:${RETAINED_PROGRESS_PREFIX}${PREFIX_MARK}`]: mergeRetainedRow,
 };
 

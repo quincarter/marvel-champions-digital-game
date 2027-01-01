@@ -46,7 +46,12 @@ const stats = (over: Partial<PlayerStats> = {}): PlayerStats =>
     ...over,
   }) as unknown as PlayerStats;
 
-function setup(data: PlayerStatsData = {}, stops: string[] = [], decks?: () => Promise<StatsDecks>) {
+function setup(
+  data: PlayerStatsData = {},
+  stops: string[] = [],
+  decks?: () => Promise<StatsDecks>,
+  moves: { assign?: () => boolean; unassign?: () => boolean } = {},
+) {
   const store = new PlayerStatsStore(new PlayerStatsState(data));
   const changed = vi.spyOn(store, "changed");
   const leave = vi.fn();
@@ -77,6 +82,7 @@ function setup(data: PlayerStatsData = {}, stops: string[] = [], decks?: () => P
     page: () => page,
     close,
     ...(decks ? { decks } : {}),
+    ...moves,
   });
   return {
     flow,
@@ -537,5 +543,46 @@ describe("PlayerStatsFlow: a deck's Showcase", () => {
     await flush();
     s.flow.heard({ type: "showcase", deckKey: "custom:d1" });
     expect(s.leave).not.toHaveBeenCalled();
+  });
+});
+
+describe("moving games to a deck (#1827)", () => {
+  const saved = [{ id: "d1", name: "Tempo", identityCardId: "01001a", aspects: [] }];
+  const decks = Object.assign(new Map(saved.map((d) => [`custom:${d.id}`, d])), { saved }) as unknown as StatsDecks;
+  const loose = { id: "loose:01001a:", name: "Loose", identityCardId: "01001a", aspects: [], allGames: 2 };
+
+  async function asked() {
+    const assign = vi.fn(() => true);
+    const unassign = vi.fn(() => true);
+    const t = setup({}, [], async () => decks, { assign, unassign });
+    const loading = t.flow.load();
+    t.reads[0]!.resolve(stats({ decks: [{ ...loose, assigned: [] }] as never }));
+    await loading;
+    return { ...t, assign, unassign };
+  }
+
+  it("asks first, then moves the games and reads them again; Back steps out without moving", async () => {
+    const t = await asked();
+    t.flow.heard({ type: "assign", deckKey: loose.id });
+    expect(t.flow.moreOpen()).toBe(true);
+    t.flow.heard({ type: "assign-pick", deckKey: "custom:d1" });
+    t.flow.back();
+    t.flow.back();
+    expect(t.flow.moreOpen()).toBe(false);
+    expect(t.leave).not.toHaveBeenCalled();
+    expect(t.assign).not.toHaveBeenCalled();
+    t.flow.heard({ type: "assign", deckKey: loose.id });
+    t.flow.heard({ type: "assign-pick", deckKey: "custom:d1" });
+    t.flow.heard({ type: "assign-confirm" });
+    expect(t.assign).toHaveBeenCalledWith(loose.id, "custom:d1");
+    expect(t.reads).toHaveLength(2);
+    expect(t.flow.moreOpen()).toBe(false);
+  });
+
+  it("undo moves them back and reads them again", async () => {
+    const t = await asked();
+    t.flow.heard({ type: "unassign", deckKey: loose.id });
+    expect(t.unassign).toHaveBeenCalledWith(loose.id);
+    expect(t.reads).toHaveLength(2);
   });
 });

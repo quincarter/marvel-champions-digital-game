@@ -15,7 +15,8 @@ import type { CorePlayer } from "@mc/cards";
 import { isCompetitiveSave, type SaveMeta } from "../engine/game-storage.js";
 import type { SeatSummary } from "../engine/game-summary.js";
 import { mergeRoomGames } from "../progression/room-seats.js";
-import { deckKeyOfId, isMySeatIndex } from "./deck-attribution.js";
+import type { AssignedKeys } from "../platform/deck-assignments.js";
+import { deckKeyOfId, isMySeatIndex, looseKeyOfSeat } from "./deck-attribution.js";
 import type { StatsNames } from "./player-stats-model.js";
 import { deckKeyToString } from "./results-history.js";
 
@@ -197,7 +198,12 @@ function togetherOf(pairs: TogetherDecks, names: StatsNames): Record<string, Rec
 }
 
 /** Every hero's and every deck's games, from the saved games' rows. */
-export function deckInsightsOf(saves: readonly SaveMeta[], names: StatsNames): DeckInsights {
+export function deckInsightsOf(
+  saves: readonly SaveMeta[],
+  names: StatsNames,
+  /** Games moved to another deck's record (`platform/deck-assignments.ts`). */
+  assigned: AssignedKeys = {},
+): DeckInsights {
   const heroes: Record<string, Mutable> = {};
   const decks: Record<string, Mutable> = {};
   const villains: Record<
@@ -233,14 +239,18 @@ export function deckInsightsOf(saves: readonly SaveMeta[], names: StatsNames): D
           ? (names.forSave?.(meta) ?? names).starterDeck(player.starterDeckId)?.identityCardId
           : player.identityCardId);
       if (identity) addGame((heroes[identity] ??= blank()), won, lossReason, seat);
-      const key = deckKeyOfPlayer(player, names.forSave?.(meta) ?? names);
+      const own = deckKeyOfPlayer(player, names.forSave?.(meta) ?? names);
+      // Games with no deck keep their loose key, which the Showcase built from them reads (#1827).
+      const raw = own ?? looseKeyOfSeat(meta, index);
+      const key = (raw === null ? undefined : assigned[raw]) ?? raw;
       if (key) addGame((decks[key] ??= blank()), won, lossReason, seat);
       if (!seat) return;
       const against = (villains[villain] ??= { wins: 0, losses: 0, inWins: {}, inLosses: {} });
       if (won) against.wins++;
       else against.losses++;
       for (const id of seat.deck) bump(won ? against.inWins : against.inLosses, id);
-      const deckKey = key ?? `game:${meta.id}:${index}`;
+      // A loose key is not one deck: its games never count as a single deck's for "often played with".
+      const deckKey = key && !key.startsWith("loose:") ? key : `game:${meta.id}:${index}`;
       const games = deckGames.get(deckKey) ?? [];
       games.push(new Set(seat.deck));
       deckGames.set(deckKey, games);
