@@ -87,9 +87,12 @@ export function preconProductOf(
   const printed = PRINTED.exec(deck.name);
   const bare = (name: string): string => name.replace(/ \([^()]*\)$/, "").toLowerCase();
   let title: string | null = null;
-  if (printed && identityName !== null && bare(printed[1]!) === bare(identityName))
-    title = productTitle("", printed[3]!, lang) ?? ` — ${printed[3]!}`;
-  else if (!printed && SLASHED.test(deck.name)) title = t("deckTitle.starter", { hero: "" }, lang);
+  if (printed) {
+    // A known product follows the hero however the title spells the name (SP//dr, whose identity is "SP//dr Suit").
+    title = productTitle("", printed[3]!, lang);
+    if (title === null && identityName !== null && bare(printed[1]!) === bare(identityName))
+      title = ` — ${printed[3]!}`;
+  } else if (SLASHED.test(deck.name)) title = t("deckTitle.starter", { hero: "" }, lang);
   return title === null ? null : title.slice(title.indexOf("—") + 1).trim();
 }
 

@@ -19,6 +19,7 @@ const GAMORA = "19020";
 const ANGELA = "18011";
 const LEADING_BLOW = "19017";
 const WE_ARE_GROOT = "16006";
+const DIGGING_DEEP = "40060";
 
 async function heroGame(starterDeckId: string): Promise<GameState> {
   const store = new SessionStore(new LocalEngineHost());
@@ -28,7 +29,7 @@ async function heroGame(starterDeckId: string): Promise<GameState> {
 }
 
 /** Plays `command`, takes the offered `accept` abilities, and answers every other choice with its fewest picks. */
-function played(start: GameState, command: Command, accept = "nothing") {
+function played(start: GameState, command: Command, ...accept: string[]) {
   let state = start;
   let log = emptyLog();
   const events: GameEvent[] = [];
@@ -42,7 +43,7 @@ function played(start: GameState, command: Command, accept = "nothing") {
   step(command);
   for (let guard = 0; guard < 40 && state.pendingChoice && !state.outcome; guard++) {
     const choice = state.pendingChoice;
-    const wanted = choice.options.find((option) => option.optionId.includes(accept));
+    const wanted = choice.options.find((option) => accept.some((ability) => option.optionId.includes(ability)));
     step({
       type: "resolveChoice",
       playerId: choice.playerId,
@@ -145,6 +146,19 @@ describe("2.2: a card discarded from the deck and then added to hand", () => {
     const game = played(state, thwart(state, id), `${GAMORA}.gamora-response`);
     expect(seatOf(game.state).hand).toContain(second);
     expect(game.en.filter((line) => line.includes("We Are Groot") && line.includes("hand"))).toHaveLength(1);
+  });
+
+  test("is told for a card that returns itself, a command after its discard (Digging Deep)", () => {
+    const { state, id, second } = gamora(2);
+    const only = {
+      ...printedAs(state, second, DIGGING_DEEP),
+      players: state.players.map((player) => ({ ...player, deck: [second] })),
+    };
+    const game = played(only, thwart(only, id), `${GAMORA}.gamora-response`, DIGGING_DEEP);
+    expect(seatOf(game.state).hand).toContain(second);
+    expect(game.en.filter((line) => /Digging Deep.* to your hand/.test(line))).toEqual([
+      "Digging Deep goes from your deck to your hand.",
+    ]);
   });
 
   test("a draw never names its card, not even one just discarded from that deck", () => {

@@ -37,6 +37,8 @@ describe("the seated deck's name (#1827)", () => {
   it("is the starter deck of a hero whose precon is titled by aspect, and a pack's own wording whole", () => {
     const domino = preconDecks().find((deck) => deck.name.startsWith("Domino / "))!;
     expect(named(pendingDeckOption(domino, POOL_CARDS))).toEqual(["Starter deck", "Starter deck"]);
+    const spdr = preconDecks().find((deck) => deck.name.startsWith("SP//dr"))!;
+    expect(named(pendingDeckOption(spdr, POOL_CARDS))[0]).toBe("Hero Pack starter deck");
     const worded = pendingDeckOption({ ...precon, name: "Web Warriors — Aggro" } as typeof precon, POOL_CARDS);
     expect(named(worded)[0]).toBe("Web Warriors — Aggro");
     useSpanish();

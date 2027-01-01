@@ -3508,7 +3508,8 @@ function withoutCounterClause(label: string, instanceId: InstanceId, burst: Burs
 }
 
 /**
- * Whether the ability resolving at this point of the burst discarded this card from its deck before the move to hand.
+ * Whether the ability resolving at this point of the burst discarded this card from its deck before the move to hand, or
+ * is the card's own answer to being discarded (Digging Deep), whose discard was told in an earlier command.
  * A draw is never one (`cardDrawn` follows its move): what was drawn stays the player's own.
  */
 function justMilled(burst: Burst | undefined, instanceId: InstanceId): boolean {
@@ -3517,7 +3518,8 @@ function justMilled(burst: Burst | undefined, instanceId: InstanceId): boolean {
   if (next?.type === "cardDrawn" && next.instanceId === instanceId) return false;
   for (let i = burst.at - 1; i >= 0; i--) {
     const earlier = burst.events[i]!;
-    if (earlier.type === "choiceRequested" || earlier.type === "abilityResolved") return false;
+    if (earlier.type === "abilityResolved") return earlier.instanceId === instanceId;
+    if (earlier.type === "choiceRequested") return false;
     if (earlier.type === "cardMoved" && earlier.instanceId === instanceId && earlier.to.kind === "discard")
       return earlier.from.kind === "deck";
   }

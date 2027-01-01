@@ -93,7 +93,6 @@ export function eventRefs(event: GameEvent): readonly InstanceId[] {
     case "cardDrawn":
     case "cardDiscardedFromHand":
     case "cardExhausted":
-    case "cardReadied":
     case "cardDiscardedFromPlay":
     case "characterDefeated":
     case "schemeDefeated":
@@ -110,6 +109,10 @@ export function eventRefs(event: GameEvent): readonly InstanceId[] {
     case "hitPointsSet":
     case "revealCancelled":
       return [event.instanceId];
+    case "cardReadied":
+      return event.sourceInstanceId && event.sourceInstanceId !== event.instanceId
+        ? [event.instanceId, event.sourceInstanceId]
+        : [event.instanceId];
     case "cardPlayed":
     // The attempt's `cardPlayed` stays in the card's history, followed by why it was not played (#1235).
     case "playCostNotPaid":
