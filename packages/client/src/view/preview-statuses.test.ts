@@ -4,6 +4,8 @@
  */
 import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 import type {
+  AbilityCost,
+  ChoicePrompt,
   AbilityDefinition,
   CardInstance,
   EngineDeps,
@@ -18,6 +20,8 @@ import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { SessionStore } from "../store/session-store.js";
 import { beatsFrom } from "./beats.js";
 import { pipLabel, statusPips } from "./board-model.js";
+import { promptTitleOf } from "./choice-source.js";
+import { describeCost } from "./cost-choice-model.js";
 import { hoverStateLines } from "./card-hover.js";
 import { manualAdjustModel, previewStatusesOf } from "./manual-adjust-model.js";
 import { previewEntries, rulesGlossaryOf } from "./rules-reference.js";
@@ -180,5 +184,46 @@ describe("rules reference", () => {
       "Debilitado",
       "Potenciado",
     ]);
+  });
+});
+
+describe("status names where a cost or a division says them", () => {
+  test("are worded in the app's language, never as the engine's names", () => {
+    useSpanish();
+    for (const [status, noun, word] of [
+      ["weakened", "debilitamiento", "Debilitado"],
+      ["empowered", "potenciación", "Potenciado"],
+    ] as const) {
+      const divide = { kind: "divide", what: status, amount: 2 } as unknown as ChoicePrompt;
+      expect(promptTitleOf(divide, POOL_DEPS)).toBe(`Reparte 2 cartas de ${noun}`);
+      expect(describeCost({ discardStatus: { status } } as unknown as AbilityCost)).toBe(`quita ${word}`);
+    }
+  });
+});
+
+describe("manual adjust, reading the cards", () => {
+  /** A card of the pool that no instance of this game is, and deps in which its ability divides Weakened cards. */
+  const outsider = (): { readonly card: CardInstance["cardId"]; readonly deps: EngineDeps } => {
+    const inGame = new Set<string>(Object.values(game.instances).map((instance) => instance.cardId));
+    for (const card of Object.values(game.cardPool)) {
+      const id =
+        "abilities" in card ? (card as unknown as { abilities?: { id: string }[] }).abilities?.[0]?.id : undefined;
+      if (inGame.has(card.id) || !id || !(id in POOL_DEPS.abilities)) continue;
+      const divides = {
+        ...POOL_DEPS.abilities[id as keyof typeof POOL_DEPS.abilities]!,
+        effect: { kind: "divide", what: "weakened" },
+      } as unknown as AbilityDefinition;
+      return { card: card.id, deps: { abilities: { ...POOL_DEPS.abilities, [id]: divides } } };
+    }
+    throw new Error("no card outside the game");
+  };
+
+  test("a card added later that divides one is read, not answered from before it joined", () => {
+    const { card, deps } = outsider();
+    expect([...previewStatusesOf(game, deps)]).toEqual([]);
+    const first = Object.values(game.instances)[0]!;
+    const added = { ...first, instanceId: "added" as InstanceId, cardId: card };
+    const joined = { ...game, instances: { ...game.instances, [added.instanceId]: added } };
+    expect([...previewStatusesOf(joined, deps)]).toEqual(["weakened"]);
   });
 });

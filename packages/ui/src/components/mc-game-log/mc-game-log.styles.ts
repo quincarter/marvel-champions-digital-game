@@ -190,6 +190,17 @@ export const McGameLogStyles = css`
   .tag[data-spent][data-status="tough"] {
     background: color-mix(in srgb, var(--mc-fill-tough) 45%, transparent);
   }
+  .tag[data-spent][data-status="weakened"] {
+    color: #fff;
+    background: color-mix(in srgb, var(--mc-fill-weakened) 55%, transparent);
+    box-shadow: none;
+    outline: none;
+  }
+  .tag[data-spent][data-status="empowered"] {
+    background: color-mix(in srgb, var(--mc-fill-empowered) 60%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mc-fill-weakened) 45%, transparent);
+    outline: none;
+  }
   .tag[data-spent]::after {
     content: "";
     position: absolute;

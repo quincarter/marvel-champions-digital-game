@@ -5,6 +5,7 @@
 
 import { ownArt } from "./card-lift.js";
 import { shownName } from "../../view/shown-name.js";
+import { pipSpans } from "../../view/status-pips.js";
 import { shownCounterName } from "../../view/grid-space-name.js";
 import { t, tPlural } from "../../i18n/translate.js";
 import { statusWord } from "../../view/choice-tile-notes.js";
@@ -2447,23 +2448,27 @@ function drawLiveSeat(
     }
   }
   const textLeft = cursor;
-  for (const { status: name, count } of seat.statuses) {
+  // Weakened and Empowered carry their change ("▼1", "▲1"), as every other pip of theirs does (`pipLabel`).
+  const letters = seat.statuses.map(({ status: name, count }) =>
+    statusTrim[name] ? pipLabel({ status: name, count }) : name.charAt(0).toUpperCase(),
+  );
+  const spans = pipSpans(letters, 4);
+  seat.statuses.forEach(({ status: name }, index) => {
+    const { width } = spans[index]!;
     const pip = scene.add.graphics();
-    paintStatusBox(pip, { x: cursor, y: lineY, width: 16, height: 16 }, name, {
+    paintStatusBox(pip, { x: cursor, y: lineY, width, height: 16 }, name, {
       edge: surface.inkOnHue.hex,
       width: 2,
       alpha: dim,
     });
-    // Weakened and Empowered carry their change ("▼1", "▲1"), as every other pip of theirs does (`pipLabel`).
-    const letter = statusTrim[name] ? pipLabel({ status: name, count }) : name.charAt(0).toUpperCase();
     scene.add
-      .text(cursor + 8, lineY + 8, letter, {
+      .text(cursor + width / 2, lineY + 8, letters[index]!, {
         ...textStyle(typeRole.statSmall, statusInk[name], dim),
         fontSize: "11px",
       })
       .setOrigin(0.5);
-    cursor += 20;
-  }
+    cursor += width + 4;
+  });
   // A faceup top card (Magik's) is public: other seats read it to plan around her upgrades and spells.
   const notes = [
     ...attached,

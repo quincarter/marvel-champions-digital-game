@@ -68,17 +68,11 @@ export interface AdjustModel {
 
 const STATUSES: readonly AdjustableStatus[] = STATUS_NAMES;
 
-const usingDeps = new WeakMap<object, WeakMap<object, ReadonlySet<AdjustableStatus>>>();
+/** What each card's abilities can give, per registry: by card, so a card that joins the game later is read too. */
+const givenByCard = new WeakMap<object, WeakMap<object, readonly AdjustableStatus[]>>();
 
-/**
- * The preview statuses (#1827) a card of this game can give: only a pack's can, so a game without one is not offered
- * them. The official cards that name them only count or discard them, which is why this looks for a give.
- */
-export function previewStatusesOf(game: GameState, deps: EngineDeps): ReadonlySet<AdjustableStatus> {
-  let byState = usingDeps.get(game.cardPool);
-  if (!byState) usingDeps.set(game.cardPool, (byState = new WeakMap()));
-  const known = byState.get(deps.abilities);
-  if (known) return known;
+/** The preview statuses one card's abilities give, by an effect, a cost or a division of status cards. */
+function previewGivesOf(card: object, deps: EngineDeps): readonly AdjustableStatus[] {
   const found = new Set<AdjustableStatus>();
   const preview = (status: unknown): void => {
     const name = STATUS_NAMES.find((each) => each === status);
@@ -88,6 +82,8 @@ export function previewStatusesOf(game: GameState, deps: EngineDeps): ReadonlySe
     if (typeof value !== "object" || value === null) return;
     const node = value as Record<string, unknown>;
     if (node.kind === "giveStatus" || node.kind === "keepsGivingStatus") preview(node.status);
+    // "Deal 2 status cards, divided as you choose" names the status as what is divided.
+    if (node.kind === "divide") preview(node.what);
     const costs = [node.giveStatus, node.giveStatuses].flat();
     for (const cost of costs) preview((cost as { status?: unknown } | undefined)?.status);
     Object.values(node).forEach(readGives);
@@ -100,9 +96,25 @@ export function previewStatusesOf(game: GameState, deps: EngineDeps): ReadonlySe
       else readCard(child);
     }
   };
-  for (const cardId of new Set(Object.values(game.instances).map((instance) => instance.cardId)))
-    readCard(game.cardPool[cardId]);
-  byState.set(deps.abilities, found);
+  readCard(card);
+  return [...found];
+}
+
+/**
+ * The preview statuses (#1827) a card of this game can give: only a pack's can, so a game without one is not offered
+ * them. The official cards that name them only count or discard them, which is why this looks for a give.
+ */
+export function previewStatusesOf(game: GameState, deps: EngineDeps): ReadonlySet<AdjustableStatus> {
+  let byCard = givenByCard.get(deps.abilities);
+  if (!byCard) givenByCard.set(deps.abilities, (byCard = new WeakMap()));
+  const found = new Set<AdjustableStatus>();
+  for (const cardId of new Set(Object.values(game.instances).map((instance) => instance.cardId))) {
+    const card = game.cardPool[cardId];
+    if (!card) continue;
+    let gives = byCard.get(card);
+    if (!gives) byCard.set(card, (gives = previewGivesOf(card, deps)));
+    for (const status of gives) found.add(status);
+  }
   return found;
 }
 
