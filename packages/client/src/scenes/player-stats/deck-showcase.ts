@@ -18,13 +18,17 @@ import type { PlayerStatsData } from "../player-stats-state.js";
 /** Decks by the key the Decks tab files them under (`DeckView.id`), and which of them are the player's own saved ones. */
 export type StatsDecks = ReadonlyMap<string, Deck> & { readonly saved?: readonly Deck[] };
 
-/** The precons, the saved decks and the tested community decks; without the saved ones when storage can't be read. */
+/**
+ * The precons, the saved decks and the tested community decks. With storage that can't be read, `saved` is left out:
+ * no row can then be told to have lost its deck.
+ */
 export async function readStatsDecks(): Promise<StatsDecks> {
   const saved = await deckStorage()
     .list()
-    .catch(() => []);
-  const all = seatableDecksOf(saved, POOL_VERSION).map((deck) => [deckKeyToString(deckKeyOf(deck)), deck] as const);
-  return Object.assign(new Map(all), { saved });
+    .catch(() => null);
+  const seatable = seatableDecksOf(saved ?? [], POOL_VERSION);
+  const all = new Map(seatable.map((deck) => [deckKeyToString(deckKeyOf(deck)), deck] as const));
+  return saved ? Object.assign(all, { saved }) : all;
 }
 
 /**

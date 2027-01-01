@@ -15,16 +15,15 @@
  */
 import type { CorePlayer } from "@mc/cards";
 import { isCompetitiveSave, type SaveMeta } from "../engine/game-storage.js";
-import { isMySeatIndex } from "./deck-attribution.js";
+import { isMySeatIndex, looseDeckKeyOf, rawDeckKeyOfSeat } from "./deck-attribution.js";
 import { isPastGame } from "./past-games-model.js";
 import type { GameSummary, SeatSummary } from "../engine/game-summary.js";
 import type { AssignedKeys } from "../platform/deck-assignments.js";
-import { looseDeckKeyOf } from "./deck-attribution.js";
-import { dedupeRoomGames, deckKeyOfPlayer, deckKeyStringOf, isRoomCheatSave, villainNameOf } from "./deck-insights.js";
+import { dedupeRoomGames, isRoomCheatSave, villainNameOf } from "./deck-insights.js";
 import { byDesigner, matchupsOf, winTierOf, type MatchupAxes, type Matchups, type WinTier } from "./matchup-grid.js";
 import type { CardLanguage } from "../art/card-language.js";
 import { cardFaceOfKey, type OtherIdentityFace } from "../engine/identity-face-key.js";
-import { t, type MessageKey, type Params } from "../i18n/translate.js";
+import { t, tPlural, type MessageKey, type Params } from "../i18n/translate.js";
 
 export interface StatsNames {
   readonly cardName: (cardId: string) => string | undefined;
@@ -200,7 +199,7 @@ export interface HeroCardsView {
  * counts each seat's deck, so the decks of every seat show, not only the first). `cards` is its most played cards.
  */
 export interface DeckView {
-  /** `starter:<id>`, `custom:<id>` (`deckKeyOfPlayer`), or `loose:<hero>:<aspects>` for a saved deck from before decks had ids. */
+  /** `starter:<id>`, `custom:<id>` (`rawDeckKeyOfSeat`), or `loose:<hero>:<aspects>` for a saved deck from before decks had ids. */
   readonly id: string;
   readonly name: string;
   readonly identityCardId: string;
@@ -258,6 +257,8 @@ export interface PlayerStats {
   readonly aspects: readonly AspectShare[];
   /** The Decks tab: every deck brought to any seat of any game, most played first (#756). */
   readonly decks: readonly DeckView[];
+  /** Every game of each record key, whatever the filter: what moving a key to a deck takes along (#1827). */
+  readonly recordGames: Readonly<Record<string, number>>;
   /** The Matchups tab's grids, or null before any game. */
   readonly matchups: Matchups | null;
   /** The filter these stats were folded with, and what else it could be (from every game, not just the filtered). */
@@ -381,24 +382,31 @@ export function withinPool<T>(names: StatsNames, idOf: (item: T) => string): (it
 const MIN_SAMPLE = 3;
 
 const percent = (part: number, whole: number): string => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "–");
+/** "75%" as the language writes it ("75 %" in Spanish). */
+const shareOf = (part: number, whole: number, lang: CardLanguage): string =>
+  new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 0 }).format(part / whole);
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 const record = (wins: number, losses: number): string => `${wins}–${losses}`;
 const aspectLabel = (aspect: string): string => ASPECT_LABELS[aspect] ?? aspect;
 
-/** A seat's deck key and recorded name: the summary's own (version 6), else the game's config seat (`deckKeyOfPlayer`). */
+/** A seat's deck key (`rawDeckKeyOfSeat`) and recorded name: the summary's own, else the game's config seat. */
 function deckOfSeat(
-  seat: SeatSummary | null,
-  player: CorePlayer | undefined,
+  meta: SaveMeta,
+  index: number,
   identityCardId: string,
   aspects: readonly string[],
   names: StatsNames,
 ): { readonly deckKey: string; readonly deckName: string | null } {
+  const seat = meta.summary?.seats?.[index];
+  const player = meta.config.players[index];
   const configName = player && !("starterDeckId" in player) ? (player.deckName ?? null) : null;
-  const deckName = seat?.deckName ?? configName;
-  if (seat?.starterDeckId) return { deckKey: `starter:${seat.starterDeckId}`, deckName: null };
-  if (seat?.deckId) return { deckKey: deckKeyStringOf(seat.deckId, names), deckName };
-  const key = player ? deckKeyOfPlayer(player, names) : null;
-  return { deckKey: key ?? looseDeckKeyOf(identityCardId, aspects), deckName };
+  return {
+    // A precon seat of an older save names no hero for a loose key; its key is the precon's.
+    deckKey:
+      rawDeckKeyOfSeat(meta, index, (id) => names.starterDeck(id) !== undefined) ??
+      looseDeckKeyOf(identityCardId, aspects),
+    deckName: seat?.starterDeckId ? null : (seat?.deckName ?? configName),
+  };
 }
 
 function seatsOf(meta: SaveMeta, names: StatsNames): SeatFacts[] {
@@ -415,7 +423,7 @@ function seatsOf(meta: SaveMeta, names: StatsNames): SeatFacts[] {
               aspects: seat.aspects,
               summary: seat,
               list: listOf(meta.config.players[index]),
-              ...deckOfSeat(seat, meta.config.players[index], seat.identityCardId, seat.aspects, own),
+              ...deckOfSeat(meta, index, seat.identityCardId, seat.aspects, own),
             },
           ],
     );
@@ -431,7 +439,7 @@ function seatsOf(meta: SaveMeta, names: StatsNames): SeatFacts[] {
               aspects: starter.aspects,
               summary: null,
               list: null,
-              ...deckOfSeat(null, player, starter.identityCardId, starter.aspects, own),
+              ...deckOfSeat(meta, index, starter.identityCardId, starter.aspects, own),
             },
           ]
         : [];
@@ -442,7 +450,7 @@ function seatsOf(meta: SaveMeta, names: StatsNames): SeatFacts[] {
         aspects: player.aspects ?? [],
         summary: null,
         list: listOf(player),
-        ...deckOfSeat(null, player, player.identityCardId, player.aspects ?? [], own),
+        ...deckOfSeat(meta, index, player.identityCardId, player.aspects ?? [], own),
       },
     ];
   });
@@ -1648,11 +1656,23 @@ function damageBySourceRowOf(games: readonly GameFacts[], names: StatsNames, lan
 /** How many cards a deck's strip shows. */
 const DECK_TOP = 8;
 
+/** How many games each record key holds, a seat each. */
+function recordGamesOf(games: readonly GameFacts[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const game of games) for (const seat of game.seats) out[seat.deckKey] = (out[seat.deckKey] ?? 0) + 1;
+  return out;
+}
+
 /**
  * The Decks tab (#756): one entry per deck brought to any seat of any game. A seat is one deck, so a two-hero game
  * counts both decks, each with that game's result; a deck's cards come from the games that carry card numbers.
  */
-function decksOf(games: readonly GameFacts[], every: readonly GameFacts[], names: StatsNames): DeckView[] {
+function decksOf(
+  games: readonly GameFacts[],
+  every: readonly GameFacts[],
+  names: StatsNames,
+  lang: CardLanguage,
+): DeckView[] {
   const heroName = (id: string): string => names.cardName(id) ?? id;
   const byDeck = new Map<string, { game: GameFacts; seat: SeatFacts }[]>();
   for (const game of games)
@@ -1701,8 +1721,8 @@ function decksOf(games: readonly GameFacts[], every: readonly GameFacts[], names
         cardId,
         value: `${entry.total}×`,
         detail: [
-          `In ${entry.games} of ${plural(seats.length, "game")}`,
-          ...(drawn.has(cardId) ? [`drawn ${drawn.get(cardId)!.total}×`] : []),
+          tPlural("stats.deckRow.cardIn", seats.length, { games: entry.games }, lang),
+          ...(drawn.has(cardId) ? [t("stats.deckRow.cardDrawn", { times: drawn.get(cardId)!.total }, lang)] : []),
         ].join(" · "),
       }));
     const all = [...everyByDeck.get(id)!].sort((a, b) => b.game.at - a.game.at);
@@ -1726,8 +1746,8 @@ function decksOf(games: readonly GameFacts[], every: readonly GameFacts[], names
       detail: [
         hero,
         ...(aspectText ? [aspectText] : []),
-        plural(entries.length, "game"),
-        `${percent(wins, entries.length)} won`,
+        tPlural("stats.deckRow.games", entries.length, {}, lang),
+        t("stats.deckRow.won", { share: shareOf(wins, entries.length, lang) }, lang),
       ].join(" · "),
       tracked: seats.length,
       limit: DECK_TOP,
@@ -2275,6 +2295,7 @@ export function playerStatsOf(
       heroCards: [],
       allCards: null,
       aspects: [],
+      recordGames: {},
       decks: [],
       matchups: null,
       filter,
@@ -2314,7 +2335,8 @@ export function playerStatsOf(
       return all ? markSignature(all, names) : null;
     })(),
     aspects,
-    decks: decksOf(games, every, names).map((deck) => ({
+    recordGames: recordGamesOf(every),
+    decks: decksOf(games, every, names, lang).map((deck) => ({
       ...deck,
       cards: deck.cards.map((card) =>
         names.cardAspect(card.cardId)?.startsWith("hero:") ? { ...card, signature: true as const } : card,

@@ -37,7 +37,7 @@ import { cursorOf, mem, nextFilterOf, setCursor } from "../player-stats-state.js
 import { listKeysOf, pagedKeyOf, revealListStop, type StatsListPage } from "../player-stats-stops.js";
 import { artLanguageNow } from "../../art/art-source.js";
 import { assignDeckGames, unassignDeckGames } from "../../platform/deck-assignments.js";
-import { assignModelOf, deckActionsOf, playedDeckOf, type AssignState } from "./deck-actions.js";
+import { assignModelOf, deckActionsOf, isLoose, playedDeckOf, type AssignState } from "./deck-actions.js";
 import { showcaseFromStats, withCurrentNames, type StatsDecks } from "./deck-showcase.js";
 
 /** The page's focus, as the flow moves it. */
@@ -491,7 +491,8 @@ export class PlayerStatsFlow {
     const saved = this.#decks.get(deckKey);
     const view = saved ? undefined : this.#st.stats?.decks.find((deck) => deck.id === deckKey);
     // No deck to go back to: the list its newest game recorded (#1827), under the name its row has.
-    const deck = saved ?? (view ? playedDeckOf(view, (id) => currentCardsById().has(id)) : null);
+    const deck =
+      saved ?? (view && isLoose(view, this.#decks) ? playedDeckOf(view, (id) => currentCardsById().has(id)) : null);
     if (!deck) return;
     this.#deps.host.leave(SCENES.deckCheck, showcaseFromStats(deck, deckKey, this.#st.data, view?.played?.at));
   }
@@ -503,15 +504,16 @@ export class PlayerStatsFlow {
     this.#changed();
     if (!this.#deps.byKeys()) return;
     const first = this.#st.stats && assignModelOf(state, this.#st.stats, this.#decks, artLanguageNow())?.choices[0];
+    if (state.undoFailed) return this.#focusAfterDraw("assign:cancel");
     this.#focusAfterDraw(state.to ? "assign:confirm" : `assign-to:${back ?? first?.deckKey}`);
   }
 
   #closeAssign(): void {
-    const from = this.#assign?.from;
-    if (from === undefined) return;
+    if (!this.#assign) return;
+    const { from, undoFailed } = this.#assign;
     this.#assign = null;
     this.#changed();
-    if (this.#deps.byKeys()) this.#focusAfterDraw(`assign:${from}`);
+    if (this.#deps.byKeys()) this.#focusAfterDraw(`${undoFailed ? "unassign" : "assign"}:${from}`);
   }
 
   async #confirmAssign(): Promise<void> {
@@ -527,7 +529,7 @@ export class PlayerStatsFlow {
   }
 
   async #unassign(from: string): Promise<void> {
-    if (!(this.#deps.unassign ?? unassignDeckGames)(from)) return;
+    if (!(this.#deps.unassign ?? unassignDeckGames)(from)) return this.#ask({ from, to: null, undoFailed: true });
     await this.#readThenShow(`assign:${from}`);
   }
 

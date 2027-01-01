@@ -10,6 +10,7 @@ import type { StatsAssignModel } from "../../components/player-stats/mc-stats-as
 import { POOL_VERSION } from "../../content/pool.js";
 import { t, tPlural } from "../../i18n/translate.js";
 import type { CardLanguage } from "../../art/card-language.js";
+import { keysMovedBy, readDeckAssignments, type DeckAssignments } from "../../platform/deck-assignments.js";
 import { aspectName } from "../../view/aspect-stamp.js";
 import type { DeckView, PlayerStats } from "../../view/player-stats-model.js";
 import type { StatsDecks } from "./deck-showcase.js";
@@ -18,7 +19,14 @@ import type { StatsDecks } from "./deck-showcase.js";
 export const dayOf = (at: number, lang: CardLanguage): string =>
   new Intl.DateTimeFormat(lang, { dateStyle: "medium" }).format(at);
 
-const isLoose = (view: DeckView, decks: StatsDecks): boolean => !view.id.startsWith("starter:") && !decks.has(view.id);
+/** No deck answers for the row. Only sure once the saved decks are read: until then no row offers a loose row's buttons. */
+export const isLoose = (view: DeckView, decks: StatsDecks): boolean =>
+  decks.saved !== undefined && !view.id.startsWith("starter:") && !decks.has(view.id);
+
+const savedIn =
+  (decks: StatsDecks) =>
+  (key: string): boolean =>
+    (decks.saved ?? []).some((deck) => `custom:${deck.id as string}` === key);
 
 /**
  * The deck a loose row's newest game recorded, for its Showcase: null with no list, or when a card of it is not in the
@@ -58,6 +66,8 @@ export function deckActionsOf(
     /** The overlay over Settings or Pause cannot leave for Deck check. */
     readonly showcase: boolean;
     readonly isCard: (cardId: string) => boolean;
+    /** The stored choices; this device's unless a test hands its own. */
+    readonly stored?: DeckAssignments;
   },
 ): readonly StatsRowAction[] {
   const { lang } = options;
@@ -80,8 +90,12 @@ export function deckActionsOf(
       accessibleLabel: t("stats.assignOf", { name: view.name }, lang),
       detail: { type: "assign", deckKey: view.id },
     });
+  const stored = view.assigned.length > 0 ? (options.stored ?? readDeckAssignments()) : {};
   for (const moved of view.assigned) {
-    const label = tPlural("stats.unassign", moved.games, { name: moved.name }, lang);
+    // Games chained through this key leave with it.
+    const leaving = new Set([moved.from, ...keysMovedBy(stored, savedIn(decks), moved.from, null)]);
+    const games = view.assigned.reduce((sum, other) => sum + (leaving.has(other.from) ? other.games : 0), 0);
+    const label = tPlural("stats.unassign", games, { name: moved.name }, lang);
     actions.push({
       stop: `unassign:${moved.from}`,
       label,
@@ -99,6 +113,8 @@ export interface AssignState {
   readonly from: string;
   readonly to: string | null;
   readonly failed?: boolean;
+  /** The undo of `from` could not be saved: the dialog only says so. */
+  readonly undoFailed?: boolean;
 }
 
 /** Null when there is nothing left to ask about (the row or the picked deck is gone). */
@@ -107,13 +123,31 @@ export function assignModelOf(
   stats: PlayerStats,
   decks: StatsDecks,
   lang: CardLanguage,
+  /** The stored choices; this device's unless a test hands its own. */
+  stored: DeckAssignments = readDeckAssignments(),
 ): StatsAssignModel | null {
+  if (state.undoFailed)
+    return {
+      heading: t("stats.assign", undefined, lang),
+      intro: t("stats.unassign.failed", undefined, lang),
+      choices: [],
+      confirm: null,
+      cancel: t("stats.assign.close", undefined, lang),
+    };
   const view = stats.decks.find((deck) => deck.id === state.from);
   if (!view) return null;
   const targets = assignTargetsOf(view, decks);
   const keyOf = (deck: Deck): string => `custom:${deck.id as string}`;
   const picked = state.to === null ? null : targets.find((deck) => keyOf(deck) === state.to);
   if (targets.length === 0 || picked === undefined) return null;
+  // Every game that would then count in the deck: this row's, and those of keys already moved to it. The number is the
+  // same for each saved deck, so the picking step can say it too.
+  const to = picked ?? targets[0]!;
+  const joining = new Set([view.id, ...keysMovedBy(stored, savedIn(decks), view.id, keyOf(to))]);
+  const games = [...joining].reduce(
+    (sum, key) => sum + (key === view.id ? view.allGames : (stats.recordGames[key] ?? 0)),
+    0,
+  );
   const labelOf = (deck: Deck): string =>
     [deck.name, aspectsText(deck.aspects)].filter((part) => part !== "").join(" · ");
   const aspectsDiffer = picked !== null && [...view.aspects].sort().join() !== [...picked.aspects].sort().join();
@@ -128,11 +162,11 @@ export function assignModelOf(
       : null;
   return {
     heading: t("stats.assign", undefined, lang),
-    intro: tPlural("stats.assign.intro", view.allGames, { name: view.name }, lang),
+    intro: tPlural("stats.assign.intro", games, { name: view.name }, lang),
     choices: picked ? [] : targets.map((deck) => ({ deckKey: keyOf(deck), label: labelOf(deck) })),
     confirm: picked
       ? {
-          text: tPlural("stats.assign.confirm", view.allGames, { deck: picked.name }, lang),
+          text: tPlural("stats.assign.confirm", games, { deck: picked.name }, lang),
           note,
           label: t("stats.assign.yes", undefined, lang),
           back: t("stats.assign.back", undefined, lang),

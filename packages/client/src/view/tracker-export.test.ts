@@ -454,6 +454,21 @@ describe("runTrackerExport (#757)", () => {
     expect(deliver).not.toHaveBeenCalled();
   });
 
+  test("a row names the deck its game was moved to, as Past games does (#1827)", async () => {
+    let csv = "";
+    await runTrackerExport({
+      saves: [save("a", DAY(3))],
+      names: NAMES,
+      listDecks: async () => [],
+      assignedDeck: async () => () => "Tempo",
+      isCurrent: () => true,
+      deliver: async (text) => void (csv = text),
+      now: () => DAY(4),
+    });
+    expect(csv).toContain("Tempo");
+    expect(csv).not.toContain("Web Slinger");
+  });
+
   test("still on the screen: the CSV is delivered, and a failing deck list still exports", async () => {
     const deliver = vi.fn(async () => undefined);
     vi.spyOn(console, "warn").mockImplementation(() => undefined);

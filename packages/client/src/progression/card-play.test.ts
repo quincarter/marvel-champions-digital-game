@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { DeckInsights } from "../view/deck-insights.js";
 import type { StatsNames } from "../view/player-stats-model.js";
 import { loadSpanishSearch, resetSpanishSearchForTest } from "../view/spanish-search.js";
@@ -60,6 +60,23 @@ describe("deckInsightsNow", () => {
     expect(reads).toBe(1);
     await deckInsightsNow(listSaves, 40_000, fold);
     expect(reads).toBe(2);
+  });
+
+  test("folds again once the choice of which deck old games count in changes", async () => {
+    let text: string | null = null;
+    vi.stubGlobal("localStorage", { getItem: () => text });
+    let reads = 0;
+    const listSaves = async () => {
+      reads++;
+      return [];
+    };
+    await deckInsightsNow(listSaves, 2_000_000, fold);
+    // A press on Your stats, or a sync that brought the choice from another device.
+    text = '{"version":1,"decks":{"loose:a:":{"to":"custom:d1","at":1}}}';
+    await deckInsightsNow(listSaves, 2_000_001, fold);
+    await deckInsightsNow(listSaves, 2_000_002, fold);
+    expect(reads).toBe(2);
+    vi.unstubAllGlobals();
   });
 
   test("a failed read is not kept: the next ask reads again", async () => {

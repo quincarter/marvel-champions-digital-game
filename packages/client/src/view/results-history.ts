@@ -79,10 +79,9 @@
  * add one win/loss/played to that deck's record for that game — the game
  * happened once.
  */
-import type { CorePlayer } from "@mc/cards";
 import type { SessionConfig } from "../engine/host.js";
 import type { AssignedKeys } from "../platform/deck-assignments.js";
-import { deckKeyOfId, isMySeatIndex, looseKeyOfSeat } from "./deck-attribution.js";
+import { isMySeatIndex, rawDeckKeyOfSeat } from "./deck-attribution.js";
 import {
   isAdjustedSave,
   isCompetitiveSave,
@@ -121,6 +120,12 @@ export type DeckKey =
 /** A stable string form of `DeckKey`, safe to use as a `Map`/object key or a list `key` prop. */
 export function deckKeyToString(key: DeckKey): string {
   return key.kind === "starter" ? `starter:${key.starterDeckId}` : `custom:${key.deckId}`;
+}
+
+/** The key a record string names, or null for a loose one (no deck to file it under). */
+function deckKeyOfString(text: string | null): DeckKey | null {
+  if (text?.startsWith("starter:")) return { kind: "starter", starterDeckId: text.slice("starter:".length) };
+  return text?.startsWith("custom:") ? { kind: "custom", deckId: text.slice("custom:".length) } : null;
 }
 
 export interface DeckRecord {
@@ -166,12 +171,6 @@ function foldInto(tally: ScenarioTally, meta: SaveMeta): ScenarioTally {
   return { wins, losses, gamesPlayed, bestClearRounds };
 }
 
-/** The seat's deck key, or `null` when it's an unattributed custom seat (see doc comment). */
-function keyOfSeat(seat: CorePlayer, isPrecon: (deckId: string) => boolean): DeckKey | null {
-  if ("starterDeckId" in seat) return { kind: "starter", starterDeckId: seat.starterDeckId };
-  return seat.deckId ? deckKeyOfId(seat.deckId, isPrecon) : null;
-}
-
 interface MutableDeckRecord {
   wins: number;
   losses: number;
@@ -187,14 +186,11 @@ function seatKeysOf(
 ): { readonly keys: ReadonlyMap<string, DeckKey>; readonly unattributedSeats: number } {
   const keys = new Map<string, DeckKey>();
   let unattributedSeats = 0;
-  for (const [index, seat] of meta.config.players.entries()) {
+  for (const index of meta.config.players.keys()) {
     // Another player's seat in a room game is their deck's game, as in Statistics.
     if (!isMySeatIndex(meta, index)) continue;
-    const own = keyOfSeat(seat, isPrecon);
-    const raw = own ? deckKeyToString(own) : looseKeyOfSeat(meta, index);
-    const moved = raw === null ? undefined : assigned[raw];
-    // Only saved decks are assigned to (`custom:<id>`).
-    const key: DeckKey | null = moved?.startsWith("custom:") ? { kind: "custom", deckId: moved.slice(7) } : own;
+    const raw = rawDeckKeyOfSeat(meta, index, isPrecon);
+    const key = deckKeyOfString((raw === null ? undefined : assigned[raw]) ?? raw);
     if (key) keys.set(deckKeyToString(key), key);
     else unattributedSeats += 1;
   }

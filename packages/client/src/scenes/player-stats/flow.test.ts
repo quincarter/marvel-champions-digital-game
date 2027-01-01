@@ -586,3 +586,25 @@ describe("moving games to a deck (#1827)", () => {
     expect(t.reads).toHaveLength(2);
   });
 });
+
+describe("PlayerStatsFlow: an undo that can't be saved (#1827)", () => {
+  it("says so in the dialog, and Back closes it to the Undo button", async () => {
+    const s = setup({}, [], undefined, { unassign: () => false });
+    s.keys();
+    void s.flow.load();
+    s.reads[0]!.resolve(stats());
+    await flush();
+    s.flow.heard({ type: "unassign", deckKey: "loose:a:" });
+    const model = s.flow.build({ width: 1440, height: 980 }, {
+      leases: { begin: () => {} },
+      glyphs: {},
+      sync: null,
+    } as never).model;
+    expect(model.assign?.intro).toBe("This device could not undo the choice.");
+    expect(model.assign?.confirm).toBeNull();
+    s.flow.back();
+    s.drawn();
+    await flush();
+    expect(s.focusKey).toHaveBeenLastCalledWith("unassign:loose:a:");
+  });
+});

@@ -1212,10 +1212,20 @@ describe("games moved to a deck (#1827)", () => {
     expect(deck!.assigned).toEqual([{ from: LOOSE, name: "Spider-Man · Justice", games: 2 }]);
   });
 
+  test("the row's line and its cards' captions are in the language asked for", () => {
+    const [row] = playerStatsOf([campaign(), campaign()], NAMES, {}, "es").decks;
+    expect(row!.detail).toContain("2 partidas · 100\u00a0% ganadas");
+    expect(row!.cards[0]!.detail).toMatch(/^En \d de 2 partidas/);
+    const [english] = playerStatsOf([campaign(), campaign()], NAMES).decks;
+    expect(english!.detail).toContain("2 games · 100% won");
+    expect(english!.cards[0]!.detail).toMatch(/^In \d of 2 games/);
+  });
+
   test("the number moved is every game, whatever the filter shows", () => {
     const saves = [campaign({ config: { ...campaign().config, difficulty: "expert" } }), campaign()];
-    const [row] = playerStatsOf(saves, NAMES, { difficulty: "expert" }).decks;
-    expect([row!.games, row!.allGames]).toEqual([1, 2]);
+    const stats = playerStatsOf(saves, NAMES, { difficulty: "expert" });
+    const [row] = stats.decks;
+    expect([row!.games, row!.allGames, stats.recordGames[LOOSE]]).toEqual([1, 2, 2]);
   });
 
   test("a loose row carries its newest game's card list; a precon's carries none", () => {

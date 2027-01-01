@@ -6,6 +6,7 @@
 import type { SaveMeta } from "../engine/game-storage.js";
 import type { AnyCard } from "@mc/content";
 import type { CardLanguage } from "../art/card-language.js";
+import { DECK_ASSIGNMENTS_KEY } from "../platform/deck-assignments.js";
 import { t } from "../i18n/translate.js";
 import { cardSearchDocumentOf } from "../view/card-search-document.js";
 import { cardPlayOf, oftenWithOf, type CardPlayLine, type DeckInsights } from "../view/deck-insights.js";
@@ -16,7 +17,19 @@ import { spanishPackNameOf, spanishSearchReady, spanishTagsOf } from "../view/sp
 /** How long folded insights are reused before the saves are read again. */
 const KEEP_MS = 30_000;
 
-let cached: { readonly at: number; readonly insights: Promise<DeckInsights> } | null = null;
+let cached: { readonly at: number; readonly moves: string; readonly insights: Promise<DeckInsights> } | null = null;
+
+/**
+ * The choices of which deck old games count in (#1827), as stored. Insights folded under other ones are stale, whoever
+ * changed them: a press on Your stats, a sync from another device or an imported save.
+ */
+function movesNow(): string {
+  try {
+    return (typeof localStorage === "undefined" ? null : localStorage.getItem(DECK_ASSIGNMENTS_KEY)) ?? "";
+  } catch {
+    return "";
+  }
+}
 
 /** Forgets the kept insights: games were deleted from the history (#1159), so the next ask folds the saves again. */
 export function forgetDeckInsights(): void {
@@ -29,9 +42,10 @@ export function deckInsightsNow(
   now = Date.now(),
   load: (saves: readonly SaveMeta[]) => Promise<DeckInsights> = loadDeckInsights,
 ): Promise<DeckInsights> {
-  if (!cached || now - cached.at > KEEP_MS) {
+  const moves = movesNow();
+  if (!cached || now - cached.at > KEEP_MS || cached.moves !== moves) {
     const insights = listSaves().then((saves) => load(saves));
-    cached = { at: now, insights };
+    cached = { at: now, moves, insights };
     // A failed read is not kept.
     insights.catch(() => {
       if (cached?.insights === insights) cached = null;

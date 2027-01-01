@@ -26,11 +26,26 @@ export const isMySeatIndex = (meta: SaveMeta, index: number): boolean =>
 export const looseDeckKeyOf = (identityCardId: string, aspects: readonly string[]): string =>
   `loose:${identityCardId}:${[...aspects].sort().join("+")}`;
 
-/** The loose key of the seat at `index`, or null for a precon seat of an older save (its key is the precon's). */
-export function looseKeyOfSeat(meta: SaveMeta, index: number): string | null {
+/** The loose key of the seat at `index`, or null when the game names no hero for it. */
+function looseKeyOfSeat(meta: SaveMeta, index: number): string | null {
   const seat = meta.summary?.seats?.[index];
   const player = meta.config.players[index];
   const listed = player && !("starterDeckId" in player) ? player : undefined;
   const identity = seat?.identityCardId ?? listed?.identityCardId;
   return identity ? looseDeckKeyOf(identity, seat?.aspects ?? listed?.aspects ?? []) : null;
+}
+
+/**
+ * The record key the seat at `index` is filed under, before any move to another deck (#1827): its starter deck, else
+ * its deck id (a precon's or a saved deck's), else the loose key of its hero and aspects. The summary's record of the
+ * seat comes first, then the game's own config. Every reader files and moves games by this one key.
+ */
+export function rawDeckKeyOfSeat(meta: SaveMeta, index: number, isPrecon: (id: string) => boolean): string | null {
+  const seat = meta.summary?.seats?.[index];
+  const player = meta.config.players[index];
+  const starter = seat?.starterDeckId ?? (player && "starterDeckId" in player ? player.starterDeckId : undefined);
+  if (starter) return `starter:${starter}`;
+  const deckId = seat?.deckId ?? (player && "deckId" in player ? player.deckId : undefined);
+  if (deckId) return isPrecon(deckId) ? `starter:${deckId}` : `custom:${deckId}`;
+  return looseKeyOfSeat(meta, index);
 }

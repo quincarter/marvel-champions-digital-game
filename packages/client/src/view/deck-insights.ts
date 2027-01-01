@@ -16,7 +16,7 @@ import { isCompetitiveSave, type SaveMeta } from "../engine/game-storage.js";
 import type { SeatSummary } from "../engine/game-summary.js";
 import { mergeRoomGames } from "../progression/room-seats.js";
 import type { AssignedKeys } from "../platform/deck-assignments.js";
-import { deckKeyOfId, isMySeatIndex, looseKeyOfSeat } from "./deck-attribution.js";
+import { deckKeyOfId, isMySeatIndex, rawDeckKeyOfSeat } from "./deck-attribution.js";
 import type { StatsNames } from "./player-stats-model.js";
 import { deckKeyToString } from "./results-history.js";
 
@@ -239,9 +239,9 @@ export function deckInsightsOf(
           ? (names.forSave?.(meta) ?? names).starterDeck(player.starterDeckId)?.identityCardId
           : player.identityCardId);
       if (identity) addGame((heroes[identity] ??= blank()), won, lossReason, seat);
-      const own = deckKeyOfPlayer(player, names.forSave?.(meta) ?? names);
       // Games with no deck keep their loose key, which the Showcase built from them reads (#1827).
-      const raw = own ?? looseKeyOfSeat(meta, index);
+      const own = names.forSave?.(meta) ?? names;
+      const raw = rawDeckKeyOfSeat(meta, index, (id) => own.starterDeck(id) !== undefined);
       const key = (raw === null ? undefined : assigned[raw]) ?? raw;
       if (key) addGame((decks[key] ??= blank()), won, lossReason, seat);
       if (!seat) return;

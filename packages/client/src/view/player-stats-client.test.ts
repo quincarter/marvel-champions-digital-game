@@ -9,6 +9,7 @@ const ANSWER: PlayerStats = {
   heroCards: [],
   allCards: null,
   aspects: [],
+  recordGames: {},
   decks: [],
   matchups: null,
   filter: {},

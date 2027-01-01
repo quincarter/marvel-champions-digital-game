@@ -23,7 +23,7 @@ import {
 } from "../engine/game-storage.js";
 import type { SessionConfig } from "../engine/host.js";
 import type { AssignedKeys } from "../platform/deck-assignments.js";
-import { looseKeyOfSeat } from "./deck-attribution.js";
+import { isMySeatIndex, rawDeckKeyOfSeat } from "./deck-attribution.js";
 import { CLIENT_VERSION } from "../version.js";
 import { aspectName, aspectStampOf, type AspectStamp } from "./aspect-stamp.js";
 import { queryScoreOf } from "./deck-search.js";
@@ -223,6 +223,7 @@ function topCardsOf(plays: Readonly<Record<string, number>>, names: PastGameName
 }
 
 function seatsOf(save: SaveMeta, names: PastGameNames, assigned?: AssignedDeckNames): readonly PastGameSeat[] {
+  const isPrecon = (id: string): boolean => names.starterDeckName(id) !== undefined;
   const named = (identityCardId: string): string => names.identityName(identityCardId) ?? identityCardId;
   // A game left or given up before its end: a hero still up then did not stand to the end of anything.
   const result = resultOf(save);
@@ -241,7 +242,7 @@ function seatsOf(save: SaveMeta, names: PastGameNames, assigned?: AssignedDeckNa
               thwart: seat.thwart,
               aspects: (seat.aspects ?? []).map((aspect) => aspectWordOf(aspect)),
               aspectIds: [...(seat.aspects ?? [])],
-              deckName: assigned?.(save, index) ?? deckNameOf(seat, save.config.players[index], names),
+              deckName: assigned?.(save, index, isPrecon) ?? deckNameOf(seat, save.config.players[index], names),
               topCards: topCardsOf(seat.plays ?? {}, names),
             },
           ],
@@ -264,7 +265,7 @@ function seatsOf(save: SaveMeta, names: PastGameNames, assigned?: AssignedDeckNa
         thwart: null,
         aspects: ownAspects.map((aspect) => aspectWordOf(aspect)),
         aspectIds: [...ownAspects],
-        deckName: assigned?.(save, index) ?? deckNameOf(null, player, names),
+        deckName: assigned?.(save, index, isPrecon) ?? deckNameOf(null, player, names),
         topCards: [],
       },
     ];
@@ -272,15 +273,19 @@ function seatsOf(save: SaveMeta, names: PastGameNames, assigned?: AssignedDeckNa
 }
 
 /** The name of the deck the seat at `index` was moved to, or undefined (`assignedDeckNamesOf`). */
-export type AssignedDeckNames = (save: SaveMeta, index: number) => string | undefined;
+export type AssignedDeckNames = (
+  save: SaveMeta,
+  index: number,
+  isPrecon: (id: string) => boolean,
+) => string | undefined;
 
 /** The names of the games moved to a deck, from the resolved assignments and the saved decks' names by record key. */
 export const assignedDeckNamesOf =
   (assigned: AssignedKeys, nameOf: (key: string) => string | undefined): AssignedDeckNames =>
-  (save, index) => {
-    const player = save.config.players[index];
-    const deckId = save.summary?.seats?.[index]?.deckId ?? (player && "deckId" in player ? player.deckId : undefined);
-    const raw = deckId !== undefined ? `custom:${deckId}` : looseKeyOfSeat(save, index);
+  (save, index, isPrecon) => {
+    // Another player's seat in a room game is their deck's game.
+    if (!isMySeatIndex(save, index)) return undefined;
+    const raw = rawDeckKeyOfSeat(save, index, isPrecon);
     const to = raw === null ? undefined : assigned[raw];
     return to === undefined ? undefined : nameOf(to);
   };

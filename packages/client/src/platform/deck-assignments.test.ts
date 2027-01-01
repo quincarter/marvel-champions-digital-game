@@ -35,11 +35,49 @@ describe("deck assignments (#1827)", () => {
     expect(resolveDeckAssignments(readDeckAssignments(saved), live())).toEqual({});
     assignDeckGames("custom:d1", "custom:d2", 2, saved);
     const stored = readDeckAssignments(saved);
-    expect(resolveDeckAssignments(stored, live("custom:d1", "custom:d2"))["loose:a:justice"]).toBe("custom:d2");
+    expect(resolveDeckAssignments(stored, live("custom:d2"))["loose:a:justice"]).toBe("custom:d2");
     expect(resolveDeckAssignments(stored, live("custom:d1"))).toEqual({ "loose:a:justice": "custom:d1" });
     // A loop (two devices' choices merged) ends.
     assignDeckGames("custom:d2", "custom:d1", 3, saved);
     expect(resolveDeckAssignments(readDeckAssignments(saved), live())).toEqual({});
+  });
+
+  test("a deck that is back keeps its own games, and the ones moved to it before it went", () => {
+    const saved = store();
+    assignDeckGames("loose:a:justice", "custom:d1", 1, saved);
+    assignDeckGames("custom:d1", "custom:d2", 2, saved);
+    expect(resolveDeckAssignments(readDeckAssignments(saved), live("custom:d1", "custom:d2"))).toEqual({
+      "loose:a:justice": "custom:d1",
+    });
+    // Two devices' choices point at each other: with both decks there, neither takes the other's games.
+    assignDeckGames("custom:d2", "custom:d1", 3, saved);
+    expect(resolveDeckAssignments(readDeckAssignments(saved), live("custom:d1", "custom:d2"))).toEqual({
+      "loose:a:justice": "custom:d1",
+    });
+  });
+
+  test("a newer build's value is not rewritten here, and a merge keeps everything in it", () => {
+    const newer = JSON.stringify({
+      version: 2,
+      extra: "kept",
+      decks: { "loose:a:justice": { to: "custom:d1", at: 10, note: "kept too" } },
+    });
+    const saved = store(newer);
+    expect(assignDeckGames("loose:b:", "custom:d2", 20, saved)).toBe(false);
+    expect(unassignDeckGames("loose:a:justice", 20, saved)).toBe(false);
+    expect(saved.text()).toBe(newer);
+    const old = store();
+    assignDeckGames("loose:b:", "custom:d2", 5, old);
+    const merge = mergerFor(`ls:${DECK_ASSIGNMENTS_KEY}`)!;
+    for (const merged of [merge(old.text(), newer), merge(newer, old.text())])
+      expect(JSON.parse(merged)).toEqual({
+        version: 2,
+        extra: "kept",
+        decks: {
+          "loose:a:justice": { to: "custom:d1", at: 10, note: "kept too" },
+          "loose:b:": { to: "custom:d2", at: 5 },
+        },
+      });
   });
 
   test("sync keeps both devices' choices, and the later one for a key, so an undo holds", () => {

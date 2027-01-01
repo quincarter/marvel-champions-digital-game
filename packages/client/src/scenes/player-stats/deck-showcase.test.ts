@@ -25,6 +25,8 @@ test("with storage unreadable the precons are still offered", async () => {
   h.list.mockRejectedValue(new Error("blocked"));
   const decks = await readStatsDecks();
   expect(decks.has("starter:core-spider-man-justice")).toBe(true);
+  // And no row can be told to have lost its deck (#1827).
+  expect(decks.saved).toBeUndefined();
 });
 
 test("the Showcase comes back to the Decks tab, and to where Statistics was opened from", () => {

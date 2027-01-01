@@ -50,6 +50,41 @@ describe("a deck row's buttons (#1827)", () => {
     ]);
   });
 
+  test("the question counts the games already moved to the row's key, which come along", () => {
+    const view = row({ id: "custom:deleted", allGames: 2 });
+    const stats = {
+      decks: [view],
+      recordGames: { "custom:deleted": 2, "loose:spidey:justice": 3 },
+    } as unknown as PlayerStats;
+    const stored = { "loose:spidey:justice": { to: "custom:deleted", at: 1 } };
+    const asked = assignModelOf({ from: view.id, to: "custom:tempo" }, stats, decks, "en", stored)!;
+    expect(asked.intro).toContain("5 games");
+    expect(asked.confirm!.text).toContain("Count 5 games");
+  });
+
+  test("and its undo counts the games that leave with it", () => {
+    const view = row({
+      id: "custom:tempo",
+      assigned: [
+        { from: "custom:deleted", name: "Gone", games: 2 },
+        { from: "loose:spidey:justice", name: "Old", games: 3 },
+      ],
+    });
+    const stored = {
+      "custom:deleted": { to: "custom:tempo", at: 2 },
+      "loose:spidey:justice": { to: "custom:deleted", at: 1 },
+    };
+    const labels = deckActionsOf(view, decks, { ...options, stored }).map((a) => a.label);
+    expect(labels).toContain("Undo: 5 games from Gone");
+    expect(labels).toContain("Undo: 3 games from Old");
+  });
+
+  test("before the saved decks are read, no row is taken for one that lost its deck", () => {
+    const unread = new Map<string, Deck>();
+    expect(deckActionsOf(row({ id: "custom:tempo" }), unread, options)).toEqual([]);
+    expect(deckActionsOf(row(), unread, options)).toEqual([]);
+  });
+
   test("the recorded list becomes a deck, copies counted", () => {
     const played = playedDeckOf(row({ id: "custom:deleted" }), () => true)!;
     expect(played.id).toBe("deleted");
@@ -60,11 +95,13 @@ describe("a deck row's buttons (#1827)", () => {
   });
 
   test("the question lists the hero's saved decks, then counts the games and shows differing aspects", () => {
-    const stats = { decks: [row()] } as unknown as PlayerStats;
+    const stats = { decks: [row()], recordGames: { [row().id]: 5 } } as unknown as PlayerStats;
     const picking = assignModelOf({ from: row().id, to: null }, stats, decks, "en")!;
     expect(picking.choices.map((c) => c.deckKey)).toEqual(["custom:brawl", "custom:tempo"]);
     const asked = assignModelOf({ from: row().id, to: "custom:brawl" }, stats, decks, "en")!;
-    expect(asked.confirm!.text).toBe("Count 5 games in brawl's record? You can undo this.");
+    expect(asked.confirm!.text).toBe(
+      "Count 5 games in brawl's record? Later games like these count there too. You can undo this.",
+    );
     expect(asked.confirm!.note).toBe("The games were played with Justice; this deck is Aggression.");
     expect(assignModelOf({ from: row().id, to: "custom:tempo" }, stats, decks, "en")!.confirm!.note).toBeNull();
     // The picked deck was deleted under the question.
