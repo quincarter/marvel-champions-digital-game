@@ -11,7 +11,7 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import { inLanguage } from "../i18n/translate.js";
 import { playToHeroForm } from "../store/dev-amplify-withheld-game.js";
 import { SessionStore } from "../store/session-store.js";
-import { appendEvents, emptyLog } from "./log-lines.js";
+import { appendEvents, emptyLog, type LogState } from "./log-lines.js";
 import { shownLine } from "./log-words.js";
 
 interface Harness {
@@ -48,8 +48,6 @@ interface Table {
   /** The card he is dealt, Gang-Up unless said. */
   dealt?: string;
   colossus?: boolean;
-  /** Two Hydra Mercenaries engaged rather than one. */
-  minions?: 2;
 }
 
 async function table(options: Table = {}): Promise<GameState> {
@@ -87,11 +85,14 @@ function endTurn(start: GameState) {
   let state = start;
   let log = emptyLog();
   const events: GameEvent[] = [];
+  /** Where each command's events start. */
+  const starts: number[] = [];
   const codeOf = (id: InstanceId): string => state.instances[id]!.cardId as string;
   const step = (next: Command): void => {
     const result = applyCommand(state, next, POOL_DEPS);
     if (!result.ok) throw new Error(`${next.type}: ${JSON.stringify(result)}`);
     state = result.state;
+    starts.push(events.length);
     events.push(...result.events);
     log = appendEvents(log, result.events, state, state.players[0]!.playerId, POOL_DEPS);
   };
@@ -111,7 +112,7 @@ function endTurn(start: GameState) {
     });
   }
   const text = (): string[] => log.lines.map(shownLine).map((line) => line.text);
-  return { state, events, en: text(), es: inLanguage("es", text) };
+  return { state, events, starts, log, en: text(), es: inLanguage("es", text) };
 }
 
 const waiting = (lines: readonly string[]): string[] => lines.filter((line) => /waits until|espera a que/.test(line));
@@ -136,12 +137,47 @@ describe("a keyword waiting for a reveal to finish (#1827)", () => {
 
   test("toughness: Colossus, played to defend during Gang-Up, is hit without his tough card", async () => {
     const run = endTurn(await table({ colossus: true }));
-    expect(waiting(run.en)).toContain("Toughness waits until Gang-Up is fully revealed.");
+    const said = "Toughness waits until Gang-Up is fully revealed.";
+    expect(waiting(run.en)).toEqual([said]);
+    expect(run.en.indexOf(said)).toBeLessThan(run.en.findIndex((line) => line.startsWith("Colossus took")));
+    expect(waiting(run.es)).toEqual(["Dureza espera a que Gang-Up se revele por completo."]);
+  });
+
+  test("a reload words the waits as the game played on did, wherever it starts over", async () => {
+    for (const options of [{ minions: 2 }, { colossus: true }] as const) {
+      const run = endTurn(await table(options));
+      const you = run.state.players[0]!.playerId;
+      const said = (log: LogState): string[] => log.lines.map(shownLine).map((line) => `${line.ref} ${line.text}`);
+      const kept = new Map<number, LogState>();
+      const keep = (log: LogState, point: number): void => void kept.set(point, log);
+      const points = [...run.starts, ...run.events.flatMap((e, at) => (e.type === "keywordWaits" ? [at + 1] : []))];
+      points.sort((a, b) => a - b);
+      const whole = appendEvents(
+        emptyLog(),
+        run.events,
+        run.state,
+        you,
+        POOL_DEPS,
+        undefined,
+        undefined,
+        [],
+        points,
+        keep,
+      );
+      expect(said(whole)).toEqual(said(run.log));
+      expect(kept.size).toBeGreaterThan(1);
+      for (const [point, log] of kept) {
+        const rest = appendEvents(log, run.events.slice(point), run.state, you, POOL_DEPS);
+        expect(said(rest)).toEqual(said(run.log));
+      }
+    }
   });
 
   test("a minion that only has to wait for its own reveal to end says nothing", async () => {
     for (const dealt of ["37026", "38030", "21067"]) {
       const run = endTurn(await table({ dealt }));
+      // Something was held, so the silence is the log's and not the engine's.
+      expect(run.events.some((e) => e.type === "keywordWaits")).toBe(true);
       expect(waiting(run.en)).toEqual([]);
     }
   });
@@ -152,6 +188,12 @@ describe("a keyword waiting for a reveal to finish (#1827)", () => {
     expect(waiting(run.en)).toEqual([said]);
     expect(run.en.indexOf(said)).toBeLessThan(run.en.findIndex((line) => line.endsWith("(Quickstrike).")));
     expect(waiting(run.es)).toEqual(["Ataque veloz espera a que Hellcat se revele por completo."]);
+  });
+
+  test("turned away as unique, a minion is not said to be waiting", async () => {
+    const run = endTurn(await table({ minion: HELLCAT, dealt: HELLCAT }));
+    expect(run.events.filter((e) => e.type === "uniqueEntryBlocked")).toHaveLength(1);
+    expect(waiting(run.en)).toEqual([]);
   });
 
   test("teamwork: Wasp's activation waits behind her own When Revealed", async () => {

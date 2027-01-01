@@ -208,6 +208,8 @@ const UNREVEALABLE: ReadonlySet<string> = new Set([
 function turnedAwayByUniqueRule(ctx: Ctx, frame: Frame<"reveal">, card: AnyCard): boolean {
   const blocker = matchingCardInPlay(ctx.state, card, new Set([frame.instanceId]), frame.playerId, ctx.deps);
   if (!blocker) return false;
+  // Nothing of this card resolves, its keywords included, so said before the line that turns it away (#1827).
+  endKeywordWaits(ctx, frame);
   emit(ctx, {
     type: "uniqueEntryBlocked",
     instanceId: frame.instanceId,
@@ -600,13 +602,15 @@ function revealKeywordApplies(ctx: Ctx, frame: Frame<"reveal">, keyword: RevealK
 
 /**
  * Says that the quickstrike and teamwork of the minion `id`, which its reveal just engaged with `playerId`, wait for
- * the end of that reveal (`keywords`). Only what would do something as things stand.
+ * the end of that reveal (`keywords`). Only what would do something as things stand; a minion `foundInPlay` has no
+ * teamwork to resolve (`revealKeywordApplies`).
  */
-function announceWaitingKeywords(ctx: Ctx, id: InstanceId, playerId: PlayerId): void {
+function announceWaitingKeywords(ctx: Ctx, id: InstanceId, playerId: PlayerId, foundInPlay = false): void {
   if (getInstance(ctx.state, id)?.engagedWith !== playerId) return;
   const waits: RevealKeyword[] = [];
   if (quickstrikeAttack(ctx, id) !== null) waits.push("quickstrike");
-  if (hasKeyword(ctx.state, id, "teamwork", ctx.deps) && teamworkWouldActivate(ctx, id)) waits.push("teamwork");
+  const teamwork = !foundInPlay && hasKeyword(ctx.state, id, "teamwork", ctx.deps);
+  if (teamwork && teamworkWouldActivate(ctx, id)) waits.push("teamwork");
   for (const keyword of waits) emit(ctx, { type: "keywordWaits", keyword, instanceId: id, revealInstanceId: id });
 }
 
@@ -1114,6 +1118,7 @@ function revealWhereFound(ctx: Ctx, frame: Frame<"reveal">): void {
     // The player it engaged, who may not be the revealer (`minionEngagesWhom`): its quickstrike reads this.
     engagedPlayerId: engaging?.playerId ?? frame.playerId,
   });
+  announceWaitingKeywords(ctx, frame.instanceId, engaging?.playerId ?? frame.playerId, true);
   if (engaging && hasCandidates(ctx.state, ctx.deps, engaging, "interrupt"))
     pushWindow(ctx, engaging, "interrupt", null);
   else if (engaging) noteUnoffered(ctx, [engaging], "interrupt");

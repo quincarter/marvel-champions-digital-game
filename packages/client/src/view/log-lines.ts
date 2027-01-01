@@ -185,7 +185,7 @@ export interface LogState {
   readonly activations?: ActivationState;
   /** The thwarts under way: a choice in the middle of one puts its threat in a later command. */
   readonly thwarts?: readonly OpenThwart[];
-  /** Keywords waiting for a reveal to finish that no line has mentioned yet (`keyword-waits.ts`). */
+  /** Keywords waiting for a reveal to finish, those already written about included (`keyword-waits.ts`). */
   readonly waits?: readonly KeywordWait[];
   readonly lines: readonly LogEntry[];
   /** Beats so far in the current round, for the `R3.5` reference. */
