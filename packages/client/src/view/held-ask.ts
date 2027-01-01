@@ -34,8 +34,11 @@ export interface HeldAsk {
   readonly confirm: { readonly label: string; readonly enough: boolean };
 }
 
-/** The ask of cards found in a pile. `title` names the asking card; the banner does that itself, so it takes `plain`.
- * `discards`: what is picked is known to be discarded, so the button and the tag say so. */
+/**
+ * The ask of cards found in a pile. `title` names the asking card; the peek banner takes `plain` and puts the name in
+ * front where the question does not name it itself (`LocalChoice.namesCard`).
+ * `discards`: what is picked is known to be discarded, so the button and the tag say so.
+ */
 export function foundAskOf(
   state: GameState,
   choice: PendingChoice,

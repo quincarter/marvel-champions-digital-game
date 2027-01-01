@@ -4,7 +4,16 @@
  * opening the app. The games are `store/dev-deck-pick-game.ts`.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { clickText, hasText, isSceneUp, rectsOverlap, settle, trackPageErrors, waitFor } from "../helpers.js";
+import {
+  clickText,
+  handInstanceFor,
+  hasText,
+  isSceneUp,
+  rectsOverlap,
+  settle,
+  trackPageErrors,
+  waitFor,
+} from "../helpers.js";
 import { installPad, PAD, padTap, padWake } from "../pad-e2e-helpers.js";
 import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
 import {
@@ -20,6 +29,7 @@ import {
   stop,
   type Layout,
 } from "./held-pick.js";
+import { playFromHand } from "../x-men-helpers.js";
 import { pickDensity } from "./table-density.js";
 import { openLog, tableLog } from "./table-log.js";
 import { drawnThreat } from "./villain-helpers.js";
@@ -219,7 +229,17 @@ function askedInMotionAt(layout: Layout, size: Size) {
       const errors = trackPageErrors(page);
       await open(page, layout, "target-discard", size, "flyout");
       const [villain] = await offeredOf(page);
+      type Watched = { moved?: boolean; __mcBoardDebug: { looseMotion(): { running: boolean } } };
+      await page.evaluate(() => {
+        const at = window as never as Watched;
+        const look = (): void => {
+          at.moved ||= at.__mcBoardDebug.looseMotion().running;
+          if (!at.moved) requestAnimationFrame(look);
+        };
+        look();
+      });
       await press(page, villain!);
+      expect(await page.evaluate(() => (window as never as Watched).moved), "the damage was seen to move").toBe(true);
       const hand = await handOf(page);
       await waitFor(async () => hand.includes((await offeredOf(page))[0]!) || null, "the hand asked");
       // The box of the table's own question; the popup has none.
@@ -231,6 +251,28 @@ function askedInMotionAt(layout: Layout, size: Size) {
       await waitFor(async () => !(await handOf(page)).includes(hand[0]!) || null, "the discard");
       expect(errors).toEqual([]);
     });
+  });
+}
+
+/** A cost that picks cards in play has a title with no card's name, so the peek banner puts it there. */
+function peekedCostAt(layout: Layout, size: Size) {
+  test(`the banner past a cost paid with cards in play names its card at ${size.width}x${size.height}`, async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize(size);
+    await noRoomInPlay(page);
+    await layout.keep(page);
+    await openApp(page, "screen=board&unlock=all&fixture=repurpose", { landing: "Board" });
+    const card = await waitFor(() => handInstanceFor(page, "31016"), "Repurpose in the hand", 60_000);
+    await settle(page);
+    await playFromHand(page, false, card, () => isSceneUp(page, "ChoiceOverlay"));
+    await waitFor(() => stop(page, "option:held-source"), "the cost asked over the table", 20_000);
+    await ready(page);
+    await clickText(page, "Peek", { until: async () => (await stop(page, "peek-back")) !== null });
+    expect(await hasText(page, "Repurpose: choose a card to discard"), "what the banner says").toBe(true);
+    expect(errors).toEqual([]);
   });
 }
 
@@ -391,6 +433,7 @@ export function deckPickTests(layout: Layout): void {
   shuffledAt(layout, { width: 1440, height: 900 });
   followedAt(layout, { width: 1440, height: 900 });
   askedInMotionAt(layout, { width: 1440, height: 900 });
+  peekedCostAt(layout, { width: 1440, height: 900 });
   lookAt(layout, { width: 1440, height: 900 });
   coveredAt(layout, { width: 1440, height: 900 });
   peekAt(layout, { width: 1024, height: 768 });

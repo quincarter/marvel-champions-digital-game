@@ -501,7 +501,7 @@ export class ChoiceOverlay extends Phaser.Scene {
   #heldTitle: {
     readonly key: string;
     readonly title: string | null;
-    /** The Board's own question, which names its card itself. */
+    /** It names the asking card itself (`LocalChoice.namesCard`). */
     readonly whole: boolean;
   } | null = null;
   /**
@@ -3466,7 +3466,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     this.#onTable = { optionIds, many, held: lift !== null };
     if (lift) {
-      this.#heldTitle = { key, title: ask?.peekTitle ?? null, whole: found !== null && local !== null };
+      this.#heldTitle = { key, title: ask?.peekTitle ?? null, whole: found !== null && local?.namesCard === true };
       // The Peek key and the pad's View press the panel's own button.
       this.#padPeek = () => void (answers() && this.#setPeek(key));
     }

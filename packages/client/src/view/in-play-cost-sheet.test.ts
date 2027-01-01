@@ -79,6 +79,7 @@ describe("Repurpose's Tech upgrade as a decision for the sheet", () => {
     const one = {
       choice,
       title: "",
+      namesCard: false,
       note: () => null,
       outcome: () => null,
       canConfirm: () => true,

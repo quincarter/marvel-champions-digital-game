@@ -99,6 +99,7 @@ export function searchedOnTableTests(table: string, pick: Pick, sizes: readonly 
       await shot(page, table, `make-the-call-${size.width}`);
       const peekBack = async () => (await tileRects(page)).find(([key]) => key === "peek-back")?.[1] ?? null;
       await clickText(page, "Peek", { until: async () => (await peekBack()) !== null });
+      expect(await hasText(page, "Make the Call: choose the ally"), "the banner keeps the question").toBe(true);
       expect(await hasText(page, "Make the Call: make the Call"), "the banner names the card once").toBe(false);
       await page.keyboard.press("r");
       await waitFor(() => ally(page), "the allies again", 20_000);

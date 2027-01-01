@@ -5149,6 +5149,7 @@ export class BoardScene extends Phaser.Scene {
       if (current?.choice.choiceId === searched.choice.choiceId) return true;
       setLocalChoice({
         ...searched,
+        namesCard: true,
         outcome: () => null,
         canConfirm: (ids) => ids.length === 1,
         answer: async ([id]) => id !== undefined && (await this.#controller.answerSearched(id as InstanceId)),
@@ -5171,6 +5172,7 @@ export class BoardScene extends Phaser.Scene {
       setLocalChoice({
         choice: decision,
         title: view ? inPlayCostTitle(view.slot, view.step, many) : t("choice.title.costChoose"),
+        namesCard: false,
         note: (ids) => {
           const now = this.#controller.inPlayCostViewFor(ids);
           if (!now) return null;
