@@ -450,9 +450,7 @@ describe("GuideController — the whole tutorial, rounds 1 to 3 (#1753)", () => 
     controller.primary();
     expect(controller.view().step?.id).toBe("thwart");
     run(core, controller, 14); // end the turn without thwarting or playing anything
-    // The thwart and Web Kick steps passed themselves; the explanation between them is the player's to close.
-    expect(controller.view().step?.id).toBe("why-keep-cards");
-    controller.primary();
+    // Web Kick was never played, so there is no payment to explain either.
     expect(controller.view().step?.id).toBe("end-turn-again");
   });
 
@@ -511,10 +509,11 @@ describe("GuideController — Back, Skip, Stop, Escape (§3.10)", () => {
     expect(flipStep.active).toBe(true);
     expect(flipStep.step?.id).toBe("flip");
 
-    // The tutorial keeps running: flipping still advances the hero lesson, same as if the paying lesson's own step had completed
-    // normally rather than being skipped. (Black Cat was never actually played — the paying lesson was skipped, not
-    // completed — but the flip command doesn't depend on her.) The two "Attack Rhino" steps that follow the flip
-    // need no Black Cat: her own step passes itself, since she isn't in play, and skipping Spider-Man's finishes the hero lesson.
+    // The tutorial keeps running: flipping still advances the hero lesson, same as if the paying lesson's own step had
+    // completed normally rather than being skipped. (Black Cat was never actually played — the paying lesson was
+    // skipped, not completed — but the flip command doesn't depend on her.) The two "Attack Rhino" steps that follow
+    // the flip need no Black Cat: her own step passes itself, since she isn't in play, and skipping Spider-Man's
+    // finishes the hero lesson.
     run(core, controller, 0);
     run(core, controller, 4);
     expect(controller.view().step?.id).toBe("attack-with-spidey");
@@ -670,8 +669,8 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
     const dismissedKey = waitingNoteKeyOf(controller.view());
     expect(waitingNoteVisible(waitingNoteKeyOf(controller.view()), dismissedKey)).toBe(false);
 
-    // The villain phase lesson starting, unaffected by the dismissed note above — the strip has no way to reach the controller at
-    // all, so this is exactly the same sequence the "names the next lesson" test above already drives.
+    // The villain phase lesson starting, unaffected by the dismissed note above — the strip has no way to reach the
+    // controller at all, so this is exactly the same sequence the "names the next lesson" test above already drives.
     run(core, controller, 0); // mulligan
     run(core, controller, 1); // play Aunt May
     run(core, controller, 2); // play Black Cat
@@ -688,8 +687,8 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
     expect(waitingNoteVisible(waitingNoteKeyOf(controller.view()), dismissedKey)).toBe(false);
     expect(controller.stopped).toBe(false);
 
-    // Finishing the villain phase lesson reaches the thwarting lesson's own wait — a genuinely different note, never dismissed, so it shows
-    // even though the round-1 dismissal above is still recorded in `dismissedKey`.
+    // Finishing the villain phase lesson reaches the thwarting lesson's own wait — a genuinely different note, never
+    // dismissed, so it shows even though the round-1 dismissal above is still recorded in `dismissedKey`.
     controller.skip(); // villain-phase-order
     controller.skip(); // spider-sense
     controller.skip(); // declare-defender

@@ -76,7 +76,7 @@ import { calloutFitsDottedWordHint, dottedWordHintFor } from "../../view/dotted-
 import { formFactorFor, type BoardLayout, type PhoneTab, type Rect } from "../../view/layout.js";
 import { type LessonAnchor, type LessonObservation } from "../../view/lesson-model.js";
 import { logGateFor, type LogGate } from "../../view/log-gate-model.js";
-import { payingOverrideFor, type ResolvedPayer } from "../../view/guide-paying-override.js";
+import { payingOverrideFor, resolvePayers } from "../../view/guide-paying-override.js";
 import { guideChoiceOptionId } from "../../view/guide-choice-pick.js";
 import { sourceOverrideFor } from "../../view/guide-source-override.js";
 import { targetOverrideFor } from "../../view/guide-target-override.js";
@@ -396,8 +396,8 @@ export class BoardGuideMount {
    * own timer, not only on the next store update. Without this, a step whose gate became clear while nothing was
    * dispatching (the common case: the band is a purely client-side animation with its own clock, not a reaction
    * to a command) would wait for the *next* unrelated redraw to ever show its spotlight — found in browser
-   * verification: the thwarting lesson's "Thwart it" step never got its ring until some other input happened to redraw the
-   * board. Requests a redraw only on the false→true edge, never every frame, so this stays as cheap as the
+   * verification: the thwarting lesson's "Thwart it" step never got its ring until some other input happened to redraw
+   * the board. Requests a redraw only on the false→true edge, never every frame, so this stays as cheap as the
    * `BoardScene#guideBannerClear()` check itself.
    */
   pollBanner(): void {
@@ -1024,9 +1024,9 @@ export class BoardGuideMount {
   }
 
   /**
-   * The thwarting lesson's own projected-removal preview (guided mode G7d, `docs/guided-mode.md` §5.1 tile D01: "4 → 3 /12"):
-   * while the "Thwart it" step is up, redraws the main scheme's own meter (`schemes.ts#schemeMeterRect`, the very
-   * rect `drawScheme` just painted this frame) with the portion Spider-Man's THW would remove hatched out, instead
+   * The thwarting lesson's own projected-removal preview (guided mode G7d, `docs/guided-mode.md` §5.1 tile D01: "4 → 3
+   * /12"): while the "Thwart it" step is up, redraws the main scheme's own meter (`schemes.ts#schemeMeterRect`, the
+   * very rect `drawScheme` just painted this frame) with the portion Spider-Man's THW would remove hatched out, instead
    * of solid — the same "this is about to be gone" texture `McHpPlate`'s own Tough hatch uses. Reads the live THW
    * and threat off `BoardScene#guideBoardModel()` (this draw's own `BoardModel`, not re-derived from `GameState`)
    * rather than the engine directly, so this stays in step with whatever the board itself just showed. A no-op
@@ -1088,12 +1088,15 @@ export class BoardGuideMount {
 
   /**
    * Tells the open choice sheet, and the villain phase (which asks an interrupt itself), which option to stamp
-   * `GUIDE PICK` on: the one the current step recommends (`LessonChoicePick`). Cleared on any other step, and while another question is open, so a stamp never survives
-   * past the step that asked for it.
+   * `GUIDE PICK` on: the one the current step recommends (`LessonChoicePick`). Cleared on any other step, and while
+   * another question is open, so a stamp never survives past the step that asked for it.
    */
   #syncChoicePick(anchor: ReturnType<GuideController["view"]>["anchor"]): void {
     const pick = anchor?.kind === "choice" ? anchor.pick : undefined;
-    const optionId = pick ? guideChoiceOptionId(this.#observation.game, pick) : null;
+    this.#stampPick(pick ? guideChoiceOptionId(this.#observation.game, pick) : null);
+  }
+
+  #stampPick(optionId: string | null): void {
     const { scene } = this.#scene;
     (scene.get(SCENES.choice) as ChoiceOverlay | undefined)?.setGuidePick(optionId);
     (scene.get(SCENES.villainPhase) as VillainPhaseOverlay | undefined)?.setGuidePick(optionId);
@@ -1141,8 +1144,8 @@ export class BoardGuideMount {
 
   /**
    * Any card-play step whose own data names a single-card `payWith` (`LessonStepCopy.payWith`, guided mode G10d
-   * fix — generalized off the hero lesson's own tutorial-only special case, `docs/guided-mode.md` §4 G5c fix) really has
-   * three targets the player has to hit in sequence — the signature card itself, then its payer, then Pay —
+   * fix — generalized off the hero lesson's own tutorial-only special case, `docs/guided-mode.md` §4 G5c fix) really
+   * has three targets the player has to hit in sequence — the signature card itself, then its payer, then Pay —
    * driven entirely by the live payment bar, which is client-side UI state `GuideController`'s own
    * `LessonObservation` never carries (it isn't part of engine `GameState`). That's why this method exists at
    * all rather than the lesson data driving it directly, even though the card codes and wording now come from
@@ -1170,32 +1173,23 @@ export class BoardGuideMount {
     const game = this.#observation.game;
     const perspectiveId = this.#observation.perspectiveId;
     const subjectId = game && perspectiveId ? instanceOfCode(game, perspectiveId, anchor.code) : null;
-    const player = game && perspectiveId ? game.players.find((p) => p.playerId === perspectiveId) : undefined;
-    const payers: readonly ResolvedPayer[] = payWith.map((payer) => ({
-      payer,
-      instanceId:
-        payer.kind === "handCard"
-          ? game && perspectiveId
-            ? instanceOfCode(game, perspectiveId, payer.code)
-            : null
-          : payer.kind === "cardAbility"
-            ? game
-              ? (cardsInPlay(game).find((id) => game.instances[id]?.cardId === payer.code) ?? null)
-              : null
-            : (player?.identity.instanceId ?? null),
-    }));
+    const payers = resolvePayers(step, game, perspectiveId);
     const paymentView = this.#scene.paymentView();
     const payment = paymentView
-      ? { subject: paymentView.subject, spentOptionIds: Array.from(paymentView.spent.keys()) }
+      ? {
+          subject: paymentView.subject,
+          spentOptionIds: Array.from(paymentView.spent.keys()),
+          covered: paymentView.paid >= paymentView.required && paymentView.outstanding.length === 0,
+        }
       : null;
     this.#controller.setOverride(step.id, payingOverrideFor(step, subjectId, payers, payment, smallScreen));
   }
 
   /**
-   * A step with a `pickSource` or `pickTarget` (`LessonStepCopy`) moves `TRY THIS` onto the suggested character's button
-   * while the "Attack with" / "Thwart with" picker is open, then onto the suggested target while the table asks what it
-   * is aimed at. Both are client-side selection state, like the payment bar `#syncPayingOverride` reads; the decisions
-   * are `view/guide-source-override.ts` and `view/guide-target-override.ts`.
+   * A step with a `pickSource` or `pickTarget` (`LessonStepCopy`) moves `TRY THIS` onto the suggested character's
+   * button while the "Attack with" / "Thwart with" picker is open, then onto the suggested target while the table asks
+   * what it is aimed at. Both are client-side selection state, like the payment bar `#syncPayingOverride` reads; the
+   * decisions are `view/guide-source-override.ts` and `view/guide-target-override.ts`.
    */
   #syncPickOverride(): void {
     const step = this.#controller.step;
@@ -1304,5 +1298,7 @@ export class BoardGuideMount {
     // Nothing owned here outlives a single `draw()` call but the glide, which moves that call's widgets.
     this.#stopGlide?.();
     this.#stopGlide = null;
+    // Those scenes outlive this run: its pick must not be stamped in the next game.
+    this.#stampPick(null);
   }
 }

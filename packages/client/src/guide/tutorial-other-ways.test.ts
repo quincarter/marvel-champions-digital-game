@@ -17,6 +17,7 @@ import type { CardId } from "@mc/content";
 import { EngineSessionCore } from "../engine/session-core.js";
 import { instanceOfCode } from "../view/guide-anchor.js";
 import { guideChoiceOptionId } from "../view/guide-choice-pick.js";
+import { payingOverrideFor, resolvePayers } from "../view/guide-paying-override.js";
 import type { LessonObservation, LessonStep } from "../view/lesson-model.js";
 import { GuideController } from "./guide-controller.js";
 import { TUTORIAL_CONFIG, TUTORIAL_PLAYER_ID as ME } from "./tutorial-config.js";
@@ -35,6 +36,8 @@ interface Ways {
 
 const BOARD_LESSONS = TUTORIAL_LESSONS.filter((lesson) => lesson.id !== "how-to-win");
 const STEPS = [...new Set(BOARD_LESSONS.flatMap((lesson) => lesson.steps.map((step) => step.id)))];
+
+const DETOURS = BOARD_LESSONS.flatMap(({ steps }) => steps.filter((step) => step.detour).map((step) => step.id));
 
 async function playThrough(ways: Ways): Promise<{ readonly seen: readonly string[]; readonly round: number }> {
   const core = new EngineSessionCore();
@@ -68,24 +71,29 @@ async function playThrough(ways: Ways): Promise<{ readonly seen: readonly string
     return id;
   };
 
-  /** Pays with the cards the step names, then with any others the gate leaves the player. */
+  /** Pays the way the guide's words lead, press by press, until the game takes the payment. */
   const playCard = (step: LessonStep, card: InstanceId): void => {
-    const hand = game().players[0]!.hand.filter((id) => id !== card);
-    const named = (step.copy.payWith ?? []).flatMap((payer): Payment[] => {
-      if (payer.kind === "identityAbility")
-        return [
-          { ability: { instanceId: game().players[0]!.identity.instanceId, abilityId: payer.abilityId } } as Payment,
-        ];
-      const id = hand.find((at) => payer.kind === "handCard" && game().instances[at]?.cardId === payer.code);
-      return id ? [{ fromHand: id }] : [];
-    });
-    const spent = named.flatMap((payment) => ("fromHand" in payment ? [payment.fromHand] : []));
-    const others = hand.filter((id) => !spent.includes(id)).map((fromHand): Payment => ({ fromHand }));
-    for (let more = 0; more <= others.length; more++) {
-      const payment = [...named, ...others.slice(0, more)];
+    const payment: Payment[] = [];
+    const spentOptionIds: string[] = [];
+    for (let press = 0; press < 9; press++) {
       if (tried({ type: "playCard", playerId: ME, cardInstanceId: card, payment, attachToInstanceId: null })) return;
+      const payers = resolvePayers(step, game(), ME);
+      const next = payingOverrideFor(step, card, payers, { subject: card, spentOptionIds, covered: false }, false);
+      const hand = game().players[0]!.hand.filter((id) => id !== card && !spentOptionIds.includes(`hand:${id}`));
+      const named = payers.find(({ payer }) => payer.doThis === next?.doThis);
+      if (named?.payer.kind === "identityAbility") {
+        const { abilityId } = named.payer;
+        const instanceId = game().players[0]!.identity.instanceId;
+        payment.push({ ability: { instanceId, abilityId } } as Payment);
+        spentOptionIds.push(`ability:${instanceId}:${abilityId}`);
+        continue;
+      }
+      const spend = named ? hand.find((id) => id === named.instanceId) : hand[0];
+      if (!spend) break;
+      payment.push({ fromHand: spend });
+      spentOptionIds.push(`hand:${spend}`);
     }
-    throw new Error(`${told()}: ${step.id} can't be paid for`);
+    throw new Error(`${told()}: ${step.id} can't be paid for as the guide says`);
   };
 
   const act = (step: LessonStep): void => {
@@ -190,7 +198,7 @@ describe("the tutorial, for a player who doesn't follow along", () => {
   test("following along takes three rounds and shows every step but the detours", async () => {
     const { seen, round } = await playThrough({});
     expect(round).toBe(3);
-    expect(seen).toEqual(STEPS.filter((id) => id !== "flip-first" && id !== "defend-yourself"));
+    expect(seen).toEqual(STEPS.filter((id) => !DETOURS.includes(id)));
   });
 
   test.each(STEPS)("skipping %s", async (id) => {
@@ -209,6 +217,7 @@ describe("the tutorial, for a player who doesn't follow along", () => {
     const { seen } = await playThrough({ skips, mayLose: true });
     expect(seen).toContain("flip-first");
     expect(seen).toContain("end-turn-again");
+    expect(seen, "no Web Kick was paid for").not.toContain("why-keep-cards");
   });
 
   test.each([
@@ -237,5 +246,27 @@ describe("the tutorial, for a player who doesn't follow along", () => {
     ],
   ] satisfies [string, Ways][])("%s", async (_, ways) => {
     await playThrough(ways);
+  });
+
+  test("badly hurt, Spider-Man weighs the encounter card's choice himself", async () => {
+    const { seen } = await playThrough({
+      answers: (c) => (c.prompt.kind === "chooseTriggers" ? [] : defends("decline")(c)),
+    });
+    expect(seen).toContain("encounter-choice-hurt");
+    expect(seen).not.toContain("encounter-choice");
+  });
+
+  test("with the plan nearly done, the guide doesn't send him back to Peter", async () => {
+    const { seen } = await playThrough({ skips: (step) => step === "thwart" || step === "attack-bomber" });
+    expect(seen).toContain("stay-spider-man");
+    expect(seen).not.toContain("flip-back");
+  });
+
+  test("with Interrogation Room never played, Web Kick is still paid for from the hand", async () => {
+    const { seen } = await playThrough({
+      skips: (step) => step === "play-interrogation-room",
+      answers: (c) => (c.prompt.kind === "chooseTriggers" ? [] : null),
+    });
+    expect(seen).toContain("play-web-kick");
   });
 });

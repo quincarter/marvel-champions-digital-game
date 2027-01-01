@@ -4,10 +4,10 @@
  * handing over"). A pure mapping only — `guide/start-tutorial.ts` is what actually replays commands through the
  * store; this module just says how many.
  *
- * Each prefix stops right where its lesson starts, with no real decision left unanswered (`tutorial-checkpoints.test.ts`
- * replays them all). Two stop on a question with one harmless answer, which `startTutorialGame`'s own "if a choice is
- * pending, resolve it empty" step gives: the opening mulligan (0), and round 1's end-of-turn discard (the villain phase
- * lesson), which leaves Spider-Sense to the player.
+ * Each prefix stops right where its lesson starts, with no real decision left unanswered
+ * (`tutorial-checkpoints.test.ts` replays them all). Two stop on a question with one harmless answer, which
+ * `startTutorialGame`'s own "if a choice is pending, resolve it empty" step gives: the opening mulligan (0), and round
+ * 1's end-of-turn discard (the villain phase lesson), which leaves Spider-Sense to the player.
  */
 import { TUTORIAL_LESSONS } from "./tutorial-lessons.js";
 

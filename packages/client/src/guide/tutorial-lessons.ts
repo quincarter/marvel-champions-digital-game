@@ -36,7 +36,8 @@ import {
   declareDefenderResolved,
   formIs,
   handCanPay,
-  identityUndamaged,
+  identityDamageAtMost,
+  mainThreatAtMost,
   not,
   playerTurnFromRound,
   roundFrom,
@@ -75,6 +76,12 @@ const turnOver = not(stepIs("player", "turn"));
 
 const asHero = formIs("hero");
 
+/**
+ * Whether Peter can sit out a villain phase without losing at 7: the plan's own 1, Rhino's scheme of 1 and a boost
+ * icon, and 1 more for a Hydra Bomber still standing.
+ */
+const PLAN_HAS_ROOM = anyOf(mainThreatAtMost(2), allOf(mainThreatAtMost(3), not(cardInPlay(HYDRA_BOMBER))));
+
 /** For a player who is still Peter when a lesson needs Spider-Man. */
 const FLIP_FIRST: LessonStep = {
   id: "flip-first",
@@ -102,8 +109,8 @@ const DEFEND_YOURSELF: LessonStep = {
     title: "Who takes the hit?",
     body:
       "[[defend|Defend]] with Spider-Man and he takes 3 less, but he stays [[exhaustCost|exhausted]] through your next " +
-      "turn. With no defense he takes it all and stays ready. While you have plenty of health, either is fine.",
-    short: "Defend to take 3 less but stay exhausted, or take it all and stay ready.",
+      "turn. With no defense he takes it all and stays ready. An ally, if you have one, can take all of it for you.",
+    short: "An ally can take it all. Or Spider-Man takes 3 less but stays exhausted, or takes it all and stays ready.",
     doThis: "Pick who takes the hit",
   },
   mode: "await",
@@ -498,7 +505,7 @@ const EVENTS: Lesson = {
         ],
       },
       mode: "await",
-      applies: allOf(asHero, anyOf(handCanPay(WEB_KICK, 3, [GENIUS]), choicePending())),
+      applies: allOf(asHero, anyOf(handCanPay(WEB_KICK, 3, [GENIUS, ENERGY]), choicePending())),
       // Its target is a question of its own, still open once the card has left the hand.
       completes: anyOf(not(anyOf(cardInHand(WEB_KICK), choicePending())), turnOver),
     },
@@ -513,7 +520,8 @@ const EVENTS: Lesson = {
           "pay, ask which cards you'll miss.",
       },
       mode: "acknowledge",
-      applies: cardInHand(BACKFLIP),
+      // It is about the payment just made, and names both cards as still held.
+      applies: allOf(asHero, cardPlayed(WEB_KICK), cardInHand(BACKFLIP), cardInHand(POWER_OF_JUSTICE)),
     },
   ],
 };
@@ -601,6 +609,24 @@ const ACTING_ON_HIS_TURN: Lesson = {
         doThis: "Flip the card, then take 2 damage",
       },
       mode: "await",
+      applies: identityDamageAtMost(4),
+      completes: not(choicePending()),
+    },
+    {
+      id: "encounter-choice-hurt",
+      detour: true,
+      overWalkthrough: true,
+      anchor: { kind: "choice", id: "encounter" },
+      copy: {
+        title: "Pick your poison",
+        body:
+          "Flip this round's encounter card. This one makes you choose as it arrives: 2 damage to you, or 1 more " +
+          "threat. You're hurt, so look at both numbers. Take the one that leaves you further from losing.",
+        short: "You're hurt. Take the one that leaves you further from losing.",
+        doThis: "Flip the card, then choose",
+      },
+      mode: "await",
+      applies: not(identityDamageAtMost(4)),
       completes: not(choicePending()),
     },
   ],
@@ -642,7 +668,7 @@ const MINIONS_AND_ALLIES: Lesson = {
         ],
       },
       mode: "await",
-      applies: handCanPay(JESSICA_JONES, 3, [GENIUS, POWER_OF_JUSTICE]),
+      applies: handCanPay(JESSICA_JONES, 3, [GENIUS, ENERGY, POWER_OF_JUSTICE]),
       completes: anyOf(not(cardInHand(JESSICA_JONES)), turnOver),
     },
     FLIP_FIRST,
@@ -718,8 +744,22 @@ const BACK_TO_PETER: Lesson = {
         doThis: "Flip to Peter Parker",
       },
       mode: "await",
-      applies: canFlip(),
+      applies: allOf(canFlip(), PLAN_HAS_ROOM),
       completes: anyOf(formIs("alterEgo"), turnOver),
+    },
+    {
+      id: "stay-spider-man",
+      detour: true,
+      applies: allOf(asHero, canFlip(), not(PLAN_HAS_ROOM)),
+      anchor: { kind: "zone", id: "mainScheme" },
+      copy: {
+        title: "Stay Spider-Man for now",
+        body:
+          "Peter can heal and draws up to 6, so it pays to [[flip|flip]] back now and then. But Rhino schemes when he " +
+          "can't find a hero, and his plan is too close to done for that. Thwart first, and flip once it has room.",
+      },
+      mode: "acknowledge",
+      completes: turnOver,
     },
     {
       id: "aunt-may-heals",
@@ -734,7 +774,7 @@ const BACK_TO_PETER: Lesson = {
       },
       mode: "await",
       applies: formIs("alterEgo"),
-      completes: anyOf(cardExhausted(AUNT_MAY), not(cardInPlay(AUNT_MAY)), identityUndamaged(), turnOver),
+      completes: anyOf(cardExhausted(AUNT_MAY), not(cardInPlay(AUNT_MAY)), identityDamageAtMost(0), turnOver),
     },
     {
       id: "play-web-shooter",

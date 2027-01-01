@@ -1,5 +1,6 @@
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, test } from "vitest";
+import { parseGuidePrefs } from "../guide/guide-prefs.js";
 import { ADD_ALL, addSaveData, gamesToAdd, savesHere } from "./add-save-data.js";
 import { MAX_ONLINE_COPIES } from "../engine/campaign-storage.js";
 import { SAVED_DATABASES } from "./databases.js";
@@ -200,6 +201,22 @@ describe("addSaveData: progress and online copies", () => {
       tutorial: { lessonsDone: ["one", "two"], finished: false },
     });
     expect((await addSaveData(file, ADD_ALL, here)).progress).toBe(false);
+  });
+
+  test("brings in having finished the first tutorial, which keeps How to play's basics done (#1753)", async () => {
+    const lessonsDone = [
+      "how-to-win",
+      "paying-for-cards",
+      "hero-and-alter-ego",
+      "villain-phase",
+      "threat-and-thwarting",
+    ];
+    const file = await fileWith({
+      "mc-guide": JSON.stringify({ version: 1, tutorial: { lessonsDone, finished: true } }),
+    });
+    const here = await device({}, {});
+    await addSaveData(file, ADD_ALL, here);
+    expect(parseGuidePrefs(here.localStorage.getItem("mc-guide")).tutorial.finishedFirst).toBe(true);
   });
 
   test("never changes this device's unlock switches", async () => {

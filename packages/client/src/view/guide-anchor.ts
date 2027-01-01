@@ -57,8 +57,8 @@ export interface AnchorFrame {
    * `"mainScheme"` zone anchor (`docs/guided-mode.md` §4 G4c "For G5c"): the *panel*'s own rect
    * (`scenes/board/schemes.ts` registers it in `cardRects` the same way every other card does), not the whole
    * `threat` zone the plain zone lookup below would otherwise return, which also holds the side schemes and reads
-   * far larger than the thing the thwarting lesson is actually teaching. Omitted/null falls back to the full zone rect —
-   * every other zone anchor, and a caller with no game running yet.
+   * far larger than the thing the thwarting lesson is actually teaching. Omitted/null falls back to the full zone rect
+   * — every other zone anchor, and a caller with no game running yet.
    */
   readonly mainSchemeInstanceId?: InstanceId | null;
 }

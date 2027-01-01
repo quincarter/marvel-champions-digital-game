@@ -64,9 +64,18 @@ describe("parseGuidePrefs", () => {
   it("credits the first tutorial only to a record from before it grew (#1753)", () => {
     const record = (version: number, tutorial: object) =>
       parseGuidePrefs(JSON.stringify({ ...defaultGuidePrefs, version, tutorial })).tutorial.finishedFirst;
-    expect(record(1, { lessonsDone: [], finished: true })).toBe(true);
-    expect(record(1, { lessonsDone: [], finished: false })).toBe(false);
-    expect(record(2, { lessonsDone: [], finished: true })).toBe(false);
+    const lessonsDone = [
+      "how-to-win",
+      "paying-for-cards",
+      "hero-and-alter-ego",
+      "villain-phase",
+      "threat-and-thwarting",
+    ];
+    expect(record(1, { lessonsDone, finished: true })).toBe(true);
+    expect(record(1, { lessonsDone, finished: false })).toBe(false);
+    expect(record(1, { lessonsDone: ["threat-and-thwarting"], finished: true })).toBe(false);
+    expect(record(1, { lessonsDone, finished: true, finishedFirst: false })).toBe(false);
+    expect(record(2, { lessonsDone, finished: true })).toBe(false);
     expect(record(2, { lessonsDone: [], finished: true, finishedFirst: true })).toBe(true);
   });
 

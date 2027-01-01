@@ -193,8 +193,9 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
         title: "¿Quién se lleva el golpe?",
         body:
           "[[defend|Defiende]] con Spiderman y sufrirá 3 menos, pero seguirá [[exhaustCost|agotado]] todo tu próximo " +
-          "turno. Sin defensa lo sufre todo y sigue preparado. Mientras tengas Vida de sobra, las dos valen.",
-        short: "Defiende y sufre 3 menos, pero agotado, o sufre todo el golpe y sigue preparado.",
+          "turno. Sin defensa lo sufre todo y sigue preparado. Un aliado, si tienes, puede sufrirlo todo por ti.",
+        short:
+          "Un aliado puede sufrirlo todo. O Spiderman sufre 3 menos y queda agotado, o lo sufre todo y sigue preparado.",
         doThis: "Elige quién se lleva el golpe",
       },
     },
@@ -279,8 +280,9 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
         title: "¿Quién se lleva el golpe?",
         body:
           "[[defend|Defiende]] con Spiderman y sufrirá 3 menos, pero seguirá [[exhaustCost|agotado]] todo tu próximo " +
-          "turno. Sin defensa lo sufre todo y sigue preparado. Mientras tengas Vida de sobra, las dos valen.",
-        short: "Defiende y sufre 3 menos, pero agotado, o sufre todo el golpe y sigue preparado.",
+          "turno. Sin defensa lo sufre todo y sigue preparado. Un aliado, si tienes, puede sufrirlo todo por ti.",
+        short:
+          "Un aliado puede sufrirlo todo. O Spiderman sufre 3 menos y queda agotado, o lo sufre todo y sigue preparado.",
         doThis: "Elige quién se lleva el golpe",
       },
       "play-backflip": {
@@ -299,6 +301,15 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
           "Vida, o con más margen en el plan, elige lo otro.",
         short: "Tienes Vida de sobra y puedes curarte. Sufre los 2 de daño.",
         doThis: "Muestra la carta y sufre 2 de Daño",
+      },
+      "encounter-choice-hurt": {
+        title: "Elige tu veneno",
+        body:
+          "Muestra la carta de Encuentro de esta ronda. Esta te hace elegir al llegar: 2 de daño " +
+          "para ti o 1 de Amenaza más. Estás herido, así que mira los dos números. Elige lo que te deje más lejos de " +
+          "perder.",
+        short: "Estás herido. Elige lo que te deje más lejos de perder.",
+        doThis: "Muestra la carta y elige",
       },
     },
   },
@@ -368,6 +379,13 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
           "Rino hace avanzar su plan en vez de pegarte. El precio es más Amenaza, así que hazlo cuando el plan tenga " +
           "margen.",
         doThis: "Cambia a Peter Parker",
+      },
+      "stay-spider-man": {
+        title: "De momento, sigue siendo Spiderman",
+        body:
+          "Peter puede curarse y roba hasta 6, así que de vez en cuando conviene [[flip|cambiar]] a él. Pero si Rino no " +
+          "encuentra a un héroe hace avanzar su plan, y está demasiado cerca de completarse. Intervén primero y cambia " +
+          "cuando tenga margen.",
       },
       "aunt-may-heals": {
         title: "Deja que ayude la Tía May",

@@ -72,13 +72,20 @@ function stringArray(value: unknown): readonly string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
 
+/** The first tutorial's lessons. Starting its last one from How to play marked it finished too. */
+const FIRST_LESSONS = ["how-to-win", "paying-for-cards", "hero-and-alter-ego", "villain-phase", "threat-and-thwarting"];
+
 function parseTutorialProgress(value: unknown, version: unknown): TutorialProgress {
   if (typeof value !== "object" || value === null) return DEFAULT_TUTORIAL_PROGRESS;
   const record = value as Record<string, unknown>;
+  const lessonsDone = stringArray(record.lessonsDone);
   return {
-    // Version 1 is the first tutorial's own record.
-    finishedFirst: record.finishedFirst === true || (version === 1 && record.finished === true),
-    lessonsDone: stringArray(record.lessonsDone),
+    // Version 1 is the first tutorial's own record, until something says otherwise.
+    finishedFirst:
+      typeof record.finishedFirst === "boolean"
+        ? record.finishedFirst
+        : version === 1 && record.finished === true && FIRST_LESSONS.every((id) => lessonsDone.includes(id)),
+    lessonsDone,
     finished: typeof record.finished === "boolean" ? record.finished : DEFAULT_TUTORIAL_PROGRESS.finished,
     skipped: typeof record.skipped === "boolean" ? record.skipped : DEFAULT_TUTORIAL_PROGRESS.skipped,
   };

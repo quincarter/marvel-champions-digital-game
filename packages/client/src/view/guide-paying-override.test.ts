@@ -57,7 +57,7 @@ describe("payingOverrideFor", () => {
         STEP_WITH_PAY_WITH,
         SUBJECT_INSTANCE,
         resolved(ONE_PAYER, PAYER_INSTANCE),
-        { subject: "instance:someone-else", spentOptionIds: [] },
+        { subject: "instance:someone-else", spentOptionIds: [], covered: false },
         false,
       ),
     ).toBeNull();
@@ -78,27 +78,34 @@ describe("payingOverrideFor", () => {
   });
 
   test("the signature card is the subject, nothing paid: TRY THIS moves to the payer card", () => {
-    const payment: PayingOverrideSnapshot = { subject: SUBJECT_INSTANCE, spentOptionIds: [] };
+    const payment: PayingOverrideSnapshot = { subject: SUBJECT_INSTANCE, spentOptionIds: [], covered: false };
     expect(
       payingOverrideFor(STEP_WITH_PAY_WITH, SUBJECT_INSTANCE, resolved(ONE_PAYER, PAYER_INSTANCE), payment, false),
     ).toEqual({ anchor: { kind: "card", code: PAYER_CARD }, doThis: "Tap Energy, then Pay" });
   });
 
   test("the payer card is gone from the hand: any other card stands in for it, then Pay", () => {
-    const after = (spentOptionIds: string[]) =>
+    const after = (spentOptionIds: string[], covered: boolean) =>
       payingOverrideFor(
         STEP_WITH_PAY_WITH,
         SUBJECT_INSTANCE,
         resolved(ONE_PAYER, null),
-        { subject: SUBJECT_INSTANCE, spentOptionIds },
+        { subject: SUBJECT_INSTANCE, spentOptionIds, covered },
         false,
       );
-    expect(after([])).toEqual({ anchor: { kind: "zone", id: "hand" }, doThis: "Pay with another card from your hand" });
-    expect(after(["hand:other"])?.doThis).toBe("Tap Pay");
+    const another = { anchor: { kind: "zone", id: "hand" }, doThis: "Pay with another card from your hand" };
+    expect(after([], false)).toEqual(another);
+    // The missing one gave two resources, so one card in its place may not be enough.
+    expect(after(["hand:other"], false)).toEqual(another);
+    expect(after(["hand:other", "hand:more"], true)?.doThis).toBe("Tap Pay");
   });
 
   test("the payer's own option id is already spent: TRY THIS moves to Pay", () => {
-    const payment: PayingOverrideSnapshot = { subject: SUBJECT_INSTANCE, spentOptionIds: [ONE_PAYER_OPTION_ID] };
+    const payment: PayingOverrideSnapshot = {
+      subject: SUBJECT_INSTANCE,
+      spentOptionIds: [ONE_PAYER_OPTION_ID],
+      covered: true,
+    };
     expect(
       payingOverrideFor(STEP_WITH_PAY_WITH, SUBJECT_INSTANCE, resolved(ONE_PAYER, PAYER_INSTANCE), payment, false),
     ).toEqual({ anchor: { kind: "control", id: "payment:pay" }, doThis: "Tap Pay" });
@@ -118,7 +125,7 @@ describe("payingOverrideFor", () => {
       { payer: second, instanceId: secondInstance },
     ];
 
-    const notPaid: PayingOverrideSnapshot = { subject: SUBJECT_INSTANCE, spentOptionIds: [] };
+    const notPaid: PayingOverrideSnapshot = { subject: SUBJECT_INSTANCE, spentOptionIds: [], covered: false };
     expect(payingOverrideFor(STEP_WITH_PAY_WITH, SUBJECT_INSTANCE, payers, notPaid, false)).toEqual({
       anchor: { kind: "control", id: `card:${firstInstance}` },
       doThis: "Tap Scientist",
@@ -127,6 +134,7 @@ describe("payingOverrideFor", () => {
     const firstSpent: PayingOverrideSnapshot = {
       subject: SUBJECT_INSTANCE,
       spentOptionIds: [`ability:${firstInstance}:01001b.scientist`],
+      covered: false,
     };
     expect(payingOverrideFor(STEP_WITH_PAY_WITH, SUBJECT_INSTANCE, payers, firstSpent, false)).toEqual({
       anchor: { kind: "card", code: PAYER_CARD },
@@ -136,6 +144,7 @@ describe("payingOverrideFor", () => {
     const bothSpent: PayingOverrideSnapshot = {
       subject: SUBJECT_INSTANCE,
       spentOptionIds: [`ability:${firstInstance}:01001b.scientist`, `hand:${secondInstance}`],
+      covered: true,
     };
     expect(payingOverrideFor(STEP_WITH_PAY_WITH, SUBJECT_INSTANCE, payers, bothSpent, false)).toEqual({
       anchor: { kind: "control", id: "payment:pay" },
@@ -151,7 +160,7 @@ describe("payingOverrideFor", () => {
       doThis: "Tap Titanium Muscles",
     };
     const payers = [{ payer: muscles, instanceId: "instance:upgrade" }];
-    const open: PayingOverrideSnapshot = { subject: SUBJECT_INSTANCE, spentOptionIds: [] };
+    const open: PayingOverrideSnapshot = { subject: SUBJECT_INSTANCE, spentOptionIds: [], covered: false };
     expect(payingOverrideFor(STEP_WITH_PAY_WITH, SUBJECT_INSTANCE, payers, open, false)).toEqual({
       anchor: { kind: "control", id: "card:instance:upgrade" },
       doThis: "Tap Titanium Muscles",
@@ -159,6 +168,7 @@ describe("payingOverrideFor", () => {
     const spent: PayingOverrideSnapshot = {
       subject: SUBJECT_INSTANCE,
       spentOptionIds: ["ability:instance:upgrade:32005.titanium-muscles-resource"],
+      covered: true,
     };
     expect(payingOverrideFor(STEP_WITH_PAY_WITH, SUBJECT_INSTANCE, payers, spent, false)).toEqual({
       anchor: { kind: "control", id: "payment:pay" },

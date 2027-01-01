@@ -21,9 +21,9 @@
  *    step, which has both a Back and a continueHint, rendered a bare "Back" button with no instruction at all).
  *    `McGuidePanel`'s own footer doesn't share this constraint — Back/secondary and the continue-hint box sit
  *    side by side there — so this drop is specific to the callout's own layout.
- *  - `panel.secondaryLabel` (the thwarting lesson's "How do I stop it?", tile P03) maps to the callout's own `secondaryLabel`
- *    the same way `backLabel` does — the two never collide (see `McGuidePanelContent.backLabel`'s own doc
- *    comment) — and through the same `continueHint` guard just above.
+ *  - `panel.secondaryLabel` (the thwarting lesson's "How do I stop it?", tile P03) maps to the callout's own
+ *    `secondaryLabel` the same way `backLabel` does — the two never collide (see `McGuidePanelContent.backLabel`'s own
+ *    doc comment) — and through the same `continueHint` guard just above.
  */
 import type { McGuideCalloutContent } from "../ui/guide-callout.js";
 import type { McGuidePanelContent } from "../ui/guide-panel.js";

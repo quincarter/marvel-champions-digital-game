@@ -1,5 +1,6 @@
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { parseGuidePrefs } from "../guide/guide-prefs.js";
 import { sealRecord } from "../sync/sync-records.js";
 import { hashValue } from "../sync/sync-local.js";
 import { accountCredentials, loadAccountSession, saveAccountSession } from "../sync/account/account-session.js";
@@ -235,6 +236,27 @@ function expectFileSaves(local: FakeLocal) {
 }
 
 describe("replaceSaveData", () => {
+  test("having finished the first tutorial comes from the file, not from this device (#1753)", async () => {
+    const lessonsDone = [
+      "how-to-win",
+      "paying-for-cards",
+      "hero-and-alter-ego",
+      "villain-phase",
+      "threat-and-thwarting",
+    ];
+    const old = JSON.stringify({ version: 1, tutorial: { lessonsDone, finished: true } });
+    const credited = async (mine: string, entries: Record<string, string>) => {
+      const a = device(new FakeServer());
+      a.local.values.set("ls:mc-guide", mine);
+      await signIn(a);
+      const file = await fileOf(game("kept", 2), entries);
+      expect(await replaceSaveData(file, undefined, deps(a))).toMatchObject({ ok: true });
+      return parseGuidePrefs(a.local.values.get("ls:mc-guide") as string).tutorial.finishedFirst;
+    };
+    expect(await credited(old, {})).toBe(false);
+    expect(await credited(JSON.stringify({ version: 2 }), { "mc-guide": old })).toBe(true);
+  });
+
   test("both devices and the account end with the file's saves; settings and mods stay", async () => {
     const { a, b, server } = await twoDevices();
     expect(await replaceSaveData(await theFile(), undefined, deps(a))).toEqual({

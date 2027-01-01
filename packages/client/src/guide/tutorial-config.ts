@@ -8,12 +8,13 @@
  * everything the stack doesn't (round 4 onward, when the guide has let go),
  * and the stack pins the cards the lessons actually read.
  *
- * **The opening hand (6 cards, Peter Parker's alter-ego hand size).** "Paying for cards" spends all but one of them, so the
- * turn never ends with moves left on the table (the owner, #555). Each play pays its cost exactly, so nothing trips
+ * **The opening hand (6 cards, Peter Parker's alter-ego hand size).** "Paying for cards" spends all but one of them, so
+ * the turn never ends with moves left on the table (the owner, #555). Each play pays its cost exactly, so nothing trips
  * Hold on!'s `wastedPay`:
  * - Aunt May (01006, cost 1) — played first, paid with Peter Parker's own Scientist ability (his alter-ego "Resource:
  *   Generate a [mental] resource", limit once per round).
- * - Black Cat (01002, cost 2) — played second, while still Peter Parker, and "The villain phase" relies on her as a defender.
+ * - Black Cat (01002, cost 2) — played second, while still Peter Parker, and "The villain phase" relies on her as a
+ *   defender.
  * - Energy (01088) — a double print, paying Black Cat's cost of 2 alone.
  * - Interrogation Room (01063, cost 1) — played third. It does nothing until a minion is defeated, but it's a play the
  *   player would otherwise be left holding.
@@ -51,21 +52,22 @@
  * has the villain scheme instead of attack while every hero is in alter-ego form. `TUTORIAL_SCRIPT` therefore
  * flips to hero form after those plays but before ending the round-1 turn, exactly as "Hero & alter-ego" ("Flip once
  * per turn") teaches. The Break-In!'s printed acceleration (+1 threat/player, every villain phase, from round 1
- * on) still places 1 threat during round 1's villain phase regardless of form — that's what the villain phase lesson calls
- * "threat is placed" before the villain activates, and it's why round 1's own threat isn't yet the thwart lesson's concern
- * (nothing thwartable exists until round 1's *player* phase, before that placement happens).
+ * on) still places 1 threat during round 1's villain phase regardless of form — that's what the villain phase lesson
+ * calls "threat is placed" before the villain activates, and it's why round 1's own threat isn't yet the thwart
+ * lesson's concern (nothing thwartable exists until round 1's *player* phase, before that placement happens).
  *
  * **What actually happens to Black Cat.** Declaring her as defender exhausts her and she takes the full attack
  * (RRG "Defend"): Rhino's printed ATK 2 exactly equals her printed HP 2, so she's defeated absorbing it — Spider-Man
  * takes zero damage. That is the intended, RRG-correct outcome for "Black Cat blocks"; the lesson does
  * not require her to survive, only to demonstrate that an ally can take a hit meant for the hero.
  *
- * **The owner's "Attack Rhino" addition (2026-09-29).** "Hero & alter-ego", right after the flip, now has both Spider-Man
- * (ATK 2) and Black Cat (ATK 1, 0 consequential damage on her own attack — the card's own `consequentialDamage`,
- * only her *thwart* costs 1) attack Rhino once each: his stage-1 HP drops from 14 to 11. Neither attack changes
- * the villain phase lesson's own math — Black Cat is still exactly full HP (2) when she defends, since attacking cost her nothing —
- * and both attackers ready again at the end of the player phase (RRG "Ready", the end-of-phase ready step), so
- * Black Cat is exhausted from her own attack but ready again in time to defend Rhino's round-1 attack.
+ * **The owner's "Attack Rhino" addition (2026-09-29).** "Hero & alter-ego", right after the flip, now has both
+ * Spider-Man (ATK 2) and Black Cat (ATK 1, 0 consequential damage on her own attack — the card's own
+ * `consequentialDamage`, only her *thwart* costs 1) attack Rhino once each: his stage-1 HP drops from 14 to 11. Neither
+ * attack changes the villain phase lesson's own math — Black Cat is still exactly full HP (2) when she defends, since
+ * attacking cost her nothing — and both attackers ready again at the end of the player phase (RRG "Ready", the
+ * end-of-phase ready step), so Black Cat is exhausted from her own attack but ready again in time to defend Rhino's
+ * round-1 attack.
  */
 import type { Command, PlayerId } from "@mc/engine";
 import { choiceId, instanceId, playerId } from "@mc/engine";
@@ -133,9 +135,9 @@ export const TUTORIAL_CONFIG: SessionConfig = {
  * Reused by later boxes (G5b/G7) so the lesson model and controller drive the exact same path this file proves.
  * `instanceId`s are what `createGame` assigns this stacked setup, in this order, every time (replay-safe): `i1` is
  * Rhino (the villain), `i3` is Spider-Man's identity, `i4` is Black Cat, `i12` is Aunt May, `i22` is For Justice!,
- * `i27` is Interrogation Room, `i38` is Energy; `i11` is Swinging Web Kick, `i39` is Genius, `i29` is Surveillance Team, `i6` is
- * Backflip, `i20` is Jessica Jones, `i25` is The Power of Justice, `i36` is First Aid, `i68` is Hydra Bomber, `i16` is the
- * second Web-Shooter.
+ * `i27` is Interrogation Room, `i38` is Energy; `i11` is Swinging Web Kick, `i39` is Genius, `i29` is Surveillance
+ * Team, `i6` is Backflip, `i20` is Jessica Jones, `i25` is The Power of Justice, `i36` is First Aid, `i68` is Hydra
+ * Bomber, `i16` is the second Web-Shooter.
  */
 export const TUTORIAL_SCRIPT: readonly Command[] = [
   // Setup step 15 (mulligan): keep the stacked hand, discard nothing.
@@ -204,7 +206,8 @@ export const TUTORIAL_SCRIPT: readonly Command[] = [
     attachToInstanceId: null,
   },
   { type: "resolveChoice", playerId: TUTORIAL_PLAYER_ID, choiceId: choiceId("c5"), selectedOptionIds: ["i1"] },
-  // "Acting on his turn": end the turn, keep the hand, pass on Spider-Sense, take the hit, Backflip, 2 damage from the Bomber.
+  // "Acting on his turn": end the turn, keep the hand, pass on Spider-Sense, take the hit, Backflip, 2 damage from the
+  // Bomber.
   { type: "endTurn", playerId: TUTORIAL_PLAYER_ID },
   { type: "resolveChoice", playerId: TUTORIAL_PLAYER_ID, choiceId: choiceId("c6"), selectedOptionIds: [] },
   { type: "resolveChoice", playerId: TUTORIAL_PLAYER_ID, choiceId: choiceId("c7"), selectedOptionIds: [] },
@@ -216,7 +219,8 @@ export const TUTORIAL_SCRIPT: readonly Command[] = [
     selectedOptionIds: ["i6:01003.backflip-interrupt"],
   },
   { type: "resolveChoice", playerId: TUTORIAL_PLAYER_ID, choiceId: choiceId("c10"), selectedOptionIds: ["0"] },
-  // Round 3, "Minions & allies": Jessica Jones, Spider-Man defeats the Bomber, Interrogation Room, Jessica attacks Rhino.
+  // Round 3, "Minions & allies": Jessica Jones, Spider-Man defeats the Bomber, Interrogation Room, Jessica attacks
+  // Rhino.
   {
     type: "playCard",
     playerId: TUTORIAL_PLAYER_ID,
