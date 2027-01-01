@@ -6383,6 +6383,7 @@ export const en = {
   "handPick.cannotTag": "CAN'T PICK",
   "handPick.overTag": "OVER LIMIT",
   "deckPick.stem": "deck",
+  "deckPick.discardStem": "discard pile",
   "deckPick.reveal_one": "Turn the card over",
   "deckPick.reveal_other": "Turn the cards over",
   "playerPick.why.forEachNoCard": "Each player resolves this in the order you pick.",

@@ -49,7 +49,9 @@ const endOf = (events: readonly GameEvent[], { frameId }: Asker): number =>
     (event) => event.type === "stepChanged" || (event.type === "framePopped" && event.frameId === frameId),
   );
 
-export const askerDone = (events: readonly GameEvent[], asker: Asker): boolean => endOf(events, asker) !== -1;
+/** The one still to follow after `events`: another question came up before its end. */
+export const askerAfter = (events: readonly GameEvent[], asker: Asker | null): Asker | null =>
+  asker !== null && asker.frameId !== null && endOf(events, asker) === -1 ? asker : null;
 
 /**
  * The piles to show shuffled as a command lands. `own` are its events the table shows itself (`eventsBeforePhase`), null

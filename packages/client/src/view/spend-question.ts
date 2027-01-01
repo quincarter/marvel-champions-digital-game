@@ -1,6 +1,6 @@
 /**
- * A payment the game asks for as a decision (Team-Building Exercise's "spend 3 resources", an interrupt's cost), as a
- * phone's hand and table ask it: the same view a play's own payment is drawn from (`payment-model.ts`), so both look and
+ * A payment the game asks for as a decision (Team-Building Exercise's "spend 3 resources", an interrupt's cost), as
+ * the table asks it at its own box or a phone's foot: the same view a play's own payment is drawn from (`payment-model.ts`), so both look and
  * press alike. The decision sheet (`scenes/choice.ts`) keeps the picks, and asks what this leaves out. Pure; every
  * amount and the verdict are the engine's.
  */

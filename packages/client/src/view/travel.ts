@@ -96,6 +96,12 @@ export function zoneKey(zone: ZoneId): string {
     case "attachment":
     case "boost":
       return `${zone.kind}:${zone.hostInstanceId}`;
+    case "separateDeck":
+    case "separateDiscard":
+      return `${zone.kind}:${zone.playerId}:${zone.name}`;
+    case "scenarioDeck":
+    case "scenarioDiscard":
+      return `${zone.kind}:${zone.name}`;
     default:
       return zone.kind;
   }

@@ -6482,6 +6482,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "handPick.cannotTag": "NO ELEGIBLE",
   "handPick.overTag": "SE PASA",
   "deckPick.stem": "mazo",
+  "deckPick.discardStem": "pila de descartes",
   "deckPick.reveal_one": "Girar la carta",
   "deckPick.reveal_other": "Girar las cartas",
   "playerPick.why.forEachNoCard": "Cada jugador resuelve esto en el orden que elijas.",

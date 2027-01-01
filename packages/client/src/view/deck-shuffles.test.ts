@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { CARD_BACKS } from "../art/art-source.js";
 import { flyoutHost, startFlyout } from "../store/dev-flyout-game.js";
 import { SessionStore } from "../store/session-store.js";
-import { askerOf, shufflesShownOf } from "./deck-shuffles.js";
+import { askerAfter, askerOf, shufflesShownOf } from "./deck-shuffles.js";
 
 test("a searched deck is shown shuffled when its search ends, and never for a step not told yet", async () => {
   const store = new SessionStore(await flyoutHost("patrol"));
@@ -41,6 +41,11 @@ test("a searched deck is shown shuffled when its search ends, and never for a st
   expect(shufflesShownOf([theirs], [theirs], game, seat, null), "an encounter deck not on this table").toEqual([]);
   const shownIn = (events: readonly GameEvent[]) => shufflesShownOf(events, null, game, seat, asked);
   expect(shownIn([popped("f2"), mine, popped("f1")]), "after an effect inside it").toHaveLength(1);
+  // A card the search reveals asks a question of its own, which is over before the search shuffles.
+  expect(askerAfter([popped("f2")], asked)).toBe(asked);
+  expect(askerAfter([popped("f1")], asked)).toBeNull();
+  const named = (name: string): GameEvent => event({ kind: "scenarioDeck", name }, me!.deck);
+  expect(shownIn([named("one"), named("two")]), "two side decks").toHaveLength(2);
   expect(shownIn([popped("f1"), mine]), "after the effect that asked").toEqual([]);
   expect(shownIn([{ type: "stepChanged" } as GameEvent, mine]), "a later step's").toEqual([]);
   // End turn: the phase it opens shuffles, and the table's own events stop before it.

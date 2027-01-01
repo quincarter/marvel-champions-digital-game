@@ -378,7 +378,7 @@ import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, drawPulledCard, HandScroll, shortReason } from "./board/hand.js";
-import { askerDone, askerOf, shufflesShownOf, type Asker } from "../view/deck-shuffles.js";
+import { askerAfter, askerOf, shufflesShownOf, type Asker } from "../view/deck-shuffles.js";
 import { foundStaysOf, type FoundCard } from "../view/found-cards.js";
 import { drawGapMs, drawHeldHand, type HeldCard, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
@@ -2360,12 +2360,13 @@ export class BoardScene extends Phaser.Scene {
         moves ? { frame: this.#frame, model: this.#drawnModel, game: this.#drawnGame } : null,
         own,
       );
-      const asked = this.#foundUp?.asker ?? this.#searching;
+      // One asked inside a search that is not over ends with that search.
+      const asked = this.#searching ?? this.#foundUp?.asker ?? null;
       if (forward && this.#layout?.looseCards)
         this.#motion.shuffle(
           shufflesShownOf(state.lastEvents, moves ? own : null, state.game, state.perspectiveId, asked),
         );
-      this.#searching = forward && asked && !askerDone(state.lastEvents, asked) ? asked : null;
+      this.#searching = forward ? askerAfter(state.lastEvents, asked) : null;
       if (this.#villainReplay !== null || this.scene.isActive(SCENES.villainPhase)) this.#motion.awaitRail();
       if (resumedPhase) this.#motion.tableChanges.muteUntilCaughtUp();
       // A hero going down is the one change nobody may miss. The last one
@@ -3385,11 +3386,12 @@ export class BoardScene extends Phaser.Scene {
     return padded;
   }
 
-  #draw(): void {
+  /** False where the draw was put off. */
+  #draw(): boolean {
     // A row scrolled by `#viewHeldChange` asks for a draw from inside this one.
-    if (this.#revealing) return;
+    if (this.#revealing) return false;
     // While cards move nothing builds the table: the draw is made as the motion ends (`board/loose/motion.ts`).
-    if (this.#villainReplay === null && this.#motion.loose.defer()) return;
+    if (this.#villainReplay === null && this.#motion.loose.defer()) return false;
     this.#drawnInput = inputSignature(inputDevice());
     this.#fullAsks.clear();
     const stopNoting = this.#art.noteFullAsks(this.#fullAsks);
@@ -3404,6 +3406,7 @@ export class BoardScene extends Phaser.Scene {
     }
     // The focus it was drawn for: where the draw itself moved it, the next one still has to bring that into view.
     this.#noteRowFocus(focused);
+    return true;
   }
 
   /** `model` as its groups are drawn: without what the last draw showed by the schemes, the campaign's cards yours. */
@@ -4776,7 +4779,11 @@ export class BoardScene extends Phaser.Scene {
     this.#tableAsk = ask;
     // Refused, a new ask goes back to its caller here, never to the one before it.
     this.#askShown = null;
-    this.#draw();
+    if (!this.#draw()) {
+      // Drawn as the cards come to rest; a table it does not fit on then hands it back (`lost`).
+      this.#askShown = "table";
+      return true;
+    }
     const up = this.#tableAsk === ask && this.#tableAskUp();
     if (!up) this.#noRoomFor = this.#askRoom(key, lifts);
     return up;
@@ -7079,7 +7086,10 @@ export class BoardScene extends Phaser.Scene {
       covered: this.#frame.stackedUnder,
       placed: to !== null && this.#frame.focusRects.has(focusKey(to)),
     });
-    if (full || !anchor) return this.#draw();
+    if (full || !anchor) {
+      this.#draw();
+      return;
+    }
     this.#noteRowFocus();
     this.#drawFocusRing(anchor);
   }

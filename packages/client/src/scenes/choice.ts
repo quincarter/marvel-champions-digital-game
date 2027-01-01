@@ -3288,11 +3288,10 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   /**
-   * On a phone the table itself asks for a card in play: this scene keeps the picks, the keys and the pad, and draws only
-   * its focus ring. A decision about the player's own hand is asked by the hand; on a table of loose cards the
-   * end-of-turn discard, a discard that pays a cost and an effect's pick from one's own hand alone have the hand lifted
-   * and held large (`TableAsk.hand.lift`, `held-pick.ts`). False when neither can, and the sheet
-   * is drawn: a card in play is only asked for by another, so there it needs a `source`.
+   * On a phone, and on any table of loose cards, the table itself asks for a card: this scene keeps the picks, the keys
+   * and the pad, and draws only its focus ring. Cards in play are lit where they lie, or come out of their places as
+   * those of a pile do (`found-cards.ts`); the player's own hand asks for its cards, held large for a pick or a discard
+   * (`TableAsk.hand.lift`, `held-pick.ts`). False when the table cannot, and the sheet is drawn: a card in play is only asked for by another, so there it needs a `source`.
    */
   #askOnTable(
     board: BoardScene,

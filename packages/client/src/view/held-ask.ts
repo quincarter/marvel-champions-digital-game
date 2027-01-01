@@ -46,6 +46,7 @@ export function foundAskOf(
   discards: boolean,
 ): HeldAsk {
   const looks = isAcknowledgeOnly(choice);
+  const piles = question.cards.map(({ pile }) => pile.kind);
   return {
     title,
     peekTitle: plain,
@@ -53,7 +54,11 @@ export function foundAskOf(
     tag: t(discards ? "handPick.discardTag" : "handPick.pickedTag"),
     tags: foundOrderTagsOf(choice, question, selected),
     blocked: looks ? new Map() : heldBlockedOf(choice, question.optionIds, selected, [...question.optionIds.keys()]),
-    stem: question.cards.every(({ pile }) => /deck$|discard$/i.test(pile.kind)) ? t("deckPick.stem") : null,
+    stem: piles.every((kind) => /discard$/i.test(kind))
+      ? t("deckPick.discardStem")
+      : piles.every((kind) => /deck$|discard$/i.test(kind))
+        ? t("deckPick.stem")
+        : null,
     confirm: {
       label: foundConfirmLabelOf(choice, selected.length, discards),
       enough: foundEnough(choice, selected.length),
