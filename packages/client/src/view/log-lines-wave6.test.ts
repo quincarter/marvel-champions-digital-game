@@ -198,7 +198,7 @@ describe("wave 6 log lines, attacks that remove threat and set-aside content", (
     expect(text({ type: "villainSetAside", instanceId: id })).toContain("is set aside");
   });
 
-  test("a deck reset and a facedown return to a separate deck are said", () => {
+  test("a deck reset and a return to a separate deck are said", () => {
     expect(text({ type: "scenarioDeckReset", name: "the show deck" })).toContain("shuffled back");
     const id = villainId();
     expect(
@@ -210,6 +210,6 @@ describe("wave 6 log lines, attacks that remove threat and set-aside content", (
         name: "Weather",
         instead: "discard",
       }),
-    ).toContain("Weather deck, facedown");
+    ).toContain("Weather deck instead of leaving it");
   });
 });

@@ -21,6 +21,7 @@ import {
   type GameState,
   type InstanceId,
   type PlayerId,
+  type TableContext,
   type ViewerContext,
 } from "@mc/engine";
 import { cardDisplayName, heroFaceDisplayName, qualifiedHeroName } from "./hero-names.js";
@@ -38,7 +39,7 @@ import { localizedAbilityName } from "./printed-ability-name.js";
  * own hand is not a mystery to you just because the engine doesn't call it
  * faceup.
  */
-export function cardName(state: GameState, id: InstanceId, view?: ViewerContext): string {
+export function cardName(state: GameState, id: InstanceId, view?: ViewerContext | TableContext): string {
   const instance = getInstance(state, id);
   if (!instance) return "something";
   if (!faceVisible(state, id, view)) {
