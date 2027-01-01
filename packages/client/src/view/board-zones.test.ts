@@ -54,7 +54,8 @@ describe("zoneOfTarget", () => {
     expect(zoneOfTarget({ kind: "handSort" }, members)).toBe("hand");
   });
 
-  it("reads the victory display's pile in the encounter column as the villain's", () => {
+  it("reads the encounter column's deck and victory display as the villain's", () => {
+    expect(zoneOfTarget({ kind: "encounterDeck" }, members)).toBe("villain");
     expect(zoneOfTarget({ kind: "victoryDisplay" }, members)).toBe("villain");
   });
 

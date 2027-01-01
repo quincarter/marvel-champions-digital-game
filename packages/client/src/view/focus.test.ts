@@ -244,6 +244,7 @@ describe("the table's cards on the idle route", () => {
         kind: "idle",
         hand: [id("h")],
         discard: true,
+        encounterDeck: true,
         victoryDisplay: true,
         scenarioAreas: ["collection"],
         table: [id("villain"), id("ally"), id("offscreen"), id("scheme")],
@@ -259,6 +260,7 @@ describe("the table's cards on the idle route", () => {
       { kind: "card", instanceId: id("scheme") },
       // A usable card the table list does not name still comes after it.
       { kind: "card", instanceId: id("teammate") },
+      { kind: "encounterDeck" },
       { kind: "scenarioArea", name: "collection" },
       { kind: "victoryDisplay" },
       { kind: "basic", action: "endTurn" },
