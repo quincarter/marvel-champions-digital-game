@@ -30,11 +30,12 @@ worker.addEventListener("message", (event) => {
     try {
       campaigns ??= new IdbCampaignStorage();
       decks ??= new IdbDeckStorage();
-      const [runs, savedDecks] = await Promise.all([campaigns.list().catch(() => []), decks.list().catch(() => [])]);
+      const [runs, savedDecks] = await Promise.all([campaigns.list().catch(() => null), decks.list().catch(() => [])]);
       const reads = {
         // The saves plus what games removed from history earned, parsed here rather than on the main thread.
         saves: withRetainedGames(saves, parseRetainedGames(retained)) as ProgressSaves,
-        campaigns: runs as unknown as ProgressCampaigns,
+        campaigns: (runs ?? []) as unknown as ProgressCampaigns,
+        campaignsFailed: runs === null,
         decksBuilt: savedDecks.some((deck) => deck.source.kind === "userBuilt"),
       };
       // A run's own measure (the Finale's panel, #1525) answers alone; the whole progress is not worked out for it.

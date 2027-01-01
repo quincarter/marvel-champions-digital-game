@@ -268,6 +268,12 @@ async function loadActivePacksNow(store: PackStorage, load: PackLoader): Promise
         ),
       ]),
     ),
+    new Map(
+      [...loaded].map(([id, runtime]) => [
+        id,
+        (runtime.campaigns ?? []).flatMap((campaign) => campaign.art?.cover ?? []),
+      ]),
+    ),
   );
   for (const listener of [...listeners]) listener(result);
   return result;

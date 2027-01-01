@@ -2,12 +2,13 @@
  * The Issue page model: everything `views/issue/mc-issue-page` shows, from the scene's state and the issue view model
  * (`view/campaign-issue-model.ts`, which owns what each attempt and each write says). The page and its elements render this and decide nothing.
  */
+import { campaignVillainArt } from "../../../campaign/box-art.js";
 import type { HintGlyph } from "@mc/ui";
 import type { IssuePageModel } from "../../../components/issue/issue.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { issueTitleIn, villainIn } from "../../../campaign/campaign-text.js";
 import { t } from "../../../i18n/translate.js";
-import { villainPicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
+import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import type { CampaignIssueModel } from "../../../view/campaign-issue-model.js";
 import { sourcePicture } from "../briefing/pictures.js";
 import { pageArtOf } from "../shared/page-art.js";
@@ -53,7 +54,11 @@ export function issuePageModelOf(input: IssuePageInput): IssuePageModel {
     ...base,
     status: null,
     villain: {
-      picture: sourcePicture(input.leases, villainPicture(model.nodeId), { x: 0.5, y: 0.12, centered: true }),
+      picture: sourcePicture(input.leases, campaignVillainArt(input.campaignId, model.nodeId), {
+        x: 0.5,
+        y: 0.12,
+        centered: true,
+      }),
       stamp: (model.won ? t("issue.won") : t("issue.lost")).toLocaleUpperCase(),
       won: model.won,
       recap: model.recap,

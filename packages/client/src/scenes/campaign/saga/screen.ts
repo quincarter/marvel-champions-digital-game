@@ -32,7 +32,7 @@ import type { CampaignSagaData } from "../routes.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
 import { archiveRunOf } from "../shared/archive-run.js";
 import { campaignStartTarget } from "../start-route.js";
-import { pressAlt, pressCta } from "./actions.js";
+import { pressAlt, pressCta, unlockVolume } from "./actions.js";
 import { archiveRun } from "./archive.js";
 import { settleRead } from "./loader.js";
 import { ctaOfRow } from "./models.js";
@@ -111,6 +111,7 @@ export function startSagaScreen(
       identityNameOf,
       waveLockOf: (campaignId) => unlocked.campaignLock(campaignId),
       openedByHandOf: (campaignId) => unlocked.campaignManual(campaignId),
+      closedOf: (campaignId) => unlocked.campaignClosed(campaignId),
     });
     copiesOfRead.set(
       rows,
@@ -196,6 +197,8 @@ export function startSagaScreen(
     state.confirmAbandon = false;
     const runId = row.runId;
     if (!runId) return;
+    // Switched off since the shelf was read (a sync): no new run may start, so this one is kept (#1833).
+    if (unlocks().campaignClosed(row.volume.campaignId)) return void load(true);
     state.error = null;
     abandoning = true;
     const page = host.element;
@@ -271,6 +274,7 @@ export function startSagaScreen(
             alt,
             (key, data) => void go(key, data),
             (target) => startOver(target),
+            () => unlockVolume(screen, row, () => void load(true)),
           );
         return;
       }

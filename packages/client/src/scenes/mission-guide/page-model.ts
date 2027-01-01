@@ -154,12 +154,6 @@ export function missionStageIdsOf(
 /** The rulebook the guide offers: the one with the scenario's own pages. */
 export const missionBookIdOf = (scenarioId: string): string | null => MISSION_PAGES.get(scenarioId)?.bookId ?? null;
 
-/** The scenario the run's issue at `nodeId` plays, or null while none is picked or the node names no scenario. */
-export function issueScenarioIdOf(definition: CampaignDefinition | null, nodeId: string | null): string | null {
-  const scenario = definition?.graph.nodes.find((node) => node.id === nodeId)?.scenario;
-  return scenario?.kind === "fixed" ? (scenario.scenarioId as string) : null;
-}
-
 /** The pane a narrow screen opens on and goes back to. */
 export type MissionPane = "toc" | "text";
 

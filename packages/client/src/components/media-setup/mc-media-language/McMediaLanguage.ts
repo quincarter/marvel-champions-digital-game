@@ -1,5 +1,6 @@
 import { html, LitElement, type PropertyDeclarations } from "lit";
-import { BaseStyles, type ControlGlyph } from "@mc/ui";
+import { repeat } from "lit/directives/repeat.js";
+import { BaseStyles, type ControlGlyph, tapped } from "@mc/ui";
 import { withGlyph } from "../media-glyph.js";
 import { MediaStepStyles } from "../media-setup.styles.js";
 import { MEDIA_NEXT_EVENT, MEDIA_PICK_EVENT, type MediaLanguageOption } from "../media-setup.types.js";
@@ -66,14 +67,16 @@ export class McMediaLanguage extends LitElement {
         <h1>${this.heading}</h1>
         <p>${this.body}</p>
         <div class="options" role="radiogroup" aria-label=${this.heading}>
-          ${this.options.map(
+          ${repeat(
+            this.options,
+            ({ id }) => id,
             (option) =>
               html`<button
                 class="option"
                 role="radio"
                 aria-checked=${option.id === this.picked ? "true" : "false"}
                 data-stop=${`language:${option.id}`}
-                @click=${() => this.#pick(option.id)}
+                ${tapped(() => this.#pick(option.id), undefined, { click: true })}
               >
                 <span class="text">
                   <span class="name">${option.name}</span>
@@ -88,7 +91,9 @@ export class McMediaLanguage extends LitElement {
       <div slot="foot" class="actions">
         ${withGlyph(
           this.confirmGlyph,
-          html`<button class="cta" data-stop="next" @click=${this.#next}>${this.cta} ▸</button>`,
+          html`<button class="cta" data-stop="next" ${tapped(this.#next, undefined, { click: true })}>
+            ${this.cta} ▸
+          </button>`,
         )}
       </div>
     </mc-media-frame>`;

@@ -12,6 +12,11 @@ import { campaignStartTarget } from "../start-route.js";
 /** Asks for another screen (the scene's `host.navigate(() => requestScreen(...))`). */
 export type Go = (key: string, data: object) => void;
 
+/** Opens the volume, asking first when it costs points; `reload` once it is open. */
+export function unlockVolume(screen: ScreenHost, row: SagaVolumeRow, reload: () => void): void {
+  unlockOrAsk(screen, { kind: "campaign", campaignId: row.volume.campaignId }, reload);
+}
+
 export function pressCta(screen: ScreenHost, row: SagaVolumeRow, cta: SagaCta, go: Go, reload: () => void): void {
   switch (cta.action) {
     case "continue":
@@ -24,7 +29,7 @@ export function pressCta(screen: ScreenHost, row: SagaVolumeRow, cta: SagaCta, g
       go(SCENES.campaignCover, { campaignId: row.volume.campaignId });
       return;
     case "unlock":
-      unlockOrAsk(screen, { kind: "campaign", campaignId: row.volume.campaignId }, reload);
+      unlockVolume(screen, row, reload);
       return;
     case "store":
       // A box set the player has only part of: its Mod Store page, and Back returns here.
@@ -35,7 +40,13 @@ export function pressCta(screen: ScreenHost, row: SagaVolumeRow, cta: SagaCta, g
   }
 }
 
-export function pressAlt(row: SagaVolumeRow, alt: SagaAlt, go: Go, startOver: (row: SagaVolumeRow) => void): void {
+export function pressAlt(
+  row: SagaVolumeRow,
+  alt: SagaAlt,
+  go: Go,
+  startOver: (row: SagaVolumeRow) => void,
+  unlock: () => void,
+): void {
   const runId = row.runId ?? row.lost?.runId ?? null;
   switch (alt.action) {
     case "dossier":
@@ -46,6 +57,9 @@ export function pressAlt(row: SagaVolumeRow, alt: SagaAlt, go: Go, startOver: (r
       return;
     case "startOver":
       startOver(row);
+      return;
+    case "unlock":
+      unlock();
       return;
     case "newRun": {
       const target = campaignStartTarget(row.volume.campaignId);

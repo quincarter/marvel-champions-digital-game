@@ -4,9 +4,7 @@
  * stage. The page and its elements render this and decide nothing.
  */
 import type { HintGlyph } from "@mc/ui";
-import type { ArtSource } from "../../../art/art-source.js";
-import type { Picture } from "../../../art/pictures.js";
-import { CAMPAIGN_RECORDS } from "../../../campaign/campaign-service.js";
+import { campaignBoxArt } from "../../../campaign/box-art.js";
 import type {
   UnlockBoxModel,
   UnlockHeroModel,
@@ -15,15 +13,10 @@ import type {
 } from "../../../components/unlock-splash/unlock-splash.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
-import { campaignCoverPicture, villainPicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
+import { villainPicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
 import { formatCount } from "../../../view/number-format.js";
 import type { UnlockSplash } from "../../../view/unlock-splash-model.js";
 import { heroFace, sourcePicture } from "../briefing/pictures.js";
-
-/** A box's art as the Saga draws its volume: its own cover, else its final villain (`saga/art.ts`'s `volumeArtOf`). */
-const boxArtOf = (campaignId: string): Picture | ArtSource | null =>
-  campaignCoverPicture(campaignId) ??
-  villainPicture((CAMPAIGN_RECORDS[campaignId]?.scenarioIds.at(-1) as string | undefined) ?? campaignId);
 
 export interface UnlocksPageInput {
   readonly frame: CampaignFrame;
@@ -42,7 +35,7 @@ export function unlocksPageModelOf(input: UnlocksPageInput): UnlockSplashPageMod
     key: box.campaignId,
     name: box.name,
     volume: t("saga.volume", { number: box.volume }),
-    picture: sourcePicture(leases, boxArtOf(box.campaignId)),
+    picture: sourcePicture(leases, campaignBoxArt(box.campaignId)),
   }));
   const heroes: UnlockHeroModel[] = splash.heroes.map((hero) => ({
     key: hero.identityCardId,

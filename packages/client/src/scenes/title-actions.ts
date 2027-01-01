@@ -23,6 +23,7 @@ import {
   CHROME_REPORT_STOP,
   CHROME_THEME_STOP,
 } from "./focus-route.js";
+import { civilWarLeaderOpen } from "./civil-war-open.js";
 import { SCENES } from "./keys.js";
 import type { LanguageButtonScene } from "./language-button.js";
 import type { MusicButtonScene } from "./music-button.js";
@@ -95,7 +96,7 @@ export function titleActionsOf(
   // "Civil War!": the box's own entry, once it is open. The last build, or the first leader as printed.
   if (civilWarScenario !== null) {
     actions.set("civil-war", () => {
-      const entry = enterBuilder("build", newGameDraft(true), civilWarScenario);
+      const entry = enterBuilder("build", newGameDraft(true), civilWarScenario, civilWarLeaderOpen);
       setBuilderOrigin("title");
       leave(SCENES.civilWarBuilder, { draft: entry.draft, step: entry.step } satisfies CivilWarBuilderData);
     });

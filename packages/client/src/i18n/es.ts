@@ -995,6 +995,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "unlock.finish": "Completa {campaign}",
   "unlock.toUnlock": "{hint} para desbloquear {name}",
   "unlock.playOn": "Sigue jugando",
+  "unlock.switchedOff": "Desactivado en Opciones ▸ Desbloqueos (Elección libre está activada)",
+  "unlock.switchedOffShort": "Desactivado",
+  "unlock.waveSwitchedOff": "Activa algo de {name} en Desbloqueos",
   "unlock.modPoints": "Un paquete mod: desbloquéalo con puntos de campeón",
   "unlock.modWins":
     "Gana {count} escenarios distintos más para desbloquear este paquete mod gratis, o usa puntos de campeón",
@@ -1002,7 +1005,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "unlock.freeCustom": "{hint} para desbloquear {name} gratis",
   "unlock.thisScenario": "este escenario",
   "unlock.captionOrPts": "{short} · o {cost} pts",
-  "unlock.captionOrFree": "{short} · o gratis",
+  "unlock.captionOrFree": "{short} · se abre gratis",
   "unlock.everythingTitle": "¿Desbloquear todo gratis?",
   "unlock.everythingBody":
     "Se abren todos los ciclos, Héroes, escenarios y campañas, sin ningún coste. Los puntos de campeón se desactivan mientras esté activo. Desactívalo en Opciones ▸ Desbloqueos para volver a ganarlos y gastarlos; lo que hayas ganado no se pierde.",
@@ -3241,7 +3244,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "deckSource.preconLong": "preconstruido",
   "deckSource.mine": "mío",
   "seats.lockOrPoints": "{lock} · o {cost} pts",
-  "seats.lockOrFree": "{lock} · o gratis",
+  "seats.lockOrFree": "{lock} · se abre gratis",
   "deckSource.precon": "Precon",
   "deckSource.imported": "Importado",
   "deckSource.built": "Propio",
@@ -4056,8 +4059,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.unlocks.points_one": "{points} punto de campeón",
   "settings.unlocks.points_other": "{points} puntos de campeón",
   "settings.unlocks.waves": "{open} de {total} ciclos abiertos",
-  "settings.unlocks.byHand_one": "{count} desbloqueado con puntos",
-  "settings.unlocks.byHand_other": "{count} desbloqueados con puntos",
+  "settings.unlocks.byHand_one": "{count} desbloqueado a mano",
+  "settings.unlocks.byHand_other": "{count} desbloqueados a mano",
   "settings.unlocks.next": "Siguiente: {reason}.",
   "settings.unlocks.freePicks": "Elección libre activada",
   "settings.stats.title": "Tus estadísticas",
@@ -5164,14 +5167,17 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "unlocks.pnp.detail": "Sets gratuitos de la editorial: Kree Fanatic",
   "unlocks.free.title": "Elección libre",
   "unlocks.free.detail":
-    "Elige tú qué abrir: cada interruptor de campaña, héroe y escenario de abajo se abre gratis, sin gastar puntos. Lo que abras sigue abierto si lo desactivas.",
+    "Elige tú qué abrir: cada interruptor de campaña, héroe y escenario de abajo se activa o desactiva gratis, y ganar partidas no abre nada. Si desactivas esta opción, lo que abras sigue abierto y recuperas lo que has ganado.",
   "unlocks.free.allOpen": "Desbloquear todo está activado, así que no queda nada que elegir.",
-  "unlocks.free.pointsNote": "Elección libre está activada: abrir algo de abajo no cuesta nada.",
+  "unlocks.free.pointsNote":
+    "Elección libre está activada: abrir algo de abajo no cuesta nada, y solo lo abre su interruptor.",
   "unlocks.section.campaigns": "Campañas",
   "unlocks.campaignRow": "Vol. {volume} · {name}",
   "unlocks.state.earned": "Ganado",
   "unlocks.state.locked": "Bloqueado",
-  "unlocks.state.handCast": "Desbloqueado con puntos, con su reparto",
+  "unlocks.state.off": "Desactivado. Actívalo para abrirlo",
+  "unlocks.state.pick": "Elección libre: abre lo que quieras",
+  "unlocks.state.handCast": "Desbloqueado a mano, con su reparto",
   "unlocks.state.everything": "Desbloqueado por Desbloquear todo",
   "unlocks.section.waves":
     "Por ciclo · escenarios y héroes de mazos preconstruidos · tus propios mazos siempre se pueden jugar",
@@ -5180,7 +5186,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "unlocks.state.setting": "Desbloqueado por opción",
   "unlocks.scenarioRow": "Escenario · {name}",
   "unlocks.state.core": "Caja básica",
-  "unlocks.state.hand": "Desbloqueado con puntos",
+  "unlocks.state.hand": "Desbloqueado a mano",
   "unlocks.state.campaign": "Viene con su campaña",
   "unlocks.switch.open": "ABIERTO",
   "unlocks.switch.earned": "GANADO",
@@ -5211,7 +5217,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "guide.b.refund": "Los puntos nunca se devuelven. Desactivar algo y volver a activarlo no cobra dos veces.",
   "guide.h.freePicks": "Elección libre: elige qué abrir",
   "guide.p.freePicks":
-    "¿Quieres abrir el juego pack a pack, a tu manera? Elección libre, en Opciones ▸ Desbloqueos, hace gratis cada interruptor de campaña, héroe y escenario, así que eliges qué abrir sin gastar puntos. Los puntos se siguen sumando mientras esté activada, y lo que abras sigue abierto si la desactivas. En el editor de mazos, desactiva Packs bloqueados (o Héroes bloqueados) para ver solo las cartas y los héroes que has desbloqueado.",
+    "¿Quieres abrir el juego pack a pack, a tu manera? Elección libre, en Opciones ▸ Desbloqueos, hace gratis cada interruptor de campaña, héroe y escenario, así que eliges qué abrir sin gastar puntos. Mientras esté activada, ganar partidas no abre nada por sí solo, y puedes desactivar lo que ya habías ganado. Los puntos se siguen sumando. Si la desactivas, lo que abriste sigue abierto y todo lo que has ganado vuelve a estar abierto. En el editor de mazos, desactiva Packs bloqueados (o Héroes bloqueados) para ver solo las cartas y los héroes que has desbloqueado.",
   "guide.h.all": "Desbloquear todo: puntos desactivados",
   "guide.p.all":
     "¿Prefieres olvidarte de la progresión? Desbloquear todo, en Opciones ▸ Desbloqueos, abre gratis todos los ciclos, héroes, escenarios y campañas, y desactiva los puntos de campeón mientras esté activado. Desactívalo para volver a ganarlos y gastarlos; lo que has ganado se conserva.",
@@ -5291,6 +5297,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saga.sub.sealed.adjusted":
     "Tu victoria del Vol. {previous} fue ajustada, así que no abre este. Gana el Vol. {previous} otra vez según las reglas, o desbloquéalo ahora con puntos de campeón.",
   "saga.sub.sealed.reason": "{reason}, o desbloquéalo ahora con puntos de campeón.",
+  "saga.sub.closed": "{reason}. Desbloquéalo aquí gratis.",
   "saga.sub.sealed.default":
     "Gana el Vol. {previous} en Estándar para abrirlo, o desbloquéalo ahora con puntos de campeón.",
   "saga.cta.continue": "Continuar ▸",
