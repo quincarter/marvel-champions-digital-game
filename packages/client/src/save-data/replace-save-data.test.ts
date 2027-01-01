@@ -172,7 +172,10 @@ async function seed(local: FakeLocal) {
   await local.setGame("extra", 3, { updatedAt: 6000 });
   local.setDeck("mine", "My deck", 7000);
   local.values.set("db:mc-campaigns:campaigns:mc", { id: "mc", campaignId: "trors" });
-  local.values.set("ls:mc-unlocks", unlocks(["minehero"], { freePicks: true }));
+  local.values.set(
+    "ls:mc-unlocks",
+    unlocks(["minehero"], { freePicks: true, freePicksSwitches: { "hero:mine": { on: true, at: 0 } } }),
+  );
   local.values.set("ls:mc-achievements-seen", '["a"]');
   local.values.set("ls:mc-dossier-seen", '{"fc":{"log":5}}');
   local.values.set("ls:mc-story-pages-seen", '{"fc":["stone"]}');
@@ -256,10 +259,24 @@ describe("replaceSaveData", () => {
     const picks = JSON.parse(a.local.values.get("ls:mc-unlocks") as string);
     expect(picks.freePicks).toBe(true);
     expect(picks.unlockAll).toBeUndefined();
+    // Its switches hold what was earned before the replace; they are made again from the file's progress (#1833).
+    expect(picks.freePicksSwitches).toBeUndefined();
     // A new device sees the same.
     const c = device(server);
     await signIn(c);
     expectFileSaves(c.local);
+  });
+
+  test("with Free picks on here and in the file, the file's own switches come with its progress (#1833)", async () => {
+    const { a } = await twoDevices();
+    const file = await theFile();
+    const freePicksSwitches = { "hero:closed": { on: false, at: 7 } };
+    const saved = unlocks(["filehero"], { freePicks: true, freePicksSwitches });
+    await replaceSaveData({ ...file, localStorage: { ...file.localStorage, "mc-unlocks": saved } }, undefined, deps(a));
+    expect(JSON.parse(a.local.values.get("ls:mc-unlocks") as string)).toMatchObject({
+      heroIds: ["filehero"],
+      freePicksSwitches,
+    });
   });
 
   test("a second replace with the same file writes nothing", async () => {

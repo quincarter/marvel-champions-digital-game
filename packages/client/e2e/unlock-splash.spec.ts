@@ -104,6 +104,7 @@ test("a win whose splash was never seen plays it on the next Saga visit, and onl
   await startScene(page, "CampaignSaga", {});
   await waitForScene(page, "CampaignSaga", 30000);
   await settle(page, { quietMs: 1500, maxMs: 5000 });
-  expect(await page.evaluate(() => (window as any).__mcGame.scene.isActive("CampaignUnlocks"))).toBe(false);
+  // Null rather than false when this page load has not fetched the splash's scene yet.
+  expect(await page.evaluate(() => (window as any).__mcGame.scene.isActive("CampaignUnlocks"))).not.toBe(true);
   expect(errors).toEqual([]);
 });

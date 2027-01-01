@@ -10,6 +10,7 @@ afterEach(() => document.body.replaceChildren());
 const model = (phone: boolean): CoverPageModel => ({
   phone,
   art: null,
+  glyph: "",
   chip: "MC10 · Campaign box",
   chipShort: "MC10",
   name: "The Rise of Red Skull",
@@ -60,6 +61,13 @@ describe("mc-cover-page", () => {
         .map((node) => node.getAttribute("data-stop"))
         .sort(),
     ).toEqual(["back", "cta", "expert"]);
+  });
+
+  it("stands a pack campaign's letter on the ink only where there is no picture", async () => {
+    const bare = await mount("mc-cover-page", { model: { ...model(false), glyph: "F" } });
+    expect(findAll(bare, ".glyph").map((node) => node.textContent)).toEqual(["F"]);
+    const pictured = await mount("mc-cover-page", { model: { ...model(false), glyph: "F", art: { src: "x.webp" } } });
+    expect(findAll(pictured, ".glyph")).toHaveLength(0);
   });
 
   it("reflects the phone arrangement, and raises Back as one typed event", async () => {

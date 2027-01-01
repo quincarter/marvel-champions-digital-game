@@ -51,6 +51,7 @@ describe("the entry points appear exactly when a Civil War scenario is in the po
 
     const withCw = [shelf("core", [rhino]), shelf("scw", [civil as typeof rhino, rhino])];
     expect(builderTileShelfOf(withCw)).toBe("scw");
+    expect(shelvesWithBuilderTile(withCw, () => false)).toEqual(withCw);
     const shelves = shelvesWithBuilderTile(withCw);
     expect(shelves[0]!.items).toEqual([rhino]);
     expect(shelves[1]!.items[0]).toBe(BUILDER_TILE);
@@ -90,6 +91,12 @@ describe("opening the builder and remembering the last build", () => {
     expect(again.draft.modularSetIds).toBeNull();
   });
 
+  test("never comes back on, or starts with, a leader that is locked now (#1833)", () => {
+    rememberBuild(enterBuilder("customize", draftFor(IRON), "resistance-captain-america").draft);
+    const open = (id: string) => id === "resistance-spider-woman";
+    expect(enterBuilder("build", draftFor("rhino"), IRON, open).draft.scenarioId).toBe("resistance-spider-woman");
+  });
+
   test("a draft that is not at a Civil War leader remembers nothing", () => {
     rememberBuild(draftFor("rhino"));
     expect(enterBuilder("build", draftFor("rhino"), IRON).draft.scenarioId).toBe(IRON);
@@ -107,15 +114,20 @@ describe("Start hands the draft to Take your seats, and stops short while the po
 describe("the Title's Civil War! entry", () => {
   test("labeled exactly Civil War!", () => expect(CIVIL_WAR_TITLE_LABEL).toBe("Civil War!"));
 
-  test("absent while the box is locked, present (naming the first leader) once it is open", () => {
-    expect(
-      civilWarTitleEntryOf("Complete the Agents of S.H.I.E.L.D. campaign to unlock Civil War", POOL_SCENARIOS),
-    ).toBeNull();
-    expect(civilWarTitleEntryOf(null, POOL_SCENARIOS)?.scenarioId).toBe(IRON);
+  test("absent while every Civil War scenario is locked, present (naming the first open leader) once one is open", () => {
+    const openOnly =
+      (...ids: string[]) =>
+      (one: { id: unknown }) =>
+        ids.includes(one.id as string) ? null : "locked";
+    expect(civilWarTitleEntryOf(openOnly("rhino"), POOL_SCENARIOS)).toBeNull();
+    expect(civilWarTitleEntryOf(() => null, POOL_SCENARIOS)?.scenarioId).toBe(IRON);
+    // One leader's own switch is enough, and the builder opens on them (#1833).
+    const cap = "resistance-captain-america";
+    expect(civilWarTitleEntryOf(openOnly(cap), POOL_SCENARIOS)?.scenarioId).toBe(cap);
   });
 
   test("absent when no Civil War scenario is in the pool", () => {
-    expect(civilWarTitleEntryOf(null, [rhino])).toBeNull();
+    expect(civilWarTitleEntryOf(() => null, [rhino])).toBeNull();
   });
 
   test("the builder's origin is remembered for the session", () => {

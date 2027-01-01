@@ -15,4 +15,8 @@ describe("the cover's box chip with house rules (#1135)", () => {
       "MC10 · Campaign box · Balanced · House rules: A, B",
     );
   });
+
+  it("names a pack campaign, which has no box code, by the mod pack badge", () => {
+    expect(chipOf(model({ boxCode: "" }))).toBe("MOD PACK · Campaign box");
+  });
 });

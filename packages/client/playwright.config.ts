@@ -320,6 +320,7 @@ export default defineConfig({
         "setup-compact-controller.spec.ts",
         "mod-store-lit-panel.spec.ts",
         "offline-single-player.spec.ts",
+        "mod-campaign-cover-art.spec.ts",
         // Only its swipe-and-lift test over the featured banner runs here; the others skip off desktop.
         "mod-store-box-set.spec.ts",
         "mod-store-install-selected.spec.ts",

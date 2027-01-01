@@ -25,7 +25,7 @@ vi.mock("../../../session.js", () => ({
     settings: { reducedMotion: false },
   }),
 }));
-vi.mock("../../../ui/campaign-chrome.js", () => ({ villainPicture: () => h.villain }));
+vi.mock("../../../campaign/box-art.js", () => ({ campaignVillainArt: () => h.villain }));
 vi.mock("../../../campaign/story.js", () => ({ issueNumberOf: () => 2 }));
 vi.mock("../../../content/campaign-pool.js", () => ({ campaignCardsById: () => new Map() }));
 vi.mock("../../../view/campaign-rewind-model.js", () => ({

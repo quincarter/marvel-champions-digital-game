@@ -6,7 +6,6 @@ import { readerStopOrderOf } from "../extras-reader/page-model.js";
 import type { SessionConfig } from "../../engine/host.js";
 import type { PackRuntime } from "../../packs/pack-runtime.js";
 import {
-  issueScenarioIdOf,
   missionCampaignOf,
   missionStoryOf,
   missionBookIdOf,
@@ -87,11 +86,7 @@ describe("the mission guide overlay's model", () => {
     expect(missionStoryOf({ scenarioId: "rhino", campaignId: null }, "en").length).toBeGreaterThan(0);
   });
 
-  test("names the issue's scenario, and none while the issue is still to pick", () => {
-    const trors = campaignDefinitionOf("trors")!;
-    expect(issueScenarioIdOf(trors, "crossbones")).toBe("crossbones");
-    expect(issueScenarioIdOf(trors, null)).toBeNull();
-    expect(issueScenarioIdOf(null, "crossbones")).toBeNull();
+  test("titles the guide with the scenario's name", () => {
     expect(missionTitleOf(scenario("rhino"), "en")).toBe(scenario("rhino").name);
   });
 

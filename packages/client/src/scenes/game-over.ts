@@ -238,6 +238,7 @@ export class GameOverScene extends Phaser.Scene {
         progress: withWin(before.progress, config.scenarioId, config.modes?.skirmish ? "standard" : config.difficulty),
         prefs: before.prefs,
         devUnlockAll: before.devUnlockAll,
+        achievementPoints: before.achievementPoints,
       });
       const news = newsBetween(before, after);
       this.#news = news.points > 0 || news.unlocked.length > 0 ? news : null;

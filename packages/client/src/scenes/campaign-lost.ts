@@ -27,7 +27,7 @@ import { SceneRender } from "../dom/scene-render.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
 import { appSession, campaignService } from "../session.js";
-import { villainPicture } from "../ui/campaign-chrome.js";
+import { campaignVillainArt } from "../campaign/box-art.js";
 import { addPressShield } from "../ui/press-shield.js";
 import { t } from "../i18n/translate.js";
 import { requestScreenAsync } from "../ui/transitions.js";
@@ -208,7 +208,8 @@ export class CampaignLostOverlay extends Phaser.Scene {
 
   /** The villain's own picture, else the page the issue was last read from, else the box's cover. */
   #sourceOf(record: CampaignRecord, nodeId: string) {
-    return villainPicture(nodeId) ?? printedPagePicture(record.campaignId as string, nodeId);
+    const campaignId = record.campaignId as string;
+    return campaignVillainArt(campaignId, nodeId) ?? printedPagePicture(campaignId, nodeId);
   }
 
   #pictureOf({ record, nodeId }: Lost) {

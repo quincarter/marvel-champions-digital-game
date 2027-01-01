@@ -63,6 +63,9 @@ export const wavesOpenedBy = (campaignId: string): readonly UnlockWave[] =>
 /** Whether finishing `campaignId` opens anything a splash can show. A box at the end of the path opens nothing. */
 export const campaignOpensWaves = (campaignId: string): boolean => wavesOpenedBy(campaignId).length > 0;
 
+/** Whether a win opens anything at all: not with everything open, nor under Free picks, where only the switches do. */
+export const winsUnlock = (unlocks: Unlocks): boolean => !unlocks.everything && !unlocks.switchesDecide;
+
 export interface UnlockSplashInput {
   readonly finishedCampaignId: string;
   readonly unlocks: Unlocks;
@@ -78,14 +81,18 @@ export interface UnlockSplashInput {
 /**
  * The splash for finishing `finishedCampaignId`, or null where it opens nothing (the last box, a custom pack's
  * campaign), the win did not count for progress (an adjusted run, a copy this device never played in), or everything is
- * already open (the setting, or `?unlock=all`), where nothing was unlocked by the win.
+ * already open (the setting, or `?unlock=all`), or Free picks is on, where nothing was unlocked by the win.
  */
 export function unlockSplashOf(input: UnlockSplashInput): UnlockSplash | null {
   const { unlocks } = input;
   const lang = input.lang ?? artLanguageNow();
   const waves = wavesOpenedBy(input.finishedCampaignId);
   // A win that earned nothing (an adjusted run, a copy this device never played in) opened nothing either.
-  if (waves.length === 0 || unlocks.everything || !unlocks.progress.wonCampaignIds.includes(input.finishedCampaignId)) {
+  if (
+    waves.length === 0 ||
+    !winsUnlock(unlocks) ||
+    !unlocks.progress.wonCampaignIds.includes(input.finishedCampaignId)
+  ) {
     return null;
   }
   const boxIds = waves.flatMap((wave) => (wave.campaignId ? [wave.campaignId, ...(wave.alsoCampaignIds ?? [])] : []));

@@ -9,10 +9,8 @@ vi.mock("../briefing/pictures.js", () => ({
   sourcePicture: (_leases: unknown, source: unknown) => (source ? { src: "art" } : null),
 }));
 vi.mock("../../../ui/campaign-chrome.js", () => ({
-  campaignCoverPicture: () => null,
   villainPicture: () => ({ key: "v" }),
 }));
-vi.mock("../../../campaign/campaign-service.js", () => ({ CAMPAIGN_RECORDS: { aoa: { scenarioIds: ["a", "b"] } } }));
 
 const { unlocksPageModelOf } = await import("./page-model.js");
 const { campaignFrameOf } = await import("../../../view/campaign-frame.js");
