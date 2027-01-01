@@ -59,11 +59,6 @@ export function padInputTracked(): boolean {
   return padTracker.active;
 }
 
-/** Whether the last real input was a finger's (a key, a mouse or the controller ends it). */
-export function touchInUse(): boolean {
-  return state.mode === "touch";
-}
-
 /** Called on every change of mode, pad or mouse movement. Returns the unsubscribe. */
 export function onInputDeviceChange(listener: Listener): () => void {
   listeners.add(listener);

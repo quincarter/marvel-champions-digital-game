@@ -16,8 +16,7 @@ import { TABLE_CHOICE_EVENT, type TableChoiceDetail } from "./mc-table-choice.ty
  * **Shown is not picked.** A press on a row (click, Enter, Space, pad A) picks it. Keys or a controller landing on a row
  * only shows its sample game, and when they leave the rows the picked one is shown again. So walking over the other rows
  * on the way to the button changes nothing, and the button always names the pick. A pointer going down on a row shows
- * nothing by itself, so the rows never move under a press, and neither does the focus a finger's tap on the step before
- * gives the row drawn under it.
+ * nothing by itself, so the rows never move under a press.
  *
  * A row presses on its own tap (`tapped`) or on a click with no pointer behind it (Enter, Space, the focus route),
  * never on the click a finger's lift sends, so a swipe's lift over a row does nothing. The picked row carries
@@ -29,8 +28,6 @@ import { TABLE_CHOICE_EVENT, type TableChoiceDetail } from "./mc-table-choice.ty
  * @prop backLabel - With words, a Back button is shown.
  * @prop confirmGlyph - The Start glyph on the main button while a controller is in use.
  * @prop backGlyph - The B glyph on Back.
- * @prop touching - Asked as a row takes focus: whether a finger is the input in use (`touchInUse`). A focus then is no
- * look.
  * @attr reduced-motion - The pictures swap with no fade.
  * @fires mc-table-choice - `TableChoiceDetail`.
  */
@@ -43,7 +40,6 @@ export class McTableChoice extends LitElement {
     backLabel: { type: String, attribute: "back-label" },
     confirmGlyph: { attribute: false },
     backGlyph: { attribute: false },
-    touching: { attribute: false },
     reducedMotion: { type: Boolean, attribute: "reduced-motion", reflect: true },
     picked: { state: true },
     looked: { state: true },
@@ -54,7 +50,6 @@ export class McTableChoice extends LitElement {
   declare backLabel: string;
   declare confirmGlyph: ControlGlyph | undefined;
   declare backGlyph: ControlGlyph | undefined;
-  declare touching: () => boolean;
   declare reducedMotion: boolean;
   declare picked: string;
   /** The row focus is on, whose sample game is shown in the pick's place; "" with focus off the rows. */
@@ -69,7 +64,6 @@ export class McTableChoice extends LitElement {
     this.backLabel = "";
     this.confirmGlyph = undefined;
     this.backGlyph = undefined;
-    this.touching = () => false;
     this.reducedMotion = false;
     this.picked = "";
     this.looked = "";
@@ -95,17 +89,6 @@ export class McTableChoice extends LitElement {
     this.#pressing = true;
     // The focus a press gives comes with the mousedown itself, before any timer.
     setTimeout(() => (this.#pressing = false), 0);
-  }
-
-  /**
-   * Whether the focus a row just took was moved by keys or a controller, and so is a look. After a finger's tap on the
-   * step before (language Next), this step is drawn on the lift, and the phone's compatibility mousedown that follows
-   * focuses the row now under the finger: the touch guard stops that mousedown before it reaches the row, so `#press`
-   * never hears it, but not the focus it gives. So the host says which input is in use (`touching`), rather than a
-   * glyph (a controller's can be turned off) or `:focus-visible` (a scripted focus after a tap is not).
-   */
-  #movedByKeyOrPad(): boolean {
-    return !this.touching();
   }
 
   /** The right stick: the page, or the list beside the sample game when that is what scrolls. */
@@ -169,7 +152,7 @@ export class McTableChoice extends LitElement {
               @mousedown=${() => this.#press()}
               ${tapped(() => this.#pick(choice.id), undefined, { click: true })}
               @focus=${() => {
-                if (!this.#pressing && this.#movedByKeyOrPad()) this.looked = choice.id;
+                if (!this.#pressing) this.looked = choice.id;
               }}
               @blur=${() => (this.looked = "")}
             >

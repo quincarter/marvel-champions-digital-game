@@ -100,6 +100,23 @@ describe("installTouchEchoGuard", () => {
     expect(later, "a real click after the echo window").toBe(false);
   });
 
+  it("lets a tap focus what it pressed, and nothing once a redraw took that off the page (#1831)", () => {
+    const win = fakeWindow();
+    installTouchEchoGuard(win.target);
+    const focuses = (isConnected: boolean): boolean => {
+      const element = { addEventListener: () => undefined, isConnected: true };
+      win.fire("touchstart", { ...touch(100, 300, 10, 1), composedPath: () => [element] });
+      win.fire("touchend", touch(100, 300, 20, 0));
+      element.isConnected = isConnected;
+      let prevented = false;
+      const event = { stopImmediatePropagation: () => undefined, preventDefault: () => (prevented = true) };
+      win.fire("mousedown", { ...mouse(100, 300, 30), ...event });
+      return !prevented;
+    };
+    expect(focuses(true), "a text field that is tapped").toBe(true);
+    expect(focuses(false), "what the next step drew under the finger").toBe(false);
+  });
+
   it("hears a lift on the touched element, which a redraw may have taken off the page before the window heard it", () => {
     const win = fakeWindow();
     installTouchEchoGuard(win.target);

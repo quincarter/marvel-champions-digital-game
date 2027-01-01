@@ -13,7 +13,6 @@ host's focus starts); a row only being looked at is parchment inside a dashed li
 | `backLabel`     | `back-label`       | With words, a Back button.                                                       |
 | `confirmGlyph`  | property           | The Start glyph on the main button.                                              |
 | `backGlyph`     | property           | The B glyph on Back.                                                             |
-| `touching`      | property           | Asked on a row's focus: is a finger in use (`touchInUse`)? Then it is no look.   |
 | `reducedMotion` | `reduced-motion`   | No fade between pictures (the system's setting does the same).                   |
 
 Events: `mc-table-choice` `{ type: "use", id }` or `{ type: "back" }`. Focus stops: `table:<id>`, `next`, `back`.
