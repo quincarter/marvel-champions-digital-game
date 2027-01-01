@@ -264,6 +264,12 @@ describe("a card flipped by a card, and its counters", () => {
       { type: "readyCardsCostSettled", playerId: me, sourceInstanceId: handCard, instanceIds: [otherCard] },
     ] as unknown as GameEvent[];
     expect(lines(paid).filter((line) => /readies/.test(line))).toHaveLength(0);
+    // A reload words the whole game at once: a cost paid after the card exhausted again hides no earlier ready.
+    const earlier: GameEvent[] = [
+      { type: "cardReadied", instanceId: otherCard, sourceInstanceId: otherCard },
+      { type: "cardExhausted", instanceId: otherCard },
+    ];
+    expect(lines([...earlier, ...paid]).filter((line) => /readies/.test(line))).toHaveLength(1);
   });
 });
 

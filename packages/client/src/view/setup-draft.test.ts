@@ -393,7 +393,8 @@ describe("deckCheckDeckId (docs/phase4-screen-gaps.md §3, second W2b pass item 
     expect(draft.seats).toEqual(["a"]);
     expect(deckCheckDeckId(draft)).toBe("a");
 
-    draft = { ...draft, seats: ["a", "b"], activeSeatIndex: 2 };
+    draft = assignToActiveSeat(draft, "b");
+    expect(draft).toMatchObject({ seats: ["a", "b"], activeSeatIndex: 2 });
     expect(deckCheckDeckId(draft)).toBe("b");
   });
 
@@ -633,6 +634,7 @@ describe("seatDetailSubject", () => {
     const rerolled = assignToActiveSeat(setActiveSeat(two, 0), "d");
     expect(rerolled.seats).toEqual(["d", "c"]);
     expect(seatDetailSubject(rerolled)).toEqual({ deckId: "d", seatIndex: 0, pickingSeatIndex: 2 });
+    expect(deckCheckDeckId(rerolled)).toBe("d");
     expect(seatDetailSubject(clearSeat(rerolled, 0))).toMatchObject({ deckId: "c", seatIndex: 0 });
   });
 

@@ -33,6 +33,8 @@ const ANNABELLE = "25003";
 const AMERICAT = "30002";
 const ELEKTRA = "60007";
 const DAREDEVIL_ALLY = "01058";
+const UNTITLED_DAREDEVIL = "31014";
+const DAREDEVIL_DECK = "fne-daredevil-justice";
 
 const spiderManGame = (form?: "hero" | "alterEgo") => gameOf("core-spider-man-justice", form);
 function gameOf(starterDeckId: string, form: "hero" | "alterEgo" = "hero"): GameState {
@@ -175,6 +177,23 @@ describe("Elektra (60007): Daredevil takes that damage instead", () => {
     expect(inst(after, elektra.id).damage).toBe(0);
     expect(inst(after, daredevil.id).damage).toBe(1);
     expect(inst(after, identityOf(after)).damage).toBe(0);
+  });
+  it("Daredevil himself takes it, and not a Daredevil ally beside him", () => {
+    // The unique rule lets 31014, which has no subtitle, stand beside the hero.
+    const ally = staged(gameOf(DAREDEVIL_DECK), UNTITLED_DAREDEVIL);
+    const elektra = staged(ally.state, ELEKTRA);
+    const after = drive(elektra.state, firstLegal, attackRhino(elektra.state, elektra.id));
+    expect(inst(after, elektra.id).damage).toBe(0);
+    expect(inst(after, ally.id).damage).toBe(0);
+    expect(inst(after, identityOf(after)).damage).toBe(1);
+  });
+  it("one of two Daredevil allies takes it", () => {
+    const first = staged(spiderManGame(), DAREDEVIL_ALLY);
+    const second = staged(first.state, UNTITLED_DAREDEVIL);
+    const elektra = staged(second.state, ELEKTRA);
+    const after = drive(elektra.state, firstLegal, attackRhino(elektra.state, elektra.id));
+    expect(inst(after, elektra.id).damage).toBe(0);
+    expect(inst(after, first.id).damage + inst(after, second.id).damage).toBe(1);
   });
   it("with no Daredevil in play she takes it herself", () => {
     const elektra = staged(spiderManGame(), ELEKTRA);

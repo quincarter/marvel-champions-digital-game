@@ -39,6 +39,7 @@ import {
   amount,
   chosen,
   controllerOf,
+  each,
   eachPlayer,
   exists,
   firstPlayer,
@@ -50,6 +51,7 @@ import {
   self,
   TRAIT,
   thatPlayer,
+  titled,
   you,
   yourIdentity,
   identityOf,
@@ -1443,6 +1445,18 @@ export const instead = (...effects: readonly EffectArg[]): EffectSpec => ({
   kind: "replaceTriggeringEvent",
   with: flatten(effects),
 });
+/**
+ * What an effect naming one character does to it, when the text means the card with that title and not "your identity"
+ * ("ready Thor or Odinson"): the identity with a name among `names` when one is in play, whichever side it shows, and
+ * otherwise one ally with it, chosen by the resolving player (RRG 1.8 "Referential Ability", p. 36: cards of the same
+ * identity come before other player cards; FFG ruling June 2, 2026 (1)). No source settles two such allies: the text is
+ * singular and the resolving player chooses (RRG 1.8 "Choose", p. 12; the owner, 2027-01-01, issue #1827). `slot` holds
+ * the chosen ally. Nothing with the title in play: nothing happens, so guard an `instead` with `exists(titled(...))`.
+ */
+export function toTitled(slot: string, names: readonly string[], effect: (target: TargetRef) => EffectArg): EffectSpec {
+  const identity = query("identity", { titled: { names } });
+  return ifThen(exists(identity), effect(each(identity)), [chooseTarget(slot, titled(...names)), effect(chosen(slot))]);
+}
 /** RRG "Cancel": the interrupted event doesn't resolve. */
 export const cancelIt = (): EffectSpec => ({ kind: "cancelTriggeringEvent" });
 /**

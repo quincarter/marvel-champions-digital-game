@@ -2405,10 +2405,15 @@ function describe(
     case "cardReadied": {
       const source = event.sourceInstanceId;
       if (!source) return null;
-      const paid = burst?.events
-        .slice(burst.at + 1, burst.commandEnd)
-        .some((later) => later.type === "readyCardsCostSettled" && later.instanceIds.includes(event.instanceId));
-      if (paid) return null;
+      // Read up to the card's next exhaust: a reload words the whole game as one batch, later costs included.
+      const next = burst?.events
+        .slice(burst.at + 1)
+        .find(
+          (later) =>
+            (later.type === "cardExhausted" && later.instanceId === event.instanceId) ||
+            (later.type === "readyCardsCostSettled" && later.instanceIds.includes(event.instanceId)),
+        );
+      if (next?.type === "readyCardsCostSettled") return null;
       return {
         text:
           source === event.instanceId

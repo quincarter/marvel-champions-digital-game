@@ -534,8 +534,8 @@ export interface SeatDetailSubject {
 /**
  * What the Take-your-seats detail panel shows. Normally the active seat's own hero. Once a pick has advanced the
  * active seat to the next empty chair (`assignToActiveSeat`), that chair has nothing to describe, so the panel keeps
- * describing the hero just seated (`lastSeatedIndex`, else the last filled seat) and says which seat is being chosen, instead of dropping to
- * a bare "select a hero" line with no detail at all.
+ * describing the hero just seated (`lastSeatedIndex`, else the last filled seat) and says which seat is being chosen,
+ * instead of dropping to a bare "select a hero" line with no detail at all.
  */
 export function seatDetailSubject(draft: SetupDraft): SeatDetailSubject {
   const active = draft.seats[draft.activeSeatIndex];
@@ -578,17 +578,13 @@ export function withSeatOne(draft: SetupDraft, deckId: string): SetupDraft {
  * Which deck "Deck check ▸" should open (docs/phase4-screen-gaps.md §3, second W2b pass, item 1 — the owner's bug
  * report that the button silently jumped to Table setup): the active seat's own deck when it's filled, or — since
  * the active seat auto-advances to the next empty slot right after a pick — the most recently filled seat
- * otherwise. "Most recently filled" isn't a timestamp this module tracks; it's simply the last entry in `seats`,
- * which is exactly right for the common flow (fill seat 1, active advances to 2, fill 2, active advances to 3,
- * …) and is never wrong in the sense that matters: it always names a real, currently-seated deck, never Table
- * setup. Null only when the table has no seats at all, which `pruneSeats`'s own fallback never actually allows —
- * kept for honesty rather than assumed away, so a caller can still draw "Pick a hero first" instead of a crash.
+ * otherwise: the deck the detail panel describes (`seatDetailSubject`), so it always names a real, currently-seated
+ * deck, never Table setup. Null only when the table has no seats at all, which `pruneSeats`'s own fallback never
+ * actually allows, kept so a caller can still draw "Pick a hero first" instead of a crash.
  * "Play N heroes ▸" is the only control that ever goes to Table setup without checking a deck first.
  */
 export function deckCheckDeckId(draft: SetupDraft): string | null {
-  if (draft.seats.length === 0) return null;
-  const index = draft.activeSeatIndex < draft.seats.length ? draft.activeSeatIndex : draft.seats.length - 1;
-  return draft.seats[index] ?? null;
+  return seatDetailSubject(draft).deckId;
 }
 
 /**

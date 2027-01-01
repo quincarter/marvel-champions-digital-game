@@ -86,6 +86,8 @@ export function eventRefs(event: GameEvent): readonly InstanceId[] {
       }
       if (event.why?.kind === "putIntoPlay" || event.to.kind === "removedFromGame") return [event.instanceId];
       return [];
+    case "thwartRemovedNothing":
+      return [event.thwarterInstanceId, event.schemeInstanceId];
     case "retaliateIgnoredByRanged":
       return [event.attackerInstanceId, event.targetInstanceId];
     case "cardDrawn":

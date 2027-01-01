@@ -56,7 +56,7 @@ import {
   eventTarget,
   interrupt,
   engage,
-  titled,
+  toTitled,
 } from "../../dsl/index.js";
 import { MSM_PACK_CARDS } from "../../wave1/msm/pack-cards.js";
 import { PSYLOCKE_SUPPORT_UPGRADES_ALLIES } from "../psylocke/support-upgrades-allies.js";
@@ -95,7 +95,7 @@ export const X23_SUPPORT_UPGRADES_ALLIES: AbilityRegistry = defineAbilities({
     modifyStat("atk", 2, yourIdentity, "endOfRound"),
   ),
 
-  "43003.honey-badger-response": heroResponse(on.damage("self", { taken: true }), ready(each(titled("X-23")))),
+  "43003.honey-badger-response": heroResponse(on.damage("self", { taken: true }), toTitled("x23", ["X-23"], ready)),
 
   "43008.sisterhood-action": action(
     { cost: [exhaustThis, discardFromHandCost(1, 1, undefined, { identitySetOf: you })] },

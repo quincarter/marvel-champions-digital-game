@@ -57,6 +57,7 @@ import {
   zone,
   exists,
   titled,
+  toTitled,
 } from "../../../dsl/index.js";
 
 const SENSE = trait("SENSE");
@@ -133,7 +134,7 @@ export const FNE_DAREDEVIL_SUPPORT_UPGRADES_ALLIES: AbilityRegistry = defineAbil
   "60007.elektra-forced-interrupt": forcedInterrupt(
     when.damage("self", { consequential: true }),
     { while: allOf(isHero(), exists(titled("Daredevil"))) },
-    instead(dealDamage(eventAmount, each(titled("Daredevil")))),
+    instead(toTitled("daredevil", ["Daredevil"], (daredevil) => dealDamage(eventAmount, daredevil))),
   ),
 
   "60012.focus-the-senses-constant": constant(
