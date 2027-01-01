@@ -184,7 +184,7 @@ describe("§3.1 a separate deck in fixed order, open to its owner (the Sense dec
     expect(mayLookThroughSeparateDeck(state, p1, p1, "Nonexistent")).toBe(false);
   });
 
-  it("its owner reads every card of it; another player, the log and a deck without the flag only the top (#1834)", () => {
+  it("its owner reads every card; another player, the log and a deck without the flag only the top (#1834)", () => {
     const { state } = created();
     const seenBy = (ids: readonly InstanceId[], viewer?: string) =>
       ids.map((id) => faceVisible(state, id, viewer ? { viewer: playerId(viewer), deps } : undefined));

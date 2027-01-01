@@ -161,7 +161,7 @@ export async function playsTheTop(page: Page, layout: string, how: How): Promise
   expect(errors).toEqual([]);
 }
 
-/** Daredevil looks through his Sense deck: a press reads its top card, and the sheet steps on through it in order (#1834). */
+/** Daredevil looks through his Sense deck: a press reads its top card, and the sheet steps through the rest (#1834). */
 export async function looksThroughTheDeck(page: Page, layout: string, how: How): Promise<void> {
   const errors = trackPageErrors(page);
   await openHero(page, layout, how, "hero=daredevil&side=hero");

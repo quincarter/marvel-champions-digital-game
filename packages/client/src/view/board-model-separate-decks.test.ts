@@ -215,7 +215,7 @@ describe("the Labor card's route in the log", () => {
         me,
         DEPS,
       )?.text,
-    ).toBe(`${named(id)} goes back into Your Labor deck, facedown, instead of leaving it.`);
+    ).toBe(`${named(id)} goes back into Your Labor deck instead of leaving it.`);
   });
 
   test("to the victory display", () => {

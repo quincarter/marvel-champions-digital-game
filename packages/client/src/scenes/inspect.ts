@@ -57,6 +57,7 @@ import { inspectModeOf, sheetStacked } from "../view/inspect-mode.js";
 import { glyphsForShortcut } from "../view/input-glyph-model.js";
 import { glyphSetOf } from "../view/input-mode.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
+import { onRoomState } from "../platform/room.js";
 import { formFactorFor, isSmallScreen, type Rect } from "../view/layout.js";
 import { POOL_STATS_NAMES } from "../view/player-stats-names.js";
 import { tableGame } from "../view/table-game.js";
@@ -101,7 +102,7 @@ const padOnly =
 export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #subject: Subject = { instanceId: null, card: undefined, reference: undefined, sideStep: 0 };
   #siblings: readonly InstanceId[] = [];
-  /** What the siblings are (the board's hand row, a looked-through deck): the list then follows it as it changes (#1498). */
+  /** What the siblings are (the hand row, a looked-through deck): the list then follows it as it changes (#1498). */
   #follows: FollowedRow = null;
   /** The last step through the siblings (#1498): which way, and a count so the same way twice slides twice. */
   #stepped: { direction: -1 | 0 | 1; turn: number } = { direction: 0, turn: 0 };
@@ -155,8 +156,8 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       reference: data.reference,
       sideStep: data.otherSide ? 1 : 0,
     };
-    // Opened on a card with cards under it (or on one of those), or in a deck its owner may look through: the arrows step
-    // through the host and what is under it, or the whole deck.
+    // Opened on a card with cards under it (or on one of those), or in a deck its owner may look through: the arrows
+    // step through the host and what is under it, or the whole deck.
     const game = tableGame(appSession().store.state.game);
     const own =
       game && !data.siblings && data.instanceId && !data.choice && !data.card
@@ -234,11 +235,20 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     const offAnswers = onPreviewAnswers(() => {
       if (this.sys.isActive()) this.#rebuild();
     });
+    // A room's player can show or hide their hand, and with it a deck only they may look through, with no move made.
+    const shown = (): string => (store.state.game?.players ?? []).map((seat) => handVisibleHere(seat.playerId)).join();
+    let shownNow = shown();
+    const offRoom = onRoomState(() => {
+      if (shown() === shownNow) return;
+      shownNow = shown();
+      if (this.sys.isActive()) this.#rebuild();
+    });
     // A card's picture source can change while the sheet is open (an art language or pack change): redraw with the new one.
     const artOff = cardArt(this).onArrived(() => this.#rebuild());
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       offInput();
+      offRoom();
       this.#hover?.destroy();
       this.#hover = null;
       this.#cards?.destroy();
@@ -674,14 +684,13 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #rebuild(): void {
     // The overlay is on its way out: redrawing it now would fight the exit.
     if (!this.overlay || this.leaving) return;
-    // A hand or a looked-through deck changes under the sheet (a discard, a Sense upgrade back in its deck): the stepper
-    // counts and steps it as it is now.
+    // A hand or a looked-through deck changes under the sheet (a discard, a Sense upgrade back in its deck): the
+    // stepper counts and steps it as it is now.
     // The Board subscribed to the store before this sheet opened, so its hand row is already the new one here.
     this.#siblings = steppedListOf(
       this.#siblings,
       rowNow(
         this.#follows,
-        this.#siblings,
         () => this.#boardScene()?.handRowIds() ?? null,
         tableGame(appSession().store.state.game),
         handVisibleHere,

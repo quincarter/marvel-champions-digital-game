@@ -43,7 +43,7 @@ describe("the Sense deck's top card offers Superhuman Senses", () => {
     expect(model.status.playable).toBe(true);
   });
 
-  test("the deck's only card, back in an emptied deck, is read and played the same (#1834)", () => {
+  test("the deck's only card is read and played the same", () => {
     const top = senseDeck(game)[0]!;
     const seat = game.players[0]!;
     const one: GameState = {
@@ -138,6 +138,7 @@ describe("the Sense deck is looked through in Inspect", () => {
   const teammate = "p9" as PlayerId;
   const mine = (playerId: PlayerId) => playerId === me;
   const theirs = (playerId: PlayerId) => playerId === teammate;
+  const sense = () => ({ owner: me, name: "Sense" });
   const hiddenOnes = (acting: PlayerId, seesAs: typeof mine) =>
     senseDeck(game).map((id) => inspectModel(game, id, legal, acting, POOL_DEPS, { seesAs }).hidden);
 
@@ -146,12 +147,12 @@ describe("the Sense deck is looked through in Inspect", () => {
     ["a teammate acts", () => teammate],
   ])("the owner's device steps the whole deck in order and reads each card while %s", (_name, acting) => {
     const deck = senseDeck(game);
-    expect(steppedFrom(game, deck[0]!, mine)).toEqual({ siblings: deck, follows: "deck" });
+    expect(steppedFrom(game, deck[0]!, mine)).toEqual({ siblings: deck, follows: sense() });
     expect(hiddenOnes(acting(), mine)).toEqual([false, false, false, false, false]);
   });
 
   test("a teammate's device reads the faceup top card alone, even while the owner acts", () => {
-    expect(steppedFrom(game, senseDeck(game)[0]!, theirs)).toEqual({ siblings: [], follows: null });
+    expect(steppedFrom(game, senseDeck(game)[0]!, theirs)).toEqual({ siblings: [], follows: sense() });
     expect(hiddenOnes(me, theirs)).toEqual([false, true, true, true, true]);
     expect(hiddenOnes(teammate, theirs)).toEqual([false, true, true, true, true]);
   });
@@ -163,17 +164,39 @@ describe("the Sense deck is looked through in Inspect", () => {
   test("the list follows the deck when a card returns to it under the sheet", () => {
     const deck = senseDeck(game);
     const before = deck.slice(0, 3);
-    const now = rowNow("deck", before, () => null, game, mine);
+    const now = rowNow(sense(), () => null, game, mine);
     expect(steppedListOf(before, now, before[0]!)).toEqual(deck);
-    expect(rowNow(null, before, () => null, game, mine)).toBeNull();
-    // The card that stood first has left the deck (played off the top): the others still say which deck it is.
-    const played = game.players[0]!.hand[0]!;
-    expect(rowNow("deck", [played, ...before], () => null, game, mine)).toEqual(deck);
+    expect(rowNow(null, () => null, game, mine)).toBeNull();
   });
 
-  test("the list closes when this device may no longer look", () => {
+  test("the list runs out with the deck, and the card shown stays", () => {
     const deck = senseDeck(game);
-    const now = rowNow("deck", deck, () => null, game, theirs);
-    expect(steppedListOf(deck, now, deck[1]!)).toEqual([deck[1]]);
+    const seat = game.players[0]!;
+    const sensesOut = { ...seat.separateDecks, Sense: { ...seat.separateDecks["Sense"]!, deck: [] } };
+    const empty: GameState = { ...game, players: [{ ...seat, separateDecks: sensesOut }, ...game.players.slice(1)] };
+    expect(
+      steppedListOf(
+        deck,
+        rowNow(sense(), () => null, empty, mine),
+        deck[1]!,
+      ),
+    ).toEqual([deck[1]]);
+  });
+
+  test("the list closes while this device may not look, and opens when its owner shares it", () => {
+    const deck = senseDeck(game);
+    const closed = steppedListOf(
+      deck,
+      rowNow(sense(), () => null, game, theirs),
+      deck[1]!,
+    );
+    expect(closed).toEqual([deck[1]]);
+    expect(
+      steppedListOf(
+        closed,
+        rowNow(sense(), () => null, game, mine),
+        deck[1]!,
+      ),
+    ).toEqual(deck);
   });
 });
