@@ -5,6 +5,7 @@
  */
 import { deckDisplayName, identityLabelOf } from "../../view/deck-names.js";
 import { artLanguageNow } from "../../art/art-source.js";
+import { unlocks } from "../../progression/progression.js";
 import type { PackLeases } from "../../art/pack-art.js";
 import { currentCardsById } from "../../content/pool.js";
 import type { HeroShelfModel, HeroTileModel, SeatsRosterModel } from "../../components/seats/seats.types.js";
@@ -123,7 +124,10 @@ export function heroTileOf(
     warning: seatedElsewhere
       ? null
       : lock
-        ? lockOrPointsOf(lock, unlockCostOf({ kind: "hero", identityCardId: identityId }))
+        ? lockOrPointsOf(
+            unlocks().heroLockShort(identityId) ?? lock,
+            unlockCostOf({ kind: "hero", identityCardId: identityId }),
+          )
         : shortWarningOf(entry?.warning ?? null, artLanguageNow()),
     stamps: aspectStampsOf(several ? aspects : option.deck.aspects, artLanguageNow()).map(cardStampOf),
     tag,

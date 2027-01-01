@@ -221,7 +221,7 @@ export function meaningOf(text: string | null): string {
 }
 
 /** The player's choices in `mc-unlocks`, as opposed to what was earned: an old file never changes them. */
-const UNLOCK_CHOICES = ["unlockAll", "officialPrintAndPlay", "freePicks", "freePicksAt"] as const;
+const UNLOCK_CHOICES = ["unlockAll", "officialPrintAndPlay", "freePicks", "freePicksAt", "freePicksSwitches"] as const;
 
 export function keepChoices(merged: string, mine: string): string {
   const out = jsonObject(merged);
@@ -232,6 +232,14 @@ export function keepChoices(merged: string, mine: string): string {
     else delete out[key];
   }
   return JSON.stringify(out);
+}
+
+/** A file's `mc-unlocks` without its Free picks: joined, what it has switched off would close what is open here (#1833). */
+function withoutFreePicks(theirs: string): string {
+  const out = jsonObject(theirs);
+  if (!out) return theirs;
+  const { freePicks: _on, freePicksAt: _at, freePicksSwitches: _switches, ...rest } = out;
+  return JSON.stringify(rest);
 }
 
 /** A deck feat done on either side is done. */
@@ -276,8 +284,12 @@ function joined(key: string, mine: string | null, theirs: string): string | null
   if (key === SEAT_BEACON_KEY) return null;
   const merge = mergerFor(`ls:${key}`);
   if (!merge) return null;
+  if (key === "mc-unlocks") {
+    const file = withoutFreePicks(theirs);
+    return mine === null ? file : keepChoices(merge(mine, file), mine);
+  }
   if (mine === null) return theirs;
-  return key === "mc-unlocks" ? keepChoices(merge(mine, theirs), mine) : merge(mine, theirs);
+  return merge(mine, theirs);
 }
 
 /**

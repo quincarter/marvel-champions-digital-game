@@ -176,8 +176,18 @@ function rowRecords(file: SaveFile, into: Records): { decks: number; campaigns: 
   return { decks, campaigns };
 }
 
-/** This device's `mc-unlocks` with the file's picks and charges; null to remove it. */
-function replacedUnlocks(mine: string | null, theirs: string | null): string | null {
+/**
+ * This device's `mc-unlocks` with the file's picks and charges; null to remove it. The Free picks choice stays, but its
+ * switches come with the progress they stand for: the file's, or, when it has none, the next read of progress makes them
+ * from what the file earned.
+ */
+function replacedUnlocks(stored: string | null, theirs: string | null): string | null {
+  const own = jsonObject(stored);
+  const file = jsonObject(theirs);
+  const freePicksSwitches = file?.freePicks === true ? file.freePicksSwitches : undefined;
+  const mine = own
+    ? JSON.stringify({ ...own, freePicksSwitches: own.freePicks ? freePicksSwitches : undefined })
+    : stored;
   if (theirs !== null) return keepChoices(theirs, mine ?? "{}");
   if (mine === null) return null;
   const choices = jsonObject(keepChoices(JSON.stringify({ version: jsonObject(mine)?.version }), mine)) ?? {};

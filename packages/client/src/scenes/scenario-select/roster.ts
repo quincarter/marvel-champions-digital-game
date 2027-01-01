@@ -11,6 +11,7 @@ import { rankShelvesByScore } from "../../view/deck-search.js";
 import { scenarioProductsOf, withSelectionPinned } from "../../view/roster-filter.js";
 import { shelvesOf, type Shelf, type ShelfCandidate } from "../../view/roster-shelves.js";
 import { foldShelves } from "../../view/shelf-folds.js";
+import { civilWarLeaderOpen } from "../civil-war-open.js";
 import type { ScenarioChip } from "../../components/scenario-select/mc-scenario-chips/mc-scenario-chips.types.js";
 
 /**
@@ -74,6 +75,7 @@ export function rosterShelvesOf(input: RosterInput): readonly Shelf<RosterEntry>
   // A search puts the best match first, within each shelf and among the shelves.
   const ordered = shelvesWithBuilderTile(
     ranking ? rankShelvesByScore(shelves, (s) => ranking.get(s.id as string) ?? 0) : shelves,
+    civilWarLeaderOpen,
   );
   // The shelves the player folded show as their header alone (#753), unless a search or chip is narrowing the list.
   return foldShelves(ordered, folded, ranking !== null || !!product || myPacksOn);
