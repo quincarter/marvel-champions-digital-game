@@ -54,9 +54,9 @@ import type { ShortcutId } from "../view/input-shortcuts.js";
 import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
 import { spendQuestionOf } from "../view/spend-question.js";
-import { heldHereOf, heldTitleOf, withinTotal } from "../view/held-pick.js";
+import { heldKindOf, heldTitleOf, withinTotal } from "../view/held-pick.js";
 import { foundAskOf, handAskOf } from "../view/held-ask.js";
-import { handQuestionOf, tableQuestionOf } from "../view/table-question.js";
+import { asksOnTable, handQuestionOf, tableQuestionOf } from "../view/table-question.js";
 import { askSurfaceOf, type BoxAsk } from "../view/ask-surface.js";
 import { formBoxCover } from "../view/form-box-layout.js";
 import { askedForms, asksWhichForm, type FormPanel } from "../view/form-panels.js";
@@ -1383,7 +1383,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     // Over the docked villain phase, peeking and collapsing are the phase's to do (`ChoiceSheetHost`): it tucks itself
     // away to show the table, or docks an EXPANDed decision again.
     const host = docked ? null : choiceSheetHost();
-    const canPeek = !docked && (!this.scene.isActive(SCENES.villainPhase) || host?.peek !== undefined);
+    const phaseOver = this.scene.isActive(SCENES.villainPhase) && boardScene?.phaseAside() !== true;
+    const canPeek = !docked && (!phaseOver || host?.peek !== undefined);
     const collapse = host?.collapse ?? null;
     const peekingNow = canPeek && this.#peekingAt === key;
     if (docked) {
@@ -3126,6 +3127,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       local: plan.local !== null,
       hand: plan.spending !== null || plan.inHand !== null,
       found: plan.found !== null,
+      payment: plan.spending !== null,
       inPlay: plan.question !== null,
       smallRoom: plan.smallRoom,
       wideRoom: plan.wideRoom,
@@ -3137,7 +3139,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     board.boxAsks(null);
     if (surface !== "table" && surface !== "hand") return board.askOnTable(plan.asked, null);
     if (!this.#askOnTable(board, game, choice, key, plan, source)) {
-      const comesOut = !drawnOut && plan.question !== null && plan.local === null && board.looseCardsShown();
+      const comesOut = !drawnOut && plan.question !== null && board.looseCardsShown();
       return comesOut && this.#askOverTable(state, choice, key, sheet, source, true);
     }
     this.#bannerOnly = true;
@@ -3200,26 +3202,29 @@ export class ChoiceOverlay extends Phaser.Scene {
     const local = this.#localNow();
     // The Board knows the decision as the game asks it, which a payment's own tiles are not.
     const asked = local || !game.pendingChoice ? key : choiceSheetKey(game.pendingChoice);
-    // Cards found in a pile come out over a table of loose cards; Classic asks about them on the sheet.
-    const offPile = !local && board.looseCardsShown() && board.takesTableAsk(asked, true);
-    // So do cards in play, where the table has no way to show every one of them in its place.
-    const inPlace = board.takesTableAsk(asked) || board.takesPickAsk(asked);
+    // Cards to choose from come out of their places over a table of loose cards; Classic asks about them on the sheet.
+    const comesOut = board.looseCardsShown() && board.takesTableAsk(asked, true);
+    // Cards in play are lit up where they lie, unless the table has no way to show every one of them there.
+    const picked = source !== null && !isSpendChoice(choice) && asksOnTable(game, choice);
+    const inPlace = picked && (board.takesTableAsk(asked) || board.takesPickAsk(asked));
     const out =
-      offPile && !inPlace && source && !isSpendChoice(choice)
+      comesOut && picked && !inPlace
         ? tableQuestionOf(
             game,
             choice,
             [],
             { label: source.name, name: source.name, instanceId: source.instanceId },
             gameDeps(),
+            local && ((id) => local.outcome(id)),
           )
         : null;
-    const found = !offPile
-      ? null
-      : out
-        ? drawnOutQuestionOf(game, out, this.#selected)
-        : foundQuestionOf(game, choice, this.#selected, gameDeps());
-    const kind = local ? null : found ? "cards" : heldHereOf(game, choice, source?.instanceId ?? null);
+    const found =
+      !comesOut || inPlace
+        ? null
+        : out
+          ? drawnOutQuestionOf(game, out, this.#selected)
+          : foundQuestionOf(game, choice, this.#selected, gameDeps());
+    const kind = found ? "cards" : heldKindOf(choice.prompt);
     // Only a table of loose cards holds the hand large for a card's question: elsewhere it is asked as it was.
     const lifts = kind === "discard" || (kind !== null && board.looseCardsShown() && board.takesTableAsk(asked, true));
     const roomed = board.takesTableAsk(asked, lifts);

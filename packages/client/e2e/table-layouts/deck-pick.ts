@@ -54,21 +54,29 @@ const confirm = async (page: Page) => {
   await page.mouse.click(at.x, at.y);
 };
 
-/** The table turns down every pick among cards in play, as one with a card it does not draw does. */
+/** Every pick among cards in play has one more card, that no table draws: the draw itself turns it down. */
 const noRoomInPlay = (page: Page) =>
   page.addInitScript(() => {
+    interface Ask {
+      readonly hand?: unknown;
+      readonly cards: readonly string[];
+      readonly panel: { readonly options: readonly { readonly instanceId: string }[] } | null;
+    }
     interface Board {
-      takesPickAsk?(key: string): boolean;
-      takesTableAsk(key: string, lifts?: boolean): boolean;
+      askOnTable(key: string, ask: Ask | null): boolean;
     }
     const wait = setInterval(() => {
       const { __mcGame } = window as unknown as { __mcGame?: { scene: { getScene(key: string): Board | null } } };
       const board = __mcGame?.scene.getScene("Board");
-      if (!board?.takesPickAsk) return;
+      if (!board?.askOnTable) return;
       clearInterval(wait);
-      const takes = board.takesTableAsk.bind(board);
-      board.takesPickAsk = () => false;
-      board.takesTableAsk = (key, lifts) => lifts === true && takes(key, lifts);
+      const asks = board.askOnTable.bind(board);
+      const nowhere = "nowhere";
+      board.askOnTable = (key, ask) => {
+        if (!ask?.panel || ask.hand) return asks(key, ask);
+        const options = [...ask.panel.options, { ...ask.panel.options[0]!, instanceId: nowhere }];
+        return asks(key, { ...ask, cards: [...ask.cards, nowhere], panel: { ...ask.panel, options } });
+      };
     }, 5);
   });
 
@@ -125,6 +133,28 @@ function flyoutsAt(layout: Layout, size: Size) {
       "the damage dealt",
     );
     expect(errors).toEqual([]);
+  });
+}
+
+/** The window changes size with the cards out over the table: they are laid out again, and still wait for the button. */
+function resizedFrom(layout: Layout, size: Size, to: Size) {
+  test(`enemies out over the table stay there from ${size.width}x${size.height} to ${to.width}x${to.height}`, async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    await noRoomInPlay(page);
+    await open(page, layout, "target", size, "flyout");
+    const asked = await pending(page);
+    await page.setViewportSize(to);
+    await settle(page);
+    await waitFor(async () => (await stop(page, "option:held-source")) !== null, "the question again", 20_000);
+    await ready(page);
+    const [first] = await offeredOf(page);
+    expectOnScreen(page, await cardRect(page, first!), "a card");
+    await press(page, first!);
+    expect(await picked(page)).toEqual([first]);
+    expect(await pending(page), "the press only picks").toEqual(asked);
+    expect(await stop(page, "confirm")).not.toBeNull();
   });
 }
 
@@ -252,6 +282,7 @@ export function deckPickTests(layout: Layout): void {
   fewAt(layout, { width: 2560, height: 1080 });
   flyoutsAt(layout, { width: 1440, height: 900 });
   flyoutsAt(layout, { width: 1024, height: 768 });
+  resizedFrom(layout, { width: 1440, height: 900 }, { width: 1180, height: 820 });
   lookAt(layout, { width: 1440, height: 900 });
   coveredAt(layout, { width: 1440, height: 900 });
   peekAt(layout, { width: 1024, height: 768 });
@@ -371,6 +402,7 @@ export function deckPickPhoneTests(layout: Layout): void {
   fewAt(layout, { width: 375, height: 667 });
   fewAt(layout, { width: 860, height: 412 });
   flyoutsAt(layout, { width: 375, height: 667 });
+  resizedFrom(layout, { width: 412, height: 924 }, { width: 860, height: 412 });
   coveredAt(layout, { width: 412, height: 924 });
   peekAt(layout, { width: 375, height: 667 });
 

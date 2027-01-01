@@ -53,7 +53,7 @@ export function foundAskOf(
     tag: t(discards ? "handPick.discardTag" : "handPick.pickedTag"),
     tags: foundOrderTagsOf(choice, question, selected),
     blocked: looks ? new Map() : heldBlockedOf(choice, question.optionIds, selected, [...question.optionIds.keys()]),
-    stem: question.cards.some((card) => card.inPlay) ? null : t("deckPick.stem"),
+    stem: question.cards.every(({ pile }) => /deck$|discard$/i.test(pile.kind)) ? t("deckPick.stem") : null,
     confirm: {
       label: foundConfirmLabelOf(choice, selected.length, discards),
       enough: foundEnough(choice, selected.length),

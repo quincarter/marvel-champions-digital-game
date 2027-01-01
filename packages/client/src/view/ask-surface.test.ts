@@ -42,6 +42,7 @@ const loose: Omit<AskFacts, "choice"> = {
   inPlay: false,
   smallRoom: false,
   wideRoom: true,
+  payment: false,
 };
 
 describe("where a decision is asked", () => {
@@ -76,6 +77,8 @@ describe("where a decision is asked", () => {
     ["a setup instruction's own pick of effects", effects, { instruction: true }, "box"],
     ["a setup instruction's pick of cards", pick, { instruction: true, inPlay: true }, "sheet"],
     ["a card in play on a wide table", pick, { inPlay: true }, "table"],
+    ["a payment at a wide table", pick, { hand: true, payment: true }, "hand"],
+    ["cards of the hand at a wide table, which are held large or not at all", pick, { hand: true }, "sheet"],
     ["a card in play on a phone", pick, { inPlay: true, smallRoom: true, wideRoom: false }, "table"],
     ["a card in play with no room", pick, { inPlay: true, wideRoom: false }, "sheet"],
     ["a card of the hand on a phone", pick, { hand: true, smallRoom: true }, "hand"],

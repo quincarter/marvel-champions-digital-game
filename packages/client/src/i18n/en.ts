@@ -2380,6 +2380,8 @@ export const en = {
   "board.aim.attachSearch": "{name}: choose the minion to search for and attach it to",
   "board.aim.attachCost": "{name}: choose the character it attaches to",
   "board.aim.cardForCost": "{name}: choose a card for its cost",
+  "board.searched.cantAfford": "Can't afford",
+  "board.searched.cantChoose": "Can't choose",
   "board.aim.payCostAlly": "{name}: choose the ally whose cost you pay",
   "board.aim.payCostCard": "{name}: choose the card whose cost you pay",
   "board.aim.damage": "{name}: choose who takes the damage",

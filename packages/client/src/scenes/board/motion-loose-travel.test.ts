@@ -4,6 +4,7 @@ import type { FoundCard } from "../../view/found-cards.js";
 import type { BoardLayout } from "../../view/layout.js";
 import type { BoardFrame } from "./context.js";
 import { BoardMotion } from "./motion.js";
+import { cardSized } from "../../view/travel.js";
 
 /** The pictures loaded, and the card the game under test holds. */
 const table = vi.hoisted(() => ({
@@ -413,6 +414,40 @@ describe("cards found in a pile, off the table again", () => {
 
   it("flies one the answer moved from where it lay", () => {
     expect(left(hand!, [[deck!, hand!]]).draws).toEqual([[750]]);
+  });
+
+  const at = (shown: BoardFrame["hitRects"]): BoardFrame => ({ ...frame(0), hitRects: shown }) as BoardFrame;
+
+  it("flies one in play back to its own place, or to the card that stands for it where that is not drawn", () => {
+    const { motion } = left(deck!, []);
+    const inPlay = { ...found(zones[5]!), place: { near: host, caption: [] } };
+    const [own, near] = [rect(40), rect(90)];
+    expect(
+      motion.homeOf(
+        inPlay,
+        layout,
+        at(
+          new Map([
+            [card, own],
+            [host, near],
+          ]),
+        ),
+      )?.x,
+    ).toBe(cardSized(own, 600).x);
+    expect(motion.homeOf(inPlay, layout, at(new Map([[host, near]])))?.x).toBe(cardSized(near, 600).x);
+  });
+
+  it("flies a villain back, who is in no zone, and leaves one scrolled out of the row where it is", () => {
+    const { motion, draw } = left(deck!, []);
+    vi.mocked(locateCard).mockReturnValue(null);
+    const villain = { ...found({ kind: "villainArea" } as ZoneId), place: { near: null, caption: [] } };
+    const fly = (row: BoardLayout["zones"]["hand"] | null) => {
+      motion.foundRise([villain]);
+      motion.foundLeave([villain], new Map([[card, rect(750)]]), layout, frame(0), row);
+      return draw();
+    };
+    expect(fly(null)).toEqual([900]);
+    expect(fly({ x: 0, y: 10, width: 300, height: 600 })).toEqual([]);
   });
 
   it("forgets where one lay that was taken back, so its next move starts from its own place", () => {

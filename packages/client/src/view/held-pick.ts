@@ -3,15 +3,7 @@
  * which cards of the hand cannot be picked and why, and the count the panel says. Pure; the rules are the engine's own.
  */
 
-import {
-  cardTotalFault,
-  cardTotalOf,
-  getInstance,
-  type ChoicePrompt,
-  type GameState,
-  type InstanceId,
-  type PendingChoice,
-} from "@mc/engine";
+import { cardTotalFault, cardTotalOf, type ChoicePrompt, type InstanceId, type PendingChoice } from "@mc/engine";
 import { t, tPlural } from "../i18n/translate.js";
 import { cappedOptionIds, pickCapNoteOf, pickCapOf } from "./capped-pick.js";
 import { pickDiscardRangeWords, pickDiscardWords } from "./choice-confirm-words.js";
@@ -28,39 +20,6 @@ export function heldKindOf(prompt: ChoicePrompt): HeldKind | null {
   if (prompt.kind === "chooseTarget") return prompt.purpose === "discard" && prompt.ownHand ? "discardPick" : null;
   if (prompt.kind !== "chooseCards" || !prompt.ownHand) return null;
   return prompt.purpose === "discard" ? "discardPick" : "cards";
-}
-
-/**
- * The kind of held-hand question this is where the hand is held for it: one about the hand alone, and not one the popup
- * keeps because of who asks or when. The question and its peek banner both ask this, so their words agree.
- */
-export function heldHereOf(
-  state: GameState,
-  choice: Pick<PendingChoice, "prompt" | "playerId">,
-  source: InstanceId | null,
-): HeldKind | null {
-  const kind = heldKindOf(choice.prompt);
-  return kind && heldForAsker(state, choice, source) ? kind : null;
-}
-
-/**
- * False for a discard the popup keeps: one an effect asks in the villain phase, and one that another player's card asks,
- * as an effect or as a cost (each player's share of it). The hand lifts for the player's own turn and their own cards;
- * what comes at them from elsewhere is asked as it was. A cost of their own card lifts in any phase.
- */
-export function heldForAsker(
-  state: GameState,
-  choice: Pick<PendingChoice, "prompt" | "playerId">,
-  source: InstanceId | null,
-): boolean {
-  const { prompt } = choice;
-  const cost = prompt.kind === "chooseCostCards" && prompt.mode === "discardFromHand";
-  const effect = (prompt.kind === "chooseTarget" || prompt.kind === "chooseCards") && prompt.purpose === "discard";
-  if (!cost && !effect) return true;
-  const asker = prompt.kind === "chooseCostCards" ? prompt.instanceId : source;
-  const controller = asker ? getInstance(state, asker)?.controllerId : null;
-  if (controller && controller !== choice.playerId) return false;
-  return cost || state.step.phase !== "villain";
 }
 
 /**

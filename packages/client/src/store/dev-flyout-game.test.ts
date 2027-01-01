@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { gameDeps } from "../content/game-deps.js";
+import { canDeclineChoice } from "../view/choice-focus.js";
 import { asksOnTable, tableQuestionOf } from "../view/table-question.js";
 import { drawnOutQuestionOf } from "../view/drawn-out-cards.js";
 import { foundEnough, foundQuestionOf } from "../view/found-cards.js";
@@ -26,7 +27,7 @@ describe("the questions whose cards come out over the table, in real games", () 
   test("a search that may take nothing can be sent with nothing picked", async () => {
     const { game, choice } = await asked("apartment");
     expect(foundQuestionOf(game, choice, [], gameDeps())!.cards.length).toBeGreaterThan(0);
-    expect(choice.minSelections).toBe(0);
+    expect(canDeclineChoice(choice)).toBe(true);
     expect(foundEnough(choice, 1)).toBe(true);
   }, 120_000);
 
@@ -34,7 +35,6 @@ describe("the questions whose cards come out over the table, in real games", () 
     "Turn the Tide's enemies say under them whom they are engaged with and their health (%s)",
     async (which) => {
       const { game, choice } = await asked(which);
-      expect(foundQuestionOf(game, choice, [], gameDeps()), "they lie in no pile").toBeNull();
       expect(asksOnTable(game, choice)).toBe(true);
       const villain = game.villainArea[0]!;
       const source = { label: "", name: "", instanceId: villain };
@@ -45,8 +45,9 @@ describe("the questions whose cards come out over the table, in real games", () 
       expect([...picked].map((id) => optionIds.get(id))).toEqual([second!.optionId]);
       const hulk = game.players[1]!;
       const theirs = cards.find(({ instanceId }) => hulk.playArea.includes(instanceId))!;
-      expect(theirs.inPlay?.near, "it comes from the player who has it").toBe(hulk.identity.instanceId);
-      expect(theirs.inPlay?.caption.join(" ")).toMatch(/She-Hulk/);
+      expect(theirs.place?.near, "it comes from the player who has it").toBe(hulk.identity.instanceId);
+      expect(theirs.place?.caption.length).toBeGreaterThan(1);
+      expect(theirs.place?.caption.at(-1), "last, where a narrow card runs out of room").toMatch(/She-Hulk/);
       expect(cards.every(({ facedown }) => !facedown)).toBe(true);
     },
     120_000,

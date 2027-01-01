@@ -48,8 +48,10 @@ export interface AskFacts {
   readonly inPlay: boolean;
   /** A small screen's table has a box for a question. */
   readonly smallRoom: boolean;
-  /** A wide table's own prompt box takes a pick among cards in play. */
+  /** A wide table's own prompt box takes a pick among cards in play, or a payment. */
   readonly wideRoom: boolean;
+  /** It is paid for with cards, of the hand and in play. */
+  readonly payment: boolean;
 }
 
 export function askSurfaceOf(facts: AskFacts): AskSurface {
@@ -65,7 +67,7 @@ export function askSurfaceOf(facts: AskFacts): AskSurface {
   )
     return "box";
   if (instruction) return "sheet";
-  if (facts.hand && facts.smallRoom) return "hand";
+  if (facts.hand && (facts.smallRoom || (facts.payment && facts.wideRoom))) return "hand";
   if (facts.inPlay && (facts.smallRoom || facts.wideRoom)) return "table";
   return "sheet";
 }

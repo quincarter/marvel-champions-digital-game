@@ -5,38 +5,35 @@
  * lies is written under it: whom it is engaged with, its hit points and statuses, and what the pick comes to. Pure.
  */
 
-import { cardOf, getPlayer, locateCard, playerCardOwnerOf, type GameState, type InstanceId } from "@mc/engine";
+import { cardOf, playerCardOwnerOf, type GameState } from "@mc/engine";
 import { CARD_BACKS } from "../art/art-source.js";
 import { isLandscapeType } from "./board-model.js";
 import { statusLine } from "./choice-tile-notes.js";
-import type { FoundCard, FoundQuestion } from "./found-cards.js";
+import { nearOf, pileOf, type FoundCard, type FoundQuestion } from "./found-cards.js";
 import type { TableQuestion } from "./table-question.js";
-
-/** The card on the table that stands for the place of one that is not drawn: its player's, or the one it is attached to. */
-function nearOf(state: GameState, id: InstanceId): InstanceId | null {
-  const zone = locateCard(state, id);
-  if (zone?.kind === "playArea") return getPlayer(state, zone.playerId)?.identity.instanceId ?? null;
-  return zone?.kind === "attachment" ? zone.hostInstanceId : null;
-}
 
 /** `question` as its cards ask it, drawn out of play; `asked` is the same pick with nothing picked yet. */
 export function drawnOutQuestionOf(state: GameState, asked: TableQuestion, selected: readonly string[]): FoundQuestion {
   const cards = asked.panel.options.map((option): FoundCard => {
-    const { instanceId, name, art, lines, statuses, warning } = option;
-    // A villain is in no zone of its own.
-    const pile = locateCard(state, instanceId) ?? ({ kind: "villainArea" } as const);
+    const { instanceId, name, art, lines, outcome, statuses, warning } = option;
     const card = cardOf(state, instanceId);
     return {
       instanceId,
       name,
       art,
       back: playerCardOwnerOf(state, instanceId) === null ? CARD_BACKS.encounter : CARD_BACKS.player,
-      pile,
+      pile: pileOf(state, instanceId),
       facedown: false,
       sideways: card !== undefined && isLandscapeType(card.type),
-      inPlay: {
+      place: {
         near: nearOf(state, instanceId),
-        caption: [...lines, ...(statuses ? [statusLine(statuses)] : []), ...(warning ? [warning] : [])],
+        // A narrow card has room for little: what the pick comes to first, whom the card is engaged with last.
+        caption: [
+          ...(warning ? [warning] : []),
+          ...lines.filter((line) => outcome?.includes(line)),
+          ...(statuses ? [statusLine(statuses)] : []),
+          ...lines.filter((line) => !outcome?.includes(line)),
+        ],
       },
     };
   });

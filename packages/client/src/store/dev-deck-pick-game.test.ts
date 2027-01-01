@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { GameState, PendingChoice } from "@mc/engine";
+import type { GameState, InstanceId, PendingChoice, PlayerId } from "@mc/engine";
 import { gameDeps } from "../content/game-deps.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import {
@@ -12,6 +12,7 @@ import {
 } from "../view/found-cards.js";
 import { knownActionWords } from "../view/choice-confirm-words.js";
 import { lookAtGateOf } from "../view/look-at-choice.js";
+import { seatFormName } from "../view/names.js";
 import { startDeckPick, type DeckPick } from "./dev-deck-pick-game.js";
 import { SessionStore } from "./session-store.js";
 
@@ -46,7 +47,7 @@ describe("cards found in a deck, in real games", () => {
     const [me, ...rest] = game.players;
     const [taken, ...deck] = me!.deck;
     const after = { ...game, players: [{ ...me!, deck, hand: [...me!.hand, taken!] }, ...rest] };
-    expect(foundStaysOf(after, choice, cards, gameDeps())).toEqual([]);
+    expect(foundStaysOf(after, choice, cards, gameDeps())).toEqual(cards.filter((card) => card.instanceId !== taken));
   }, 120_000);
 
   test("Heimdall's pick says that it discards, and Futurist's does not", async () => {
@@ -101,11 +102,27 @@ describe("cards found in a deck, in real games", () => {
     expect(foundLinesOf(at.game, choice, []).length).toBeGreaterThan(1);
   }, 120_000);
 
-  test("a question that is not about a pile, or is another team's, stays on the sheet", async () => {
+  test("a card of any place is asked for so; another team's question, and one of two things one card does, are not", async () => {
     const at = await asked("few");
-    const hand = at.game.players[0]!.hand[0]!;
-    const inHand = { ...at.choice.options[0]!, ref: { kind: "card" as const, instanceId: hand } };
-    expect(questionOf({ ...at, choice: { ...at.choice, options: [inHand] } })).toBeNull();
+    const [me] = at.game.players;
+    const option = at.choice.options[0]!;
+    const of = (id: InstanceId, optionId = "a") =>
+      ({ ...option, optionId, ref: { kind: "card", instanceId: id } }) as const;
+    const offers = (...options: PendingChoice["options"]) => ({ ...at, choice: { ...at.choice, options } });
+    const mixed = questionOf(offers(of(me!.hand[0]!), of(at.game.villains[0]!.instanceId, "b")))!;
+    expect(mixed.cards.map(({ facedown }) => facedown)).toEqual([false, false]);
+    expect(mixed.cards.map(({ place }) => place === undefined)).toEqual([true, false]);
+    expect(questionOf(offers(of(me!.hand[0]!), of(me!.hand[0]!, "b")))).toBeNull();
     expect(questionOf({ ...at, choice: { ...at.choice, authority: "enemyTeam" } as PendingChoice })).toBeNull();
+  }, 120_000);
+
+  test("another player's cards say whose they are", async () => {
+    const at = await asked("few");
+    const [id] = at.game.players[0]!.deck;
+    const option = { ...at.choice.options[0]!, ref: { kind: "card" as const, instanceId: id! } };
+    const choice = { ...at.choice, playerId: "someone" as PlayerId, options: [option] };
+    const [card] = questionOf({ ...at, choice })!.cards;
+    expect(card!.place?.near).toBe(at.game.players[0]!.identity.instanceId);
+    expect(card!.place?.caption).toEqual([seatFormName(at.game, at.game.players[0]!.playerId)]);
   }, 120_000);
 });

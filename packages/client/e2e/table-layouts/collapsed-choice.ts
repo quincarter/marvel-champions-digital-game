@@ -6,8 +6,8 @@ import { findVisibleText, gameFacts, type Rect } from "../wave6-helpers-b.js";
 import { keepLayoutIn } from "./layout-helpers.js";
 
 /**
- * A decision in the collapsed villain phase on a phone is answered where it stands: the choices are tiles that can be
- * tapped without Expand, and a swipe that lifts on one presses nothing. Each layout's own spec calls this with its id.
+ * A pick of cards in the villain phase is made on the table's own cards: the phase steps off the table for it and comes
+ * back with the answer, and a swipe that lifts on a card presses nothing. Each layout's own spec calls this with its id.
  */
 
 const SIZES = [
@@ -48,25 +48,9 @@ export const tap = async (page: Page, rect: Rect): Promise<void> => {
   await settle(page);
 };
 
-/** The offered cards' instance ids. */
-const offered = (page: Page) =>
-  gameFacts<string[]>(page, "(s) => (s.game.pendingChoice?.options ?? []).map((o) => o.ref.instanceId)");
-
-/**
- * Where the two choices are drawn: the docked sheet's tiles, or the cards on the sheet over the table.
- */
-async function choicesShown(page: Page): Promise<{ readonly tiles: Rect[]; readonly onTable: boolean } | null> {
-  const tiles = (await tileRects(page)).filter(([key]) => key.startsWith("option:")).map(([, rect]) => rect);
-  if (tiles.length === 2) return { tiles, onTable: false };
-  const ids = await offered(page);
-  const cards = await page.evaluate(() =>
-    (
-      window as unknown as { __mcPlaySheetDebug?: { cards(): { id: string; rect: Rect }[] } }
-    ).__mcPlaySheetDebug?.cards(),
-  );
-  const found = (cards ?? []).filter((card) => ids.includes(card.id)).map((card) => card.rect);
-  return found.length === 2 ? { tiles: found, onTable: true } : null;
-}
+/** The cards of the open question, where a press on the table picks them. */
+const offeredCards = async (page: Page): Promise<Rect[]> =>
+  (await tileRects(page)).filter(([key]) => /^option:i\d/.test(key)).map(([, rect]) => rect);
 
 /** A swipe that starts above `target` and lifts on it. */
 export async function swipeOnto(page: Page, target: Rect, from = 160): Promise<void> {
@@ -97,14 +81,15 @@ export async function reach(page: Page, fixture: string): Promise<void> {
   expect(layout, "a layout was asked for").toBeTruthy();
   await waitFor(
     async () => {
-      if ((await villainDebugRect(page, "decisionDockRect")) && (await openChoice(page))) return true;
+      const asked = (await villainDebugRect(page, "decisionDockRect")) ?? (await offeredCards(page))[0];
+      if (asked && (await openChoice(page))) return true;
       // Start and the notices, where the layout stops on them; else the spotlight over the phase is tapped away.
       const stop = (await villainDebugRect(page, "startRect")) ?? (await villainDebugRect(page, "answerRect"));
       // The title bar is inert, so a press with no spotlight up opens nothing.
       await tap(page, stop ?? { x: 100, y: 18, width: 2, height: 2 });
       return null;
     },
-    "the docked decision",
+    "the decision",
     60_000,
   );
   expect(await activeScenes(page), "nothing opened over the decision").not.toContain("Inspect");
@@ -127,60 +112,61 @@ export async function reach(page: Page, fixture: string): Promise<void> {
   );
 }
 
-/** Where a size asks: on the docked compact sheet's tiles, or on the cards themselves, over the table. */
-export type Route = "docked" | "table";
+const presentation = (page: Page): Promise<string | null> =>
+  page.evaluate(
+    () =>
+      (
+        window as unknown as { __mcVillainPhaseDebug?: { presentation(): string } }
+      ).__mcVillainPhaseDebug?.presentation() ?? null,
+  );
 
-export function collapsedChoiceSpec(layout: string, routes: Readonly<Record<number, Route>>): void {
-  for (const size of SIZES) {
-    test.describe(`collapsed decision at ${size.width}x${size.height}`, () => {
+export function villainPickSpec(layout: string, sizes: readonly { width: number; height: number }[] = SIZES): void {
+  for (const size of sizes) {
+    test.describe(`a pick of cards in the villain phase at ${size.width}x${size.height}`, () => {
       test.use({ viewport: size });
 
-      test("is answered without expanding, and a swipe onto a tile picks nothing", async ({ page }) => {
+      test("is made on the cards, with the phase off the table until it is answered", async ({ page }, info) => {
         test.setTimeout(150_000);
         const errors = trackErrors(page);
+        const touch = info.project.name === "phone";
         await keepLayoutIn(page, layout);
         await reach(page, "nowhere-is-safe");
-        const { tiles: options, onTable } = await waitFor(() => choicesShown(page), "the two choices", 15_000);
-        expect(onTable ? "table" : "docked", "the route expected at this size").toBe(routes[size.width]);
-        // The line that asks says what Confirm says, and the card's own part about it is on screen.
-        await waitFor(
-          async () => (await findVisibleText(page, "Pick 1 card to discard"))[0] ?? null,
-          "the line saying what is being picked",
+        await settle(page);
+        const cards = await waitFor(
+          async () => ((await offeredCards(page)).length === 2 ? offeredCards(page) : null),
+          "the two cards",
           15_000,
         );
-        if (!onTable) expect((await findVisibleText(page, "discard an upgrade or support")).length).toBeGreaterThan(0);
-        for (const rect of options) expect(rect.height).toBeGreaterThanOrEqual(44);
-        if (!onTable) {
-          const dock = (await villainDebugRect(page, "decisionDockRect"))!;
-          const confirm = (await tileRects(page)).find(([key]) => key === "confirm")![1];
-          for (const rect of [...options, confirm]) {
-            expect(rect.y).toBeGreaterThanOrEqual(dock.y);
-            expect(rect.y + rect.height).toBeLessThanOrEqual(dock.y + dock.height);
-          }
-          for (const rect of options) expect(rect.y + rect.height).toBeLessThanOrEqual(confirm.y);
-          expect(confirm.height).toBeGreaterThanOrEqual(44);
-        }
-
-        await swipeOnto(page, options[0]!);
+        expect(await villainDebugRect(page, "decisionDockRect"), "nothing docked").toBeNull();
+        expect(await presentation(page)).toBe("hidden");
+        for (const rect of cards) expect(rect.height).toBeGreaterThanOrEqual(44);
         const before = await openChoice(page);
-        expect(before, "the swipe answered nothing").not.toBeNull();
-        expect(await picked(page)).toEqual([]);
-
-        await tap(page, options[0]!);
-        if (onTable) {
-          // The table's own question: the card is marked, and Confirm names what it will do.
-          const words = await waitFor(
-            async () =>
-              (await findVisibleText(page, "Discard ")).find((match) => match.text.startsWith("DISCARD ")) ?? null,
-            "Confirm naming the discard",
-            15_000,
-          );
-          await tap(page, { x: words.x, y: words.y, width: 0, height: 0 });
-        } else {
-          expect(await picked(page)).toHaveLength(1);
-          await tap(page, (await tileRects(page)).find(([key]) => key === "confirm")![1]);
+        expect(before).not.toBeNull();
+        const offered = await gameFacts<string[]>(
+          page,
+          "(s) => s.game.pendingChoice.options.map((option) => option.ref.instanceId)",
+        );
+        if (touch) {
+          await swipeOnto(page, cards[0]!);
+          expect(await openChoice(page), "the swipe answered nothing").toBe(before);
+          expect(await picked(page)).toEqual([]);
         }
+        const press = (rect: Rect) =>
+          touch ? tap(page, rect) : page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        // A question answers no press for its first moment.
+        await page.waitForTimeout(600);
+        await press((await offeredCards(page))[0]!);
+        await settle(page);
+        // Cards out over the table wait for the button; one lit where it lies is answered by the press.
+        const confirm = (await tileRects(page)).find(([key]) => key === "confirm");
+        if (confirm && (await openChoice(page)) === before) await press(confirm[1]);
         await waitFor(async () => ((await openChoice(page)) !== before ? true : null), "the decision answered", 15_000);
+        const left = await gameFacts<string[]>(page, "(s) => s.game.players[0].playArea");
+        expect(
+          offered.filter((id) => !left.includes(id)),
+          "one of them discarded",
+        ).toHaveLength(1);
+        await waitFor(async () => ((await presentation(page)) === "hidden" ? null : true), "the phase back", 15_000);
         expect(errors).toEqual([]);
       });
     });

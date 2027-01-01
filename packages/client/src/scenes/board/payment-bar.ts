@@ -377,7 +377,13 @@ function paymentRows(ctx: BoardDrawContext, payment: PaymentView): Pick<BoxPromp
 }
 
 /** The same payment in the prompt box: the card for a title, and everything the strip says under it. */
-function drawPaymentBox(ctx: BoardDrawContext, box: Rect, payment: PaymentView): void {
+export function drawPaymentBox(
+  ctx: BoardDrawContext,
+  box: Rect,
+  payment: PaymentView,
+  /** A payment the game asks for as a decision: its words, and its own ways to answer. */
+  ask: Pick<TableAsk, "question" | "buttons"> | null = null,
+): void {
   const { scene, controller } = ctx;
   const inkHex = surface.inkOnHue.hex;
   const boxLine = ({ text, optional, owed }: PaymentBoxLine) => ({
@@ -388,11 +394,12 @@ function drawPaymentBox(ctx: BoardDrawContext, box: Rect, payment: PaymentView):
       : {}),
   });
   const aside = hasRows(payment) ? payersBeside(ctx, box, payment, BUTTONS_LEAST) : null;
+  const asked = ask?.question ? [{ text: ask.question }] : [];
   drawPromptBox(ctx, box, {
     title: payment.headline,
     compacts: true,
-    lines: paymentBoxLines(payment, whatToSpend(payment).trim(), ctx.smallScreen).map(boxLine),
-    closedLines: closedPaymentBoxLines(payment, ctx.smallScreen).map(boxLine),
+    lines: [...asked, ...paymentBoxLines(payment, whatToSpend(payment).trim(), ctx.smallScreen).map(boxLine)],
+    closedLines: [...asked, ...closedPaymentBoxLines(payment, ctx.smallScreen).map(boxLine)],
     ...(aside ? { aside } : hasRows(payment) ? {} : paymentStrip(ctx, payment)),
     ...paymentRows(ctx, payment),
     progress: {
@@ -400,9 +407,14 @@ function drawPaymentBox(ctx: BoardDrawContext, box: Rect, payment: PaymentView):
       paid: payment.paid,
       pips: promptPips(payment.required, payment.requiredLabel),
     },
-    primary: payButton(controller, payment),
-    cancel: { label: t("common.cancel"), onClick: () => controller.cancel() },
+    ...(ask
+      ? ask.buttons
+      : {
+          primary: payButton(controller, payment),
+          cancel: { label: t("common.cancel"), onClick: () => controller.cancel() },
+        }),
     placed: ({ primary, cancel }) => {
+      if (ask) return ask.buttons.placed?.({ primary, cancel });
       ctx.frame.focusRects.set("payment:pay", primary!);
       ctx.frame.focusRects.set("payment:cancel", cancel!);
     },

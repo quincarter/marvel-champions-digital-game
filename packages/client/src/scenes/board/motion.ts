@@ -1511,7 +1511,7 @@ export class BoardMotion {
     for (const card of cards) {
       const from = lay.get(card.instanceId);
       // A villain is in no zone of its own.
-      const now = locateCard(game, card.instanceId) ?? (card.inPlay ? card.pile : null);
+      const now = locateCard(game, card.instanceId) ?? (card.place ? card.pile : null);
       if (!from || !now) continue;
       if (zoneKey(now) !== zoneKey(card.pile)) {
         moved.set(card.instanceId, from);
@@ -1546,9 +1546,8 @@ export class BoardMotion {
   }
 
   /** Where a card asked about over the table belongs: its pile, or its own place in play, or the card that stands for it. */
-  homeOf({ instanceId, pile, inPlay }: FoundCard, layout: BoardLayout, frame: BoardFrame): Rect | null {
-    const at =
-      inPlay && (frame.hitRects.get(instanceId) ?? (inPlay.near ? frame.hitRects.get(inPlay.near) : undefined));
+  homeOf({ instanceId, pile, place }: FoundCard, layout: BoardLayout, frame: BoardFrame): Rect | null {
+    const at = place && (frame.hitRects.get(instanceId) ?? (place.near ? frame.hitRects.get(place.near) : undefined));
     return at ? cardSized(at, layout.zones.hand?.height ?? at.height) : this.pileRect(pile, layout, frame);
   }
 

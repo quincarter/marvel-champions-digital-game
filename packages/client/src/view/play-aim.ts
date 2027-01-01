@@ -7,7 +7,8 @@
  * cost, and words the question. It decides no legality: only targets the engine listed are ever passed in.
  */
 
-import { t } from "../i18n/translate.js";
+import { abilityId } from "@mc/content";
+import { listAnd, t } from "../i18n/translate.js";
 import {
   additionalPlayCostOf,
   cardOf,
@@ -19,9 +20,12 @@ import {
   type GameState,
   type InstanceId,
   type LegalAction,
+  type PendingChoice,
+  choiceId,
 } from "@mc/engine";
 import { artFor, defaultFaceFor, type ArtSource } from "../art/art-source.js";
 import { actionAbilityCost } from "./cost-choice-model.js";
+import { abilityIdOf } from "./in-play-cost-choice.js";
 import { cardName, seatFormName } from "./names.js";
 
 /**
@@ -243,7 +247,11 @@ export function searchedPickFor(state: GameState, deps: EngineDeps, entry: Legal
       typeWord: card ? card.type.charAt(0).toUpperCase() + card.type.slice(1).replace(/_/g, " ") : "Card",
       text: `${name} - ${area}`,
       available,
-      unavailable: available ? null : blocked?.reason === "insufficient_resources" ? "Can't afford" : "Can't choose",
+      unavailable: available
+        ? null
+        : blocked?.reason === "insufficient_resources"
+          ? t("board.searched.cantAfford")
+          : t("board.searched.cantChoose"),
     };
   });
   const total = new Map<string, number>();
@@ -256,4 +264,54 @@ export function searchedPickFor(state: GameState, deps: EngineDeps, entry: Legal
     return { ...option, label: of > 1 ? `${text} (${nth})` : text, copy: of > 1 ? `copy ${nth} of ${of}` : null };
   });
   return { prompt: playAimPrompt(state, deps, entry), options, confirm };
+}
+
+export interface SearchedDecision {
+  readonly choice: PendingChoice;
+  readonly title: string;
+  /** The cards shown that cannot be chosen now, and why. */
+  note(): string | null;
+}
+
+/** `pick` as a decision to be answered with one of its cards, for the choice screen (`view/local-choice.ts`). */
+export function searchedDecisionOf(
+  state: GameState,
+  deps: EngineDeps,
+  entry: LegalAction,
+  pick: SearchedPickView,
+): SearchedDecision | null {
+  const { action, example } = entry;
+  if (action.kind !== "playCard") return null;
+  const barred = pick.options.filter((option) => !option.available);
+  const reasons = [...new Set(barred.map((option) => option.unavailable))];
+  const note = reasons
+    .map((reason) => {
+      const names = barred.filter((option) => option.unavailable === reason).map((option) => option.name);
+      return `${reason}: ${listAnd([...new Set(names)])}`;
+    })
+    .join(". ");
+  return {
+    title: pick.prompt,
+    note: () => note || null,
+    choice: {
+      choiceId: choiceId(`local-searched:${action.instanceId}`),
+      playerId: example.playerId,
+      prompt: {
+        kind: "chooseCostCards",
+        instanceId: action.instanceId,
+        abilityId: abilityIdOf(state, deps, entry) ?? abilityId("local-searched"),
+        slot: "searched",
+        mode: "choose",
+      },
+      minSelections: 1,
+      maxSelections: 1,
+      options: pick.options
+        .filter((option) => option.available)
+        .map(({ instanceId, label }) => ({ optionId: instanceId, label, ref: { kind: "card", instanceId } })),
+      frameId: null,
+      ordered: false,
+      soleDecider: false,
+      authority: "player",
+    },
+  };
 }

@@ -1,12 +1,14 @@
 /**
- * A decision about cards found in a pile (a search, a look at the top of a deck, putting cards back in order) as a table
- * of loose cards asks it (#1829): the cards fly out of their pile and lie large over the table, in the row and with the
- * panel of a hand held large (`held-pick.ts`). Which decisions are asked so, where each card comes from, and what the
- * panel says. The decision sheet keeps every other one. Pure.
+ * A decision answered by choosing or ordering cards, wherever they are, as a table of loose cards asks it (#1829): the
+ * cards fly out of their places (a pile, a hand, the play area, set aside, tucked under another) and lie large over the
+ * table, in the row and with the panel of a hand held large (`held-pick.ts`). Which decisions are asked so, where each
+ * card comes from, and what the panel says. Pure.
  */
 
 import {
   cardOf,
+  cardsInPlay,
+  getPlayer,
   locateCard,
   playerCardOwnerOf,
   type EngineDeps,
@@ -20,10 +22,13 @@ import { t } from "../i18n/translate.js";
 import { faceOf, isLandscapeType } from "./board-model.js";
 import { isAcknowledgeOnly } from "./choice-focus.js";
 import { optionPreventionsOf } from "./choice-prevention.js";
-import { heldConfirmLabelOf, heldEnough, heldPickLinesOf } from "./held-pick.js";
+import { optionCounterNotesOf, optionStatusesOf, statusLine } from "./choice-tile-notes.js";
+import { heldConfirmLabelOf, heldEnough, heldKindOf, heldPickLinesOf } from "./held-pick.js";
 import { lookAtAdvisoryOf } from "./look-at-choice.js";
-import { cardName } from "./names.js";
-import type { HandQuestion } from "./table-question.js";
+import { cardName, seatFormName } from "./names.js";
+import { zoneKey } from "./travel.js";
+import { isSpendChoice } from "./spend-choice.js";
+import { asksOnTable, type HandQuestion } from "./table-question.js";
 
 /** A card out of its pile, as the table draws it. */
 export interface FoundCard {
@@ -38,70 +43,133 @@ export interface FoundCard {
   /** Printed sideways, as the schemes are. */
   readonly sideways: boolean;
   /**
-   * A card in play, out of its place for the question (`drawn-out-cards.ts`): the card that stands for that place where
-   * the table does not draw its own, and what is written under it.
+   * For a card in play or in another player's pile: the card that stands for its place where the table does not draw its
+   * own, and what is written under it.
    */
-  readonly inPlay?: { readonly near: InstanceId | null; readonly caption: readonly string[] };
+  readonly place?: { readonly near: InstanceId | null; readonly caption: readonly string[] };
 }
 
 export interface FoundQuestion extends HandQuestion {
   readonly cards: readonly FoundCard[];
 }
 
-const PILES: ReadonlySet<ZoneId["kind"]> = new Set([
+/** Where cards lie facedown. */
+const FACEDOWN: ReadonlySet<ZoneId["kind"]> = new Set([
   "deck",
-  "discard",
   "encounterDeck",
-  "encounterDiscard",
   "separateDeck",
-  "separateDiscard",
   "scenarioDeck",
+  "dealtEncounter",
 ]);
-const FACEUP_PILES: ReadonlySet<ZoneId["kind"]> = new Set(["discard", "encounterDiscard", "separateDiscard"]);
 
-/** `rearrange` swaps cards between places, which only the sheet explains. */
+/**
+ * The questions whose answer is one card or more, or cards in an order. `rearrange` swaps cards between places and
+ * `pairCards` puts them on characters, which only the sheet explains; a payment has its own question.
+ */
 const PROMPTS: ReadonlySet<PendingChoice["prompt"]["kind"]> = new Set([
   "chooseCards",
   "chooseCostCards",
   "lookAt",
   "orderCards",
   "chooseBottomCards",
+  "chooseTarget",
+  "chooseAttachmentTarget",
+  "chooseRankedTie",
+  "chooseBasicPowerTarget",
+  "chooseMinionToActivate",
+  "orderEnemies",
+  "discardOverAllyLimit",
+  "discardOverPlayerSideSchemeLimit",
+  "discardRestricted",
 ]);
 
-/** The question as the found cards ask it; null for one that is not about cards in a pile, or that says more. */
+/** The card on the table that stands for the place of one that is not drawn: its player's, or the one it is attached to. */
+export function nearOf(state: GameState, id: InstanceId): InstanceId | null {
+  const zone = locateCard(state, id);
+  if (zone?.kind === "playArea") return getPlayer(state, zone.playerId)?.identity.instanceId ?? null;
+  return zone?.kind === "attachment" ? zone.hostInstanceId : null;
+}
+
+/** Whether the cards of `choice` are its player's own hand, asked for as a hand held large asks (`held-pick.ts`). */
+function asksOwnHand(state: GameState, choice: PendingChoice): boolean {
+  const hand = getPlayer(state, choice.playerId)?.hand ?? [];
+  return (
+    heldKindOf(choice.prompt) !== null &&
+    choice.options.every(({ ref }) => ref.kind === "card" && hand.includes(ref.instanceId))
+  );
+}
+
+/** Each card `choice` offers, by the option it stands for; null for a question that is not answered by choosing cards. */
+function cardsAskedOf(state: GameState, choice: PendingChoice): ReadonlyMap<InstanceId, string> | null {
+  if (!PROMPTS.has(choice.prompt.kind) || choice.options.length === 0 || isSpendChoice(choice)) return null;
+  const optionIds = new Map<InstanceId, string>();
+  for (const { optionId, ref, picksMany } of choice.options) {
+    if (ref.kind !== "card" || picksMany || optionIds.has(ref.instanceId)) return null;
+    optionIds.set(ref.instanceId, optionId);
+  }
+  // For the other team, the sheet says at length whom it is answered for.
+  return choice.onBehalfOf !== undefined || choice.authority === "enemyTeam" ? null : optionIds;
+}
+
+/**
+ * Whether a table of loose cards asks `choice` itself, on its cards: lit up where they lie, from the hand held large, or
+ * out over the table.
+ */
+export function asksForCards(state: GameState, choice: PendingChoice): boolean {
+  return (
+    cardsAskedOf(state, choice) !== null ||
+    (choice.prompt.kind === "discardDownToHandSize" && choice.options.length > 0) ||
+    asksOnTable(state, choice)
+  );
+}
+
+/** The question as the cards out of their places ask it; null for one that is not theirs, or that the hand asks. */
 export function foundQuestionOf(
   state: GameState,
   choice: PendingChoice,
   selected: readonly string[],
   deps: EngineDeps,
 ): FoundQuestion | null {
-  if (!PROMPTS.has(choice.prompt.kind) || choice.options.length === 0) return null;
-  if (choice.onBehalfOf !== undefined || choice.authority === "enemyTeam") return null;
-  const optionIds = new Map<InstanceId, string>();
-  const cards: FoundCard[] = [];
-  for (const { optionId, ref, picksMany } of choice.options) {
-    if (ref.kind !== "card" || picksMany || optionIds.has(ref.instanceId)) return null;
-    const { instanceId } = ref;
-    const pile = locateCard(state, instanceId);
-    if (!pile || !PILES.has(pile.kind)) return null;
-    optionIds.set(instanceId, optionId);
+  const optionIds = cardsAskedOf(state, choice);
+  if (!optionIds || asksOwnHand(state, choice)) return null;
+  const inPlay = new Set(cardsInPlay(state));
+  const prevented = optionPreventionsOf(state, choice, deps);
+  const counters = optionCounterNotesOf(state, choice, deps);
+  const statuses = optionStatusesOf(state, choice);
+  const cards = [...optionIds].map(([instanceId, optionId]): FoundCard => {
     const card = cardOf(state, instanceId);
-    cards.push({
+    const pile = pileOf(state, instanceId);
+    const theirs = "playerId" in pile ? pile.playerId : null;
+    const worn = statuses.get(optionId);
+    const caption = [prevented.get(optionId)?.note, counters.get(optionId), worn?.length ? statusLine(worn) : null];
+    return {
       instanceId,
       name: cardName(state, instanceId),
       art: artFor(card, faceOf(state, instanceId)),
       back: playerCardOwnerOf(state, instanceId) === null ? CARD_BACKS.encounter : CARD_BACKS.player,
       pile,
-      facedown: !FACEUP_PILES.has(pile.kind) && state.instances[instanceId]?.faceup !== true,
+      facedown: FACEDOWN.has(pile.kind) && state.instances[instanceId]?.faceup !== true,
       sideways: card !== undefined && isLandscapeType(card.type),
-    });
-  }
-  if (optionPreventionsOf(state, choice, deps).size > 0) return null;
+      ...(inPlay.has(instanceId)
+        ? { place: { near: nearOf(state, instanceId), caption: caption.filter((line) => typeof line === "string") } }
+        : theirs && theirs !== choice.playerId
+          ? {
+              place: {
+                near: getPlayer(state, theirs)?.identity.instanceId ?? null,
+                caption: [seatFormName(state, theirs)],
+              },
+            }
+          : {}),
+    };
+  });
   const picked = new Set([...optionIds].flatMap(([id, option]) => (selected.includes(option) ? [id] : [])));
   return { optionIds, picked, cards };
 }
 
-/** Those of `cards` that wait where they lie, because the question that comes `next` asks about them in their pile too. */
+/** The place `id` is out of. A villain is in no zone of its own. */
+export const pileOf = (state: GameState, id: InstanceId): ZoneId => locateCard(state, id) ?? { kind: "villainArea" };
+
+/** Those of `cards` that wait where they lie, because the question that comes `next` asks about them in their place too. */
 export function foundStaysOf(
   state: GameState,
   next: PendingChoice | null | undefined,
@@ -109,7 +177,8 @@ export function foundStaysOf(
   deps: EngineDeps,
 ): readonly FoundCard[] {
   const asked = next ? foundQuestionOf(state, next, [], deps) : null;
-  return asked ? cards.filter((card) => asked.optionIds.has(card.instanceId)) : [];
+  const places = new Map(asked?.cards.map((card) => [card.instanceId, zoneKey(card.pile)]));
+  return cards.filter((card) => places.get(card.instanceId) === zoneKey(card.pile));
 }
 
 /** What each picked card wears where the order of the picks is the answer: its place in it. */

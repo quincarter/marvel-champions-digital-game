@@ -378,7 +378,7 @@ import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, drawPulledCard, HandScroll, shortReason } from "./board/hand.js";
-import { foundStaysOf, type FoundCard } from "../view/found-cards.js";
+import { asksForCards, foundStaysOf, type FoundCard } from "../view/found-cards.js";
 import { drawHeldHand, type HeldCard, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
 import { StackState, pressHeading, hostOfGroup, villainPlaceOf } from "../view/stack-state.js";
@@ -423,6 +423,7 @@ import { highestOverDrawn, villainSides } from "../view/shared-side.js";
 import { askedCard } from "../view/table-question.js";
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
+import type { SearchedPickView } from "../view/play-aim.js";
 import { focusKey, identityNotesIn, tapAnswersFor } from "./board/selection.js";
 import { landingSound, type LandingSound } from "../audio/landing-sound.js";
 import { yieldWhy } from "./board/basic-button.js";
@@ -3942,7 +3943,7 @@ export class BoardScene extends Phaser.Scene {
       const beside = playArea !== null && sides.villain.rect.y + sides.villain.rect.height > playArea.y;
       const keepPicture = beside && !forms && this.#reviewHandleShown() ? SIDE_HANDLE_ROOM : 0;
       // A payment's box stands over this side's foot and grows with its row of cards: his words move up by it.
-      const paying = !plan && layout.prompt ? this.#controller.paymentView() : null;
+      const paying = !plan && layout.prompt ? (ctx.handAsk?.hand?.payment ?? this.#controller.paymentView()) : null;
       const under = plan?.rect ?? forms ?? (paying && payingRoom(layout.prompt!, paying));
       const main = under ? sideAbove(onSide.main, under) : onSide.main;
       part("villain", () => drawVillainSides(ctx, { ...onSide, main }, model, { covers, keepPicture }));
@@ -4056,7 +4057,7 @@ export class BoardScene extends Phaser.Scene {
     const barBottom = layout.zones.chrome ? layout.zones.chrome.y + layout.zones.chrome.height : 0;
     this.#barBottom = barBottom;
     const sheetUp = this.#drawTargetingPanel(ctx, { x: 0, y: 0, width, height }, barBottom, layout.prompt, plan);
-    const searchedPick = this.#controller.searchedPick();
+    const searchedPick = this.#searchedSheet();
     // The sheet covers the table under the top bar, so the table's glyphs go with it: MENU's stays.
     if (searchedPick) {
       this.#hints.dropFrom(barBottom);
@@ -4547,8 +4548,8 @@ export class BoardScene extends Phaser.Scene {
     // Under the cover every card lay as a back, one from a faceup pile too.
     const { stayed, uncovers } = lifted;
     const cards = lifts.map((card): HeldCard =>
-      "inPlay" in card && card.inPlay
-        ? { ...card, caption: card.inPlay.caption }
+      "place" in card && card.place
+        ? { ...card, caption: card.place.caption }
         : "back" in card && !stayed.has(card.instanceId) && (card.facedown || lift.reveal || uncovers)
           ? { ...card, turnsFrom: card.back }
           : card,
@@ -4596,7 +4597,7 @@ export class BoardScene extends Phaser.Scene {
   #drawPhoneTargeting(ctx: BoardDrawContext, viewport: Rect, top: number): boolean {
     const foot = this.#layout?.targetFoot;
     const ask = this.#tableAsk;
-    if (foot && ask?.hand) {
+    if (ask?.hand && (foot || ask.hand.payment)) {
       const can = this.#model !== null && this.#handAsks(ask, this.#model);
       if (can) this.#askShown = "table";
       return can;
@@ -4699,7 +4700,7 @@ export class BoardScene extends Phaser.Scene {
     this.#tableAsk = null;
     const lifts = ask?.hand?.lift !== undefined;
     // A pick among cards in play is asked on any table of loose cards, the wide ones included (#659).
-    const picks = ask !== null && !ask.hand && ask.panel !== null;
+    const picks = ask !== null && (ask.hand ? ask.hand.payment !== undefined : ask.panel !== null);
     if (!ask || !(this.takesTableAsk(key, lifts) || (picks && this.takesPickAsk(key)))) {
       this.#askRefused = key;
       if (shown) this.#draw();
@@ -4709,8 +4710,10 @@ export class BoardScene extends Phaser.Scene {
     }
     this.#askRefused = null;
     this.#tableAsk = ask;
+    // Refused, a new ask goes back to its caller here, never to the one before it.
+    this.#askShown = null;
     this.#draw();
-    const up = this.#tableAskUp();
+    const up = this.#tableAsk === ask && this.#tableAskUp();
     if (!up) this.#noRoomFor = this.#askRoom(key, lifts);
     return up;
   }
@@ -5061,12 +5064,25 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /**
-   * Puts the in-play cost pick on the choice sheet while the controller asks one, and takes it off once it doesn't.
-   * True while it is up.
+   * Puts the controller's own pick of cards (an in-play cost, or a card off the board on a table of loose cards) on the
+   * choice screen while it asks one, and takes it off once it doesn't. True while it is up.
    */
   #syncLocalChoice(): boolean {
-    const decision = this.#replay ? null : this.#controller.inPlayCostDecision();
+    const searched = this.#replay || this.#searchedSheet() ? null : this.#controller.searchedDecision();
     const current = localChoice();
+    if (searched) {
+      if (current?.choice.choiceId === searched.choice.choiceId) return true;
+      setLocalChoice({
+        ...searched,
+        outcome: () => null,
+        canConfirm: (ids) => ids.length === 1,
+        answer: async ([id]) => id !== undefined && (await this.#controller.answerSearched(id as InstanceId)),
+        backOut: () => this.#controller.cancel(),
+      });
+      this.#syncChoiceOverlay(appSession().store.state);
+      return true;
+    }
+    const decision = this.#replay ? null : this.#controller.inPlayCostDecision();
     if (!decision) {
       if (current) {
         setLocalChoice(null);
@@ -5435,7 +5451,7 @@ export class BoardScene extends Phaser.Scene {
    */
   #pressPrimary(): boolean {
     // The searched list's sheet: its Confirm, once a card is picked. Nothing under the sheet is pressed.
-    const searched = this.#controller.searchedPick();
+    const searched = this.#searchedSheet();
     if (searched) {
       if (!searched.chosen) return false;
       void this.#controller.confirmSearched();
@@ -6629,6 +6645,31 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /**
+   * Whether the decision this device answers is made on the table's own cards (`view/found-cards.ts`): on a table of
+   * loose cards, and not in a lesson. The villain phase steps off the table for it.
+   */
+  asksCardsItself(): boolean {
+    const { game } = appSession().store.state;
+    const question = this.#question(appSession().store.state);
+    if (!game || !question || !this.looseCardsShown()) return false;
+    return !this.#guided() && asksForCards(game, question);
+  }
+
+  #guided(): boolean {
+    return this.guidedRunActive() || (this.guideRailWidth() ?? 0) > 0 || this.guideStripContent() !== null;
+  }
+
+  /** The list of cards off the board (Make the Call) where a sheet over the table asks it: Classic, and in a lesson. */
+  #searchedSheet(): SearchedPickView | null {
+    return this.looseCardsShown() && !this.#guided() ? null : this.#controller.searchedPick();
+  }
+
+  /** The villain phase is open and off the table, for a question the table asks itself. */
+  phaseAside(): boolean {
+    return this.#villainOverlay()?.asideForCards() === true;
+  }
+
+  /**
    * Opens the sheet of cards in play on a choice among them that the table cannot show whole. Asked after every draw,
    * since only the drawn table says what is out of sight; it opens once for a choice and never closes it from here.
    */
@@ -6647,6 +6688,8 @@ export class BoardScene extends Phaser.Scene {
     if (this.#layout.smallScreen && this.#sidePanelOpen()) return;
     // The villain phase's log shuts back to the whole table, which is asked then.
     if (this.#villainDock?.request === "log") return;
+    // The cards come out over the table instead, where it has room for them (`view/found-cards.ts`).
+    if (this.asksCardsItself() && this.takesTableAsk(choiceSheetKey(asked), true)) return;
     // A phone's table is asked first (`askOnTable`); in the villain phase the phase asks.
     if (this.#layout.targetFoot && !this.#villainPhaseOpen && this.#askRefused !== choiceSheetKey(asked)) return;
     const mayOpen = playSheetMayOpen({
@@ -6961,7 +7004,7 @@ export class BoardScene extends Phaser.Scene {
         this.#peek !== null ||
         this.#tableTargets !== null ||
         this.#controller.targetingPanel() !== null ||
-        this.#controller.searchedPick() !== null,
+        this.#searchedSheet() !== null,
       drawStale:
         !anchor?.active ||
         this.#drawnInput !== inputSignature(inputDevice()) ||
@@ -7004,7 +7047,7 @@ export class BoardScene extends Phaser.Scene {
   #hiddenByScroll(id: InstanceId, rect: Rect): boolean {
     const layout = this.#layout;
     if (!layout || layout.maxScroll <= 0) return false;
-    if ((!this.#tableTargets && this.#controller.targetingPanel()) || this.#controller.searchedPick()) return false;
+    if ((!this.#tableTargets && this.#controller.targetingPanel()) || this.#searchedSheet()) return false;
     if (this.#model?.hand.some((card) => card.instanceId === id)) return false;
     return !fullyInWindow(rect, layout.tableWindow);
   }
@@ -7181,7 +7224,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** Any overlay that owns the screen over the table. The docked villain phase leaves the table beside it live. */
   #overlayCoversTable(): boolean {
-    const docked = this.#dockedClear();
+    const docked = this.#dockedClear() || this.phaseAside();
     return (
       (this.scene.isActive(SCENES.villainPhase) && !docked) ||
       this.#spotlightCovers() ||
@@ -7472,7 +7515,7 @@ export class BoardScene extends Phaser.Scene {
    * hand is drawn around that card.
    */
   #followCardSheet(): void {
-    const sheetUp = this.#controller.selection.kind === "choosingSearched";
+    const sheetUp = this.#searchedSheet() !== null;
     const onSheet = this.#focus?.kind === "bar" || this.#focus?.kind === "cancel";
     if (this.#sheetUp && !sheetUp && onSheet) this.#focus = this.#focusBeforeSheet;
     if (sheetUp !== this.#sheetUp) this.#focusBeforeSheet = null;
@@ -8497,7 +8540,7 @@ export class BoardScene extends Phaser.Scene {
     if (!review || !showReviewHandle(review, appSession().store.state.game ?? null) || this.#choiceOpen) return null;
     if (this.#sidePanelOpen() && this.#layout?.smallScreen && !this.#reviewInMenu()) return null;
     // A list of cards over the table (Make the Call) has the screen.
-    if (this.#controller.searchedPick()) return null;
+    if (this.#searchedSheet()) return null;
     return this.scene.isActive(SCENES.villainPhase) || this.scene.isActive(SCENES.inspect) ? null : review.round;
   }
 

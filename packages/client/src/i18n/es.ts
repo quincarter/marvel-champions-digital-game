@@ -2415,6 +2415,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.aim.attachSearch": "{name}: elige el esbirro que buscar y al que vincularla",
   "board.aim.attachCost": "{name}: elige el personaje al que se vincula",
   "board.aim.cardForCost": "{name}: elige una carta para su coste",
+  "board.searched.cantAfford": "No puedes pagar",
+  "board.searched.cantChoose": "No puedes elegir",
   "board.aim.payCostAlly": "{name}: elige el Aliado cuyo coste pagas",
   "board.aim.payCostCard": "{name}: elige la carta cuyo coste pagas",
   "board.aim.damage": "{name}: elige quién recibe el daño",
