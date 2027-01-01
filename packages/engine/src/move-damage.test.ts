@@ -13,7 +13,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { AbilityDefinition, RuleSpec } from "./abilities.js";
-import type { Command } from "./commands.js";
+import type { Command, Payment } from "./commands.js";
 import { applyCommand, replay, startSession } from "./engine.js";
 import type { InstanceId } from "./ids.js";
 import { legalActions } from "./legal.js";
@@ -22,9 +22,10 @@ import type { EffectSpec, TargetRef } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility, type StubAbility } from "./testing/abilities.js";
 import { driveSession, runCommandsPicking } from "./testing/drive.js";
-import { stubAlly, stubSupport } from "./testing/fixtures.js";
-import { defaultPick, TREACHERY } from "./testing/scenario.js";
+import { stubAlly, stubEvent, stubSupport } from "./testing/fixtures.js";
+import { defaultPick, giveCard, TREACHERY } from "./testing/scenario.js";
 import { copiesOf, gameAtFirstTurn, P1, playerCardIntoPlay } from "./testing/wave3.js";
+import { choiceExclusions } from "./why-not.js";
 
 const n = (value: number) => ({ kind: "const", value }) as const;
 const you = { kind: "controller" } as const;
@@ -193,6 +194,30 @@ const PAID_BY_EFFECT = costed("paidbyeffect", { costEffects: 1 }, [
 ]);
 /** "Exhaust this card → move 1 damage from your identity to the villain." */
 const PAID_BY_EXHAUST = costed("paidbyexhaust", { cost: { exhaustSelf: true } }, [move(HERO, VILLAIN, 1)]);
+/** "Spend 1 resource → move 1 damage from your identity to the villain", and an event that costs 1 to do the same. */
+const PAID_IN_RESOURCES = costed("paidinresources", { cost: { resources: 1 } }, [move(HERO, VILLAIN, 1)]);
+const COSTS_ONE = (() => {
+  const use = stubAbility("costsone.action", { trigger: { kind: "action" }, effects: [move(HERO, VILLAIN, 1)] });
+  return { use, card: stubEvent({ id: "costsone", cost: 1, abilities: [use.ref] }) };
+})();
+/** "Resource: Take 1 damage → generate a [wild] resource" (the shape of Grim Resolve, 43010), and one that only exhausts. */
+const resource = (id: string, cost: AbilityDefinition["cost"]) => {
+  const use = stubAbility(`${id}.resource`, {
+    trigger: { kind: "resource" },
+    ...(cost ? { cost } : {}),
+    generates: 1,
+    effects: [],
+  });
+  return { use, card: stubSupport({ id, cost: 0, abilities: [use.ref] }) };
+};
+const GRIM = resource("grim", { damageSelf: 1 });
+const PLAIN_RESOURCE = resource("plainresource", { exhaustSelf: true });
+/** "Exhaust an ally → move 1 damage from that ally to the villain." */
+const EXHAUST_ALLY = costed(
+  "exhaustally",
+  { cost: { exhaustCards: { slot: "a", query: { categories: ["ally"], controller: "you" }, min: 1, max: 1 } } },
+  [move(slot("a"), VILLAIN, 1)],
+);
 /** "Move 2 damage from your identity to the villain", twice, then what the second one reports. */
 const GIVE_TWICE = card("givetwice", [
   move(HERO, VILLAIN, 2),
@@ -266,6 +291,11 @@ const SUPPORTS = [
   PAID_IN_DAMAGE,
   PAID_BY_EFFECT,
   PAID_BY_EXHAUST,
+  PAID_IN_RESOURCES,
+  COSTS_ONE,
+  GRIM,
+  PLAIN_RESOURCE,
+  EXHAUST_ALLY,
   GIVE_TWICE,
   GIVE_TWICE_ONLY,
   PLAY_FIRST,
@@ -553,6 +583,53 @@ describe("moveDamage with no valid source or destination is not made", () => {
     // A cost that changes no damage leaves the move as impossible as it is now (RRG 1.8 "Cost", p. 13).
     const { state, ids } = table(0, PAID_BY_EXHAUST.card);
     refused(state, ids[0]!, PAID_BY_EXHAUST.use);
+  });
+
+  it("a cost in resources: judged early unless a resource ability in play could damage the source", () => {
+    const calm = table(0, PAID_IN_RESOURCES.card, PLAIN_RESOURCE.card);
+    refused(calm.state, calm.ids[0]!, PAID_IN_RESOURCES.use);
+    const { state, ids } = table(0, PAID_IN_RESOURCES.card, GRIM.card);
+    expect(offered(state, ids[0]!)).toBe(true);
+    const pay: Command = {
+      ...(using(ids[0]!, PAID_IN_RESOURCES.use) as Extract<Command, { type: "useAbility" }>),
+      payment: [{ ability: { instanceId: ids[1]!, abilityId: GRIM.use.ref.id } } as unknown as Payment],
+    };
+    const after = driveSession(startSession(state), deps, [pay]).session.state;
+    expect([damage(after, hero(after)), damage(after, villain(after))]).toEqual([0, 1]);
+  });
+
+  it("the played card's own cost counts too", () => {
+    const playable = (...others: readonly { readonly id: (typeof EAR)["id"] }[]) => {
+      const { state, id } = giveCard(table(0, ...others).state, P1, COSTS_ONE.card.id);
+      const actions = legalActions(state, P1, deps);
+      if (actions.kind !== "turn") throw new Error("not P1's turn");
+      return actions.legal.some((a) => a.action.kind === "playCard" && a.action.instanceId === id);
+    };
+    expect([playable(PLAIN_RESOURCE.card), playable(GRIM.card)]).toEqual([false, true]);
+  });
+
+  it("a source picked as the cost is judged by who can be picked", () => {
+    const { state, ids } = table(2, EXHAUST_ALLY.card, BUDDY);
+    refused(state, ids[0]!, EXHAUST_ALLY.use);
+    expect(offered(change(state, ids[1]!, { damage: 1 }), ids[0]!)).toBe(true);
+  });
+
+  it("a character left out of the choice says why", () => {
+    const reasons = (
+      damaged: number,
+      use: (typeof SUPPORTS)[number],
+      ...others: { readonly id: (typeof EAR)["id"] }[]
+    ) => {
+      const { state, ids } = table(damaged, use.card, ...others);
+      const hurt = others.includes(BUDDY) ? change(state, ids[ids.length - 1]!, { damage: 1 }) : state;
+      const opened = applyCommand(hurt, using(ids[0]!, use.use), deps);
+      if (!opened.ok) throw new Error(opened.error.message);
+      return choiceExclusions(opened.state, deps).find((left) => left.instanceId === hero(state))?.reason;
+    };
+    expect(reasons(0, SHARE_FROM, BUDDY)).toBe("notDamaged");
+    expect(reasons(2, SHARE_FROM, NO_HEAL.card, BUDDY)).toBe("cannotMoveDamage");
+    // Control: a damaged identity that can be healed is offered, so nothing is said of it.
+    expect(reasons(2, SHARE_FROM, BUDDY)).toBeUndefined();
   });
 
   it("two moves in a row from an undamaged source: neither can be made, so the ability is not offered", () => {

@@ -103,7 +103,7 @@
 import { discardedCardGone } from "./discarded-card.js";
 import { DISCARD_MOVED_SLOT } from "../select.js";
 import type { AbilityId } from "@mc/content";
-import type { AbilityCost, AbilityDefinition, EngineDeps } from "../abilities.js";
+import { type AbilityCost, type AbilityDefinition, type EngineDeps, inPlayPicksOf } from "../abilities.js";
 import type { InstanceId, PlayerId } from "../ids.js";
 import {
   ATTACK_KEYWORDS,
@@ -114,7 +114,7 @@ import {
   statusActive,
 } from "../keywords.js";
 import { ACCELERATION_COUNTER, permanentStopsLeaving } from "../effects.js";
-import { areaOfPlayer, getInstance, getPlayer, isScheme } from "../query.js";
+import { areaOfPlayer, cardOf, getInstance, getPlayer, isScheme } from "../query.js";
 import { tuckRoom } from "../tuck-limit.js";
 import { counterRoom } from "../counter-limit.js";
 import { ANY_COUNTER, landingCounterType } from "../counter-types.js";
@@ -133,6 +133,7 @@ import {
   schemeActivationDestination,
 } from "../rules.js";
 import {
+  activeAbilityRefs,
   activeRules,
   attackBarOf,
   attackerForbiddenEveryAttack,
@@ -142,6 +143,7 @@ import {
   isAttackTarget,
   cardsInPlay,
   type EffectContext,
+  printedAbilityRefs,
   resolveRef,
   resolveValue,
   selectTargets,
@@ -824,7 +826,10 @@ const STILL_EFFECTS: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"
   "setVar",
 ]);
 
-/** The parts of a cost that do the same (`STILL_EFFECTS`): exhausting, resources, counters, cards in hand, a choice. */
+/**
+ * The parts of a cost that do the same (`STILL_EFFECTS`): exhausting, counters, cards in hand, a choice, and resources,
+ * which `payingMayChangeMoves` looks into.
+ */
 const STILL_COSTS: ReadonlySet<string> = new Set<keyof AbilityCost>([
   "exhaustSelf",
   "exhaustIdentity",
@@ -847,20 +852,58 @@ const STILL_COSTS: ReadonlySet<string> = new Set<keyof AbilityCost>([
   "chooseX",
 ]);
 
+const costIsStill = (cost: AbilityCost | undefined): boolean =>
+  Object.keys(cost ?? {}).every((part) => STILL_COSTS.has(part));
+const areStill = (effects: readonly EffectSpec[]): boolean => effects.every((effect) => STILL_EFFECTS.has(effect.kind));
+
 /** `EffectContext.costMayChangeMoves` for an ability or option judged before it is paid for. */
 const costBeforeMoves = (
   cost: AbilityCost | undefined,
   costEffects: readonly EffectSpec[],
-): { readonly costMayChangeMoves?: true } =>
-  Object.keys(cost ?? {}).every((part) => STILL_COSTS.has(part)) &&
-  costEffects.every((effect) => STILL_EFFECTS.has(effect.kind))
-    ? {}
-    : { costMayChangeMoves: true };
+): Pick<EffectContext, "costMayChangeMoves"> =>
+  costIsStill(cost) && areStill(costEffects) ? {} : { costMayChangeMoves: true };
+
+/** `EffectContext.costPicks`: the cards in play this cost has its payer pick. */
+const costPicksOf = (cost: AbilityCost | undefined): NonNullable<EffectContext["costPicks"]> =>
+  [...inPlayPicksOf(cost).map(({ pick }) => pick), ...(cost?.chooseTarget ? [cost.chooseTarget] : [])].map(
+    ({ slot, query }) => ({ kind: "chooseTarget", slot, query, chooser: { kind: "controller" } }),
+  );
+
+/**
+ * Whether paying resources for this ability, its card's own printed cost included, may change a move: a resource ability
+ * that could help pay does more than `STILL_COSTS` and `STILL_EFFECTS` ("Exhaust Grim Resolve and take 1 damage →
+ * generate a [wild] resource", 43010). Every one in play counts, whoever controls it and whether or not it can be used
+ * now: one too many only leaves the move to be decided as it resolves.
+ */
+function payingMayChangeMoves(
+  state: GameState,
+  deps: EngineDeps,
+  cost: AbilityCost | undefined,
+  sourceId: InstanceId,
+  playerId: PlayerId | null,
+): boolean {
+  const inPlay = cardsInPlay(state);
+  const source = cardOf(state, sourceId);
+  const played = !inPlay.includes(sourceId) && source !== undefined && "cost" in source && source.cost !== 0;
+  if (!played && !Object.keys(cost ?? {}).some((part) => part.startsWith("resources"))) return false;
+  const hand = (playerId !== null && getPlayer(state, playerId)?.hand) || [];
+  return [
+    ...inPlay.flatMap((id) => activeAbilityRefs(state, id, deps)),
+    // A card's own "when you spend this card" and what it generates from hand.
+    ...hand.flatMap((id) => {
+      const card = cardOf(state, id);
+      return card ? printedAbilityRefs(card) : [];
+    }),
+  ].some(({ id }) => {
+    const ability = deps.abilities[id];
+    return ability?.trigger.kind === "resource" && !(costIsStill(ability.cost) && areStill(ability.effects));
+  });
+}
 
 /**
  * The characters an end of a move of damage could be: the one it names (none when nobody in play is named), or, for a
- * slot, those the choice that fills it could offer: the last one `before` the move, else what the slot holds now. Null
- * when that cannot be told yet.
+ * slot, those the choice that fills it could offer: the last one `before` the move, a pick of its unpaid cost
+ * (`EffectContext.costPicks`), else what the slot holds now. Null when that cannot be told yet.
  */
 function moveEndCandidates(
   state: GameState,
@@ -869,7 +912,9 @@ function moveEndCandidates(
   context: EffectContext,
 ): readonly InstanceId[] | null {
   if (end.kind !== "slot") return readsBindings(end) ? null : inPlayFirst(state, end, context);
-  const choice = before.filter((effect) => "slot" in effect && effect.slot === end.slot).at(-1);
+  const choice = [...(context.costPicks ?? []), ...before]
+    .filter((effect) => "slot" in effect && effect.slot === end.slot)
+    .at(-1);
   if (choice === undefined) return context.bindings[end.slot] === undefined ? null : inPlayFirst(state, end, context);
   if (choice.kind !== "chooseTarget") return null;
   // "Another character" leaves out the first one, which the caller does too (`damageMoveCanBeMade`).
@@ -1652,6 +1697,11 @@ function abilityContext(
     ...(definition.label?.includes("attack") && playerId !== null ? { attackLabeled: true } : {}),
     ...exceptedAbilityOf(state, deps, definition),
     ...costBeforeMoves(definition.cost, definition.effects.slice(0, definition.costEffects ?? 0)),
+    // Only a move of damage reads these.
+    ...(flattenEffects(definition.effects).some(isDamageMove) && {
+      costPicks: costPicksOf(definition.cost),
+      ...(payingMayChangeMoves(state, deps, definition.cost, sourceId, playerId) && { costMayChangeMoves: true }),
+    }),
   };
 }
 

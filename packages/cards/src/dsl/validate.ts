@@ -19,6 +19,7 @@ import {
   type CardSelector,
   type DamageCostPick,
   type EffectSpec,
+  type PlayerRef,
   type EventPattern,
   type TargetQuery,
   type ValueSpec,
@@ -1865,7 +1866,9 @@ function checkDamageMoves(definition: AbilityDefinition, problems: string[]): vo
     );
   };
   const several = (ref: MoveEnd): boolean =>
-    ref.kind === "each" || (ref.kind === "slot" && (choicesOf(ref.slot)?.some(choosesSeveral) ?? false));
+    ref.kind === "each" ||
+    (ref.kind === "identityOf" && namesSeveralPlayers(ref.player)) ||
+    (ref.kind === "slot" && (choicesOf(ref.slot)?.some(choosesSeveral) ?? false));
   for (const effect of effects) {
     if (effect.kind !== "moveDamage" && (effect.kind !== "attack" || effect.moveDamageFrom === undefined)) continue;
     const [from, to] = [effect.moveDamageFrom!, effect.target];
@@ -1883,6 +1886,12 @@ function checkDamageMoves(definition: AbilityDefinition, problems: string[]): vo
     if (JSON.stringify(from) === JSON.stringify(to))
       problems.push("moveDamage: the damage is moved from a character to that same character");
   }
+}
+
+/** Whether the reference may name more than one player: "each player", "each other player", "each player who …". */
+function namesSeveralPlayers(player: PlayerRef): boolean {
+  if (player.kind === "orElse") return namesSeveralPlayers(player.first) || namesSeveralPlayers(player.otherwise);
+  return ["each", "others", "team", "where"].includes(player.kind);
 }
 
 type MoveEnd = Extract<EffectSpec, { kind: "moveDamage" }>["target"];

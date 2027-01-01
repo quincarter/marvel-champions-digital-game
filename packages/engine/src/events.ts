@@ -122,7 +122,8 @@ export type PreThenFailure =
   /**
    * A `moveDamage`, `moveThreat` or `attack.moveDamageFrom` was not made in full: no valid source or destination (RRG
    * 1.8 "Move", p. 30), less there than the number the text moves (read as `countersNotRemoved`), the heal that takes
-   * the damage off its source blocked or cancelled, or the destination gone. `instanceId`: the source, or the
+   * the damage off its source blocked or cancelled (or the removal that takes the threat off, cancelled), or the
+   * destination gone. `instanceId`: the source, or the
    * destination once the heal was under way.
    */
   | "moveNotCompleted";

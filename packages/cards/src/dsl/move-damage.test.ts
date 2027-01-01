@@ -5,7 +5,19 @@ import { describe, expect, it } from "vitest";
 import { exhaustCardsCost, heroAction } from "./abilities.js";
 import { attack, chooseTarget, dealDamage, draw, ifThen, moveDamage } from "./effects.js";
 import { validateDefinition } from "./validate.js";
-import { chosen, each, query, self, theVillain, varAtLeast, varOf, yourIdentity } from "./values.js";
+import {
+  chosen,
+  each,
+  eachPlayer,
+  identityOf,
+  query,
+  self,
+  theVillain,
+  varAtLeast,
+  varOf,
+  you,
+  yourIdentity,
+} from "./values.js";
 
 describe("moveDamage", () => {
   it("names both ends as the (attack) move does, and moves all the damage with no amount", () => {
@@ -64,6 +76,15 @@ describe("moveDamage", () => {
     const two = chooseTarget("two", query("ally"), { count: 2 });
     const fromTwo = attack(1, theVillain, { moveDamageFrom: chosen("two") });
     expect(validateDefinition(heroAction({ label: "attack" }, two, fromTwo))).toEqual(several);
+  });
+
+  it("refuses the identity of several players: a move has one of each", () => {
+    const from = (player: Parameters<typeof identityOf>[0]) =>
+      validateDefinition(heroAction({}, moveDamage(identityOf(player), theVillain, { amount: 1 })));
+    expect(from(you)).toEqual([]);
+    expect(from(eachPlayer)).toEqual([
+      "moveDamage: damage moves from one character to one other; choose one of each with chooseTarget",
+    ]);
   });
 
   it("refuses an end that names several characters: a move has one of each", () => {

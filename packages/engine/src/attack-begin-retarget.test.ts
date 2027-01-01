@@ -173,6 +173,18 @@ const PAL_MOVES = attackEvent("pal-moves", [
   },
   { kind: "then", effects: [record("then")] },
 ]);
+/** "Move 2 damage from your hero to the villain, as your hero's attack. Then, place 1 counter.", unlabeled. */
+const UNLABELED_THEN = attackEvent(
+  "unlabeled-then",
+  [moveToVillain, { kind: "then", effects: [record("then")] }],
+  false,
+);
+/** "Until the end of the turn, each time a character is healed, place 1 counter." */
+const EACH_HEAL = attackEvent(
+  "each-heal",
+  [{ kind: "eachTimeUntil", until: "endOfTurn", on: { on: "healDamage" }, effects: [record("eachheal")] }],
+  false,
+);
 /** "Forced Interrupt: When an ally attacks, discard that ally." */
 const AMBUSH = stubAbility("ambush.forced-interrupt", {
   trigger: { kind: "interrupt", forced: true, on: { on: "attack", playerIs: "controller" } },
@@ -230,6 +242,8 @@ const EVENTS = [
   MOVE_FIRST,
   MOVE_LAST,
   PAL_MOVES,
+  UNLABELED_THEN,
+  EACH_HEAL,
   PIERCING_MOVE,
   PLAIN,
   BEGUN,
@@ -257,6 +271,8 @@ const BODYGUARD = stubMinion({ id: "bodyguard", atk: 1, sch: 0, hp: 9, boostIcon
 const BLANK = stubTreachery({ id: "blank", boostIcons: 0 });
 const ally = (id: string) => ({ ...stubAlly({ id, cost: 0, atk: 2, thw: 1, hp: 6 }), name: id });
 const PAL = ally("pal");
+/** Another Pal, who prints no ATK. */
+const WEAK_PAL = { ...stubAlly({ id: "weakpal", cost: 0, atk: null, thw: 1, hp: 6 }), name: "pal" };
 const SHIELD = ally("shield");
 const support = (id: string, ability: StubAbility) => stubSupport({ id, cost: 0, abilities: [ability.ref] });
 const VEIL = support("veil", MIRAGE);
@@ -300,6 +316,7 @@ const deps: EngineDeps = depsOf(
 );
 const PLAYER_CARDS: readonly AnyCard[] = [
   PAL,
+  WEAK_PAL,
   SHIELD,
   VEIL,
   WALL,
@@ -602,6 +619,34 @@ describe("an attack that moves damage heals its source only when the attack is m
     expect(ofType(events, "playerAttackEnded")).toMatchObject([{ reason: "attackerLeftPlay" }]);
     expect([damageOn(state, t.minion), counter(state, "made"), counter(state, "then")]).toEqual([0, 0, 0]);
     expect(ofType(events, "preThenUnresolved").map((e) => e.cause)).toEqual(["attackNotMade"]);
+  });
+
+  it("an attacker with no ATK, and a stunned one: nothing moved, and a 'then' is skipped", () => {
+    const weak = table(GOON, WEAK_PAL);
+    const first = play({ ...weak, state: damaged(weak.state, weak.ids[0]!, 2) }, PAL_MOVES);
+    expect([damageOn(first.state, weak.minion), counter(first.state, "made"), counter(first.state, "then")]).toEqual([
+      0, 0, 0,
+    ]);
+    const t = table(GOON);
+    const hurt = damaged(t.state, t.hero, 2);
+    expect(counter(play({ ...t, state: hurt }, UNLABELED_THEN).state, "then")).toBe(1);
+    const instance = mustInstance(hurt, t.hero);
+    const stunned = {
+      ...hurt,
+      instances: { ...hurt.instances, [t.hero]: { ...instance, statuses: { ...instance.statuses, stunned: 1 } } },
+    };
+    const second = play({ ...t, state: stunned }, UNLABELED_THEN);
+    expect([damageOn(second.state, t.hero), counter(second.state, "then")]).toEqual([2, 0]);
+    for (const { events } of [first, second])
+      expect(ofType(events, "preThenUnresolved").map((e) => e.cause)).toEqual(["attackNotMade"]);
+  });
+
+  it("'each time a character is healed' hears the damage an attack moves, once", () => {
+    const t = table(GOON);
+    const waiting = play({ ...t, state: damaged(t.state, t.hero, 3) }, EACH_HEAL).state;
+    const { state } = play({ ...t, state: waiting }, SUIT);
+    // Healed 2 of 3, then the minion's retaliate 1.
+    expect([damageOn(state, t.hero), counter(state, "eachheal")]).toEqual([2, 1]);
   });
 
   it("the hero is eliminated in the window: nothing moved, and a 'then' is skipped", () => {

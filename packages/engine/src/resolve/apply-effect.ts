@@ -999,7 +999,11 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
     case "attack": {
       const controller = frame.controllerId;
       const [attacker] = targets(effect.attacker ?? { kind: "identityOf", player: { kind: "controller" } });
-      if (!controller || !attacker) return;
+      // An attack that moves its damage and is not made is a move not made, so a later "then" is skipped (p. 44).
+      const attackNotMade = (about?: InstanceId): void => {
+        if (effect.moveDamageFrom) markPreThenUnresolved(ctx, frame.frameId, "attackNotMade", about);
+      };
+      if (!controller || !attacker) return attackNotMade();
       let amount = value(effect.amount);
       // RRG "Move": moved damage is healed from the source and dealt to the destination; no source, no move. Only read
       // here: the damage is healed off the source as the attack deals it (`attack.movesDamage`, `applyPlayerAttack`).
@@ -1025,7 +1029,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // `attack-ability.ts`): this instruction only deals the damage of an attack already under way.
       if (!hasBegunAttack(ctx.state, attackOf, attacker) && statusActive(ctx.state, attacker, "stunned", ctx.deps)) {
         announceStatusDiscarded(ctx, discardStatusCards(ctx, attacker, "stunned", "cancelledAttack"));
-        return;
+        return attackNotMade(attacker);
       }
       // RRG "Attack (Player Ability Type)": attacks can target any enemy unless guard prevents it.
       // An attack the ability began with, moved in its window onto another enemy, is an attack on that enemy
@@ -1078,7 +1082,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         // No attack is made (it was cancelled, or every enemy named is guarded), so nothing is moved: the damage stays
         // on the source. Whether the enemy can take the damage is read as the attack deals it, after its window
         // (`moveAttackDamage`): the attack is made either way, as one that deals its own damage is.
-        if (attacked.length === 0) return;
+        // Each says so itself ("'Then'", p. 44), but for one that named nobody.
+        if (attacked.length === 0) return named.length === 0 ? attackNotMade() : undefined;
         // RRG 1.8 "Heal" (p. 22): moving damage off a character heals it, so one that cannot be healed is no valid
         // source and the move is not made (`RuleSpec cannotBeHealed`, docs/phase7-wave6.md §3.12). With a source that
         // holds no damage (above), this is `canMoveDamageFrom`, which the attack's beginning reads (`attackAhead`).
@@ -3686,15 +3691,20 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         reportTo(effect.bind),
       );
       pushFrames(ctx, [
-        eventFrame(ctx, {
-          kind: "removeThreat",
-          schemeInstanceId: from,
-          amount,
-          sourceInstanceId: frame.selfInstanceId,
-          playerId: remover,
-          movePlacementFrameId: placement.frameId,
-          ...abilityIdOf(frame),
-        }),
+        eventFrame(
+          ctx,
+          {
+            kind: "removeThreat",
+            schemeInstanceId: from,
+            amount,
+            sourceInstanceId: frame.selfInstanceId,
+            playerId: remover,
+            movePlacementFrameId: placement.frameId,
+            ...abilityIdOf(frame),
+          },
+          // Cancelled, it leaves the move unmade: a later "then" is skipped ("'Then'", p. 44).
+          { frameId: frame.frameId, prefix: null, gatesThen: true },
+        ),
         placement,
       ]);
       return;
