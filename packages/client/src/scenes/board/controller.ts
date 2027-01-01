@@ -826,7 +826,8 @@ export class BoardController {
       this.#host.stepHandOrder?.();
       return;
     }
-    // The pile sends nothing, so it opens on a replayed board too, as a tap does.
+    // A pile sends nothing, so it opens on a replayed board too, as a tap does. The encounter deck's stop always reads
+    // its top card, even where a tap lists the cards left in the deck.
     if (focus.kind === "encounterDeck") {
       this.#host.openEncounterTop?.();
       return;
