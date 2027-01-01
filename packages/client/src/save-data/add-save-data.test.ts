@@ -224,14 +224,20 @@ describe("addSaveData: progress and online copies", () => {
     expect(Object.keys(after)).not.toContain("freePicksSwitches");
   });
 
-  test("nor on a device that never touched them: the file's Free picks would close what was earned here (#1833)", async () => {
+  test("a device that never touched them takes the file's, but for Free picks, which would close what was earned here (#1833)", async () => {
     const file = await fileWith({
-      "mc-unlocks": JSON.stringify({ version: 2, freePicks: true, freePicksSwitches: {}, heroIds: ["b"] }),
+      "mc-unlocks": JSON.stringify({
+        version: 2,
+        unlockAll: true,
+        freePicks: true,
+        freePicksSwitches: {},
+        heroIds: ["b"],
+      }),
     });
     const here = await device({}, {});
     await addSaveData(file, ADD_ALL, here);
     const after = json(here.localStorage, "mc-unlocks") as Record<string, unknown>;
-    expect(after.heroIds).toEqual(["b"]);
+    expect(after).toMatchObject({ heroIds: ["b"], unlockAll: true });
     expect(Object.keys(after)).not.toContain("freePicks");
     expect(Object.keys(after)).not.toContain("freePicksSwitches");
   });

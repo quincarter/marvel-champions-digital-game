@@ -51,7 +51,9 @@ export function featuredCopyOf(row: SagaVolumeRow): FeaturedCopy {
           tPlural("saga.sub.rosterIssues", row.totalIssues, { roster: row.rosterNames.join(" · ") }) +
           (row.adjustedWinKeepsNextSealed ? `\n${t("saga.sub.adjustedKeepsSealed", { next: n + 1 })}` : ""),
         hasPips: true,
-        foot: `${row.packNote ? `${row.packNote} ` : ""}${t("saga.foot.done")}`,
+        foot: row.closed
+          ? t("saga.sub.closed", { reason: row.lockReason ?? "" })
+          : `${row.packNote ? `${row.packNote} ` : ""}${t("saga.foot.done")}`,
       };
     case "live":
       return {
@@ -89,11 +91,13 @@ export function featuredCopyOf(row: SagaVolumeRow): FeaturedCopy {
           ? row.unlocked
             ? t("saga.sub.sealed.notBuilt", { number: n })
             : t("saga.sub.sealed.winPrevious", { previous: n - 1 })
-          : row.previousWonAdjustedOnly
-            ? t("saga.sub.sealed.adjusted", { previous: n - 1 })
-            : row.lockReason
-              ? t("saga.sub.sealed.reason", { reason: row.lockReason })
-              : t("saga.sub.sealed.default", { previous: n - 1 }),
+          : row.closed
+            ? t("saga.sub.closed", { reason: row.lockReason ?? "" })
+            : row.previousWonAdjustedOnly
+              ? t("saga.sub.sealed.adjusted", { previous: n - 1 })
+              : row.lockReason
+                ? t("saga.sub.sealed.reason", { reason: row.lockReason })
+                : t("saga.sub.sealed.default", { previous: n - 1 }),
         hasPips: false,
         foot: "",
       };
@@ -153,7 +157,7 @@ export function ctaOf(row: SagaVolumeRow, unlockPoints: number): SagaCta {
   }
 }
 
-export type SagaAltAction = "dossier" | "reread" | "startOver" | "newRun" | "expertRun";
+export type SagaAltAction = "dossier" | "reread" | "startOver" | "newRun" | "expertRun" | "unlock";
 
 export interface SagaAlt {
   readonly action: SagaAltAction;
@@ -176,6 +180,7 @@ export function altsOf(row: SagaVolumeRow, confirming: boolean): readonly SagaAl
     ];
   }
   if (row.status === "done") {
+    if (row.closed) return [{ action: "unlock", label: t("saga.cta.unlockFree"), enabled: true }];
     const alts: SagaAlt[] = [{ action: "newRun", label: t("saga.alt.newRun"), enabled: true }];
     if (row.wonStandard) alts.push({ action: "expertRun", label: t("saga.alt.expertRun"), enabled: true });
     return alts;

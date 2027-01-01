@@ -5,7 +5,7 @@
  * is set by the scene before each read) and decides nothing about the screen.
  */
 import { deckDisplayName, identityLabelOf } from "../../view/deck-names.js";
-import { heroHiddenNow, onlyMyPacks } from "../../progression/my-packs.js";
+import { communityDeckGateNow, heroHiddenNow, onlyMyPacks } from "../../progression/my-packs.js";
 import type { AnyCard, CoreAspect, Deck } from "@mc/content";
 import { SELECTABLE_ASPECTS, aspectCountFor } from "../../view/deck-builder-model.js";
 import type { RosterFilter } from "../../view/roster-filter.js";
@@ -61,7 +61,7 @@ export const REC_SHELF_ID = "recommended";
 
 /** What shuts a deck to this player: a precon's hero, or a tested community deck's hero or card wave. Null when it may be seated. */
 export function deckLockOf(deck: Deck): string | null {
-  return testedDeckLockOf(deck, testedCatalog(), currentPool(), unlocks()) ?? unlocks().deckLock(deck);
+  return testedDeckLockOf(deck, testedCatalog(), currentPool(), communityDeckGateNow()) ?? unlocks().deckLock(deck);
 }
 
 /** The pool's Team-Up pairs, derived once: the pool never changes under a running app, but a pack that finishes loading does. */

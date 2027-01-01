@@ -234,6 +234,14 @@ export function keepChoices(merged: string, mine: string): string {
   return JSON.stringify(out);
 }
 
+/** A file's `mc-unlocks` for a device that has none: its Free picks would close what was earned here (#1833). */
+function withoutFreePicks(theirs: string): string {
+  const out = jsonObject(theirs);
+  if (!out) return theirs;
+  const { freePicks: _on, freePicksAt: _at, freePicksSwitches: _switches, ...rest } = out;
+  return JSON.stringify(rest);
+}
+
 /** A deck feat done on either side is done. */
 function addDeckFeats(mine: string | null, theirs: string): string | null {
   const file = jsonObject(theirs);
@@ -268,8 +276,8 @@ function joined(key: string, mine: string | null, theirs: string): string | null
   if (key === SEAT_BEACON_KEY) return null;
   const merge = mergerFor(`ls:${key}`);
   if (!merge) return null;
-  if (key === "mc-unlocks") return keepChoices(mine === null ? theirs : merge(mine, theirs), mine ?? "{}");
-  if (mine === null) return theirs;
+  if (mine === null) return key === "mc-unlocks" ? withoutFreePicks(theirs) : theirs;
+  if (key === "mc-unlocks") return keepChoices(merge(mine, theirs), mine);
   return merge(mine, theirs);
 }
 

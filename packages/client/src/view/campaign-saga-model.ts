@@ -41,6 +41,8 @@ export interface SagaVolumeRow {
   readonly status: SagaVolumeStatus;
   readonly hasDefinition: boolean;
   readonly unlocked: boolean;
+  /** Its Free picks switch is off (issue #1833): only the switch opens it, a finished volume's new runs included. */
+  readonly closed: boolean;
   /** The run to continue/reread — the most recently updated active run for "live", most recent won run for "done". Null otherwise. */
   readonly runId: string | null;
   readonly wonStandard: boolean;
@@ -99,6 +101,8 @@ export interface SagaModelOptions {
   readonly waveLockOf?: (campaignId: string) => string | null;
   /** Opened by hand in Settings ▸ Unlocks (one campaign, everything, or `?unlock=all`): opens out of order. */
   readonly openedByHandOf?: (campaignId: string) => boolean;
+  /** Closed by its own switch, under Free picks (`SagaVolumeRow.closed`). */
+  readonly closedOf?: (campaignId: string) => boolean;
   /**
    * The Custom campaigns section (docs/custom-content-packs.md §11.10): pack campaigns after the base volumes, each with
    * the definition to play by. They ignore the unlock rule and every wave lock: nothing in the base game's order gates a pack.
@@ -143,6 +147,7 @@ export function campaignSagaRows(
   const identityNameOf = options.identityNameOf ?? defaultIdentityNameOf;
   const waveLockOf = options.waveLockOf ?? (() => null);
   const openedByHandOf = options.openedByHandOf ?? (() => false);
+  const closedOf = options.closedOf ?? (() => false);
   // A pack campaign's run plays by the definition it kept (`CampaignRecord.pack`), not the installed pack's.
   // A copy is read-only, so it never is a volume's active run; a won one opens the next volume only if this device played it.
   const savedGames = options.saves ?? [];
@@ -175,6 +180,7 @@ export function campaignSagaRows(
     const wonExpert = wonRows.some((r) => r.modes.campaign?.expertCampaign === true);
     const byHand = !custom && openedByHandOf(volume.campaignId);
     const waveLock = byHand || custom ? null : waveLockOf(volume.campaignId);
+    const closed = !custom && closedOf(volume.campaignId);
     const unlocked = custom || byHand || (previousWonStandard && waveLock === null);
 
     const summary = summaries.find((s) => s.id === (activeRow?.id ?? wonRows[0]?.id ?? "")) ?? null;
@@ -190,6 +196,7 @@ export function campaignSagaRows(
     } else if (wonRows.length > 0) {
       status = "done";
       featuredRow = wonRows[0]!;
+      if (closed) lockReason = waveLock;
     } else if (unlocked && hasDefinition) {
       status = "fresh";
     } else {
@@ -247,6 +254,7 @@ export function campaignSagaRows(
       status,
       hasDefinition,
       unlocked,
+      closed,
       runId: featuredRow?.id ?? null,
       wonStandard,
       wonExpert,

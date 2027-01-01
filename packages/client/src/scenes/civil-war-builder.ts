@@ -60,6 +60,7 @@ import { t } from "../i18n/translate.js";
 import { onLanguageChange, onArtChange } from "../language-change.js";
 import type { SetupDraft } from "../view/setup-draft.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
+import { civilWarLeaderOpen } from "./civil-war-open.js";
 import { SCENES } from "./keys.js";
 import type { InspectData } from "./inspect.js";
 import type { SeatsData } from "./seats.js";
@@ -181,7 +182,8 @@ export class CivilWarBuilderScene extends Phaser.Scene {
       extraSets: 0,
       pins: sealingFor() ? { ...this.#pins, side: true } : this.#pins,
       random: cardsRandomizer,
-      ...(sealingFor() ? { sealSide: sealingFor()! } : {}),
+      // A side sealed in a competitive room was agreed in its lobby, whatever this player has unlocked.
+      ...(sealingFor() ? { sealSide: sealingFor()! } : { isOpen: civilWarLeaderOpen }),
     };
   }
 

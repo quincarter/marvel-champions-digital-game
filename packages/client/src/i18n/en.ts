@@ -989,7 +989,7 @@ export const en = {
   "unlock.freeCustom": "{hint} to unlock {name} for free",
   "unlock.thisScenario": "this scenario",
   "unlock.captionOrPts": "{short} · or {cost} pts",
-  "unlock.captionOrFree": "{short} · or free",
+  "unlock.captionOrFree": "{short} · free to open",
   "unlock.everythingTitle": "Unlock everything for free?",
   "unlock.everythingBody":
     "Every wave, hero, scenario and campaign opens, and nothing is charged. Champion points switch off while it's on. Switch it off in Settings ▸ Unlocks to go back to earning and spending them; what you've earned stays earned.",
@@ -3194,7 +3194,7 @@ export const en = {
   "deckSource.preconLong": "preconstructed",
   "deckSource.mine": "mine",
   "seats.lockOrPoints": "{lock} · or {cost} pts",
-  "seats.lockOrFree": "{lock} · or free",
+  "seats.lockOrFree": "{lock} · free to open",
   "deckSource.precon": "Precon",
   "deckSource.imported": "Imported",
   "deckSource.built": "Built",
@@ -5178,6 +5178,7 @@ export const en = {
   "saga.sub.sealed.adjusted":
     "Your Vol. {previous} win was adjusted, so it doesn't open this one. Win Vol. {previous} again by the rules, or unlock it now with champion points.",
   "saga.sub.sealed.reason": "{reason}, or unlock it now with champion points.",
+  "saga.sub.closed": "{reason}. Unlock it here for free.",
   "saga.sub.sealed.default": "Win Vol. {previous} on Standard to open it, or unlock it now with champion points.",
   "saga.cta.continue": "Continue ▸",
   "saga.cta.reread": "Reread the run",

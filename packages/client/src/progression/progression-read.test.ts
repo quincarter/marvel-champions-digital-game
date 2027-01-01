@@ -4,12 +4,14 @@ import { UNLOCK_HEROES } from "./unlocks.js";
 
 // Each `listSaves` call hands back a promise this test settles itself, so it decides which read lands first.
 const reads: Array<(saves: unknown[]) => void> = [];
+/** What the campaign store answers. */
+const campaignList = vi.fn((): Promise<unknown[]> => Promise.resolve([]));
 vi.mock("../session.js", () => ({
   appSession: () => ({
     store: { listSaves: () => new Promise((resolve) => reads.push(resolve)) },
     settings: { promoArt: [], promoArtOn: false },
   }),
-  campaignService: () => ({ storage: { list: () => Promise.resolve([]) } }),
+  campaignService: () => ({ storage: { list: () => campaignList() } }),
   deckStorage: () => ({ list: () => Promise.resolve([]) }),
 }));
 
@@ -124,6 +126,23 @@ describe("Free picks puts what is open on its own switch (#1833)", () => {
     await read([...rhinoWin, { id: "g2", status: "won", config: { scenarioId: "klaw", players: [] } }]);
     expect(fresh.unlocks().heroLock(CAP)).not.toBeNull();
     expect(fresh.unlocks().heroLock("05001a")).not.toBeNull();
+  });
+
+  test("a read that misses the campaigns, or from before a sync, makes no switches; the next one does", async () => {
+    const { fresh, read, stored } = await start({ freePicks: true });
+    campaignList.mockRejectedValueOnce(new Error("no store"));
+    await read(rhinoWin);
+    expect(stored().freePicksSwitches).toBeUndefined();
+    // In flight when a sync writes other saves: what it read is old.
+    reads.length = 0;
+    const old = fresh.refreshUnlocks();
+    await flush();
+    fresh.dropUnlockCaches();
+    reads[0]!([]);
+    await old;
+    expect(stored().freePicksSwitches).toBeUndefined();
+    await read(rhinoWin);
+    expect(stored().freePicksSwitches).toHaveProperty(`hero:${CAP}`);
   });
 
   test("switched on after a read, what was earned is on switches straight away", async () => {

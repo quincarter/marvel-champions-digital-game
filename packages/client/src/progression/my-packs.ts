@@ -10,6 +10,7 @@
 import type { AnyCard, Scenario } from "@mc/content";
 import { currentHeroShelfPacks, currentPool, currentPoolKey, currentScenarios } from "../content/pool.js";
 import { t } from "../i18n/translate.js";
+import type { CommunityDeckGate } from "../view/community-decks-model.js";
 import type { PoolFilter } from "../view/deck-builder-model.js";
 import { lockedPackCodes, type LockablePack } from "./pack-locks.js";
 import { unlocks } from "./progression.js";
@@ -117,6 +118,26 @@ export function lockedPackCodesOfPool(): readonly string[] {
     };
   }
   return lockedMemo.codes;
+}
+
+/**
+ * What shuts a player card now: its wave, or under Free picks its pack, since no win opens anything then (issue #1833).
+ * Null when it may be used.
+ */
+export function cardLockNow(card: AnyCard): string | null {
+  const now = unlocks();
+  if (!now.switchesDecide) return now.waveLock(card.cycleId as string | undefined);
+  return lockedPackCodesOfPool().includes(card.setCode as string) ? t("unlock.switchedOffShort") : null;
+}
+
+/** What the community decks are judged by (`view/community-decks-model.ts`). */
+export function communityDeckGateNow(): CommunityDeckGate {
+  const now = unlocks();
+  return {
+    heroLock: (id) => now.heroLock(id),
+    waveLock: (cycleId) => now.waveLock(cycleId),
+    cardLock: cardLockNow,
+  };
 }
 
 /**

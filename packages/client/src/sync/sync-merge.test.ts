@@ -45,6 +45,14 @@ describe("mergeUnlocks", () => {
     expect(JSON.parse(mergeUnlocks(a, side({}, { freePicksAt: 300 }))).freePicksSwitches).toEqual({});
   });
 
+  test("a pick switched off on one device leaves the other's list too (issue #1833)", () => {
+    const side = (heroIds: string[], freePicksSwitches: object) =>
+      prefs({ freePicks: true, freePicksAt: 100, freePicksSwitches, heroIds });
+    const a = side([], { "hero:thor": { on: false, at: 50 } });
+    const b = side(["hulk", "thor"], { "hero:thor": { on: true, at: 10 }, "hero:hulk": { on: true, at: 60 } });
+    for (const merged of [mergeUnlocks(a, b), mergeUnlocks(b, a)]) expect(JSON.parse(merged).heroIds).toEqual(["hulk"]);
+  });
+
   test("unions picks, keeps every charge at its larger value, and ORs the switches", () => {
     const merged = JSON.parse(
       mergeUnlocks(

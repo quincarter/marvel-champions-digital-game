@@ -90,6 +90,12 @@ describe("opening the builder and remembering the last build", () => {
     expect(again.draft.modularSetIds).toBeNull();
   });
 
+  test("never comes back on, or starts with, a leader that is locked now (#1833)", () => {
+    rememberBuild(enterBuilder("customize", draftFor(IRON), "resistance-captain-america").draft);
+    const open = (id: string) => id === "resistance-spider-woman";
+    expect(enterBuilder("build", draftFor("rhino"), IRON, open).draft.scenarioId).toBe("resistance-spider-woman");
+  });
+
   test("a draft that is not at a Civil War leader remembers nothing", () => {
     rememberBuild(draftFor("rhino"));
     expect(enterBuilder("build", draftFor("rhino"), IRON).draft.scenarioId).toBe(IRON);

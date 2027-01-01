@@ -32,7 +32,7 @@ import type { CampaignSagaData } from "../routes.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
 import { archiveRunOf } from "../shared/archive-run.js";
 import { campaignStartTarget } from "../start-route.js";
-import { pressAlt, pressCta } from "./actions.js";
+import { pressAlt, pressCta, unlockVolume } from "./actions.js";
 import { archiveRun } from "./archive.js";
 import { settleRead } from "./loader.js";
 import { ctaOfRow } from "./models.js";
@@ -111,6 +111,7 @@ export function startSagaScreen(
       identityNameOf,
       waveLockOf: (campaignId) => unlocked.campaignLock(campaignId),
       openedByHandOf: (campaignId) => unlocked.campaignManual(campaignId),
+      closedOf: (campaignId) => unlocked.switchesDecide && unlocked.campaignLock(campaignId) !== null,
     });
     copiesOfRead.set(
       rows,
@@ -271,6 +272,7 @@ export function startSagaScreen(
             alt,
             (key, data) => void go(key, data),
             (target) => startOver(target),
+            () => unlockVolume(screen, row, () => void load(true)),
           );
         return;
       }

@@ -137,6 +137,23 @@ export interface BuilderContext {
    * legal in competitive mode), and the difficulty and game mode are not asked here (the lobby agreed expert, Q13 A).
    */
   readonly sealSide?: "registration" | "resistance";
+  /** Whether a leader's scenario is unlocked (`progression/unlocks.ts`); one that isn't is not offered. All, when absent. */
+  readonly isOpen?: LeaderOpen;
+}
+
+/** Whether the leader scenario with this id may be played. */
+export type LeaderOpen = (scenarioId: string) => boolean;
+
+/** The offer's sides with the leaders the player may pick: the unlocked ones, and the one the draft is on. */
+function openSidesOf(offer: PlayableScenarioOffer, draft: SetupDraft, isOpen: LeaderOpen | undefined) {
+  const sides = offer.sides ?? [];
+  if (!isOpen) return sides;
+  return sides
+    .map((s) => ({
+      ...s,
+      leaders: s.leaders.filter((l) => l.scenarioId === draft.scenarioId || isOpen(l.scenarioId)),
+    }))
+    .filter((s) => s.leaders.length > 0);
 }
 
 /** One difficulty choice: Table setup's own card (`difficultyCardsFor`: its name and description) with the action to take it. */
@@ -458,7 +475,8 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
   const ready = isReadyMade(draft, offer);
 
   // Side (step 1) and leader (step 2) choices.
-  const sideChoices = offer.sides
+  const openSides = openSidesOf(offer, draft, ctx.isOpen);
+  const sideChoices = openSides
     .filter((s) => !ctx.sealSide || s.side === ctx.sealSide)
     .map<SideChoice>((s) => ({
       side: s.side,
@@ -468,7 +486,7 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
       leaderNames: s.leaders.map((l) => l.name),
       leaders: s.leaders.map((l) => ({ scenarioId: l.scenarioId, cardId: l.leaderCardId, name: l.name })),
     }));
-  const leaderChoices = (offer.sides.find((s) => s.side === mySide)?.leaders ?? []).map<LeaderChoice>((l) => {
+  const leaderChoices = (openSides.find((s) => s.side === mySide)?.leaders ?? []).map<LeaderChoice>((l) => {
     const rec = ctx.scenarios.find((x) => (x.id as string) === l.scenarioId);
     const own = rec ? ids(rec.encounterSetIds)[0] : undefined;
     const stages = rec ? leaderStages(ctx, rec, draft.difficulty) : [];
@@ -789,12 +807,13 @@ export function openBuilderOn(draft: SetupDraft, scenarioId: string): { draft: S
   return { draft: resetToReadyMade(setCivilWarBlind(setScenario(draft, undefined, scenarioId), false)), step: 5 };
 }
 
-/** "Build your own": the first leader of the first side, as printed, starting at the side step. */
+/** "Build your own": the first unlocked leader of the first side that has one, as printed, starting at the side step. */
 export function openBuilderBuildYourOwn(
   draft: SetupDraft,
   offer: PlayableScenarioOffer,
+  isOpen: LeaderOpen = () => true,
 ): { draft: SetupDraft; step: BuilderStep } {
-  const first = offer.sides?.[0]?.leaders[0]?.scenarioId;
+  const first = offer.sides?.flatMap((s) => s.leaders).find((l) => isOpen(l.scenarioId))?.scenarioId;
   if (!first) return { draft, step: 1 };
   return { draft: resetToReadyMade(setCivilWarBlind(setScenario(draft, undefined, first), false)), step: 1 };
 }
@@ -808,6 +827,19 @@ function changeLeader(draft: SetupDraft, ctx: BuilderContext, scenarioId: string
     draft: next,
     status: wasCustom ? `${preface}${t("civilWar.picksReset", { name })}` : null,
   };
+}
+
+/**
+ * The leader Random rolls while some are locked: the draw itself (`@mc/cards`) knows nothing of unlocks, so one of the
+ * open ones is picked here, by the same seed. Nothing when all are open: the draw picks.
+ */
+function rolledLeaderOf(draft: SetupDraft, offer: PlayableScenarioOffer, ctx: BuilderContext): { leaderId?: string } {
+  const { isOpen } = ctx;
+  const all = (offer.sides ?? []).flatMap((s) => s.leaders.map((l) => ({ side: s.side, id: l.scenarioId })));
+  if (!isOpen || all.every((l) => isOpen(l.id))) return {};
+  const mySide = ctx.pins?.side ? sideOfLeader(offer, draft.scenarioId) : null;
+  const open = all.filter((l) => isOpen(l.id) && (mySide === null || l.side === mySide));
+  return { leaderId: open[Math.abs(draft.seed) % open.length]?.id ?? draft.scenarioId };
 }
 
 /** Applies one action string. Unknown or refused actions return the same draft object. */
@@ -828,6 +860,7 @@ export function applyBuilderAction(draft: SetupDraft, action: string, ctx: Build
 
 function applyAction(draft: SetupDraft, action: string, ctx: BuilderContext): BuilderResult {
   const offer = offerOf(draft);
+  const openSides = openSidesOf(offer, draft, ctx.isOpen);
   const [prefix, kind, first, second] = action.split(":");
   if (prefix !== "civil" || !draft.civilWar || !offer.mainSchemeStages) return unchanged(draft);
 
@@ -845,7 +878,7 @@ function applyAction(draft: SetupDraft, action: string, ctx: BuilderContext): Bu
     case "start":
       return { draft, status: null, effect: { kind: "start" } };
     case "side": {
-      const target = offer.sides?.find((s) => s.side === first && (!ctx.sealSide || s.side === ctx.sealSide));
+      const target = openSides.find((s) => s.side === first && (!ctx.sealSide || s.side === ctx.sealSide));
       if (!target || sideOfLeader(offer, draft.scenarioId) === first) return unchanged(draft);
       const leader = target.leaders[0];
       return leader
@@ -853,7 +886,7 @@ function applyAction(draft: SetupDraft, action: string, ctx: BuilderContext): Bu
         : unchanged(draft);
     }
     case "leader": {
-      const mySide = offer.sides?.find((s) => s.leaders.some((l) => l.scenarioId === draft.scenarioId));
+      const mySide = openSides.find((s) => s.leaders.some((l) => l.scenarioId === draft.scenarioId));
       if (!first || !mySide?.leaders.some((l) => l.scenarioId === first)) return unchanged(draft);
       return changeLeader(draft, ctx, first, "");
     }
@@ -910,7 +943,7 @@ function applyAction(draft: SetupDraft, action: string, ctx: BuilderContext): Bu
       const request: CivilWarRandomRequest = {
         seed: draft.seed,
         ...(ctx.pins?.side && mySide ? { side: mySide } : {}),
-        ...(ctx.pins?.leader ? { leaderId: draft.scenarioId } : {}),
+        ...(ctx.pins?.leader ? { leaderId: draft.scenarioId } : rolledLeaderOf(draft, offer, ctx)),
         ...(ctx.pins?.modularCount !== undefined ? { modularCount: ctx.pins.modularCount } : {}),
       };
       if (!ctx.random) return { draft, status: null, effect: { kind: "random", blind, request } };

@@ -9,7 +9,7 @@
  */
 import { playableScenarioOffer, type PlayableScenarioOffer } from "@mc/cards";
 import type { Scenario } from "@mc/content";
-import { openBuilderBuildYourOwn, openBuilderOn } from "./civil-war-builder-model.js";
+import { openBuilderBuildYourOwn, openBuilderOn, type LeaderOpen } from "./civil-war-builder-model.js";
 import type { BuilderStep } from "./civil-war-builder-step.js";
 import type { Shelf } from "./roster-shelves.js";
 import { setCivilWarBlind, setMainSchemeStage, setModularSetIds, setScenario, type SetupDraft } from "./setup-draft.js";
@@ -122,19 +122,20 @@ export function forgetLastBuild(): void {
 
 /**
  * "Customize" opens on that scenario exactly as printed, at the review step. "Build your own" resumes the last build of
- * the session at the side step, or the first leader as printed when there is none.
+ * the session at the side step, or the first leader as printed when there is none. Neither is a leader `isOpen` refuses.
  */
 export function enterBuilder(
   kind: "customize" | "build",
   draft: SetupDraft,
   scenarioId: string,
+  isOpen: LeaderOpen = () => true,
   offerFor: OfferLookup = defaultOffer,
   remembered: RememberedBuild | null = lastBuild,
 ): BuilderEntry {
   if (kind === "customize") return openBuilderOn(draft, scenarioId);
-  if (remembered) return { draft: recallBuild(draft, remembered), step: 1 };
+  if (remembered && isOpen(remembered.scenarioId)) return { draft: recallBuild(draft, remembered), step: 1 };
   const offer = offerFor(scenarioId);
-  return offer ? openBuilderBuildYourOwn(draft, offer) : openBuilderOn(draft, scenarioId);
+  return offer ? openBuilderBuildYourOwn(draft, offer, isOpen) : openBuilderOn(draft, scenarioId);
 }
 
 /** Where Start leads: Take your seats with the draft (docs 2.10), or nowhere while the scenario is not in the pool. */

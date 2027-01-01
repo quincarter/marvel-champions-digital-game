@@ -41,6 +41,8 @@ export interface ProgressReads {
   readonly saves: ProgressSaves;
   readonly campaigns: ProgressCampaigns;
   readonly decksBuilt: boolean;
+  /** The campaign runs could not be read, so `campaigns` is empty whatever the player has won. */
+  readonly campaignsFailed?: boolean;
 }
 
 /** One achievement as measured: earned or not, and its progress bar when it has one. */
@@ -58,6 +60,8 @@ export interface ProgressResult {
   readonly progress: UnlockProgress;
   readonly achievementPoints: number;
   readonly lifetimePoints: number;
+  /** False when the campaign runs could not be read: what they earned is missing. */
+  readonly complete: boolean;
 }
 
 /** The history the achievements are measured from. */
@@ -87,6 +91,7 @@ export function computeProgress(inputs: ProgressInputs, reads: ProgressReads): P
     progress: progressOf(reads.saves, reads.campaigns),
     achievementPoints: achievementPointsOf(history),
     lifetimePoints: lifetimePointsOf(history),
+    complete: reads.campaignsFailed !== true,
   };
 }
 

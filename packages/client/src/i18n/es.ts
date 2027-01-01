@@ -1004,7 +1004,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "unlock.freeCustom": "{hint} para desbloquear {name} gratis",
   "unlock.thisScenario": "este escenario",
   "unlock.captionOrPts": "{short} · o {cost} pts",
-  "unlock.captionOrFree": "{short} · o gratis",
+  "unlock.captionOrFree": "{short} · se abre gratis",
   "unlock.everythingTitle": "¿Desbloquear todo gratis?",
   "unlock.everythingBody":
     "Se abren todos los ciclos, Héroes, escenarios y campañas, sin ningún coste. Los puntos de campeón se desactivan mientras esté activo. Desactívalo en Opciones ▸ Desbloqueos para volver a ganarlos y gastarlos; lo que hayas ganado no se pierde.",
@@ -3243,7 +3243,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "deckSource.preconLong": "preconstruido",
   "deckSource.mine": "mío",
   "seats.lockOrPoints": "{lock} · o {cost} pts",
-  "seats.lockOrFree": "{lock} · o gratis",
+  "seats.lockOrFree": "{lock} · se abre gratis",
   "deckSource.precon": "Precon",
   "deckSource.imported": "Importado",
   "deckSource.built": "Propio",
@@ -5270,6 +5270,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saga.sub.sealed.adjusted":
     "Tu victoria del Vol. {previous} fue ajustada, así que no abre este. Gana el Vol. {previous} otra vez según las reglas, o desbloquéalo ahora con puntos de campeón.",
   "saga.sub.sealed.reason": "{reason}, o desbloquéalo ahora con puntos de campeón.",
+  "saga.sub.closed": "{reason}. Desbloquéalo aquí gratis.",
   "saga.sub.sealed.default":
     "Gana el Vol. {previous} en Estándar para abrirlo, o desbloquéalo ahora con puntos de campeón.",
   "saga.cta.continue": "Continuar ▸",

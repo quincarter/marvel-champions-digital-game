@@ -168,7 +168,14 @@ export function unlockListRowsOf(
           : state === "off"
             ? (lock ?? t("unlocks.state.locked"))
             : state === "on"
-              ? t(unlocks.campaignEarned(campaign.campaignId) ? "unlocks.state.earned" : "unlocks.state.handCast")
+              ? t(
+                  unlocks.campaignEarned(campaign.campaignId)
+                    ? "unlocks.state.earned"
+                    : // Under Free picks each of its cast has a switch of its own, which may be off.
+                      unlocks.switchesDecide
+                      ? "unlocks.state.hand"
+                      : "unlocks.state.handCast",
+                )
               : t("unlocks.state.everything"),
       state,
     });

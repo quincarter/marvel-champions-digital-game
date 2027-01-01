@@ -52,7 +52,8 @@ function chargesOf(prefs: Json): { id: string; points: number }[] {
  *    With no stamp on either side, or equal stamps, it is on if either side has it on. A device whose clock runs ahead
  *    wins a close call, the usual limit of keeping the latest change.
  *  - `freePicksSwitches`: kept only with Free picks on, from the side whose Free picks choice won. Where both hold the same
- *    choice, switch by switch, the one pressed last (on, in a tie), so a switch turned off on one device holds.
+ *    choice, switch by switch, the one pressed last (on, in a tie), so a switch turned off on one device holds. What is
+ *    off after that leaves the lists above.
  *  - `version`: the current charges version, whichever sides had it; any other field comes from the first value, then
  *    the second.
  * Text that isn't a JSON object loses to text that is; two bad values give the first.
@@ -93,9 +94,23 @@ export function mergeUnlocks(a: unknown, b: unknown): string {
     const switches = mergeSwitches(sides.map((side) => side.freePicksSwitches).filter(isJson));
     if (switches) merged.freePicksSwitches = switches;
   }
+  // The lists are a union, so a switch turned off on one device takes its pick out of them: it must not come back.
+  for (const [list, kind] of PICK_LISTS) {
+    merged[list] = (merged[list] as string[]).filter((id) => !isOff(merged.freePicksSwitches, `${kind}:${id}`));
+  }
   if (leftAt > 0 || rightAt > 0) merged.freePicksAt = Math.max(leftAt, rightAt);
   return JSON.stringify(merged);
 }
+
+/** The hand-opened lists, with the kind their ids carry in a switch's key. */
+const PICK_LISTS = [
+  ["heroIds", "hero"],
+  ["campaignIds", "campaign"],
+  ["scenarioIds", "scenario"],
+] as const;
+
+const isOff = (switches: unknown, key: string): boolean =>
+  isJson(switches) && isJson(switches[key]) && switches[key].on === false;
 
 const isJson = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
 

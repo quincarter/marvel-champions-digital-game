@@ -58,6 +58,19 @@ describe("the Saga's words", () => {
     expect(gridChipOf(row)).toBe("✓ Complete");
   });
 
+  test("a finished volume switched off under Free picks can be reread or unlocked, not played again (#1833)", () => {
+    const won = summary({ status: "won", position: { nextNodeId: null, resolved: {}, progress: {} } });
+    const row = campaignSagaRows([won], {
+      definitionOf: lookup,
+      identityNameOf: () => "Hawkeye",
+      waveLockOf: () => "Switched off",
+      closedOf: () => true,
+    })[0]!;
+    expect(ctaOf(row, 0)).toMatchObject({ action: "reread", enabled: true });
+    expect(altsOf(row, false).map((alt) => alt.action)).toEqual(["unlock"]);
+    expect(featuredCopyOf(row).foot).toBe("Switched off. Unlock it here for free.");
+  });
+
   test("reads in Spanish where the language is Spanish", () => {
     useSpanish();
     try {

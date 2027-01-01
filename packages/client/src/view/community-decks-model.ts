@@ -22,6 +22,8 @@ import { communityDeckIdOf, isCommunityDeckId } from "./community-deck-id.js";
 export interface CommunityDeckGate {
   heroLock(identityCardId: string): string | null;
   waveLock(cycleId: string | undefined): string | null;
+  /** What shuts one card, where that is not its wave: its pack, under Free picks (`progression/my-packs.ts`). */
+  cardLock?(card: AnyCard): string | null;
 }
 
 export interface CommunityOffer {
@@ -49,7 +51,7 @@ export function communityDeckLock(entry: CommunityDeck, pool: CardPool, gate: Co
   const cardOf = cardsById(pool);
   for (const { cardId } of entry.contents.cards) {
     const card = cardOf(cardId as string);
-    const lock = gate.waveLock(card?.cycleId as string | undefined);
+    const lock = card && gate.cardLock ? gate.cardLock(card) : gate.waveLock(card?.cycleId as string | undefined);
     if (lock) return card ? `${lock} (${card.name})` : lock;
   }
   return null;

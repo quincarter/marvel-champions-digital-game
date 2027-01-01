@@ -126,7 +126,8 @@ their own order. Points are still earned and shown while it is on.
 While it is on, only the switches open and close things (issue #1833): a win or a finished campaign opens nothing, the
 Game over screen and the unlock splash announce no unlocks, and content the player had already earned can be switched
 off. Only what has no switch stays open by itself: the Core Set, and a custom pack, which keeps its own unlock. Modular
-sets and box guides have no switch either, and still follow their wave.
+sets and box guides have no switch either, and still follow their wave. A community deck, or a replacement card, is open
+when the packs of its cards are (`cardLockNow`). A campaign switched off can still be reread, and a run under way finished.
 
 - **Switching it on closes nothing.** What play had opened is put on a switch of its own, on (`withEarnedSwitches`, kept
   in `UnlockPrefs.freePicksSwitches`). A profile that had Free picks on before this existed gets the same at its first
