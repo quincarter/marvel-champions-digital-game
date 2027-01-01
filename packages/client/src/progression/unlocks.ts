@@ -40,7 +40,9 @@
  * **Free picks** (issue #1302) sits between the two: the player chooses which campaigns, heroes and scenarios to open,
  * one switch at a time, and none of them costs points (`UnlockPrefs.freePicks`). Points are still earned and shown,
  * but nothing is charged while it is on, and what it opened stays open after it is turned off (nothing was charged to
- * refund, and Unlock everything is free anyway).
+ * refund, and Unlock everything is free anyway). While it is on, play opens and closes nothing (issue #1833): only the
+ * switches do, the ones for content already earned included. Turning it on puts everything open at that moment on its
+ * own switch (`withEarnedSwitches`), so it never closes anything by itself, and turning it off brings back what was earned.
  *
  * **Unlock everything is free.** It's the way out of points altogether, for a player who doesn't want the
  * progression: everything opens, nothing is charged, and points read as off while it's on. A dev/QA session can do
@@ -308,6 +310,12 @@ export interface UnlockCharge {
   readonly points: number;
 }
 
+/** One switch under Free picks. `at` is when the player pressed it, 0 for one that `withEarnedSwitches` turned on. */
+export interface FreePicksSwitch {
+  readonly on: boolean;
+  readonly at: number;
+}
+
 /** What the player chose in Settings ▸ Unlocks. */
 export interface UnlockPrefs {
   readonly unlockAll: boolean;
@@ -327,6 +335,13 @@ export interface UnlockPrefs {
    * keeps the later one (`sync/sync-merge.ts`) rather than the more open one. Absent on a profile that never touched it.
    */
   readonly freePicksAt?: number;
+  /**
+   * Each switch under Free picks, by target key (`hero:03001a`): on or off, and when the player pressed it (issue
+   * #1833). A switch listed here decides alone, whatever play has earned; one that isn't follows the lists below. Made by
+   * `withEarnedSwitches` and dropped with Free picks. Absent with Free picks on means what was earned is not on switches
+   * yet, and still counts.
+   */
+  readonly freePicksSwitches?: Readonly<Record<string, FreePicksSwitch>>;
   /** Identity card ids opened one at a time. */
   readonly heroIds: readonly string[];
   /** Campaign box ids (`Campaign.id`) opened one at a time. */
@@ -687,6 +702,16 @@ export class Unlocks {
     return this.prefs.freePicks === true;
   }
 
+  /** Free picks is on, with what was earned on switches (`UnlockPrefs.freePicksSwitches`): only they open anything. */
+  get switchesDecide(): boolean {
+    return this.freePicks && this.prefs.freePicksSwitches !== undefined;
+  }
+
+  /** Whether Free picks has `key`'s switch on or off; undefined when it has none of its own (or Free picks is off). */
+  #switchOf(key: string): boolean | undefined {
+    return this.freePicks ? this.prefs.freePicksSwitches?.[key]?.on : undefined;
+  }
+
   /** Everything is open, by the setting or the dev param. */
   get everything(): boolean {
     return this.prefs.unlockAll || this.devUnlockAll;
@@ -720,19 +745,26 @@ export class Unlocks {
 
   /** Null when the scenario may be played: its wave is open, or it was opened on its own. */
   scenarioLock(scenario: Pick<Scenario, "id" | "packCode">, lang: CardLanguage = artLanguageNow()): string | null {
-    if (this.prefs.scenarioIds.includes(scenario.id as string)) return null;
+    if (this.scenarioManual(scenario.id as string)) return null;
     // A custom pack's scenario follows its pack's unlock (issue #734): open unless the player chose otherwise.
     const custom = customScenarioMode(scenario.id as string);
     if (custom !== null) {
       if (this.everything || customEarned(custom, this.progress.wonScenarioIds.length)) return null;
       return customLockText(custom, this.progress.wonScenarioIds.length, lang);
     }
-    return this.waveLock(scenarioCycleOf(scenario), lang);
+    if (this.scenarioOpenByPlay(scenario.id as string)) return null;
+    return this.#switchLock(lang) ?? this.waveLock(scenarioCycleOf(scenario), lang);
+  }
+
+  /** What opens something still closed while only its switch can (Free picks); null when play can, or all is open. */
+  #switchLock(lang: CardLanguage): string | null {
+    return this.switchesDecide && !this.everything ? t("unlock.switchedOff", undefined, lang) : null;
   }
 
   /** `scenarioLock` in few words, for a locked tile ("Beat Rhino", "Finish Age of Apocalypse"); null when playable. */
   scenarioLockShort(scenario: Pick<Scenario, "id" | "packCode">): string | null {
     if (this.scenarioLock(scenario) === null) return null;
+    if (this.switchesDecide && customScenarioMode(scenario.id as string) === null) return t("unlock.switchedOffShort");
     const gate = this.#waves.get(scenarioCycleOf(scenario) ?? "")?.wave.gate;
     return gate ? gateShortOf(gate) : null;
   }
@@ -744,6 +776,37 @@ export class Unlocks {
     const scenario = POOL_SCENARIOS.find((s) => (s.id as string) === scenarioId);
     const cycleId = scenario ? scenarioCycleOf(scenario) : undefined;
     return cycleId === undefined || (this.#waves.get(cycleId)?.earned ?? true);
+  }
+
+  /**
+   * Play keeps the scenario open, whatever its switch says: its wave was earned. Under Free picks play opens nothing, so
+   * only what has no switch is (the Core Set, a custom pack's own unlock).
+   */
+  scenarioOpenByPlay(scenarioId: string): boolean {
+    if (!this.scenarioEarned(scenarioId)) return false;
+    if (!this.switchesDecide || customScenarioMode(scenarioId) !== null) return true;
+    const scenario = POOL_SCENARIOS.find((s) => (s.id as string) === scenarioId);
+    return !this.#gated(scenario ? scenarioCycleOf(scenario) : undefined);
+  }
+
+  /** `scenarioOpenByPlay` for a hero. */
+  heroOpenByPlay(identityCardId: string): boolean {
+    if (!this.heroEarned(identityCardId)) return false;
+    if (!this.switchesDecide || customHeroMode(identityCardId) !== null) return true;
+    return !this.#gated(heroCycleOf(identityCardId));
+  }
+
+  /** `scenarioOpenByPlay` for a campaign. */
+  campaignOpenByPlay(campaignId: string): boolean {
+    return (
+      this.campaignEarned(campaignId) && !(this.switchesDecide && this.#gated(waveOfCampaign(campaignId)?.cycleId))
+    );
+  }
+
+  /** Whether the wave is on the unlock path and not always open, so its content has switches. */
+  #gated(cycleId: string | undefined): boolean {
+    const wave = UNLOCK_WAVES.find((w) => w.cycleId === cycleId);
+    return wave !== undefined && wave.gate !== null;
   }
 
   /** Opened by play: the hero's wave cast it from the start, or its villain has been beaten. */
@@ -767,16 +830,20 @@ export class Unlocks {
       : gateHintOf(wave.gate, lang);
   }
 
+  /** Opened by hand: the scenario's own switch. */
+  scenarioManual(scenarioId: string): boolean {
+    return this.#switchOf(scenarioKey(scenarioId)) ?? this.prefs.scenarioIds.includes(scenarioId);
+  }
+
   /** Opened by hand: one hero's switch, its campaign's switch, or everything. */
   heroManual(identityCardId: string): boolean {
-    if (this.everything || this.prefs.heroIds.includes(identityCardId)) return true;
+    if (this.everything) return true;
+    const own = this.#switchOf(heroKey(identityCardId));
+    if (own !== undefined) return own;
+    if (this.prefs.heroIds.includes(identityCardId)) return true;
     const wave = this.#waveOfHero(identityCardId);
     const cast = wave && wave.starterHeroIds !== "all" ? wave.starterHeroIds : [];
-    return (
-      wave?.campaignId !== undefined &&
-      this.prefs.campaignIds.includes(wave.campaignId) &&
-      cast.includes(identityCardId)
-    );
+    return wave?.campaignId !== undefined && this.#campaignSwitchedOn(wave.campaignId) && cast.includes(identityCardId);
   }
 
   /** Null when the hero may sit at a table; otherwise what opens it. */
@@ -787,8 +854,8 @@ export class Unlocks {
       if (this.heroEarned(identityCardId) || this.heroManual(identityCardId)) return null;
       return customLockText(customHeroMode(identityCardId) ?? "points", this.progress.wonScenarioIds.length, lang);
     }
-    if (this.heroEarned(identityCardId) || this.heroManual(identityCardId)) return null;
-    const waveLock = this.waveLock(heroCycleOf(identityCardId), lang);
+    if (this.heroOpenByPlay(identityCardId) || this.heroManual(identityCardId)) return null;
+    const waveLock = this.#switchLock(lang) ?? this.waveLock(heroCycleOf(identityCardId), lang);
     if (waveLock) return waveLock;
     return t(
       "unlock.toUnlock",
@@ -816,13 +883,18 @@ export class Unlocks {
 
   /** Opened by hand, which also skips the Saga's win-the-volume-before order. */
   campaignManual(campaignId: string): boolean {
-    return this.everything || this.prefs.campaignIds.includes(campaignId);
+    return this.everything || this.#campaignSwitchedOn(campaignId);
+  }
+
+  #campaignSwitchedOn(campaignId: string): boolean {
+    return this.#switchOf(campaignKey(campaignId)) ?? this.prefs.campaignIds.includes(campaignId);
   }
 
   /** Null when the campaign box's wave is open. The Saga's own volume order still applies unless opened by hand. */
   campaignLock(campaignId: string, lang: CardLanguage = artLanguageNow()): string | null {
     if (this.campaignManual(campaignId)) return null;
     const wave = waveOfCampaign(campaignId);
+    if (wave && !this.campaignOpenByPlay(campaignId) && this.switchesDecide) return this.#switchLock(lang);
     return wave ? this.waveLock(wave.cycleId, lang) : null;
   }
 
@@ -932,11 +1004,11 @@ export class Unlocks {
   /** Whether opening the whole box would open anything a scenario's own switch doesn't: the campaign or another scenario. */
   boxAddsMore(campaignId: string, scenarioId: string): boolean {
     if (this.everything) return false;
-    const campaignShut = !this.campaignEarned(campaignId) && !this.prefs.campaignIds.includes(campaignId);
+    const campaignShut = !this.campaignOpenByPlay(campaignId) && !this.campaignManual(campaignId);
     return (
       campaignShut ||
       boxScenarioIds(campaignId).some(
-        (id) => id !== scenarioId && !this.scenarioEarned(id) && !this.prefs.scenarioIds.includes(id),
+        (id) => id !== scenarioId && !this.scenarioOpenByPlay(id) && !this.scenarioManual(id),
       )
     );
   }
@@ -947,11 +1019,63 @@ export class Unlocks {
   }
 }
 
+/** The heroes a campaign's own switch seats: its box's cast. */
+const campaignCastIds = (campaignId: string): readonly string[] => {
+  const wave = UNLOCK_WAVES.find((w) => w.campaignId === campaignId);
+  return wave && wave.starterHeroIds !== "all" ? wave.starterHeroIds : [];
+};
+
+/**
+ * The prefs with everything play has opened put on a switch of its own, on, for Free picks
+ * (`UnlockPrefs.freePicksSwitches`): from then on a switch can close any of it, and a win opens nothing. What was opened
+ * by hand already has its switch. Returns the same prefs when there is nothing to do; call it only once progress has
+ * been read, since before that nothing looks earned.
+ */
+export function withEarnedSwitches(unlocks: Unlocks): UnlockPrefs {
+  const prefs = unlocks.prefs;
+  if (!unlocks.freePicks || unlocks.switchesDecide) return prefs;
+  const gated = new Set(UNLOCK_WAVES.filter((wave) => wave.gate !== null).map((wave) => wave.cycleId));
+  const keys = [
+    ...UNLOCK_CAMPAIGNS.filter((c) => unlocks.campaignEarned(c.campaignId)).map((c) => campaignKey(c.campaignId)),
+    ...UNLOCK_HEROES.filter((h) => gated.has(h.cycleId) && unlocks.heroEarned(h.identityCardId)).map((h) =>
+      heroKey(h.identityCardId),
+    ),
+    ...POOL_SCENARIOS.map((s) => ({ id: s.id as string, cycleId: scenarioCycleOf(s) ?? "" }))
+      .filter((s) => gated.has(s.cycleId) && unlocks.scenarioEarned(s.id))
+      .map((s) => scenarioKey(s.id)),
+  ];
+  return { ...prefs, freePicksSwitches: Object.fromEntries(keys.map((key) => [key, { on: true, at: 0 }])) };
+}
+
+/** `prefs` with these switches pressed under Free picks; unchanged while it is off. */
+function withSwitches(prefs: UnlockPrefs, keys: readonly string[], on: boolean): UnlockPrefs {
+  if (!prefs.freePicks || !prefs.freePicksSwitches) return prefs;
+  const switches = prefs.freePicksSwitches;
+  // Always later than the press it replaces, which may be from a device whose clock runs ahead: a sync keeps the latest.
+  const after = (key: string) => Math.max(Date.now(), (switches[key]?.at ?? 0) + 1);
+  const pressed = Object.fromEntries(keys.map((key) => [key, { on, at: after(key) }]));
+  return { ...prefs, freePicksSwitches: { ...switches, ...pressed } };
+}
+
+/** The switches a target's own switch turns with it: a campaign brings its cast. */
+function switchKeysOf(target: UnlockTarget): readonly string[] {
+  switch (target.kind) {
+    case "hero":
+      return [heroKey(target.identityCardId)];
+    case "campaign":
+      return [campaignKey(target.campaignId), ...campaignCastIds(target.campaignId).map(heroKey)];
+    case "scenario":
+      return [scenarioKey(target.scenarioId)];
+    case "everything":
+      return [];
+  }
+}
+
 /** `prefs` with `target` switched on and what it costs added to its charges; unchanged if it can't be afforded. */
 export function unlockByHand(unlocks: Unlocks, target: UnlockTarget): UnlockPrefs {
-  const prefs = unlocks.prefs;
   // Points are spent, never borrowed: something the player can't afford stays locked.
-  if (!unlocks.canAfford(target)) return prefs;
+  if (!unlocks.canAfford(target)) return unlocks.prefs;
+  const prefs = withSwitches(unlocks.prefs, switchKeysOf(target), true);
   const charges = [...prefs.charges, ...unlocks.chargesFor(target)];
   switch (target.kind) {
     case "hero":
@@ -970,24 +1094,33 @@ export function unlockByHand(unlocks: Unlocks, target: UnlockTarget): UnlockPref
  * scenarios on its own switch, charged once for each; unchanged if it can't be afforded.
  */
 export function unlockBoxByHand(unlocks: Unlocks, campaignId: string): UnlockPrefs {
-  const prefs = unlocks.prefs;
-  if (!unlocks.canAffordBox(campaignId)) return prefs;
-  const charges = unlocks.chargesForBox(campaignId);
+  if (!unlocks.canAffordBox(campaignId)) return unlocks.prefs;
+  const scenarioIds = boxScenarioIds(campaignId);
+  const keys = [...switchKeysOf({ kind: "campaign", campaignId }), ...scenarioIds.map(scenarioKey)];
+  const prefs = withSwitches(unlocks.prefs, keys, true);
   return {
     ...prefs,
-    charges: [...prefs.charges, ...charges],
+    charges: [...prefs.charges, ...unlocks.chargesForBox(campaignId)],
     campaignIds: unique([...prefs.campaignIds, campaignId]),
-    scenarioIds: unique([...prefs.scenarioIds, ...boxScenarioIds(campaignId)]),
+    scenarioIds: unique([...prefs.scenarioIds, ...scenarioIds]),
   };
 }
 
 /** `prefs` with `target` switched off. Nothing is refunded. */
-export function relock(prefs: UnlockPrefs, target: UnlockTarget): UnlockPrefs {
+export function relock(before: UnlockPrefs, target: UnlockTarget): UnlockPrefs {
+  const prefs = withSwitches(before, switchKeysOf(target), false);
   switch (target.kind) {
     case "hero":
       return { ...prefs, heroIds: prefs.heroIds.filter((id) => id !== target.identityCardId) };
-    case "campaign":
-      return { ...prefs, campaignIds: prefs.campaignIds.filter((id) => id !== target.campaignId) };
+    case "campaign": {
+      // Under Free picks it closes its cast too, one opened alone included, which must not come back with Free picks off.
+      const closed = prefs.freePicksSwitches ? campaignCastIds(target.campaignId) : [];
+      return {
+        ...prefs,
+        campaignIds: prefs.campaignIds.filter((id) => id !== target.campaignId),
+        heroIds: prefs.heroIds.filter((id) => !closed.includes(id)),
+      };
+    }
     case "scenario":
       return { ...prefs, scenarioIds: prefs.scenarioIds.filter((id) => id !== target.scenarioId) };
     case "everything":
@@ -1006,6 +1139,9 @@ export function newsBetween(before: Unlocks, after: Unlocks): UnlockNews {
   // With everything open (the setting, or `?unlock=all`) points read as off and nothing is "unlocked" by a win:
   // the screen must not announce points or unlocks the player was never going to be charged or gated by.
   if (after.everything) return { points: 0, unlocked: [] };
+  const points = after.points().earned - before.points().earned;
+  // Under Free picks a win still pays, but opens nothing (issue #1833).
+  if (after.switchesDecide) return { points, unlocked: [] };
   const waves = after
     .waves()
     .filter((w) => w.earned && !before.waves().find((b) => b.wave.cycleId === w.wave.cycleId)?.earned)
@@ -1013,11 +1149,23 @@ export function newsBetween(before: Unlocks, after: Unlocks): UnlockNews {
   const heroes = UNLOCK_HEROES.filter(
     (h) => after.heroEarned(h.identityCardId) && !before.heroEarned(h.identityCardId),
   ).map((h) => h.name);
-  return { points: after.points().earned - before.points().earned, unlocked: [...waves, ...heroes] };
+  return { points, unlocked: [...waves, ...heroes] };
 }
 
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const switchesFrom = (stored: Record<string, unknown>): Record<string, FreePicksSwitch> =>
+  Object.fromEntries(
+    Object.entries(stored).flatMap(([key, one]) =>
+      isRecord(one) && typeof one.on === "boolean"
+        ? [[key, { on: one.on, at: typeof one.at === "number" && Number.isFinite(one.at) ? one.at : 0 }]]
+        : [],
+    ),
+  );
 
 /** Reads a stored preferences value defensively: anything malformed falls back to the defaults. */
 export function parseUnlockPrefs(raw: string | null): UnlockPrefs {
@@ -1039,6 +1187,9 @@ export function parseUnlockPrefs(raw: string | null): UnlockPrefs {
       ...(value.freePicks === true ? { freePicks: true as const } : {}),
       ...(typeof value.freePicksAt === "number" && Number.isFinite(value.freePicksAt)
         ? { freePicksAt: value.freePicksAt }
+        : {}),
+      ...(value.freePicks === true && isRecord(value.freePicksSwitches)
+        ? { freePicksSwitches: switchesFrom(value.freePicksSwitches) }
         : {}),
       heroIds: strings(value.heroIds),
       campaignIds: strings(value.campaignIds),

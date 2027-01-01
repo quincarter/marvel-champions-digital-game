@@ -30,6 +30,21 @@ describe("mergeUnlocks", () => {
     expect(JSON.parse(mergeUnlocks(prefs({ freePicks: true }), offB)).freePicks).toBeUndefined();
   });
 
+  test("merges Free picks' switches one by one, the last press winning (issue #1833)", () => {
+    const side = (freePicksSwitches: object | undefined, over: object = {}) =>
+      prefs({ freePicks: true, freePicksAt: 100, freePicksSwitches, ...over });
+    const a = side({ nebula: { on: false, at: 50 }, hulk: { on: true, at: 0 } });
+    const b = side({ nebula: { on: true, at: 0 }, hulk: { on: true, at: 0 }, thor: { on: true, at: 60 } });
+    const both = { nebula: { on: false, at: 50 }, hulk: { on: true, at: 0 }, thor: { on: true, at: 60 } };
+    for (const merged of [mergeUnlocks(a, b), mergeUnlocks(b, a)]) {
+      expect(JSON.parse(merged).freePicksSwitches).toEqual(both);
+    }
+    // A copy from before there were switches takes the other's; Free picks off, or on again later, drops them.
+    expect(JSON.parse(mergeUnlocks(side(undefined), b)).freePicksSwitches.thor).toEqual({ on: true, at: 60 });
+    expect(JSON.parse(mergeUnlocks(a, prefs({ freePicksAt: 200 }))).freePicksSwitches).toBeUndefined();
+    expect(JSON.parse(mergeUnlocks(a, side({}, { freePicksAt: 300 }))).freePicksSwitches).toEqual({});
+  });
+
   test("unions picks, keeps every charge at its larger value, and ORs the switches", () => {
     const merged = JSON.parse(
       mergeUnlocks(

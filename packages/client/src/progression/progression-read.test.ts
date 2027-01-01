@@ -82,3 +82,64 @@ describe("progress kept from games removed from history (#1159)", () => {
     expect(fresh.unlocks().scenarioEarned("rhino")).toBe(true);
   });
 });
+
+describe("Free picks puts what is open on its own switch (#1833)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const CAP = UNLOCK_HEROES.find((h) => h.name === "Captain America")!.identityCardId;
+  const rhinoWin = [{ id: "g1", status: "won", config: { scenarioId: "rhino", players: [] } }];
+
+  /** A fresh module over a stored `mc-unlocks`, as the app starts. */
+  const start = async (stored: object) => {
+    const data = new Map([["mc-unlocks", JSON.stringify({ version: 2, ...stored })]]);
+    vi.stubGlobal("localStorage", {
+      get length() {
+        return data.size;
+      },
+      key: (index: number) => [...data.keys()][index] ?? null,
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => void data.set(key, value),
+      removeItem: (key: string) => void data.delete(key),
+    });
+    vi.resetModules();
+    const fresh = await import("./progression.js");
+    const read = async (saves: unknown[]) => {
+      reads.length = 0;
+      const refresh = fresh.refreshUnlocks();
+      await flush();
+      reads[0]!(saves);
+      await refresh;
+    };
+    return { fresh, read, stored: () => JSON.parse(data.get("mc-unlocks")!) as Record<string, unknown> };
+  };
+
+  test("a profile that already had it on keeps what it earned, once; a later win opens nothing", async () => {
+    const { fresh, read, stored } = await start({ freePicks: true });
+    const { relock } = await import("./unlocks.js");
+    await read(rhinoWin);
+    expect(fresh.unlocks().heroLock(CAP)).toBeNull();
+    expect(stored().freePicksSwitches).toHaveProperty(`hero:${CAP}`);
+    // Switched off, it stays off through the next reads, and beating Klaw doesn't open Ms. Marvel.
+    fresh.setUnlockPrefs(relock(fresh.unlocks().prefs, { kind: "hero", identityCardId: CAP }));
+    await read([...rhinoWin, { id: "g2", status: "won", config: { scenarioId: "klaw", players: [] } }]);
+    expect(fresh.unlocks().heroLock(CAP)).not.toBeNull();
+    expect(fresh.unlocks().heroLock("05001a")).not.toBeNull();
+  });
+
+  test("switched on after a read, what was earned is on switches straight away", async () => {
+    const { fresh, read, stored } = await start({});
+    await read(rhinoWin);
+    fresh.setUnlockPrefs({ ...fresh.unlocks().prefs, freePicks: true });
+    expect(stored().freePicksSwitches).toHaveProperty(`hero:${CAP}`);
+    expect(fresh.unlocks().heroLock(CAP)).toBeNull();
+  });
+
+  test("switched on before the first read, it waits for it instead of closing what was earned", async () => {
+    const { fresh, read, stored } = await start({});
+    fresh.setUnlockPrefs({ ...fresh.unlocks().prefs, freePicks: true });
+    expect(stored().freePicksSwitches).toBeUndefined();
+    await read(rhinoWin);
+    expect(stored().freePicksSwitches).toHaveProperty(`hero:${CAP}`);
+    expect(fresh.unlocks().heroLock(CAP)).toBeNull();
+  });
+});

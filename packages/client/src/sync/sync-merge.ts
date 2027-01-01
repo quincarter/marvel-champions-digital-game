@@ -51,6 +51,8 @@ function chargesOf(prefs: Json): { id: string; points: number }[] {
  *  - `freePicks`: the side switched last wins (`freePicksAt`), since turning it off must hold: points apply again.
  *    With no stamp on either side, or equal stamps, it is on if either side has it on. A device whose clock runs ahead
  *    wins a close call, the usual limit of keeping the latest change.
+ *  - `freePicksSwitches`: kept only with Free picks on, from the side whose Free picks choice won. Where both hold the same
+ *    choice, switch by switch, the one pressed last (on, in a tie), so a switch turned off on one device holds.
  *  - `version`: the current charges version, whichever sides had it; any other field comes from the first value, then
  *    the second.
  * Text that isn't a JSON object loses to text that is; two bad values give the first.
@@ -83,10 +85,31 @@ export function mergeUnlocks(a: unknown, b: unknown): string {
       ? left.freePicks === true || right.freePicks === true
       : (leftAt > rightAt ? left : right).freePicks === true;
   delete merged.freePicks;
+  delete merged.freePicksSwitches;
   delete merged.freePicksAt;
   if (freePicks) merged.freePicks = true;
+  if (freePicks) {
+    const sides = leftAt === rightAt ? [left, right] : [leftAt > rightAt ? left : right];
+    const switches = mergeSwitches(sides.map((side) => side.freePicksSwitches).filter(isJson));
+    if (switches) merged.freePicksSwitches = switches;
+  }
   if (leftAt > 0 || rightAt > 0) merged.freePicksAt = Math.max(leftAt, rightAt);
   return JSON.stringify(merged);
+}
+
+const isJson = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Free picks' switches from each side that has them, the one pressed last per key; undefined when no side has any. */
+function mergeSwitches(sides: readonly Json[]): Json | undefined {
+  if (sides.length === 0) return undefined;
+  const out: Record<string, { on: boolean; at: number }> = {};
+  for (const [key, one] of sides.flatMap((side) => Object.entries(side))) {
+    if (!isJson(one) || typeof one.on !== "boolean") continue;
+    const next = { on: one.on, at: stampOf(one.at) };
+    const had = out[key];
+    if (!had || next.at > had.at || (next.at === had.at && next.on)) out[key] = next;
+  }
+  return Object.fromEntries(Object.entries(out).sort(([x], [y]) => (x < y ? -1 : 1)));
 }
 
 /** A stored `freePicksAt`, or 0 when it is missing or not a number. */

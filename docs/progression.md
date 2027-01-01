@@ -121,9 +121,27 @@ Every one of them goes through the same confirm (`scenes/unlock-confirm.ts`).
 
 "Free picks" (`UnlockPrefs.freePicks`, Settings ▸ Unlocks) sits between the points and "Unlock everything": every
 campaign, hero and scenario switch opens for free, with nothing charged, so a player can open the game pack by pack in
-their own order. Points are still earned and shown while it is on. Switching it off charges nothing and closes nothing:
-what it opened stays open, and later switches cost points again. With "Unlock everything" on it has nothing to do and is
-dimmed. Sync keeps it on when either device has it on.
+their own order. Points are still earned and shown while it is on.
+
+While it is on, only the switches open and close things (issue #1833): a win or a finished campaign opens nothing, the
+Game over screen and the unlock splash announce no unlocks, and content the player had already earned can be switched
+off. Only what has no switch stays open by itself: the Core Set, and a custom pack, which keeps its own unlock. Modular
+sets and box guides have no switch either, and still follow their wave.
+
+- **Switching it on closes nothing.** What play had opened is put on a switch of its own, on (`withEarnedSwitches`, kept
+  in `UnlockPrefs.freePicksSwitches`). A profile that had Free picks on before this existed gets the same at its first
+  read of progress, so an update never closes anything either.
+- **A campaign's cast is on its own switches too.** Opening a campaign turns its cast on and closing it turns them off,
+  but each hero can be switched by itself. With Free picks off again, a campaign still opened by hand brings its whole
+  cast, as it always does.
+- **Switching it off** charges nothing and closes nothing: what it opened stays open, what was earned (before or
+  meanwhile) is open again, and later switches cost points again.
+
+With "Unlock everything" on it has nothing to do and is dimmed. Sync keeps the side that switched it last
+(`freePicksAt`), and each switch as it was pressed last. Free picks covers the whole synced account: a device that joins
+one where it is on follows that account's switches, and switching it off and on again puts everything earned back on. An
+app version from before the switches drops them when it saves its unlocks, which also puts everything earned back on.
+Replacing a save takes the switches of the file's own Free picks, or puts what the file earned on when it has none.
 
 **My packs** (`progression/my-packs.ts`) is one switch kept on the device and shared by every screen that lists
 heroes, scenarios or cards: a "My packs" chip in Decks & Collection (deck list and card pool), Scenario select and Take

@@ -19,7 +19,9 @@ import {
   relock,
   scenarioCycleOf,
   unlockByHand,
+  unlockBoxByHand,
   villainLabelOf,
+  withEarnedSwitches,
   withWin,
   type UnlockPrefs,
   type UnlockProgress,
@@ -509,5 +511,108 @@ describe("room games (#909)", () => {
 
   it("caps the friends bonus at every table size once", () => {
     expect(MAX_FRIENDS_WIN_POINTS).toBe(300);
+  });
+});
+
+describe("Free picks: only the switches open and close things (issue #1833)", () => {
+  const cap = "03001a"; // Rhino's reward
+  const hawkeye = "04001a"; // The Rise of Red Skull's own cast, which a Rhino win opens
+  const won = (ids: readonly string[], prefs: UnlockPrefs, wonCampaignIds: readonly string[] = []): Unlocks =>
+    new Unlocks({ progress: { ...NO_PROGRESS, wonScenarioIds: ids, wonCampaignIds }, prefs });
+  const freePicks: UnlockPrefs = { ...DEFAULT_UNLOCK_PREFS, freePicks: true };
+  /** Everything a player can pick, and whether it is open. */
+  const openIds = (u: Unlocks): string[] => [
+    ...UNLOCK_HEROES.filter((h) => u.heroLock(h.identityCardId) === null).map((h) => h.identityCardId),
+    ...POOL_SCENARIOS.filter((s) => u.scenarioLock(s) === null).map((s) => s.id as string),
+    ...UNLOCK_CAMPAIGNS.filter((c) => u.campaignLock(c.campaignId) === null).map((c) => c.campaignId),
+  ];
+
+  it("turning it on closes nothing: what play and hand-opened campaigns had opened stays open", () => {
+    const before = won(["rhino", "crossbones"], { ...freePicks, campaignIds: ["gmw"] }, ["trors"]);
+    const after = won(["rhino", "crossbones"], withEarnedSwitches(before), ["trors"]);
+    expect(after.switchesDecide).toBe(true);
+    expect(openIds(after)).toEqual(openIds(before));
+    expect(withEarnedSwitches(after)).toBe(after.prefs);
+  });
+
+  it("does nothing while Free picks is off", () => {
+    const u = won(["rhino"], DEFAULT_UNLOCK_PREFS);
+    expect(withEarnedSwitches(u)).toBe(u.prefs);
+  });
+
+  it("a win or a finished campaign opens nothing and announces nothing, but still pays its points", () => {
+    const prefs = withEarnedSwitches(won([], freePicks));
+    const before = won([], prefs);
+    const after = won(["rhino"], prefs, ["trors"]);
+    expect(openIds(after)).toEqual(openIds(before));
+    expect(after.heroLock(cap)).toBe("Switched off in Settings ▸ Unlocks (Free picks is on)");
+    expect(after.scenarioLock(scenario("crossbones"))).not.toBeNull();
+    expect(after.campaignLock("trors")).not.toBeNull();
+    expect(newsBetween(before, after)).toEqual({ points: POINTS.firstWin + POINTS.campaign, unlocked: [] });
+  });
+
+  it("closes an earned hero, scenario and campaign, and opens each again for free", () => {
+    for (const target of [
+      { kind: "hero", identityCardId: cap },
+      { kind: "scenario", scenarioId: "crossbones" },
+      { kind: "campaign", campaignId: "trors" },
+    ] as const) {
+      const open = won(["rhino"], withEarnedSwitches(won(["rhino"], freePicks)));
+      const id = "identityCardId" in target ? cap : "scenarioId" in target ? "crossbones" : "trors";
+      expect(openIds(open)).toContain(id);
+      const closed = won(["rhino"], relock(open.prefs, target));
+      expect(openIds(closed)).not.toContain(id);
+      const again = unlockByHand(closed, target);
+      expect(openIds(won(["rhino"], again))).toContain(id);
+      expect(again.charges).toEqual([]);
+    }
+  });
+
+  it("gives a campaign's cast switches of their own, which its own switch turns on and off together", () => {
+    const start = won([], withEarnedSwitches(won([], freePicks)));
+    const opened = won([], unlockByHand(start, { kind: "campaign", campaignId: "trors" }));
+    expect(opened.heroLock(hawkeye)).toBeNull();
+    const without = won([], relock(opened.prefs, { kind: "hero", identityCardId: hawkeye }));
+    expect(without.heroLock(hawkeye)).not.toBeNull();
+    expect(without.campaignLock("trors")).toBeNull();
+    const closed = won([], relock(opened.prefs, { kind: "campaign", campaignId: "trors" }));
+    expect(openIds(closed)).toEqual(openIds(start));
+    // One opened alone before the campaign is closed with it, and stays closed once Free picks is off.
+    const alone = won([], unlockByHand(start, { kind: "hero", identityCardId: hawkeye }));
+    const both = won([], unlockByHand(alone, { kind: "campaign", campaignId: "trors" }));
+    const neither = relock(both.prefs, { kind: "campaign", campaignId: "trors" });
+    const { freePicks: _on, freePicksSwitches: _switches, ...off } = neither;
+    expect(won([], off).heroLock(hawkeye)).not.toBeNull();
+    // The whole box from a scenario's prompt seats the cast as well.
+    expect(won([], unlockBoxByHand(start, "trors")).heroLock(hawkeye)).toBeNull();
+  });
+
+  it("keeps the Saga's order once it is off again: what was earned was never opened by hand", () => {
+    const on = won([], withEarnedSwitches(won([], freePicks, ["mut_gen"])), ["mut_gen"]);
+    expect(on.campaignManual("next_evol")).toBe(true);
+    const { freePicks: _on, freePicksSwitches: _switches, ...off } = on.prefs;
+    expect(won([], off, ["mut_gen"]).campaignManual("next_evol")).toBe(false);
+  });
+
+  it("stamps a press later than the one it replaces, even one from a device whose clock runs ahead", () => {
+    const ahead = Date.now() + 600_000;
+    const prefs: UnlockPrefs = { ...freePicks, freePicksSwitches: { [`hero:${cap}`]: { on: false, at: ahead } } };
+    const pressed = unlockByHand(won([], prefs), { kind: "hero", identityCardId: cap });
+    expect(pressed.freePicksSwitches![`hero:${cap}`]).toEqual({ on: true, at: ahead + 1 });
+  });
+
+  it("leaves the Core Set open, and Unlock everything opens all of it", () => {
+    const u = won([], withEarnedSwitches(won([], freePicks)));
+    expect(u.heroLock("01001a")).toBeNull();
+    expect(u.scenarioLock(scenario("rhino"))).toBeNull();
+    expect(won([], { ...u.prefs, unlockAll: true }).heroLock(cap)).toBeNull();
+  });
+
+  it("is read back from storage only with Free picks itself", () => {
+    const stored = { version: 2, freePicks: true, freePicksSwitches: { "hero:x": { on: false, at: 5 }, bad: 1 } };
+    expect(parseUnlockPrefs(JSON.stringify(stored)).freePicksSwitches).toEqual({
+      "hero:x": { on: false, at: 5 },
+    });
+    expect(parseUnlockPrefs(JSON.stringify({ ...stored, freePicks: false })).freePicksSwitches).toBeUndefined();
   });
 });

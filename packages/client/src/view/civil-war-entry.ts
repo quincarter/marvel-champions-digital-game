@@ -150,21 +150,18 @@ export function handoffOf(draft: SetupDraft, poolScenarioIds: ReadonlySet<string
 
 /** The Title's own row for the box (owner, 2026-10-13): directly under Campaign. */
 export const CIVIL_WAR_TITLE_LABEL = "Civil War!";
-/** The unlock wave of the Civil War box (`progression/unlocks.ts`). */
-export const CIVIL_WAR_CYCLE_ID = "cycle10";
 
 /**
- * The Title's "Civil War!" row: present once the box is open (`waveLock` null: the same wave lock that opens the Civil
- * War shelf on Scenario select) and a Civil War scenario is in the pool; absent, never disabled, before. Names the
- * leader the builder opens on when there is no remembered build.
+ * The Title's "Civil War!" row: present once a Civil War scenario in the pool is open (`lockOf` null, as its tile on
+ * Scenario select reads it); absent, never disabled, before. Names the leader the builder opens on when there is no
+ * remembered build: the first open one.
  */
 export function civilWarTitleEntryOf(
-  waveLock: string | null,
+  lockOf: (scenario: Scenario) => string | null,
   scenarios: readonly Scenario[],
   offerFor: OfferLookup = defaultOffer,
 ): { readonly scenarioId: string } | null {
-  if (waveLock !== null) return null;
-  const first = scenarios.find((s) => isCivilWarScenario(s, offerFor));
+  const first = scenarios.find((s) => lockOf(s) === null && isCivilWarScenario(s, offerFor));
   return first ? { scenarioId: first.id as string } : null;
 }
 

@@ -20,7 +20,7 @@ import { runMomentOf } from "../moment-model.js";
 import { finalePageModelOf } from "./page-model.js";
 import { refreshUnlocks, runProgress, unlocks } from "../../../progression/progression.js";
 import type { RunProgress } from "../../../progression/run-progress.js";
-import { campaignOpensWaves } from "../../../view/unlock-splash-model.js";
+import { campaignOpensWaves, winsUnlock } from "../../../view/unlock-splash-model.js";
 
 export function startFinaleScreen(
   start: CampaignRouteStart<"mc-finale-page", CampaignFinaleData>,
@@ -71,7 +71,7 @@ export function startFinaleScreen(
     const won = unlocks();
     splash =
       campaignOpensWaves(record.campaignId as string) &&
-      !won.everything &&
+      winsUnlock(won) &&
       won.progress.wonCampaignIds.includes(record.campaignId as string);
     status = null;
     host.draw();

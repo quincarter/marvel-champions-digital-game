@@ -55,6 +55,7 @@ import {
   devUnlockAllFrom,
   parseUnlockPrefs,
   sameProgress,
+  withEarnedSwitches,
   type UnlockPrefs,
   type UnlockProgress,
 } from "./unlocks.js";
@@ -247,18 +248,38 @@ export async function refreshUnlocks(): Promise<boolean> {
   baselineUnlockSplashSeen(Date.now());
   const next = result.progress;
   const nextAchievementPoints = result.achievementPoints;
-  if (sameProgress(next, progress) && nextAchievementPoints === achievementPoints) {
-    applyEarnedItems();
+  const progressed = !sameProgress(next, progress) || nextAchievementPoints !== achievementPoints;
+  if (progressed) {
+    progress = next;
+    achievementPoints = nextAchievementPoints;
+    current = null;
+    currentExtras = null;
+  }
+  const switched = switchEarnedForFreePicks();
+  applyEarnedItems();
+  if (!progressed && !switched) {
     progressRead(false);
     return unlocksVersion !== versionAtStart;
   }
-  progress = next;
-  achievementPoints = nextAchievementPoints;
+  unlocksVersion++;
+  return progressRead(true);
+}
+
+/**
+ * Under Free picks, puts what was earned on its own switch (`withEarnedSwitches`, issue #1833), once: when Free picks is
+ * switched on, or at the first read of a profile that had it on before. Waits for a read, since without one nothing
+ * looks earned and it would all be closed. True when it changed the preferences.
+ */
+function switchEarnedForFreePicks(): boolean {
+  if (refreshApplied === 0) return false;
+  const before = unlocks().prefs;
+  const after = withEarnedSwitches(unlocks());
+  if (after === before) return false;
+  prefs = after;
   current = null;
   currentExtras = null;
-  unlocksVersion++;
-  applyEarnedItems();
-  return progressRead(true);
+  writePrefs(after);
+  return true;
 }
 
 /** The fallback: the same reads and math as the progress worker, on the main thread. */
@@ -344,7 +365,7 @@ export function setUnlockPrefs(next: UnlockPrefs): void {
   prefs = next;
   current = null;
   currentExtras = null;
-  writePrefs(next);
+  if (!switchEarnedForFreePicks()) writePrefs(next);
   applyEarnedItems();
   // "Unlock everything" turned on earns its achievement: read again so the popup sees it.
   if (next.unlockAll) void refreshUnlocks().catch(() => false);

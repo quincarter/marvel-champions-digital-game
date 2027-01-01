@@ -210,6 +210,7 @@ describe("addSaveData: progress and online copies", () => {
         officialPrintAndPlay: true,
         freePicks: true,
         freePicksAt: 99,
+        freePicksSwitches: {},
         heroIds: ["b"],
       }),
     });
@@ -220,6 +221,19 @@ describe("addSaveData: progress and online copies", () => {
     expect(Object.keys(after)).not.toContain("officialPrintAndPlay");
     expect(Object.keys(after)).not.toContain("freePicks");
     expect(Object.keys(after)).not.toContain("freePicksAt");
+    expect(Object.keys(after)).not.toContain("freePicksSwitches");
+  });
+
+  test("nor on a device that never touched them: the file's Free picks would close what was earned here (#1833)", async () => {
+    const file = await fileWith({
+      "mc-unlocks": JSON.stringify({ version: 2, freePicks: true, freePicksSwitches: {}, heroIds: ["b"] }),
+    });
+    const here = await device({}, {});
+    await addSaveData(file, ADD_ALL, here);
+    const after = json(here.localStorage, "mc-unlocks") as Record<string, unknown>;
+    expect(after.heroIds).toEqual(["b"]);
+    expect(Object.keys(after)).not.toContain("freePicks");
+    expect(Object.keys(after)).not.toContain("freePicksSwitches");
   });
 
   test("a file with nothing new changes no progress", async () => {

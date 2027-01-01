@@ -221,7 +221,7 @@ export function meaningOf(text: string | null): string {
 }
 
 /** The player's choices in `mc-unlocks`, as opposed to what was earned: an old file never changes them. */
-const UNLOCK_CHOICES = ["unlockAll", "officialPrintAndPlay", "freePicks", "freePicksAt"] as const;
+const UNLOCK_CHOICES = ["unlockAll", "officialPrintAndPlay", "freePicks", "freePicksAt", "freePicksSwitches"] as const;
 
 export function keepChoices(merged: string, mine: string): string {
   const out = jsonObject(merged);
@@ -268,8 +268,9 @@ function joined(key: string, mine: string | null, theirs: string): string | null
   if (key === SEAT_BEACON_KEY) return null;
   const merge = mergerFor(`ls:${key}`);
   if (!merge) return null;
+  if (key === "mc-unlocks") return keepChoices(mine === null ? theirs : merge(mine, theirs), mine ?? "{}");
   if (mine === null) return theirs;
-  return key === "mc-unlocks" ? keepChoices(merge(mine, theirs), mine) : merge(mine, theirs);
+  return merge(mine, theirs);
 }
 
 /**

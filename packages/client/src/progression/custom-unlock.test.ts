@@ -77,6 +77,31 @@ describe("Unlocks with custom content locked (issue #734)", () => {
   });
 });
 
+describe("custom content under Free picks (#1833)", () => {
+  afterEach(() => {
+    setCustomContentPrefs(DEFAULT_CUSTOM_CONTENT_PREFS);
+    setLoadedPacks([]);
+  });
+
+  const unlocks = (wonScenarioIds: string[] = []) =>
+    new Unlocks({
+      progress: { wonScenarioIds, wonExpertScenarioIds: [], wonCampaignIds: [], wonExpertCampaignIds: [] },
+      prefs: { ...DEFAULT_UNLOCK_PREFS, freePicks: true, freePicksSwitches: {} },
+    });
+  const scenario = { id: "x.pts.scenario", packCode: "x" } as never;
+
+  it("keeps a pack's own unlock: open with the setting on, by its wins or its points with it off", () => {
+    setLoadedPacks(packs as unknown as PackRuntime[]);
+    expect(unlocks().heroLock("x.pts.01a", "en")).toBeNull();
+    expect(unlocks().scenarioLock(scenario, "en")).toBeNull();
+    setCustomContentPrefs({ placement: "bottom", unlocked: false });
+    expect(unlocks().heroLock("x.pts.01a", "en")).toMatch(/champion points/);
+    expect(unlocks().scenarioLock(scenario, "en")).toMatch(/champion points/);
+    expect(unlocks().heroLock("x.win.01a", "en")).toMatch(/^Win 5 more/);
+    expect(unlocks(["a", "b", "c", "d", "e"]).heroLock("x.win.01a", "en")).toBeNull();
+  });
+});
+
 describe("the unlock confirm for custom content (issue #734)", () => {
   afterEach(() => {
     setCustomContentPrefs(DEFAULT_CUSTOM_CONTENT_PREFS);
