@@ -140,7 +140,8 @@ export function givenStatusesTogetherFault(
       // RRG 1.8 "Vulnerable" (p. 48), with steady's second card (`statusActive`); the discard is only attempted, and
       // fails on a character that cannot leave play (RRG 1.8 "Discard", p. 16; "'Cannot'", p. 11).
       const needed = hasKeyword(state, id, "steady", deps) ? 2 : 1;
-      const vulnerable = isVulnerableStatus(status) && hasKeyword(state, id, "vulnerable", deps) && counts[status] >= needed;
+      const vulnerable =
+        isVulnerableStatus(status) && hasKeyword(state, id, "vulnerable", deps) && counts[status] >= needed;
       if (vulnerable && !staysThroughVulnerable(state, deps, id)) discarded.add(id);
     }
   }

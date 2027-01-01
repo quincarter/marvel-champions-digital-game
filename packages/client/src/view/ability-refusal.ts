@@ -43,6 +43,7 @@ import { cardWord, namingCardsAsWords } from "./log-words.js";
 import { localizedFaceOf } from "./card-text.js";
 import { cardName } from "./names-shown.js";
 import { playerName } from "./names.js";
+import { isDrawnStatus } from "./log-lines.js";
 import { threatBlockedClause, type SchemeBlock } from "./threat-block.js";
 import { localizedTraitOf } from "./trait-names.js";
 import { cardNameResolverOf, localizedOptionLabel } from "./option-label-text.js";
@@ -200,7 +201,7 @@ function noTargetClause(state: GameState, query: TargetQuery, context: TargetCon
     const blocked = candidates[0]!;
     const name = cardName(state, blocked);
     const cause = noStatusRoomCause(state, context.deps, blocked, status, context.selfInstanceId);
-    return cause && NO_ROOM_WORDS[cause](name, status);
+    return cause && isDrawnStatus(status) ? NO_ROOM_WORDS[cause](name, status) : null;
   }
   return noMatchClause(query);
 }
@@ -507,7 +508,7 @@ export function unavailableOptionReasons(
     if (reason === "noTarget" && missing?.blocked) {
       const { instanceId, status, cause } = missing.blocked;
       const name = cardName(state, instanceId);
-      why = NO_ROOM_WORDS[cause](name, status);
+      why = isDrawnStatus(status) ? NO_ROOM_WORDS[cause](name, status) : null;
     } else if (reason === "noTarget" && missing?.target) {
       why = missing.target.canTakeStatus === undefined ? noMatchClause(missing.target) : null;
     }

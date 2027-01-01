@@ -71,6 +71,7 @@ import type { ActivationStatParts } from "./events.js";
 import type { AttackKeyword } from "./spec.js";
 import type { StackFrame, Vars } from "./stack.js";
 import type { GameState } from "./state.js";
+import { ACTIVATING_POWERS, activationBonusOf } from "./statuses.js";
 
 /** The numbers recorded on an activation's event frame ("gains overkill", "+N ATK", extra boost cards). */
 export const activationVarsOf = (state: GameState, eventFrameId: FrameId | null): Vars => {
@@ -93,6 +94,10 @@ export interface PlannedAttack {
   /** `max(0, totalAtk − defenseReduction)`. */
   readonly damage: number;
 }
+
+/** What a weakened or empowered card `id` holds will add to its defense once it is declared (`activation-statuses.ts`). */
+const defenseBonusToCome = (state: GameState, id: InstanceId | null): number =>
+  id !== null && ACTIVATING_POWERS.has("defense") ? activationBonusOf(getInstance(state, id)?.statuses) : 0;
 
 /**
  * RRG 1.8 "Attack (Enemy Activation)" step 4 (p. 9): the damage an attack is about to deal.
@@ -135,8 +140,7 @@ export function plannedAttackDamage(
     : undefined;
   // "Use its ATK instead of its DEF for this attack" (The Best Defense…, `modifyAttack.defenseUsesAtk`; §3.22).
   const defenseStat = (vars.defenseUsesAtk ?? 0) > 0 ? "atk" : "def";
-  const toCome =
-    override.undeclared && defenseStat === "def" ? defenseBonusToCome(state, override.defenderInstanceId) : 0;
+  const toCome = override.undeclared ? defenseBonusToCome(state, override.defenderInstanceId) : 0;
   const defenseReduction =
     override.basicDefense && defenderProfile?.kind === "identity"
       ? Math.max(0, defenderProfile[defenseStat] + toCome)
@@ -426,6 +430,7 @@ function outcomeAt(
     boostIcons,
     defenderInstanceId: option.defenderInstanceId,
     basicDefense: option.basicDefense,
+    undeclared: true,
   });
   // Psychic Misdirection: the attack's damage, DEF already taken off it (RRG 1.8 "Attack (Enemy Activation)" step 4,
   // p. 8; "Defend, Defense", p. 15), is dealt to the chosen enemy, which is not attacked: its tough status card absorbs
@@ -623,7 +628,12 @@ export function defendPreview(
     const exhausts =
       defenderInstanceId && !defendsWithoutExhausting(state, deps, defenderInstanceId) ? [defenderInstanceId] : [];
     const defended = afterDeclaring(state, { defenderInstanceId, basicDefense, targetPlayerId, exhausts });
-    const planned = plannedAttackDamage(defended, deps, frame, { boostIcons: 0, defenderInstanceId, basicDefense });
+    const planned = plannedAttackDamage(defended, deps, frame, {
+      boostIcons: 0,
+      defenderInstanceId,
+      basicDefense,
+      undeclared: true,
+    });
 
     const keywords = keywordsAgainst(targetInstanceId);
     // A defending hero's own boost cards, resolved in step 3 with the enemy's (`startDefenderBoost`): the one a

@@ -116,6 +116,15 @@ export type {
   TableRules,
 } from "./state.js";
 export { NO_STATUSES } from "./state.js";
+export type { StatusRule } from "./statuses.js";
+export {
+  ACTIVATING_POWERS,
+  activationBonusOf,
+  STATUS_NAMES,
+  STATUS_RULES,
+  statusesHeld,
+  statusesWithTrait,
+} from "./statuses.js";
 export { TABLE_RULE_KEYS, tableRulesOn } from "./table-rules.js";
 
 export { cardTypeName, isRulesCardType, RULES_CARD_TYPES, type RulesCardType } from "./card-types.js";
@@ -472,6 +481,7 @@ export type {
   RankedBy,
   RankedValue,
   StatusName,
+  StatusTrait,
   CollectionSearchFilter,
   TargetCategory,
   TargetQuery,

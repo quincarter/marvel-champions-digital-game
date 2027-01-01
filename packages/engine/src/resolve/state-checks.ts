@@ -15,6 +15,7 @@
 import type { AbilityId, AnyCard } from "@mc/content";
 import type { AbilityRegistry, RuleSpec } from "../abilities.js";
 import {
+  discardOpposingStatus,
   discardStatusCards,
   endLastingEffect,
   endWhileInPlayEffects,
@@ -70,6 +71,7 @@ import { syncOwnTreatments, syncRuleTreatments } from "../treat-as.js";
 import { syncRankedPicks } from "../ranked-picks.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
 import { firstPlayerInReachOf, firstPlayerOfCard } from "../team-phases.js";
+import { STATUS_RULES } from "../statuses.js";
 
 const registriesWithChecks = new WeakMap<AbilityRegistry, boolean>();
 const registriesWithRuleKind = new Map<RuleSpec["kind"], WeakMap<AbilityRegistry, boolean>>();
@@ -311,12 +313,18 @@ function applyKeptStatuses(ctx: Ctx): void {
     !ctx.state.lastingEffects.some((e) => e.kind === "ruleGrant" && e.rule.kind === "keepsGivingStatus")
   )
     return;
+  // Two rules keeping a character both weakened and empowered would trade cards on every pass, without end. No official
+  // text covers it: the first rule in order holds, and the other gives nothing (an engine call, #1827).
+  const kept = new Set<string>();
   for (const { rule, context } of activeRules(ctx.state, ctx.deps, "keepsGivingStatus")) {
+    const { opposes } = STATUS_RULES[rule.status];
     // A placement like any other (`TriggerEvent statusPlaced`, docs/phase7-wave7.md §3.27): the card whose constant it
     // is placed it, and no player did.
     const by = { sourceInstanceId: context.selfInstanceId, playerId: null };
     for (const id of cardsInPlay(ctx.state)) {
       if (!matchesQuery(ctx.state, id, rule.target, context)) continue;
+      if (opposes && kept.has(`${id} ${opposes}`)) continue;
+      kept.add(`${id} ${rule.status}`);
       // An opposite card (weakened, empowered) is discarded instead of the first give; the next one lands.
       announceStatusDiscarded(ctx, discardOpposingStatus(ctx, id, rule.status, by.sourceInstanceId));
       while (giveStatus(ctx, id, rule.status, by, "constant"));

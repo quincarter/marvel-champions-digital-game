@@ -46,6 +46,7 @@ import {
   endLastingEffect,
   exhaustCard,
   healDamage,
+  opposingStatusHeld,
   permanentStopsLeaving,
   removeCounters,
   changeIdentityForm,
@@ -257,7 +258,7 @@ import { moveCardsTo } from "./resolve/cards.js";
 import { addFrameSlots, eventFrame, exhaustHeard } from "./resolve/frames.js";
 import { markDividedAttackShares } from "./resolve/divided-basic-attack.js";
 import { skipsConsequentialDamage } from "./resolve/basic-power-by.js";
-import { holdsActivationStatus } from "./resolve/activation-statuses.js";
+import { holdsActivationStatus, retargetActivationStatuses } from "./resolve/activation-statuses.js";
 import {
   deferUsingAfterWould,
   pushCharacterBoost,
@@ -343,6 +344,7 @@ import {
 } from "./stack.js";
 import { stateMemo } from "./state-memo.js";
 import type { GameState } from "./state.js";
+import { statusesHeld } from "./statuses.js";
 import { attackCostsPayable, owesAttackCosts, pushAttackCosts, unpayableAttackCostSource } from "./attack-cost.js";
 import { healAsCost, payHealCost, planHealCost } from "./heal-cost.js";
 import { planChooseTargetCost } from "./choose-target-cost.js";
@@ -5300,7 +5302,10 @@ function planGivenCards(
     const recipients = givenCostRecipients(state, deps, sourceId, playerId, to);
     if (recipients.length === 0)
       return { code: "no_valid_target", message: `nothing in play to give a ${status} card` };
-    const full = recipients.find((id) => !canTakeStatus(state, id, status, deps, sourceId));
+    // One holding the opposite card would lose that instead and be given nothing (`effects.ts` `giveStatus`).
+    const full = recipients.find(
+      (id) => !canTakeStatus(state, id, status, deps, sourceId) || opposingStatusHeld(state, id, status) !== null,
+    );
     if (full) return { code: "no_valid_target", message: `${full} cannot be given another ${status} status card` };
   }
   // "Discard a tough status card from your hero →" (`discardStatus`, docs/phase7-wave6.md §3.6): each card named must
@@ -5310,7 +5315,7 @@ function planGivenCards(
     const holders = givenCostRecipients(state, deps, sourceId, playerId, from);
     if (holders.length === 0)
       return { code: "no_valid_target", message: `nothing in play to discard a ${status} card from` };
-    const bare = holders.find((id) => mustInstance(state, id).statuses[status] <= 0);
+    const bare = holders.find((id) => statusesHeld(mustInstance(state, id).statuses, status) <= 0);
     if (bare) return { code: "no_valid_target", message: `${bare} has no ${status} status card to discard` };
   }
   // "Give your hero a tough status card. Then, stun and confuse your hero →" (`giveStatuses`, #1217): every card at once.
@@ -5818,7 +5823,7 @@ function canPayInPlayPick(
   // "Discard any number of tough status cards from characters you control →" (`discardStatuses`): one it holds.
   if (mode === "status") {
     const status = statusPickOf(pick)?.status;
-    return status !== undefined && instance.statuses[status] > 0;
+    return status !== undefined && statusesHeld(instance.statuses, status) > 0;
   }
   if (mode === "flip") {
     // "Flip [a card you control] →" (`flipCards`): a double-sided card no `cannotFlip` rule names, exhausted or not.
@@ -6486,7 +6491,7 @@ export function payCost(
     announceStatusDiscarded(
       ctx,
       givenCostRecipients(ctx.state, ctx.deps, sourceId, playerId, from).flatMap((id) =>
-        discardStatusCards(ctx, id, status, "cost", mustInstance(ctx.state, id).statuses[status] - 1),
+        discardStatusCards(ctx, id, status, "cost", statusesHeld(mustInstance(ctx.state, id).statuses, status) - 1),
       ),
     );
   }
@@ -10679,6 +10684,8 @@ export function setBasicPowerStat(
     setFrame(ctx, { ...waiting, usingAfterWould: { ...waiting.usingAfterWould, stat } });
   // A villainous character's boost icons go to the stat actually powering the use (§S3.7, `resolve/villainous.ts`).
   retargetCharacterBoost(ctx, characterId, power, stat);
+  // So does what a weakened or empowered card gave this use (`resolve/activation-statuses.ts`).
+  retargetActivationStatuses(ctx, characterId, power, stat);
 }
 
 export function endTurn(ctx: Ctx, command: Command & { type: "endTurn" }): EngineError | null {

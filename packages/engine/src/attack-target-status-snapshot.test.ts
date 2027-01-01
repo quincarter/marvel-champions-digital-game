@@ -21,7 +21,7 @@ import type { InstanceId } from "./ids.js";
 import { cardsInPlay } from "./select.js";
 import { mustInstance } from "./query.js";
 import type { EffectSpec, StatusName, TargetQuery, TargetRef } from "./spec.js";
-import type { GameState } from "./state.js";
+import { type GameState, NO_STATUSES } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { runCommands } from "./testing/drive.js";
 import { stubEvent, stubMinion, stubSupport } from "./testing/fixtures.js";
@@ -152,14 +152,14 @@ function table(statuses: readonly StatusName[] = []): Table {
   });
   const watched = playerCardIntoPlay(start, WATCH.id);
   const engaged = minionEngagedWith(watched.state, GOON.id);
-  const held = { stunned: 0, confused: 0, tough: 0 };
+  const held: Partial<Record<StatusName, number>> = {};
   for (const status of statuses) held[status] = 1;
   const state: GameState = {
     ...engaged.state,
     players: engaged.state.players.map((p) => ({ ...p, identity: { ...p.identity, form: "hero" as const } })),
     instances: {
       ...engaged.state.instances,
-      [engaged.id]: { ...mustInstance(engaged.state, engaged.id), statuses: held },
+      [engaged.id]: { ...mustInstance(engaged.state, engaged.id), statuses: { ...NO_STATUSES, ...held } },
     },
   };
   return { state, watch: watched.id, goon: engaged.id };

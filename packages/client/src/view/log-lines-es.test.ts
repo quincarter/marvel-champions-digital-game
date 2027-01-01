@@ -145,6 +145,16 @@ describe("the game log in Spanish", () => {
     expect(two.text.endsWith(" recibe los estados Aturdido, Confundido y Duro.")).toBe(true);
   });
 
+  test("weakened and empowered, which have no token yet, are named in the line in both languages (#1827)", () => {
+    const given = { type: "statusGiven", instanceId: rhino, status: "weakened" } as GameEvent;
+    const spent = { type: "statusRemoved", instanceId: rhino, status: "empowered", reason: "activated" } as GameEvent;
+    expect(line(given)).toMatch(/ is given Weakened\.?$/);
+    expect(line(spent)).toMatch(/ lost Empowered\.?$/);
+    useSpanish();
+    expect(line(given)).toMatch(/ recibe Debilitado\.?$/);
+    expect(line(spent)).toMatch(/ pierde Potenciado\.?$/);
+  });
+
   test("words the review's lines with the guide's terms and lower-case fragments mid-sentence", () => {
     useSpanish();
     const facedown = line({

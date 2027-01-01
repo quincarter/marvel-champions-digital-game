@@ -43,6 +43,7 @@ import { queryScoreOf } from "./deck-search.js";
 import type { AnyCard, KeywordInstance, KeywordName } from "@mc/content";
 import { GLOSSARY_ENTRIES, glossaryEntry, type GlossaryEntry, type GlossaryId, type GlossarySource } from "@mc/content";
 import { iconGlyphOf } from "./icon-glyphs.js";
+import type { StatusName } from "./log-lines.js";
 import { originNoteOf } from "./new-in-box-model.js";
 import { ASPECT_CARD_DEFINITION } from "./resource-limit.js";
 import { artLanguageNow } from "../art/art-source.js";
@@ -56,7 +57,6 @@ import {
   type EngineDeps,
   type GameState,
   type InstanceId,
-  type StatusCounts,
 } from "@mc/engine";
 
 /**
@@ -334,13 +334,13 @@ function tableAssociationsOf(
   deps: EngineDeps,
 ): {
   readonly keywords: ReadonlyMap<KeywordName, readonly RulesCardRef[]>;
-  readonly statuses: ReadonlyMap<keyof StatusCounts, readonly RulesCardRef[]>;
+  readonly statuses: ReadonlyMap<StatusName, readonly RulesCardRef[]>;
   readonly aspectCard: readonly RulesCardRef[];
   readonly icons: ReadonlyMap<GlossaryId, readonly RulesCardRef[]>;
 } {
   const keywordRefs = new Map<KeywordName, RulesCardRef[]>();
   const iconRefs = new Map<GlossaryId, RulesCardRef[]>();
-  const statusRefs = new Map<keyof StatusCounts, RulesCardRef[]>();
+  const statusRefs = new Map<StatusName, RulesCardRef[]>();
   const aspectCardRefs: RulesCardRef[] = [];
   for (const id of tableInstanceIds(state)) {
     const instance = getInstance(state, id);

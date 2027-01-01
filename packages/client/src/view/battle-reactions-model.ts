@@ -29,6 +29,7 @@ import { languageNow } from "../i18n/translate.js";
 import { faceOf } from "./board-model.js";
 import { SHARED_LINES, VILLAIN_LINES, type ReactionKind, type ReactionLine } from "./battle-reaction-lines.js";
 import { heroWords, printedName, villainName, wordingLanguage, type BattleLine } from "./battle-story-model.js";
+import { isDrawnStatus } from "./log-lines.js";
 import { hashOf, seededPick } from "./seeded-pick.js";
 import { LinePlace } from "./story-bubble-model.js";
 
@@ -238,6 +239,8 @@ function cardMoments(after: GameState, events: readonly GameEvent[]): ReactionMo
   const found: ReactionMoment[] = [];
   for (const event of events) {
     if (event.type === "statusGiven") {
+      // No lines are written for weakened and empowered (#1827).
+      if (!isDrawnStatus(event.status)) continue;
       // A status a rule keeps handing back would be remarked on for ever.
       if (event.reason === "constant") continue;
       const hero = seatOf(after, event.instanceId);

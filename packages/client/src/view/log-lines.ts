@@ -132,7 +132,11 @@ const faceUp = (state: GameState, id: InstanceId): string =>
 /** A line that opens with a card named only as far as the table may see it ("a facedown card") starts with a capital. */
 const cap = capWord;
 
+/** The statuses the client draws as a token; `weakened` and `empowered` (#1827) are named in words until they have one. */
 export type StatusName = "stunned" | "confused" | "tough";
+
+const DRAWN_STATUSES: readonly string[] = ["stunned", "confused", "tough"] satisfies readonly StatusName[];
+export const isDrawnStatus = (status: string): status is StatusName => DRAWN_STATUSES.includes(status);
 
 /** A status token rendered inside a line; `spent` draws it struck through. */
 export interface LogTag {
@@ -1586,6 +1590,14 @@ function describe(
         };
       return { text: t("logLine.refused.noHost", { card: card(event.instanceId) }), voice: "player" };
     case "statusGiven":
+      if (!isDrawnStatus(event.status))
+        return {
+          text: t("logLine.statusGivenNamed", {
+            card: card(event.instanceId),
+            status: t(`log.status.${event.status}`),
+          }),
+          voice: "player",
+        };
       return {
         text: t("logLine.statusGiven", { card: card(event.instanceId) }),
         tags: [{ status: event.status, spent: false }],
@@ -1596,6 +1608,14 @@ function describe(
       if (event.reason === "preventedDamage" && event.status === "tough" && toughAlreadyTold(burst, event.instanceId)) {
         return null;
       }
+      if (!isDrawnStatus(event.status))
+        return {
+          text: t("logLine.status.lostNamed", {
+            card: card(event.instanceId),
+            status: t(`log.status.${event.status}`),
+          }),
+          voice: "player",
+        };
       return {
         text: statusRemovedText(
           event.reason,

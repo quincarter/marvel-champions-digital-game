@@ -450,8 +450,8 @@ function listensForStatusPlaced(deps: EngineDeps): boolean {
  * one per card that lands, none for a give that placed nothing, and none for a card that replaces another
  * (`StatusGiver.replacing`; ruling May 10, 2024, post-RRG 1.5 #181).
  *
- * Nothing is given to a character holding the opposite status either (weakened and empowered, preview text, `statuses.ts`):
- * that card is discarded instead, by the caller (`discardOpposingStatus`), which also announces the discard.
+ * For a character holding the opposite status (weakened and empowered, preview text, `statuses.ts`), the caller first
+ * calls `discardOpposingStatus`, which discards that card instead, and announces the discard.
  */
 export function giveStatus(
   ctx: Ctx,
@@ -462,7 +462,6 @@ export function giveStatus(
 ): boolean {
   const instance = mustInstance(ctx.state, id);
   if (!canTakeStatus(ctx.state, id, status, ctx.deps, by.sourceInstanceId)) return false;
-  if (opposingStatusHeld(ctx.state, id, status)) return false;
   const held = statusesHeld(instance.statuses, status) + 1;
   updateInstance(ctx, id, (i) => ({ ...i, statuses: { ...i.statuses, [status]: held } }));
   emit(ctx, {

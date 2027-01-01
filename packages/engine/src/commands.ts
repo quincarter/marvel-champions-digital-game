@@ -2,6 +2,7 @@ import type { AbilityId } from "@mc/content";
 import type { ChoiceId, GroupId, InstanceId, PlayerId } from "./ids.js";
 import type { PodInboundEvent, RemotePower } from "./pod.js";
 import type { ResourceType } from "./resources.js";
+import type { StatusName } from "./spec.js";
 
 /**
  * One source of resources toward a cost: a card discarded from hand, or a

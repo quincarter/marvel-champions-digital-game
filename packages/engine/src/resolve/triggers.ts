@@ -715,7 +715,10 @@ function matchesRest(
         const held = was.statuses;
         if (held !== undefined) {
           if (hasStatus !== undefined && statusesHeld(held, hasStatus) <= 0) return false;
-          if (hasAnyStatus !== undefined && STATUS_NAMES.some((status) => statusesHeld(held, status) > 0) !== hasAnyStatus)
+          if (
+            hasAnyStatus !== undefined &&
+            STATUS_NAMES.some((status) => statusesHeld(held, status) > 0) !== hasAnyStatus
+          )
             return false;
         }
         // "After your hero attacks and defeats a minion" when the attack defeated a facedown Drone (issue #228): what

@@ -1,0 +1,730 @@
+/**
+ * Weakened and empowered (`statuses.ts`, `resolve/activation-statuses.ts`; issue #1827 §5.4): preview Core 2 status
+ * cards that no official card gives. The text, from preview photos, TO CHECK AGAINST THE PRINTED CARDS:
+ *
+ * - Weakened: "When this character activates, it gets −1 to that activation, then discard this card. When this character
+ *   would be empowered, discard this card instead."
+ * - Empowered: "When this character activates, it gets +1 to that activation, then discard this card. When this character
+ *   would be weakened, discard this card instead."
+ *
+ * Sources for the readings: RRG 1.8 "Activation" (p. 6), "Dash (Value)" (p. 15), "Interrupt" (p. 25), "Modifiers"
+ * (p. 29), "Status Cards" (p. 41), "'Would'" (p. 48); FFG ruling March 16, 2025 (an ally defending uses no basic power).
+ *
+ * Synthetic cards. The hero has ATK 2, THW 2, DEF 2, REC 3; the villain ATK 2, SCH 1 and no boost icons.
+ */
+
+import { flat, type CardId } from "@mc/content";
+import { describe, expect, it } from "vitest";
+import type { AbilityDefinition, EventPattern, RuleSpec } from "./abilities.js";
+import { basicPowerStatOf } from "./basic-power-uses.js";
+import type { Command } from "./commands.js";
+import { defendPreview } from "./defend-preview.js";
+import { applyCommand, replay, startSession } from "./engine.js";
+import type { GameEvent } from "./events.js";
+import type { InstanceId } from "./ids.js";
+import { canTakeStatus, statusActive } from "./keywords.js";
+import { mustInstance, mustPlayer } from "./query.js";
+import type { EffectSpec, StatName, StatusName, TargetRef } from "./spec.js";
+import { type GameState, NO_STATUSES, type StatusCounts } from "./state.js";
+import { ACTIVATING_POWERS, STATUS_NAMES, statusesHeld } from "./statuses.js";
+import { depsOf, stubAbility, type StubAbility } from "./testing/abilities.js";
+import { driveSession } from "./testing/drive.js";
+import {
+  stubAlly,
+  stubEvent,
+  stubMinion,
+  stubSideScheme,
+  stubSupport,
+  stubTreachery,
+  stubVillain,
+} from "./testing/fixtures.js";
+import { defaultPick } from "./testing/scenario.js";
+import {
+  copiesOf,
+  encounterCardInVillainArea,
+  gameAtFirstTurn,
+  minionEngagedWith,
+  onTopOfEncounterDeck,
+  P1,
+  playerCardIntoPlay,
+  playFree,
+} from "./testing/wave3.js";
+
+const n = (value: number) => ({ kind: "const", value }) as const;
+const YOU: TargetRef = { kind: "identityOf", player: { kind: "controller" } };
+const FOE: TargetRef = { kind: "villain" };
+const give = (target: TargetRef, status: StatusName): EffectSpec => ({ kind: "giveStatus", target, status });
+
+const abilities: StubAbility[] = [];
+const ability = (id: string, definition: AbilityDefinition): StubAbility => {
+  const made = stubAbility(id, definition);
+  abilities.push(made);
+  return made;
+};
+/** A support with one ability. */
+const support = (id: string, definition: AbilityDefinition) =>
+  stubSupport({ id, cost: 0, abilities: [ability(`${id}.ability`, definition).ref] });
+const forced = (on: EventPattern, ...effects: readonly EffectSpec[]): AbilityDefinition => ({
+  trigger: { kind: "interrupt", forced: true, on },
+  effects,
+});
+const rule = (...rules: readonly RuleSpec[]): AbilityDefinition => ({
+  trigger: { kind: "constant", rules },
+  effects: [],
+});
+const action = (id: string, ...effects: readonly EffectSpec[]) =>
+  stubEvent({ id, cost: 0, abilities: [ability(`${id}.action`, { trigger: { kind: "action" }, effects }).ref] });
+
+const yourAttack: EventPattern = { on: "attack", playerIs: "controller" };
+const itsAttack: EventPattern = { on: "enemyAttack" };
+const cancel: EffectSpec = { kind: "cancelTriggeringEvent" };
+
+const SUPPORTS = {
+  cancelYours: support("cancel-yours", forced(yourAttack, cancel)),
+  wouldYours: support("would-yours", {
+    trigger: { kind: "interrupt", forced: true, would: true, on: yourAttack },
+    effects: [{ kind: "replaceTriggeringEvent", with: [] }],
+  }),
+  cancelIts: support("cancel-its", forced(itsAttack, cancel)),
+  empowerYours: support("empower-yours", forced(yourAttack, give(YOU, "empowered"))),
+  weakenIts: support("weaken-its", forced(itsAttack, give(FOE, "weakened"))),
+  empowerAfter: support("empower-after", {
+    trigger: { kind: "response", forced: true, on: yourAttack },
+    effects: [give(YOU, "empowered")],
+  }),
+  weakenAfter: support("weaken-after", {
+    trigger: { kind: "response", forced: true, on: itsAttack },
+    effects: [give(FOE, "weakened")],
+  }),
+  empowerDefense: support(
+    "empower-defense",
+    forced({ on: "basicPowerUsing", playerIs: "controller", eventIs: { power: "defense" } }, give(YOU, "empowered")),
+  ),
+  boosted: support(
+    "boosted",
+    forced({ on: "basicPowerUsing", playerIs: "controller" }, { kind: "giveBasicPowerBoostCard" }),
+  ),
+  empowerDefended: support(
+    "empower-defended",
+    forced({ on: "defended", playerIs: "controller" }, give(YOU, "empowered")),
+  ),
+  labeledDefense: support("labeled-defense", {
+    trigger: { kind: "interrupt", forced: true, on: itsAttack },
+    label: ["defense"],
+    effects: [{ kind: "addCounters", target: { kind: "self" }, counterType: "blocked", amount: n(1) }],
+  }),
+  empowerOnSide: support("empower-on-side", {
+    trigger: { kind: "response", forced: true, on: { on: "thwart", targetIs: { categories: ["sideScheme"] } } },
+    effects: [give({ kind: "each", query: { categories: ["ally"] } }, "empowered")],
+  }),
+  empowerOnMinion: support(
+    "empower-on-minion",
+    forced(
+      { on: "attack", targetIs: { categories: ["minion"] } },
+      give({ kind: "each", query: { categories: ["ally"] } }, "empowered"),
+    ),
+  ),
+  useThw: support("use-thw", forced(yourAttack, { kind: "modifyBasicPower", useStat: "thw" })),
+  defendWithAtk: support(
+    "defend-with-atk",
+    forced(
+      { on: "basicPowerUsing", playerIs: "controller", eventIs: { power: "defense" } },
+      { kind: "modifyAttack", defenseUsesAtk: true },
+    ),
+  ),
+  thwByDef: support(
+    "thw-by-def",
+    rule({ kind: "statInPlaceOf", stats: ["thw"], use: "def", target: { categories: ["identity"] } }),
+  ),
+  frail: support("frail", {
+    trigger: {
+      kind: "constant",
+      modifiers: (["atk", "thw", "def", "rec"] as const).map((stat: StatName) => ({
+        stat,
+        amount: -3,
+        target: { categories: ["identity" as const] },
+      })),
+    },
+    effects: [],
+  }),
+  pacified: support("pacified", rule({ kind: "cannotActivate", target: { categories: ["villain"] } })),
+  keepsWeak: support(
+    "keeps-weak",
+    rule({ kind: "keepsGivingStatus", status: "weakened", target: { categories: ["identity"] } }),
+  ),
+  keepsStrong: support(
+    "keeps-strong",
+    rule({ kind: "keepsGivingStatus", status: "empowered", target: { categories: ["identity"] } }),
+  ),
+  costly: support("costly", {
+    trigger: { kind: "action" },
+    cost: { giveStatus: { status: "weakened", to: YOU } },
+    effects: [{ kind: "addCounters", target: { kind: "self" }, counterType: "fired", amount: n(1) }],
+  }),
+  heard: support("heard", {
+    trigger: {
+      kind: "response",
+      forced: true,
+      on: { on: "statusDiscarded", eventIs: { cause: ["activated", "opposed"] } },
+    },
+    effects: [{ kind: "addCounters", target: { kind: "self" }, counterType: "heard", amount: n(1) }],
+  }),
+} as const;
+
+const WEAKEN = action("weaken", give(YOU, "weakened"));
+const EMPOWER = action("empower", give(YOU, "empowered"));
+const PROVOKE = action("provoke", { kind: "enemyAttack", enemies: FOE });
+const FLOOR_IT = action("floor-it", { kind: "dealDamage", target: FOE, amount: n(20) });
+const PUNCH_ABILITY = ability("punch.action", {
+  trigger: { kind: "action" },
+  label: ["attack"],
+  effects: [{ kind: "attack", target: FOE, amount: n(3) }],
+});
+const PUNCH = stubEvent({ id: "punch", cost: 0, abilities: [PUNCH_ABILITY.ref] });
+const EVENTS = [WEAKEN, EMPOWER, PROVOKE, FLOOR_IT, PUNCH];
+
+const SPLIT = ability(
+  "splitter.split",
+  rule(
+    { kind: "divideBasicPower", power: "attack", target: { self: true } },
+    { kind: "divideBasicPower", power: "thwart", target: { self: true } },
+  ),
+);
+const ALLY = stubAlly({ id: "friend", cost: 0, atk: 2, thw: 2, hp: 9, abilities: [SPLIT.ref] });
+const STEADY = stubAlly({ id: "steady-friend", cost: 0, atk: 1, thw: 1, hp: 9, keywords: [{ name: "steady" }] });
+const STALWART = stubAlly({ id: "stalwart-friend", cost: 0, atk: 1, thw: 1, hp: 9, keywords: [{ name: "stalwart" }] });
+const THUG = stubMinion({ id: "thug", atk: 1, sch: 1, hp: 9, boostIcons: 0 });
+const IDLE = stubMinion({ id: "idle", atk: null, sch: 1, hp: 9, boostIcons: 0 });
+const SIDE = stubSideScheme({ id: "side", startingThreat: 6, boostIcons: 0 });
+/** "Boost: Empower the first player's identity." */
+const CHEER_BOOST = ability("cheer.boost", {
+  trigger: { kind: "boost" },
+  effects: [give({ kind: "identityOf", player: { kind: "firstPlayer" } }, "empowered")],
+});
+const CHEER = stubTreachery({ id: "cheer", boostIcons: 0, abilities: [CHEER_BOOST.ref] });
+const BLANK = stubTreachery({ id: "blank", boostIcons: 0 });
+const stage = { hp: flat(20), atk: 2, sch: 1 };
+const VILLAIN = stubVillain({ id: "foe", stages: [stage, stage] });
+
+const deps = depsOf(...abilities);
+
+type SupportName = keyof typeof SUPPORTS;
+interface Table {
+  readonly state: GameState;
+  readonly hero: InstanceId;
+  readonly villain: InstanceId;
+  readonly ally: InstanceId;
+}
+const patch = (state: GameState, id: InstanceId, change: object): GameState => ({
+  ...state,
+  instances: { ...state.instances, [id]: { ...mustInstance(state, id), ...change } },
+});
+const holding = (state: GameState, id: InstanceId, statuses: Partial<StatusCounts>): GameState =>
+  patch(state, id, { statuses: { ...NO_STATUSES, ...statuses } });
+
+/** P1's first turn with these supports and an ally in play, 10 threat on the main scheme. */
+function table(supports: readonly SupportName[] = [], form: "hero" | "alterEgo" = "hero"): Table {
+  let state = gameAtFirstTurn({
+    deps,
+    villain: VILLAIN,
+    cards: [...Object.values(SUPPORTS), ...EVENTS, ALLY, STEADY, STALWART, THUG, IDLE, SIDE, CHEER, BLANK],
+    deck: [...Object.values(SUPPORTS), ...EVENTS, ALLY, STEADY, STALWART].map((card): CardId => card.id),
+    encounter: [THUG.id, IDLE.id, SIDE.id, CHEER.id, ...copiesOf(BLANK.id, 30)],
+  });
+  for (const name of supports) state = playerCardIntoPlay(state, SUPPORTS[name].id).state;
+  const ally = playerCardIntoPlay(state, ALLY.id);
+  state = {
+    ...ally.state,
+    players: ally.state.players.map((p) => ({ ...p, identity: { ...p.identity, form } })),
+  };
+  return {
+    state: patch(state, state.mainScheme.instanceId, { threat: 10 }),
+    hero: mustPlayer(state, P1).identity.instanceId,
+    villain: state.villains[0]!.instanceId,
+    ally: ally.id,
+  };
+}
+
+/** The commands through a session whose log replays to the same state; `defender` is declared whenever it is asked. */
+function run(
+  state: GameState,
+  commands: readonly Command[],
+  defender: InstanceId | null = null,
+  seen: (state: GameState) => void = () => {},
+) {
+  const pick = (s: GameState): readonly string[] => {
+    seen(s);
+    return s.pendingChoice?.prompt.kind === "declareDefender" && defender !== null ? [defender] : defaultPick(s);
+  };
+  const driven = driveSession(startSession(state), deps, commands, pick);
+  const replayed = replay(driven.session.log, deps);
+  if (!replayed.ok) throw new Error(replayed.error.message);
+  expect(replayed.state).toEqual(driven.session.state);
+  return { state: driven.session.state, events: driven.events };
+}
+const attack = (t: Table, by = t.hero): Command => ({
+  type: "basicAttack",
+  playerId: P1,
+  attackerInstanceId: by,
+  targetInstanceId: t.villain,
+});
+const thwart = (t: Table, by = t.hero): Command => ({
+  type: "basicThwart",
+  playerId: P1,
+  thwarterInstanceId: by,
+  schemeInstanceId: t.state.mainScheme.instanceId,
+});
+const recover: Command = { type: "basicRecover", playerId: P1 };
+const endTurn: Command = { type: "endTurn", playerId: P1 };
+const damage = (state: GameState, id: InstanceId): number => mustInstance(state, id).damage;
+const mainThreat = (state: GameState): number => mustInstance(state, state.mainScheme.instanceId).threat;
+const held = (state: GameState, id: InstanceId) => ({
+  weakened: statusesHeld(mustInstance(state, id).statuses, "weakened"),
+  empowered: statusesHeld(mustInstance(state, id).statuses, "empowered"),
+});
+const NONE = { weakened: 0, empowered: 0 };
+const removed = (events: readonly GameEvent[]) => events.filter((e) => e.type === "statusRemoved");
+const countersOn = (state: GameState, card: { readonly id: CardId }) =>
+  mustInstance(
+    state,
+    mustPlayer(state, P1).playArea.find((id) => mustInstance(state, id).cardId === card.id)!,
+  ).counters;
+
+/** Each status with what it adds. */
+const BOTH = [
+  ["weakened", -1],
+  ["empowered", 1],
+] as const;
+
+describe.each(BOTH)("%s changes its character's next activation by %i and is discarded", (status, bonus) => {
+  const with1 = (t: Table, id: InstanceId): Table => ({ ...t, state: holding(t.state, id, { [status]: 1 }) });
+
+  it("an enemy's attack", () => {
+    const t = table();
+    const on = with1(t, t.villain);
+    const after = run(on.state, [endTurn]);
+    expect(damage(after.state, t.hero)).toBe(2 + bonus);
+    expect(held(after.state, t.villain)).toEqual(NONE);
+    expect(removed(after.events)).toEqual([
+      {
+        type: "statusRemoved",
+        instanceId: t.villain,
+        status,
+        reason: "activated",
+        activation: { power: "attack", bonus },
+      },
+    ]);
+  });
+
+  it("an enemy's scheme", () => {
+    const t = table([], "alterEgo");
+    const plain = mainThreat(run(t.state, [endTurn]).state);
+    const after = run(with1(t, t.villain).state, [endTurn]);
+    expect(mainThreat(after.state)).toBe(plain + bonus);
+    expect(held(after.state, t.villain)).toEqual(NONE);
+  });
+
+  it("an attack a card makes the enemy do, leaving nothing for the villain phase's", () => {
+    const t = table();
+    const provoked = playFree(with1(t, t.villain).state, deps, PROVOKE.id);
+    expect(damage(provoked.state, t.hero)).toBe(2 + bonus);
+    expect(held(provoked.state, t.villain)).toEqual(NONE);
+    expect(damage(run(provoked.state, [endTurn]).state, t.hero)).toBe(4 + bonus);
+  });
+
+  it("a hero's basic attack, and only that one", () => {
+    const t = with1(table(), table().hero);
+    const after = run(t.state, [attack(t)]);
+    expect(damage(after.state, t.villain)).toBe(2 + bonus);
+    expect(held(after.state, t.hero)).toEqual(NONE);
+    const again = run(patch(after.state, t.hero, { exhausted: false }), [attack(t)]);
+    expect(damage(again.state, t.villain)).toBe(4 + bonus);
+  });
+
+  it("a hero's basic thwart", () => {
+    const t = with1(table(), table().hero);
+    const after = run(t.state, [thwart(t)]);
+    expect(mainThreat(after.state)).toBe(8 - bonus);
+    expect(held(after.state, t.hero)).toEqual(NONE);
+  });
+
+  it("a hero's basic defense, as the defend preview says", () => {
+    const t = with1(table(), table().hero);
+    // ATK 2 + 1, so DEF 1, 2 and 3 leave 2, 1 and 0.
+    const strong = holding(t.state, t.villain, { empowered: 1 });
+    const predicted: number[] = [];
+    const after = run(strong, [endTurn], t.hero, (s) => {
+      const option = defendPreview(s, deps)?.find((o) => o.defenderInstanceId === t.hero);
+      if (option) predicted.push(option.defenseReduction, ...option.bands.map((band) => band.damageTaken));
+    });
+    expect(predicted).toEqual([2 + bonus, 1 - bonus]);
+    expect(damage(after.state, t.hero)).toBe(1 - bonus);
+    expect(held(after.state, t.hero)).toEqual(NONE);
+  });
+
+  it("an alter-ego's basic recovery", () => {
+    const t = with1(table([], "alterEgo"), table().hero);
+    const after = run(patch(t.state, t.hero, { damage: 8 }), [recover]);
+    expect(damage(after.state, t.hero)).toBe(5 - bonus);
+    expect(held(after.state, t.hero)).toEqual(NONE);
+  });
+
+  it("an ally's basic attack and thwart", () => {
+    const base = table();
+    const t = with1(base, base.ally);
+    const attacked = run(t.state, [attack(t, t.ally)]);
+    expect(damage(attacked.state, t.villain)).toBe(2 + bonus);
+    expect(held(attacked.state, t.ally)).toEqual(NONE);
+    const thwarted = run(t.state, [thwart(t, t.ally)]);
+    expect(mainThreat(thwarted.state)).toBe(8 - bonus);
+    expect(held(thwarted.state, t.ally)).toEqual(NONE);
+  });
+
+  it("not an ally's defense (ruling March 16, 2025) nor an '(attack)' ability: the card stays", () => {
+    const base = table();
+    const defended = run(holding(base.state, base.ally, { [status]: 1 }), [endTurn], base.ally);
+    expect(damage(defended.state, base.ally)).toBe(2);
+    expect(held(defended.state, base.ally)).toEqual({ ...NONE, [status]: 1 });
+    const punched = playFree(holding(base.state, base.hero, { [status]: 1 }), deps, PUNCH.id);
+    expect(damage(punched.state, base.villain)).toBe(3);
+    expect(held(punched.state, base.hero)).toEqual({ ...NONE, [status]: 1 });
+  });
+
+  it("what a client shows for a basic power counts it, and not when a stunned card replaces the attack", () => {
+    const t = with1(table(), table().hero);
+    const use = { characterInstanceId: t.hero, power: "attack", targetInstanceId: t.villain, useAtk: false } as const;
+    expect(basicPowerStatOf(t.state, deps, P1, use).value).toBe(2 + bonus);
+    const stunned = holding(t.state, t.hero, { [status]: 1, stunned: 1 });
+    expect(basicPowerStatOf(stunned, deps, P1, use)).toMatchObject({ value: 2, replacedBy: "stunned" });
+  });
+});
+
+it("every basic power is an activation: the one place to change that reading", () => {
+  expect([...ACTIVATING_POWERS].sort()).toEqual(["attack", "defense", "recover", "thwart"]);
+});
+
+describe("an activation that does not happen leaves the card", () => {
+  it("a stunned hero's attack, a stunned and a confused enemy's activation", () => {
+    const t = table();
+    const hero = run(holding(t.state, t.hero, { stunned: 1, empowered: 1 }), [attack(t)]);
+    expect(damage(hero.state, t.villain)).toBe(0);
+    expect(held(hero.state, t.hero)).toEqual({ weakened: 0, empowered: 1 });
+    const foe = run(holding(t.state, t.villain, { stunned: 1, weakened: 1 }), [endTurn]);
+    expect(damage(foe.state, t.hero)).toBe(0);
+    expect(held(foe.state, t.villain)).toEqual({ weakened: 1, empowered: 0 });
+    const ego = table([], "alterEgo");
+    const confused = run(holding(ego.state, ego.villain, { confused: 1, weakened: 1 }), [endTurn]);
+    expect(held(confused.state, ego.villain)).toEqual({ weakened: 1, empowered: 0 });
+  });
+
+  it("an enemy that cannot activate, or whose ATK is printed '—'", () => {
+    const t = table(["pacified"]);
+    const pacified = run(holding(t.state, t.villain, { weakened: 1 }), [endTurn]);
+    expect(held(pacified.state, t.villain)).toEqual({ weakened: 1, empowered: 0 });
+    const plain = table();
+    const idle = minionEngagedWith(plain.state, IDLE.id);
+    const dashed = run(holding(idle.state, idle.id, { empowered: 1 }), [endTurn]);
+    expect(damage(dashed.state, plain.hero)).toBe(2);
+    expect(held(dashed.state, idle.id)).toEqual({ weakened: 0, empowered: 1 });
+  });
+
+  it("an attack a 'would' interrupt replaces", () => {
+    const t = table(["wouldYours"]);
+    const after = run(holding(t.state, t.hero, { empowered: 1 }), [attack(t)]);
+    expect(damage(after.state, t.villain)).toBe(0);
+    expect(held(after.state, t.hero)).toEqual({ weakened: 0, empowered: 1 });
+  });
+});
+
+describe("the activation's interrupt window", () => {
+  it("cancelled there, the activation had begun: the card is spent", () => {
+    const yours = table(["cancelYours"]);
+    const hero = run(holding(yours.state, yours.hero, { empowered: 1 }), [attack(yours)]);
+    expect(damage(hero.state, yours.villain)).toBe(0);
+    expect(held(hero.state, yours.hero)).toEqual(NONE);
+    const its = table(["cancelIts"]);
+    const foe = run(holding(its.state, its.villain, { weakened: 1 }), [endTurn]);
+    expect(damage(foe.state, its.hero)).toBe(0);
+    expect(held(foe.state, its.villain)).toEqual(NONE);
+  });
+
+  it("a card given there changes this activation: an attack, an enemy's attack and a basic defense", () => {
+    const yours = table(["empowerYours"]);
+    const hero = run(yours.state, [attack(yours)]);
+    expect(damage(hero.state, yours.villain)).toBe(3);
+    expect(held(hero.state, yours.hero)).toEqual(NONE);
+    const its = table(["weakenIts"]);
+    const foe = run(its.state, [endTurn]);
+    expect(damage(foe.state, its.hero)).toBe(1);
+    expect(held(foe.state, its.villain)).toEqual(NONE);
+    // "When you use your basic defense" and "when you defend".
+    for (const card of ["empowerDefense", "empowerDefended"] as const) {
+      const defense = table([card]);
+      const strong = holding(defense.state, defense.villain, { empowered: 1 });
+      const defended = run(strong, [endTurn], defense.hero);
+      // ATK 2 + 1 against DEF 2 + 1.
+      expect(damage(defended.state, defense.hero)).toBe(0);
+      expect(held(defended.state, defense.hero)).toEqual(NONE);
+    }
+    // Made the defender by a "(defense)" ability first, so only the basic defense itself is announced.
+    const twice = table(["labeledDefense", "empowerDefense"]);
+    const both = run(holding(twice.state, twice.villain, { empowered: 1 }), [endTurn], twice.hero);
+    expect(countersOn(both.state, SUPPORTS.labeledDefense)).toEqual({ blocked: 1 });
+    expect(damage(both.state, twice.hero)).toBe(0);
+    expect(held(both.state, twice.hero)).toEqual(NONE);
+  });
+
+  it("a card given in response waits for the next activation", () => {
+    const yours = table(["empowerAfter"]);
+    const hero = run(yours.state, [attack(yours)]);
+    expect(damage(hero.state, yours.villain)).toBe(2);
+    expect(held(hero.state, yours.hero)).toEqual({ weakened: 0, empowered: 1 });
+    const its = table(["weakenAfter"]);
+    const foe = run(its.state, [endTurn]);
+    expect(damage(foe.state, its.hero)).toBe(2);
+    expect(held(foe.state, its.villain)).toEqual({ weakened: 1, empowered: 0 });
+  });
+
+  it("so does one given by a boost card the power itself turns up, the window being over", () => {
+    const t = table(["boosted"]);
+    const after = run(onTopOfEncounterDeck(t.state, CHEER.id), [attack(t)]);
+    expect(damage(after.state, t.villain)).toBe(2);
+    expect(held(after.state, t.hero)).toEqual({ weakened: 0, empowered: 1 });
+  });
+});
+
+describe("the change is a modifier to the activation", () => {
+  it("summed with the others, then stopped at 0 (RRG 1.8 'Modifiers', p. 29)", () => {
+    // Every stat of the hero is at -3: 2 - 3 + 1 is still 0, and REC 3 - 3 + 1 is 1.
+    const t = table(["frail"]);
+    const on = holding(t.state, t.hero, { empowered: 1 });
+    expect(damage(run(on, [attack(t)]).state, t.villain)).toBe(0);
+    expect(mainThreat(run(on, [thwart(t)]).state)).toBe(10);
+    expect(damage(run(on, [endTurn], t.hero).state, t.hero)).toBe(2);
+    const ego = table(["frail"], "alterEgo");
+    const hurt = patch(holding(ego.state, ego.hero, { empowered: 1 }), ego.hero, { damage: 8 });
+    expect(damage(run(hurt, [recover]).state, ego.hero)).toBe(7);
+    // A weakened minion of ATK 1 attacks for 0.
+    const plain = table();
+    const thug = minionEngagedWith(plain.state, THUG.id);
+    expect(damage(run(holding(thug.state, thug.id, { weakened: 1 }), [endTurn]).state, plain.hero)).toBe(2);
+  });
+
+  it("goes with the stat powering the use when a card changes it, or uses another in its place", () => {
+    const thw = table(["useThw"]);
+    expect(damage(run(holding(thw.state, thw.hero, { empowered: 1 }), [attack(thw)]).state, thw.villain)).toBe(3);
+    const atk = table(["defendWithAtk"]);
+    const strong = holding(holding(atk.state, atk.villain, { empowered: 1 }), atk.hero, { weakened: 1 });
+    // ATK 3 against the hero's ATK 2 - 1 as its defense.
+    expect(damage(run(strong, [endTurn], atk.hero).state, atk.hero)).toBe(2);
+    const def = table(["thwByDef"]);
+    expect(mainThreat(run(holding(def.state, def.hero, { empowered: 1 }), [thwart(def)]).state)).toBe(7);
+  });
+});
+
+describe("a divided basic power is one activation", () => {
+  it("the change is on the thwart's share that resolves first", () => {
+    const t = table();
+    const side = encounterCardInVillainArea(t.state, SIDE.id, 6);
+    const divided: Command = {
+      type: "basicThwart",
+      playerId: P1,
+      thwarterInstanceId: t.ally,
+      schemeInstanceId: side.id,
+      divide: [
+        { targetInstanceId: side.id, amount: 1 },
+        { targetInstanceId: t.state.mainScheme.instanceId, amount: 1 },
+      ],
+    };
+    const threats = (statuses: Partial<StatusCounts>) => {
+      const after = run(holding(side.state, t.ally, statuses), [divided]).state;
+      expect(held(after, t.ally)).toEqual(NONE);
+      return [mustInstance(after, side.id).threat, mainThreat(after)];
+    };
+    expect(threats({ empowered: 1 })).toEqual([4, 9]);
+    expect(threats({ weakened: 1 })).toEqual([6, 9]);
+  });
+
+  it("a divided attack deals its changed ATK in all", () => {
+    const t = table();
+    const thug = minionEngagedWith(t.state, THUG.id);
+    const divided: Command = {
+      ...attack(t, t.ally),
+      divide: [
+        { targetInstanceId: t.villain, amount: 1 },
+        { targetInstanceId: thug.id, amount: 1 },
+      ],
+    } as Command;
+    const after = run(holding(thug.state, t.ally, { empowered: 1 }), [divided]).state;
+    expect(damage(after, t.villain) + damage(after, thug.id)).toBe(3);
+    expect(held(after, t.ally)).toEqual(NONE);
+  });
+});
+
+describe("a card given while a divided power's later shares resolve waits for the next activation", () => {
+  it("a thwart's, given in response to its first share", () => {
+    const t = table(["empowerOnSide"]);
+    const side = encounterCardInVillainArea(t.state, SIDE.id, 6);
+    const after = run(side.state, [
+      {
+        type: "basicThwart",
+        playerId: P1,
+        thwarterInstanceId: t.ally,
+        schemeInstanceId: side.id,
+        divide: [
+          { targetInstanceId: side.id, amount: 1 },
+          { targetInstanceId: t.state.mainScheme.instanceId, amount: 1 },
+        ],
+      },
+    ]).state;
+    expect([mustInstance(after, side.id).threat, mainThreat(after)]).toEqual([5, 9]);
+    expect(held(after, t.ally)).toEqual({ weakened: 0, empowered: 1 });
+  });
+
+  it("an attack's, given in its second share's window", () => {
+    const t = table(["empowerOnMinion"]);
+    const thug = minionEngagedWith(t.state, THUG.id);
+    const after = run(thug.state, [
+      {
+        type: "basicAttack",
+        playerId: P1,
+        attackerInstanceId: t.ally,
+        targetInstanceId: t.villain,
+        divide: [
+          { targetInstanceId: t.villain, amount: 1 },
+          { targetInstanceId: thug.id, amount: 1 },
+        ],
+      },
+    ]).state;
+    expect([damage(after, t.villain), damage(after, thug.id)]).toEqual([1, 1]);
+    expect(held(after, t.ally)).toEqual({ weakened: 0, empowered: 1 });
+  });
+});
+
+describe("weakened against empowered", () => {
+  it.each([
+    [WEAKEN, "weakened", "empowered"],
+    [EMPOWER, "empowered", "weakened"],
+  ] as const)("%o: the card held is discarded and none is placed", (card, given, opposite) => {
+    const t = table(["heard"]);
+    const after = playFree(holding(t.state, t.hero, { [opposite]: 1 }), deps, card.id);
+    expect(held(after.state, t.hero)).toEqual(NONE);
+    expect(after.events.filter((e) => e.type === "statusGiven")).toEqual([]);
+    expect(removed(after.events)).toEqual([
+      { type: "statusRemoved", instanceId: t.hero, status: opposite, reason: "opposed", insteadOf: given },
+    ]);
+    // The discard is announced, so an ability can answer it.
+    expect(countersOn(after.state, SUPPORTS.heard)).toEqual({ heard: 1 });
+    // With no opposite, the card is given as any status card is.
+    expect(held(playFree(t.state, deps, card.id).state, t.hero)).toEqual({ ...NONE, [given]: 1 });
+  });
+
+  it("a cost that gives one cannot be paid by a character holding the opposite", () => {
+    const t = table(["costly"]);
+    const source = mustPlayer(t.state, P1).playArea.find(
+      (id) => mustInstance(t.state, id).cardId === SUPPORTS.costly.id,
+    )!;
+    const use: Command = {
+      type: "useAbility",
+      playerId: P1,
+      cardInstanceId: source,
+      abilityId: SUPPORTS.costly.abilities[0]!.id,
+      payment: [],
+    } as unknown as Command;
+    expect(applyCommand(t.state, use, deps).ok).toBe(true);
+    expect(applyCommand(holding(t.state, t.hero, { empowered: 1 }), use, deps).ok).toBe(false);
+  });
+
+  it("a rule that keeps giving it takes the opposite away, then gives its own", () => {
+    const t = table(["keepsWeak"]);
+    const after = run(holding(t.state, t.hero, { empowered: 1 }), [thwart(t, t.ally)]);
+    expect(held(after.state, t.hero)).toEqual({ weakened: 1, empowered: 0 });
+  });
+
+  it("two rules keeping a character both do not trade cards without end: the first holds", () => {
+    const t = table(["keepsWeak", "keepsStrong", "heard"]);
+    const after = run(t.state, [thwart(t, t.ally)]);
+    expect(held(after.state, t.hero)).toEqual({ weakened: 1, empowered: 0 });
+    expect(after.events.filter((e) => e.type === "statusGiven")).toHaveLength(1);
+  });
+
+  it("a manual adjustment does the same, and gives or removes either", () => {
+    const t = table();
+    const adjust = (state: GameState, status: StatusName, present: boolean) => {
+      const result = applyCommand(
+        state,
+        { type: "adjust", playerId: P1, adjustment: { kind: "status", instanceId: t.hero, status, present } },
+        deps,
+      );
+      if (!result.ok) throw new Error(result.error.message);
+      return result.state;
+    };
+    const weak = adjust(t.state, "weakened", true);
+    expect(held(weak, t.hero)).toEqual({ weakened: 1, empowered: 0 });
+    expect(held(adjust(weak, "empowered", true), t.hero)).toEqual(NONE);
+    expect(held(adjust(weak, "weakened", false), t.hero)).toEqual(NONE);
+  });
+});
+
+it("steady and stalwart name neither: one card of each at most, active with one", () => {
+  const t = table();
+  for (const card of [STEADY, STALWART]) {
+    const friend = playerCardIntoPlay(t.state, card.id);
+    for (const [status, bonus] of BOTH) {
+      expect(canTakeStatus(friend.state, friend.id, status, deps)).toBe(true);
+      const on = holding(friend.state, friend.id, { [status]: 1 });
+      expect(canTakeStatus(on, friend.id, status, deps)).toBe(false);
+      expect(statusActive(on, friend.id, status, deps)).toBe(true);
+      expect(damage(run(on, [attack(t, friend.id)]).state, t.villain)).toBe(1 + bonus);
+    }
+  }
+});
+
+describe("like every status card, they stay through a change of form or stage and go as the card leaves play", () => {
+  const all: StatusCounts = { stunned: 1, confused: 1, tough: 1, weakened: 1 };
+
+  it("the identity's change of form", () => {
+    const t = table([], "alterEgo");
+    const after = run(holding(t.state, t.hero, all), [{ type: "changeForm", playerId: P1 }]).state;
+    expect(mustPlayer(after, P1).identity.form).toBe("hero");
+    expect(mustInstance(after, t.hero).statuses).toEqual(all);
+  });
+
+  it("the villain's next stage", () => {
+    const t = table();
+    const on = { stunned: 1, confused: 1, tough: 0, empowered: 1 };
+    const after = playFree(holding(t.state, t.villain, on), deps, FLOOR_IT.id);
+    expect(after.events.some((e) => e.type === "villainStageAdvanced")).toBe(true);
+    expect(mustInstance(after.state, t.villain).statuses).toEqual(on);
+  });
+
+  it("an ally defeated while holding one", () => {
+    const t = table();
+    const dying = patch(holding(t.state, t.ally, { weakened: 1 }), t.ally, { damage: 8 });
+    const after = run(dying, [endTurn], t.ally).state;
+    expect(mustPlayer(after, P1).discard).toContain(t.ally);
+    expect(mustInstance(after, t.ally).statuses).toEqual(NO_STATUSES);
+  });
+});
+
+describe("games without such a pack", () => {
+  it("carry no count of the new cards, before, during or after a round", () => {
+    const t = table();
+    const after = run(t.state, [attack(t), endTurn]).state;
+    for (const instance of Object.values(after.instances)) {
+      expect(Object.keys(instance.statuses).sort()).toEqual(["confused", "stunned", "tough"]);
+    }
+  });
+
+  it("an older save, with three counts, loads and can be given one", () => {
+    const t = table();
+    const saved = JSON.parse(JSON.stringify(t.state)) as GameState;
+    expect(mustInstance(saved, t.hero).statuses).toEqual({ stunned: 0, confused: 0, tough: 0 });
+    for (const status of STATUS_NAMES) expect(canTakeStatus(saved, t.hero, status, deps)).toBe(true);
+    const given = playFree(saved, deps, EMPOWER.id).state;
+    expect(mustInstance(given, t.hero).statuses).toEqual({ stunned: 0, confused: 0, tough: 0, empowered: 1 });
+    // And back through a save with the card on.
+    const reloaded = JSON.parse(JSON.stringify(given)) as GameState;
+    expect(damage(run(reloaded, [attack(t)]).state, t.villain)).toBe(3);
+  });
+});
