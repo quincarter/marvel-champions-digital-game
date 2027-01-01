@@ -71,7 +71,7 @@ function rebuild(game: Phaser.Game): number {
   return performance.now() - start;
 }
 
-/** One line of the result: "Playmat: 60 fps, 95% within 17 ms, longest 33 ms. Rebuild 41 ms, longest frame 83 ms." */
+/** One line of the result: "<layout>: 60 fps, 95% within 17 ms, longest 33 ms. Rebuild 41 ms, longest frame 83 ms." */
 async function measure(game: Phaser.Game, name: string, closed: AbortSignal): Promise<string> {
   rebuild(game);
   await wait(SETTLE_MS, closed);
