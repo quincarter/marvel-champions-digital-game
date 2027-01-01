@@ -47,7 +47,7 @@ interface PackArtPack {
   readonly pictures: PackManifest["pictures"];
   /** The manifest's credit line per picture, by role then card code. */
   readonly pictureCredits?: PackManifest["pictureCredits"];
-  /** The pack campaigns' story comic pages (`story.comic`), read ahead like the pictures (#1227). */
+  /** The pack campaigns' story comic pages (`story.comic`) and earned pictures (`art.extras`), read ahead like the pictures (#1227). */
   readonly storyPages?: readonly string[];
   /** The pack campaigns' own covers (`art.cover`), read ahead like the pictures. */
   readonly campaignCovers?: readonly string[];

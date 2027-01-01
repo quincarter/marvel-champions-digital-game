@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { ExtrasContent, ExtrasEntry, ExtrasSlide, ExtrasTab, ExtrasUnlock } from "../progression/extras.js";
-import { extrasNewsHeadline, newExtrasOf, openExtrasOf, type ExtrasNewsItem } from "./extras-news.js";
+import { extrasNewsHeadline, newExtrasOf, openExtrasOf, packEntryIds, type ExtrasNewsItem } from "./extras-news.js";
 
 const entry = (id: string, tab: ExtrasTab, title: string, content?: ExtrasContent): ExtrasEntry => ({
   id,
@@ -39,6 +39,19 @@ describe("a promo card", () => {
       entry("promo:marauders", "promos", "The Marauders", content),
     ]);
     expect([...open.keys()]).toEqual(["promo:marauders"]);
+  });
+});
+
+describe("a mod campaign's picture", () => {
+  const unlock: ExtrasUnlock = { kind: "packCampaignWon", campaignId: "my-pack-crisis", campaign: "Crisis" };
+  const art = [{ ...entry("pack-art:one", "art", "One"), unlock }, ...entries];
+  const open = openExtrasOf({ isOpen: () => true, openSlides: () => [] }, [art[0]!]);
+
+  test("is no news when its pack loads with it already earned, and is once it is won", () => {
+    const listed = packEntryIds(art);
+    expect([...listed]).toEqual(["pack-art:one"]);
+    expect(newExtrasOf(new Set(), open, listed)).toEqual([]);
+    expect(newExtrasOf(new Set(), open).map((item) => item.title)).toEqual(["One"]);
   });
 });
 

@@ -34,9 +34,25 @@ export function openExtrasOf(
   return open;
 }
 
-/** What is open now that `known` hadn't seen, in Extras' own order. */
-export function newExtrasOf(known: ReadonlySet<string>, open: ReadonlyMap<string, ExtrasNewsItem>): ExtrasNewsItem[] {
-  return [...open.values()].filter((item) => !known.has(item.id));
+/** The id of every pack entry listed now, open or locked (`progression/pack-extras.ts`). */
+export function packEntryIds(entries: readonly ExtrasEntry[] = EXTRAS_ENTRIES.art): Set<string> {
+  return new Set(
+    entries.flatMap(({ id, unlock }) =>
+      unlock.kind === "packIssueWon" || unlock.kind === "packCampaignWon" ? [id] : [],
+    ),
+  );
+}
+
+/**
+ * What is open now that `known` hadn't seen, in Extras' own order. An entry in `arrived` is left out: its pack has only
+ * just loaded (the packs load after the first look), so it was earned some other day.
+ */
+export function newExtrasOf(
+  known: ReadonlySet<string>,
+  open: ReadonlyMap<string, ExtrasNewsItem>,
+  arrived: ReadonlySet<string> = new Set(),
+): ExtrasNewsItem[] {
+  return [...open.values()].filter((item) => !known.has(item.id) && !arrived.has(item.id.split("#")[0]!));
 }
 
 /**

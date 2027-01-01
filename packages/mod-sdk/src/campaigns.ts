@@ -118,9 +118,11 @@ export function checkPackCampaigns(input: CampaignCheckInput): void {
     if (entry.art !== undefined) {
       const cover = isObj(entry.art) ? entry.art.cover : undefined;
       if (!isObj(entry.art) || (cover !== undefined && (typeof cover !== "string" || !isSafePackPath(cover))))
-        add(at, "art must be { cover?: a pack file path }");
+        add(at, "art must be { cover?: a pack file path, extras?: a list }");
       else if (typeof cover === "string" && !input.listedFiles.has(cover))
         add(at, `art.cover "${cover}" is not a listed file`);
+      if (isObj(entry.art) && entry.art.extras !== undefined)
+        checkExtras(at, entry.art.extras, readable.graph.nodes.length, add, input.listedFiles);
     }
   }
 }
@@ -417,6 +419,50 @@ function checkStoryComic(
       }
       if (page.credit !== undefined && !text(page.credit)) add(at, `${label} credit must be text`);
     }
+  }
+}
+
+/** `art.extras`: pictures Extras ▸ Artwork opens as the campaign is won, each a listed file, once, at a point it has. */
+function checkExtras(
+  at: string,
+  extras: unknown,
+  issueCount: number,
+  add: (path: string, message: string) => void,
+  listedFiles: ReadonlySet<string>,
+): void {
+  if (!Array.isArray(extras) || extras.length === 0) {
+    add(at, "art.extras must be a non-empty list of { file, title, at }");
+    return;
+  }
+  const seen = new Set<string>();
+  for (const [index, extra] of (extras as unknown[]).entries()) {
+    const where = `art.extras[${index}]`;
+    if (!isObj(extra) || typeof extra.file !== "string" || !isSafePackPath(extra.file)) {
+      add(at, `${where} must be { file: a pack file path, title, at, credit?, translations? }`);
+      continue;
+    }
+    if (!listedFiles.has(extra.file)) add(at, `${where} file "${extra.file}" is not a listed file`);
+    else if (!PAGE_PICTURE.test(extra.file)) add(at, `${where} file "${extra.file}" must be a .webp picture`);
+    if (seen.has(extra.file)) add(at, `${where} file "${extra.file}" is listed twice`);
+    seen.add(extra.file);
+    if (!text(extra.title)) add(at, `${where}.title must be text`);
+    if (extra.credit !== undefined && !text(extra.credit)) add(at, `${where}.credit must be text`);
+    const point = extra.at;
+    const keys = isObj(point) ? Object.keys(point) : [];
+    if (!isObj(point) || keys.length !== 1 || (point.end !== true && keys[0] !== "after"))
+      add(at, `${where}.at must be { after: N } or { end: true }`);
+    else if (
+      keys[0] === "after" &&
+      (!Number.isInteger(point.after) || (point.after as number) < 1 || (point.after as number) > issueCount)
+    )
+      add(at, `${where}.at.after must be an issue number from 1 to ${issueCount}, the campaign's last node`);
+    if (extra.translations === undefined) continue;
+    const fine =
+      isObj(extra.translations) &&
+      Object.entries(extra.translations).every(
+        ([language, words]) => PACK_STORY_LANGUAGES.includes(language) && isObj(words) && text(words.title),
+      );
+    if (!fine) add(at, `${where}.translations must be { ${PACK_STORY_LANGUAGES.join(" | ")}: { title } }`);
   }
 }
 

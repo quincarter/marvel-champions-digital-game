@@ -1347,6 +1347,25 @@ a picture of the box itself); it may be one of the story's comic pages. A campai
 villain picture (`pictures.villain`), else its first letter. The pages about one issue show that issue's villain, by the
 same `pictures.villain` of its scenario's pack.
 
+**Pictures to earn (`art.extras`).** A campaign may give away pictures. Each joins Extras ▸ Artwork locked, with what
+opens it, and opens once a run of this campaign has won that issue, or the campaign:
+
+```jsonc
+"art": {
+  "cover": "art/cover.webp",
+  "extras": [
+    { "file": "art/pages/06-c2-4.webp", "title": "The Baxter Building", "at": { "after": 1 }, // once issue 1 is won
+      "credit": "Fantastic Four #35 (2021)", "translations": { "es": { "title": "El Edificio Baxter" } } },
+    { "file": "art/pages/28-c7-1.webp", "title": "Doomquest", "at": { "end": true } } // once the campaign is won
+  ]
+}
+```
+
+`after` is an issue number, as in `comic` below. `credit` and `translations` are optional. Each `file` is a `.webp`
+picture of the pack, listed once here; it may also be one of the story's comic pages. The pictures are listed while the
+pack is on, and runs won before the pack listed them count. An adjusted run opens nothing, and the game's own extras
+still open only with its own campaigns. An older app leaves the list out.
+
 **Story comic pages (#1227).** A `story` may carry `comic`, the campaign told as comic pages in the comic reader, the way
 the base boxes show `art/campaigns/<id>/pages/`. It is a list of groups, each a point in the campaign and its pages in
 reading order:

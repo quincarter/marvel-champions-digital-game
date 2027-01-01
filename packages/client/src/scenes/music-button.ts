@@ -37,7 +37,7 @@ import {
 import { appSession } from "../session.js";
 import { earnedAchievementIds, extras } from "../progression/progression.js";
 import type { Extras } from "../progression/extras.js";
-import { extrasNewsHeadline, newExtrasOf, openExtrasOf } from "../view/extras-news.js";
+import { extrasNewsHeadline, newExtrasOf, openExtrasOf, packEntryIds } from "../view/extras-news.js";
 import type { AchievementToastScene } from "./achievement-toast.js";
 import { setChromeButton } from "../ui/chrome-state.js";
 import { setToasts } from "../ui/toast-state.js";
@@ -117,6 +117,8 @@ export class MusicButtonScene extends Phaser.Scene {
    */
   /** Every Extras entry and picture this scene has seen open, for "New song earned". */
   readonly #known = new Set<string>();
+  /** Every pack entry this scene has seen listed, so a pack that loads with pictures already earned says nothing. */
+  readonly #listed = new Set<string>();
   #primed = false;
   #everything = false;
   #lastExtrasCheck = 0;
@@ -201,7 +203,9 @@ export class MusicButtonScene extends Phaser.Scene {
   extrasOpened(current: Pick<Extras, "isOpen" | "openSlides" | "everything">): void {
     const open = openExtrasOf(current);
     const quiet = !this.#primed || (current.everything && !this.#everything);
-    const fresh = quiet ? [] : newExtrasOf(this.#known, open);
+    const arrived = new Set([...packEntryIds()].filter((id) => !this.#listed.has(id)));
+    const fresh = quiet ? [] : newExtrasOf(this.#known, open, arrived);
+    for (const id of arrived) this.#listed.add(id);
     for (const id of open.keys()) this.#known.add(id);
     this.#primed = true;
     this.#everything = current.everything;

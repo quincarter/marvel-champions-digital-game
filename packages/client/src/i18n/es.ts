@@ -783,6 +783,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "extras.hint.anyWin": "Gana cualquier partida",
   "extras.hint.anyLoss": "Pierde cualquier partida",
   "extras.hint.campaignStart": "Empieza {campaign}",
+  "extras.hint.issueWon": "Gana el número {issue} de {campaign}",
   "extras.hint.issueReached": "Llega al número {issue} de {campaign}",
   "extras.hint.achievement": "Consigue el logro {achievement}",
   "music.nothingPlaying": "NADA SONANDO",
