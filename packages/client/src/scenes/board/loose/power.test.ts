@@ -226,9 +226,10 @@ describe("the sheets of the powers", () => {
     clip.place(-560);
     // Rows are counted from the bottom, so the first frame is in the top one, the ninth.
     expect(quad!.uniforms()).toMatchObject({ uFrame: [0, 8], uNext: [1, 8], uMix: 0 });
+    clip.place(1085);
+    // The last frame still holds a little smoke: it is all but gone before the picture is.
+    expect(quad!.uniforms()).toMatchObject({ uFrame: [5, 0], uNext: [5, 0], uAlpha: 0.1 });
     clip.place(1100);
-    expect(quad!.uniforms()).toMatchObject({ uFrame: [5, 0], uNext: [5, 0] });
-    clip.place(1101);
     expect(quad!.visible).toBe(false);
   });
 

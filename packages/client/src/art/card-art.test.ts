@@ -184,6 +184,9 @@ describe("CardArt residency budget", () => {
     for (const key of ["listed", "gone"]) art.request(scene, source(key));
     art.tableDrawing();
     await settle();
+    // Not as it lands, when nothing has had a chance to draw it.
+    expect(raw.textures.removed).toEqual([]);
+    art.makeRoom(scene.textures);
     expect(raw.textures.removed).toEqual(["gone"]);
     // Nor one that the table hears of first, before the list has drawn it.
     huge(decoder, "late");

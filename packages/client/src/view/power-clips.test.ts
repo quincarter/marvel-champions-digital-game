@@ -45,6 +45,17 @@ describe("the clip of a power", () => {
     }
   });
 
+  it("leaves out no ally who is one of them", () => {
+    const listed = new Set(CHARACTERS.flatMap(({ allies = [] }) => allies));
+    const people = CHARACTERS.map(({ identity }) => JSON.stringify(CARDS_BY_ID.get(identity as never)));
+    const missed = [...CARDS_BY_ID.values()].filter((card) => {
+      const { name, subtitle } = card as { name: string; subtitle?: string };
+      const same = people.some((hero) => hero.includes(`"${name}"`) && (!subtitle || hero.includes(`"${subtitle}"`)));
+      return card.type === "ally" && same && !listed.has(card.id);
+    });
+    expect(missed.map((card) => `${card.id} ${card.name}`)).toEqual([]);
+  });
+
   it("has someone to use it", () => {
     expect([...clipsOf(CHARACTERS.map(({ identity }) => identity))].sort()).toEqual(Object.keys(CLIPS).sort());
   });

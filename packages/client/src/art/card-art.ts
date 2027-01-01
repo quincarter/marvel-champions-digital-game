@@ -445,7 +445,7 @@ export class CardArt {
     const image = textures.get(key).getSourceImage() as { width?: number; height?: number };
     const bytes = (image.width ?? 0) * (image.height ?? 0) * 4;
     this.#resident.set(key, bytes);
-    this.#evict(textures);
+    this.#evict(textures, key);
   }
 
   /**
@@ -454,7 +454,7 @@ export class CardArt {
    * again (the ordinary thing to happen the next time it's drawn) reloads it
    * rather than silently returning null forever.
    */
-  #evict(textures: Phaser.Textures.TextureManager): void {
+  #evict(textures: Phaser.Textures.TextureManager, landed?: string): void {
     const budget = this.#budget - cardArtGives();
     if (this.residentBytes() <= budget) return;
     const coldestFirst = [...this.#resident.keys()].sort(
@@ -466,9 +466,11 @@ export class CardArt {
       const held = this.residentBytes();
       if (held <= budget) break;
       if (held <= this.#budget) {
-        // Only the powers want this room. They never take a picture the table asked for or a screen is drawing, and
-        // none twice in a minute: one wanted again would load again, and push out the next, without end.
+        // Only the powers want this room. They never take a picture the table asked for, one a screen is drawing or is
+        // about to, as it has only just landed, and none twice in a minute: one wanted again would load again, and push
+        // out the next, without end.
         if (
+          key === landed ||
           (this.#lastUsed.get(key) ?? 0) > this.#tableDrawnAt ||
           now - (this.#gaveWay.get(key) ?? -Infinity) < GIVES_WAY_EVERY_MS
         )

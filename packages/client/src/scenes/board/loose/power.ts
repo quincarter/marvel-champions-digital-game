@@ -16,6 +16,7 @@ import type { Rect } from "../../../view/layout.js";
 import {
   CLIPS,
   clipsOf,
+  POWER_AFTER_MS,
   dashLeft,
   FRAME_TIMES,
   framesAt,
@@ -38,7 +39,7 @@ const listening = new WeakMap<Phaser.Scene, () => void>();
 
 /** Null where there is none, or an installed app has not downloaded it. */
 const sheetOf = (name: string): Picture | null => shownPicture(POWER_ART.get(name) ?? null);
-const MARKS_FADE_MS = 150;
+const FADE_MS = 150;
 /** A beam already glows on the card just before it bites. */
 const MARKS_FROM_MS = -60;
 /** What is called as a sheet lands, the same function each time a table asks for it. */
@@ -198,7 +199,9 @@ export function playPower(
     place: (t) => {
       const frames = framesAt(t);
       for (const { quad, shown, at, until, layer } of layers) {
-        shown.alpha = until === null ? 1 : Math.max(0, Math.min(1, (until - t) / MARKS_FADE_MS));
+        // A sheet's last frame still holds a little smoke.
+        const gone = Math.min(until ?? POWER_AFTER_MS, POWER_AFTER_MS);
+        shown.alpha = Math.max(0, Math.min(1, (gone - t) / FADE_MS));
         // There are no marks before the blow that leaves them.
         shown.frames = shown.alpha > 0 && (layer !== "marks" || t >= MARKS_FROM_MS) ? frames : null;
         quad.setVisible(shown.frames !== null);
