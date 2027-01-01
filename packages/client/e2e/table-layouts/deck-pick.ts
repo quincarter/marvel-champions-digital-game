@@ -26,7 +26,7 @@ import { drawnThreat } from "./villain-helpers.js";
 import { cardRect, cast, centre, expectOnScreen, finger } from "./shared.js";
 
 type Size = { readonly width: number; readonly height: number };
-type Pick = "few" | "covered" | "covered-many" | "many" | "look" | "order";
+type Pick = "few" | "covered" | "covered-many" | "many" | "look" | "discard" | "order";
 
 /** The games of `store/dev-flyout-game.ts`. */
 type Flyout = "patrol" | "target" | "target-many" | "apartment";
@@ -188,6 +188,28 @@ function shuffledAt(layout: Layout, size: Size) {
   });
 }
 
+/** Heimdall: one of three is discarded, and the same answer asks the order of the two left while it still flies. */
+function followedAt(layout: Layout, size: Size) {
+  test.describe("with motion on", () => {
+    test.use({ reducedMotion: "no-preference" });
+    test(`a second question follows on the table at ${size.width}x${size.height}`, async ({ page }) => {
+      test.setTimeout(150_000);
+      const errors = trackPageErrors(page);
+      await open(page, layout, "discard", size);
+      const [first, ...left] = await offeredOf(page);
+      await press(page, first!);
+      await confirm(page);
+      await waitFor(async () => (await offeredOf(page)).length === left.length || null, "the second question");
+      await ready(page);
+      for (const id of left) await press(page, id);
+      expect(await picked(page), "picked on the cards that lie there").toEqual(left);
+      await confirm(page);
+      await waitFor(async () => (await pending(page)) === null, "the order given");
+      expect(errors).toEqual([]);
+    });
+  });
+}
+
 /** The window changes size with the cards out over the table: they are laid out again, and still wait for the button. */
 function resizedFrom(layout: Layout, size: Size, to: Size) {
   test(`enemies out over the table stay there from ${size.width}x${size.height} to ${to.width}x${to.height}`, async ({
@@ -343,6 +365,7 @@ export function deckPickTests(layout: Layout): void {
   crowdAt(layout, { width: 1440, height: 900 });
   crowdAt(layout, { width: 1024, height: 768 });
   shuffledAt(layout, { width: 1440, height: 900 });
+  followedAt(layout, { width: 1440, height: 900 });
   lookAt(layout, { width: 1440, height: 900 });
   coveredAt(layout, { width: 1440, height: 900 });
   peekAt(layout, { width: 1024, height: 768 });
