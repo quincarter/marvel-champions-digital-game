@@ -24,8 +24,8 @@ const ENGINE_SRC = join(PACKAGES, "engine/src");
 
 /**
  * Every `chooseOne` option label in the card scripts, from the compiled ability definitions, and in the campaigns'
- * instructions (their setup and between-scenario offers). "Give it a Buff / a Debuff" is for packs alone, so no script in
- * the pool holds the options it makes.
+ * instructions (their setup and between-scenario offers). "Give it a Buff / a Debuff" is for packs alone, so no
+ * script in the pool holds the options it makes.
  */
 function scriptLabels(): Set<string> {
   const labels = new Set<string>();

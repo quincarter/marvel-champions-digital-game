@@ -230,6 +230,8 @@ export const McTableLogStyles = css`
   .tag[data-spent] {
     color: var(--mc-text-ink);
     background: transparent;
+    box-shadow: none;
+    outline: none;
     text-decoration: line-through;
   }
   .amount {

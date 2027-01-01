@@ -1,8 +1,8 @@
 /**
- * A character's statuses (Stunned, Confused, Tough, Weakened, Empowered, Exposed) as the board stamps them, for a tile that offers it as a
- * pick: the choice sheet's card tiles (issue #1243) and the targeting panel's target tiles, a basic attack's or an
- * ability's (issue #1277). A card's face never shows them, so a pick of an enemy is often a pick of the one that is not
- * tough.
+ * A character's statuses (Stunned, Confused, Tough, Weakened, Empowered, Exposed) as the board stamps them, for a
+ * tile that offers it as a pick: the choice sheet's card tiles (issue #1243) and the targeting panel's target tiles,
+ * a basic attack's or an ability's (issue #1277). A card's face never shows them, so a pick of an enemy is often a pick
+ * of the one that is not tough.
  */
 import type Phaser from "phaser";
 import { statusInk, surface, typeRole } from "../tokens.js";

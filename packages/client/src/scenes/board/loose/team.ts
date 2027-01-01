@@ -16,6 +16,7 @@ import { paintStatusBox } from "../../../ui/status-paint.js";
 import { skin, textStyle } from "../../../ui/theme.js";
 import { fitText, hatchRect } from "../../../ui/widgets.js";
 import { pipLabel, type BoardModel, type SeatRow } from "../../../view/board-model.js";
+import { pipSpans } from "../../../view/status-pips.js";
 import { dealtPileParts, dealtWords } from "../../../view/dealt-pile.js";
 import { heroTagColour } from "../../../view/hero-hues.js";
 import type { Rect } from "../../../view/layout.js";
@@ -583,19 +584,27 @@ function drawCount(ctx: BoardDrawContext, at: Rect, count: number, words: string
 }
 
 /** Each status as its hue and its letter (never the hue alone), with a count past one. */
+/** A pip's height where the row has it to give; it is wider than this for two characters. */
+const PIP_HEIGHT = 17;
+
 function drawPips(ctx: BoardDrawContext, at: Rect, seat: SeatRow): void {
-  const size = Math.min(at.height, (at.width - 2 * (seat.statuses.length - 1)) / seat.statuses.length);
-  const total = seat.statuses.length * (size + 2) - 2;
-  seat.statuses.forEach(({ status: name, count }, index) => {
-    const x = at.x + (at.width - total) / 2 + index * (size + 2);
+  const labels = seat.statuses.map(pipLabel);
+  const spans = pipSpans(labels, 2, at.width);
+  const last = spans.at(-1);
+  const left = at.x + (at.width - (last ? last.x + last.width : 0)) / 2;
+  seat.statuses.forEach(({ status: name }, index) => {
+    const { width } = spans[index]!;
+    const height = Math.min(at.height, PIP_HEIGHT);
+    const x = left + spans[index]!.x;
     const g = ctx.scene.add.graphics();
-    paintStatusBox(g, { x, y: at.y, width: size, height: size }, name, { edge: surface.inkOnHue.hex, width: 2 });
-    ctx.scene.add
-      .text(x + size / 2, at.y + size / 2, pipLabel({ status: name, count }), {
+    paintStatusBox(g, { x, y: at.y, width, height }, name, { edge: surface.inkOnHue.hex, width: 2 });
+    const text = ctx.scene.add
+      .text(x + width / 2, at.y + height / 2, labels[index]!, {
         ...textStyle(typeRole.statSmall, statusInk[name]),
         fontSize: "11px",
       })
       .setOrigin(0.5);
+    fitText(text, width - 2, 11);
   });
 }
 
