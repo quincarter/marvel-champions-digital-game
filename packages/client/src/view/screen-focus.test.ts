@@ -579,17 +579,29 @@ describe("screen focus routes", () => {
   });
 
   test("Pause (wide, D13) reads the left menu top to bottom, the search, then the keyword grid", () => {
-    expect(pauseFocusOrder({ kind: "wide", menuIds: MENU, keywordIds: [], confirmingConcede: false })).toEqual([
-      ...MENU,
-      "search",
-    ]);
     expect(
-      pauseFocusOrder({ kind: "wide", menuIds: MENU, keywordIds: ["guard", "stunned"], confirmingConcede: false }),
+      pauseFocusOrder({
+        kind: "wide",
+        menuIds: MENU,
+        footIds: ["manual-adjust", "concede"],
+        keywordIds: [],
+        confirmingConcede: false,
+      }),
+    ).toEqual([...MENU, "search"]);
+    expect(
+      pauseFocusOrder({
+        kind: "wide",
+        menuIds: MENU,
+        footIds: ["manual-adjust", "concede"],
+        keywordIds: ["guard", "stunned"],
+        confirmingConcede: false,
+      }),
     ).toEqual([...MENU, "search", "keyword:guard", "keyword:stunned"]);
     expect(
       pauseFocusOrder({
         kind: "wide",
         menuIds: MENU,
+        footIds: ["manual-adjust", "concede"],
         keywordIds: ["guard"],
         momentIds: ["l1"],
         searchResultIds: ["result:card-size:large"],
@@ -599,7 +611,13 @@ describe("screen focus routes", () => {
   });
 
   test("Pause (wide)'s concede confirm replaces Concede with its own two controls, without disturbing the rest of the menu", () => {
-    const order = pauseFocusOrder({ kind: "wide", menuIds: MENU, keywordIds: ["guard"], confirmingConcede: true });
+    const order = pauseFocusOrder({
+      kind: "wide",
+      menuIds: MENU,
+      footIds: ["manual-adjust", "concede"],
+      keywordIds: ["guard"],
+      confirmingConcede: true,
+    });
     expect(order).not.toContain("concede");
     expect(order).toContain("resume");
     expect(order).not.toContain("manual-adjust");
@@ -1070,6 +1088,7 @@ describe("pauseFocusOrder with the host's Room section (#884)", () => {
   it("puts Room after Full game log and the section's stops in place of the cards (wide)", () => {
     const order = pauseFocusOrder({
       kind: "wide",
+      footIds: [],
       menuIds: ["resume", "full-game-log", "room"],
       keywordIds: ["guard"],
       confirmingConcede: false,

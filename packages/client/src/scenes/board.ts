@@ -157,7 +157,7 @@ import { turnSpotlightsOfCommand } from "../view/turn-spotlights.js";
 import type { PaymentView } from "../view/payment-model.js";
 import { tabKeysTouchedBy } from "../view/tab-badges.js";
 import { playerName, shortPlayerName } from "../view/names.js";
-import { INLINE_ARM_MS } from "../view/villain-walkthrough.js";
+import { QuestionRing } from "../view/question-ring.js";
 import { directionOf, GAMEPAD_BUTTON, linearIntent, type GamepadIntent } from "../view/gamepad.js";
 import { reachStep, spatialStep, type FocusDirection } from "../view/spatial-nav.js";
 import {
@@ -916,12 +916,8 @@ export class BoardScene extends Phaser.Scene {
   readonly #targetingScroll = new TargetingScrollState();
   /** Whether this draw put the targeting panel up: its tiles, not the table's cards, carry the target rings. */
   #targetingPanelUp = false;
-  /** Where the ring was as the table began to ask something, for its end to give back; undefined while nothing is asked. */
-  #focusBeforeQuestion: FocusTarget | null | undefined = undefined;
-  /** Where the ring stays when that stop has gone: on the enemy, once Attack is used. */
-  #focusElse: FocusTarget | null = null;
-  /** The stop the ring was moved to with no press, and when: a doubled press is not for it (`#focusJustMoved`). */
-  #focusMoved: { readonly target: FocusTarget; readonly at: number } | null = null;
+  /** The focus ring around the table's own questions: where it goes back to, and a doubled press held off. */
+  readonly #questionRing = new QuestionRing();
   /** The top bar's foot as last drawn: the key legend stays under it. */
   #barBottom = 0;
   /** Set while targets are picked on the table itself (`board/table-targeting.ts`): its dim and burst. */
@@ -1394,9 +1390,7 @@ export class BoardScene extends Phaser.Scene {
     this.#handResting = null;
     this.#sheetUp = false;
     this.#focusBeforeSheet = null;
-    this.#focusBeforeQuestion = undefined;
-    this.#focusElse = null;
-    this.#focusMoved = null;
+    this.#questionRing.reset();
     this.#turnFocusKey = null;
     this.#zoomOn = false;
     this.#endPeek();
@@ -4067,6 +4061,8 @@ export class BoardScene extends Phaser.Scene {
       );
     else groupMotion.reset();
     this.#revealTargets();
+    // A controller's ring given back to a card the question scrolled away: into view, as a step onto it would bring it.
+    if (this.#questionRing.takeReturned() && inputDevice().mode === "pad") this.#revealFocus();
     // Turns the moves of a fresh state (if any landed) into travels, now that
     // this frame holds where every card ended up. A no-op on every other redraw.
     const replaying =
@@ -4905,8 +4901,7 @@ export class BoardScene extends Phaser.Scene {
         if (!held && (mode === "pad" || focus !== null)) {
           this.#focus = { kind: "card", instanceId: first };
           // An enemy takes the second of two quick presses, as it always has; who attacks is a question of its own.
-          if (this.#controller.selection.kind !== "targeting")
-            this.#focusMoved = { target: this.#focus, at: Date.now() };
+          if (this.#controller.selection.kind !== "targeting") this.#questionRing.moved(this.#focus, Date.now());
         }
       }
     }
@@ -5132,6 +5127,7 @@ export class BoardScene extends Phaser.Scene {
     this.#turnFocusKey = key;
     if (inputDevice().mode === "touch" || this.#focusRegion !== "board") return;
     this.#focus = turnStartFocus(this.#model?.hand.map((card) => card.instanceId) ?? [], this.#controller.focusOrder());
+    this.#questionRing.reset();
     // Read off the focus itself: the villain phase that has just ended still holds the board's, and the card would lift.
     this.#handResting = this.#focus?.kind === "card" ? this.#focus.instanceId : null;
     this.#logFocused = false;
@@ -5217,7 +5213,11 @@ export class BoardScene extends Phaser.Scene {
         // A replay's discard pile opens to read, as its click does; the read-only controller holds every other stop back.
         else if (this.#replay && this.#focus?.kind === "discard" && !this.#logFocused) this.#openMyDiscard();
         else if (this.#focus && !this.#logFocused) {
-          if (!this.#news.swallows(this.#focus, this.time.now) && !(source !== "key" && this.#focusJustMoved()))
+          // The A that raised a question or answered it, doubled. A pad's alone: a turn played by keys runs faster.
+          if (
+            !this.#news.swallows(this.#focus, this.time.now) &&
+            !(source !== "key" && this.#questionRing.swallows(this.#focus, Date.now()))
+          )
             this.#controller.activate(this.#focus);
         } else if (this.#focus === null && !this.#logFocused) this.#focusPrimary();
         // The log has no stop of its own: with its ring up, the press takes the "newer" chip when it is showing, else
@@ -6841,7 +6841,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.#onBar && focus?.kind === "prompt" && this.#focus?.kind !== "prompt") this.#news.entered(this.#focus);
     const from = this.#focus;
     this.#focus = focus;
-    this.#focusMoved = null;
+    this.#questionRing.stepped();
     this.#handResting = null;
     this.#logFocused = false;
     // The focused target takes over from a mouse left resting on another one.
@@ -7405,18 +7405,14 @@ export class BoardScene extends Phaser.Scene {
 
   /**
    * Before the table is drawn: the ring's place is kept as the table begins to ask something (a payment, an attacker, an
-   * enemy), and given back once nothing is asked. Whether it is still a stop is known after the draw (`#focusElse`).
+   * enemy), and given back once nothing is asked. Whether it is still a stop is known after the draw (`#placeFocusRing`).
    */
   #followQuestion(): void {
-    const before = this.#focusBeforeQuestion;
-    if (this.#controller.selection.kind !== "idle") {
-      if (before === undefined) this.#focusBeforeQuestion = this.#focus;
-      return;
-    }
-    this.#focusBeforeQuestion = undefined;
-    if (!before) return;
-    this.#focusElse = this.#focus;
-    this.#focus = before;
+    const asking = this.#controller.selection.kind !== "idle";
+    const back = this.#questionRing.follow(asking, { focus: this.#focus, resting: this.#handResting }, Date.now());
+    if (!back) return;
+    this.#focus = back.focus;
+    this.#handResting = back.resting;
   }
 
   /** `over` puts a ring made between draws where a draw would have: above the table, under what is drawn after it. */
@@ -7525,19 +7521,10 @@ export class BoardScene extends Phaser.Scene {
       return stop.kind !== "card" || !this.#hiddenByScroll(stop.instanceId, rect);
     });
     if (!target) return null;
-    this.#focusMoved = { target, at: Date.now() };
+    this.#questionRing.moved(target, Date.now());
     // The hand is already drawn, with this card lying in it: it lifts when the player comes to it.
     this.#handResting = target.kind === "card" ? target.instanceId : null;
     return target;
-  }
-
-  /**
-   * The A that raised a question or played a card, doubled, is not for what the ring has moved to since. A pad's alone:
-   * a turn played by keys runs faster than this.
-   */
-  #focusJustMoved(): boolean {
-    const moved = this.#focusMoved;
-    return moved !== null && sameTarget(this.#focus, moved.target) && Date.now() - moved.at < INLINE_ARM_MS;
   }
 
   /** Draws the focus ring; returns the focused card's rect when the legend strip belongs over it, else null. */
@@ -7568,8 +7555,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.#focus) this.#tableViewCovered = false;
     else if (this.#tableViewCovered && this.#frame.focusRects.has(focusKey({ kind: "tableView" })))
       this.#focus = { kind: "tableView" };
-    const instead = this.#focusElse;
-    this.#focusElse = null;
+    const instead = this.#questionRing.takeOtherwise();
     this.#focus ??= this.#focusInstead(null);
     const focus = this.#focus;
     if (!focus) return null;
@@ -7591,8 +7577,10 @@ export class BoardScene extends Phaser.Scene {
       if (start >= 0) this.#focus = { kind: "bar", index: start };
       // One of a card's several payment tiles (Support Staff), gone with the payment: the ring goes to the card.
       else if (shown && this.#controller.focusOrder().some((t) => sameTarget(t, shown))) this.#focus = shown;
-      else if (instead && this.#controller.focusOrder().some((t) => sameTarget(t, instead))) this.#focus = instead;
-      else this.#focus = this.#focusInstead(focus);
+      else if (instead && this.#controller.focusOrder().some((t) => sameTarget(t, instead))) {
+        this.#focus = instead;
+        this.#questionRing.moved(instead, Date.now());
+      } else this.#focus = this.#focusInstead(focus);
       return this.#focus ? this.#placeFocusRing() : null;
     }
     this.#barHeld = focus.kind === "bar" ? { index: focus.index, key: this.#frame.barStops[focus.index]?.key } : null;

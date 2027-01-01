@@ -398,6 +398,8 @@ interface PauseFocusShared {
 export type PauseFocusInput =
   | (PauseFocusShared & {
       readonly kind: "wide";
+      /** The buttons at the menu's foot, whose place the concede confirm takes. */
+      readonly footIds: readonly string[];
       /** The keyword/status cards actually shown (`PauseKeywordGrid.shown`'s own count), in grid order. */
       readonly keywordIds: readonly string[];
     })
@@ -415,14 +417,14 @@ export type PauseFocusInput =
 const GUIDE_RUN_IDS = ["guide-stop-tutorial", "guide-turn-guide-off"];
 
 const CONCEDE_CONFIRM_IDS = ["concede-confirm-yes", "concede-confirm-cancel"];
-/** The buttons at the foot of wide's menu, whose place the concede confirm takes. */
-const CONCEDE_FOOT: ReadonlySet<string> = new Set(["manual-adjust", "concede"]);
 
 export function pauseFocusOrder(input: PauseFocusInput): readonly string[] {
   const { menuIds, confirmingConcede } = input;
   if (input.kind === "wide") {
     return [
-      ...(confirmingConcede ? [...menuIds.filter((id) => !CONCEDE_FOOT.has(id)), ...CONCEDE_CONFIRM_IDS] : menuIds),
+      ...(confirmingConcede
+        ? [...menuIds.filter((id) => !input.footIds.includes(id)), ...CONCEDE_CONFIRM_IDS]
+        : menuIds),
       "search",
       ...(input.searchResultIds ??
         input.roomStops ?? [

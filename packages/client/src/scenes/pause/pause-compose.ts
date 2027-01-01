@@ -375,6 +375,7 @@ export function composePause(c: PauseContext): ComposedPause {
     : pauseFocusOrder({
         ...shared,
         kind: "wide",
+        footIds: model.menu.filter((item) => item.foot).map((item) => item.id),
         keywordIds: c.logExpanded || c.roomOpen ? [] : c.entries.map((entry) => entry.id),
         momentIds,
       });

@@ -159,6 +159,34 @@ export function tableRingTests(layout: Layout): void {
     expect(errors).toEqual([]);
   });
 
+  test("a doubled A on the attacker makes one attack", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await open(page, layout, "attackers");
+    await padTo(page, "basic:attack");
+    await padTap(page, PAD.a);
+    await waitFor(async () => (await selection(page)) === "choosingSource" || null, "the attackers");
+    await settle(page);
+    const [ally] = await gameFacts<string[]>(page, "(s) => s.game.players[0].playArea");
+    await padTo(page, `card:${ally}`);
+    // The clock is held, so the second A comes at once after the first. Rhino is the one enemy: the first attacks him.
+    await page.evaluate(() => {
+      const now = Date.now();
+      Date.now = () => now;
+    });
+    await padTap(page, PAD.a);
+    await padTap(page, PAD.a);
+    const used = () =>
+      gameFacts<number>(page, "(s) => Object.values(s.game.instances).filter((c) => c.exhausted).length");
+    const spent = `(s) => s.game.instances["${ally}"].exhausted`;
+    await waitFor(async () => (await gameFacts<boolean>(page, spent)) || null, "the attack");
+    await settle(page);
+    expect(await selection(page), "no second attack began").toBe("idle");
+    expect(await used()).toBe(1);
+    expect((await onBoard(page)).ring).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   test("a controller's ring is on a card to pay with, and B gives it back to the card played", async ({ page }) => {
     test.setTimeout(150_000);
     const errors = trackPageErrors(page);

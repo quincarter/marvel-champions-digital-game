@@ -74,14 +74,18 @@ export function firstPickTarget(
 /**
  * Where the ring stands as a question opens on the table for a controller, so it is never without one: on Confirm once
  * that can be pressed, which is what A means there, else on the first answer not picked yet, else the first stop.
+ * `answers` are the options that answer it: a stop that only reads a card (the asking card's) is passed over, even when
+ * the one answer there is starts picked.
  */
 export function openingFocus(
   route: readonly ChoiceFocusTarget[],
   selected: readonly string[],
   ready: boolean,
+  answers: readonly string[],
 ): ChoiceFocusTarget | null {
   const confirm = ready ? route.find((target) => target.kind === "confirm") : undefined;
-  return confirm ?? firstPickTarget(route, selected) ?? route[0] ?? null;
+  const own = route.filter((target) => target.kind === "option" && answers.includes(target.optionId));
+  return confirm ?? firstPickTarget(own, selected) ?? route[0] ?? null;
 }
 
 /**

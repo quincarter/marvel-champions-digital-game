@@ -1,0 +1,78 @@
+/**
+ * What the Board remembers of its focus ring around the questions the table itself asks (a payment, who attacks, an
+ * enemy): where the ring was before one, for its end to give back, and when the ring last moved with no press, so the
+ * second of two quick presses is not for the stop it has moved to. Where the ring goes instead is `questionStartFocus`.
+ */
+
+import type { InstanceId } from "@mc/engine";
+import { sameTarget, type FocusTarget } from "./focus.js";
+import { INLINE_ARM_MS } from "./villain-walkthrough.js";
+
+/** The ring's stop, and the hand card it was put on that lies in the fan until the player moves (`#handResting`). */
+export interface RingPlace {
+  readonly focus: FocusTarget | null;
+  readonly resting: InstanceId | null;
+}
+
+export class QuestionRing {
+  /** Where the ring was as the question came up; undefined while nothing is asked. */
+  #before: RingPlace | undefined = undefined;
+  #otherwise: FocusTarget | null = null;
+  #moved: { readonly target: FocusTarget; readonly at: number } | null = null;
+  #returned = false;
+
+  /** A new board or a new turn: nothing is owed a ring. */
+  reset(): void {
+    this.#before = undefined;
+    this.#otherwise = null;
+    this.#moved = null;
+    this.#returned = false;
+  }
+
+  /** Before each draw, with the ring where it is. The place to give it back to once nothing is asked, else null. */
+  follow(asking: boolean, at: RingPlace, now: number): RingPlace | null {
+    const before = this.#before;
+    if (asking) {
+      this.#before ??= at;
+      return null;
+    }
+    this.#before = undefined;
+    if (!before?.focus) return null;
+    if (!sameTarget(before.focus, at.focus)) {
+      this.#otherwise = at.focus;
+      this.#returned = true;
+      this.moved(before.focus, now);
+    }
+    return before;
+  }
+
+  /** Where the ring stays when the stop it was given back to has gone: on the enemy, once Attack is used. Read once. */
+  takeOtherwise(): FocusTarget | null {
+    const otherwise = this.#otherwise;
+    this.#otherwise = null;
+    return otherwise;
+  }
+
+  /** Whether this draw gave the ring back to another stop, which may be scrolled out of view. Read once. */
+  takeReturned(): boolean {
+    const returned = this.#returned;
+    this.#returned = false;
+    return returned;
+  }
+
+  /** The ring went to `target` with no press. */
+  moved(target: FocusTarget, now: number): void {
+    this.#moved = { target, at: now };
+  }
+
+  /** The player moved it. */
+  stepped(): void {
+    this.#moved = null;
+  }
+
+  /** True for a press too soon after the ring moved to `focus` by itself: it was meant for what was there before. */
+  swallows(focus: FocusTarget, now: number): boolean {
+    const moved = this.#moved;
+    return moved !== null && sameTarget(focus, moved.target) && now - moved.at < INLINE_ARM_MS;
+  }
+}
