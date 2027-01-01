@@ -28,6 +28,7 @@ import { issueStoryFor, storyFor } from "../../../campaign/story.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
+import { refreshUnlocks } from "../../../progression/progression.js";
 import { appSession, campaignService } from "../../../session.js";
 import {
   advanceAftermathGroup,
@@ -349,6 +350,8 @@ export class AftermathFlow {
     const state = this.state;
     state.record = record;
     this.#pending = null;
+    // The issue counts as won only from here, so an extra it opens is announced now, not after the next game.
+    void refreshUnlocks().catch(() => false);
     const nodeId = state.nodeId;
     const pages = storyFor(record.campaignId as string)?.pages;
     const story = nodeId ? issueStoryFor(record.campaignId as string, nodeId) : null;

@@ -2,15 +2,19 @@ import { afterEach, expect, it, vi } from "vitest";
 import crisis from "../../../../content-packs/sample-scenario/campaigns/sample-scenario-crisis.json";
 import type { PackRuntime } from "../packs/pack-runtime.js";
 import { Extras, NO_EXTRAS_PROGRESS, unlockHint } from "./extras.js";
+import { openExtrasOf } from "../view/extras-news.js";
 import { packArtEntriesOf } from "./pack-extras.js";
 
-const h = vi.hoisted(() => ({ lang: "en", read: true }));
+const h = vi.hoisted(() => ({ lang: "en", read: true, asked: 0 }));
 vi.mock("../art/pack-art.js", async (original) => ({
   ...(await original<object>()),
-  packFileArt: (pack: string, file: string) => (h.read ? { key: file, url: `${pack}:${file}` } : null),
+  packFileArt: (pack: string, file: string) => {
+    h.asked++;
+    return h.read ? { key: file, url: `${pack}:${file}` } : null;
+  },
 }));
 vi.mock("../art/art-source.js", async (original) => ({ ...(await original<object>()), artLanguageNow: () => h.lang }));
-afterEach(() => Object.assign(h, { lang: "en", read: true }));
+afterEach(() => Object.assign(h, { lang: "en", read: true, asked: 0 }));
 
 const extras = [
   {
@@ -51,7 +55,15 @@ it("shows the picture with its credit, in the player's language", () => {
   expect(packArtEntriesOf([pack]).map((entry) => entry.title)).toEqual(["El reloj", "The End"]);
 });
 
-it("is listed before its picture has been read", () => {
+it("is listed before its picture has been read, and the check for new extras reads none", () => {
   h.read = false;
-  expect(packArtEntriesOf([pack])[0]).toMatchObject({ thumb: null, content: { slides: [] } });
+  const entries = packArtEntriesOf([pack]);
+  const everything = new Extras(NO_EXTRAS_PROGRESS, { everything: true });
+  expect([...openExtrasOf(everything, entries).values()].map((item) => item.title)).toEqual(["The Clock", "The End"]);
+  expect(h.asked).toBe(0);
+  const content = entries[0]!.content;
+  const slide = content.kind === "gallery" ? content.slides[0]! : undefined;
+  expect(slide?.picture).toBeNull();
+  h.read = true;
+  expect(slide?.picture?.url).toBe("sample-scenario:art/a.webp");
 });

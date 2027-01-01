@@ -37,7 +37,7 @@ import {
 import { appSession } from "../session.js";
 import { earnedAchievementIds, extras } from "../progression/progression.js";
 import type { Extras } from "../progression/extras.js";
-import { extrasNewsHeadline, newExtrasOf, openExtrasOf, packEntryIds } from "../view/extras-news.js";
+import { ExtrasWatch, extrasNewsHeadline } from "../view/extras-news.js";
 import type { AchievementToastScene } from "./achievement-toast.js";
 import { setChromeButton } from "../ui/chrome-state.js";
 import { setToasts } from "../ui/toast-state.js";
@@ -115,12 +115,8 @@ export class MusicButtonScene extends Phaser.Scene {
    * overlay to the top), with the music player above the screens and under this, so the note stays tappable over its
    * own player.
    */
-  /** Every Extras entry and picture this scene has seen open, for "New song earned". */
-  readonly #known = new Set<string>();
-  /** Every pack entry this scene has seen listed, so a pack that loads with pictures already earned says nothing. */
-  readonly #listed = new Set<string>();
-  #primed = false;
-  #everything = false;
+  /** What is newly open in Extras, for "New song earned". */
+  readonly #watch = new ExtrasWatch();
   #lastExtrasCheck = 0;
 
   override update(time: number): void {
@@ -195,20 +191,13 @@ export class MusicButtonScene extends Phaser.Scene {
   }
 
   /**
-   * "New song earned" (#191): anything `current` has open in Extras that this scene had not seen yet gets a tink and
-   * a notice, drawn by the achievement popup (several stack as "N extras in the vault"). Read every second from stored progress, and handed Game over's own reckoning (`scenes/game-over.ts`) so
-   * the notice comes with the result rather than whenever storage catches up. The first look only learns what is
-   * already open, and so does turning on Settings ▸ Unlocks' "Unlock everything" (hundreds of notices in one).
+   * "New song earned" (#191): anything `current` has newly open in Extras (`ExtrasWatch`) gets a tink and a notice, drawn
+   * by the achievement popup (several stack as "N extras in the vault"). Read every second from stored progress, and
+   * handed Game over's own reckoning (`scenes/game-over.ts`) so the notice comes with the result rather than whenever
+   * storage catches up.
    */
   extrasOpened(current: Pick<Extras, "isOpen" | "openSlides" | "everything">): void {
-    const open = openExtrasOf(current);
-    const quiet = !this.#primed || (current.everything && !this.#everything);
-    const arrived = new Set([...packEntryIds()].filter((id) => !this.#listed.has(id)));
-    const fresh = quiet ? [] : newExtrasOf(this.#known, open, arrived);
-    for (const id of arrived) this.#listed.add(id);
-    for (const id of open.keys()) this.#known.add(id);
-    this.#primed = true;
-    this.#everything = current.everything;
+    const fresh = this.#watch.look(current);
     // Shown in the achievement popup (`scenes/achievement-toast.ts`), after any achievements, on its own beat.
     if (fresh.length === 0) return;
     const toast = this.scene.get(SCENES.achievementToast) as AchievementToastScene | null;

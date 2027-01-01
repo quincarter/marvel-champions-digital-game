@@ -122,7 +122,7 @@ export function checkPackCampaigns(input: CampaignCheckInput): void {
       else if (typeof cover === "string" && !input.listedFiles.has(cover))
         add(at, `art.cover "${cover}" is not a listed file`);
       if (isObj(entry.art) && entry.art.extras !== undefined)
-        checkExtras(at, entry.art.extras, readable.graph.nodes.length, add, input.listedFiles);
+        checkExtras(at, entry.art.extras, readable.graph.nodes.length, add, input.listedFiles, input.fileBytes);
     }
   }
 }
@@ -429,6 +429,7 @@ function checkExtras(
   issueCount: number,
   add: (path: string, message: string) => void,
   listedFiles: ReadonlySet<string>,
+  fileBytes?: (path: string) => Uint8Array | undefined,
 ): void {
   if (!Array.isArray(extras) || extras.length === 0) {
     add(at, "art.extras must be a non-empty list of { file, title, at }");
@@ -443,6 +444,10 @@ function checkExtras(
     }
     if (!listedFiles.has(extra.file)) add(at, `${where} file "${extra.file}" is not a listed file`);
     else if (!PAGE_PICTURE.test(extra.file)) add(at, `${where} file "${extra.file}" must be a .webp picture`);
+    else {
+      const bytes = fileBytes?.(extra.file);
+      if (bytes && !webpSize(bytes)) add(at, `${where} file "${extra.file}" is not a WebP picture`);
+    }
     if (seen.has(extra.file)) add(at, `${where} file "${extra.file}" is listed twice`);
     seen.add(extra.file);
     if (!text(extra.title)) add(at, `${where}.title must be text`);

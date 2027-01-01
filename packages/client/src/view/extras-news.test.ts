@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { ExtrasContent, ExtrasEntry, ExtrasSlide, ExtrasTab, ExtrasUnlock } from "../progression/extras.js";
-import { extrasNewsHeadline, newExtrasOf, openExtrasOf, packEntryIds, type ExtrasNewsItem } from "./extras-news.js";
+import { ExtrasWatch, extrasNewsHeadline, newExtrasOf, openExtrasOf, type ExtrasNewsItem } from "./extras-news.js";
 
 const entry = (id: string, tab: ExtrasTab, title: string, content?: ExtrasContent): ExtrasEntry => ({
   id,
@@ -42,16 +42,42 @@ describe("a promo card", () => {
   });
 });
 
-describe("a mod campaign's picture", () => {
+describe("the watch", () => {
   const unlock: ExtrasUnlock = { kind: "packCampaignWon", campaignId: "my-pack-crisis", campaign: "Crisis" };
-  const art = [{ ...entry("pack-art:one", "art", "One"), unlock }, ...entries];
-  const open = openExtrasOf({ isOpen: () => true, openSlides: () => [] }, [art[0]!]);
+  const fromPack = (id: string, title: string) => ({ ...entry(id, "art", title), unlock });
+  const look = (watch: ExtrasWatch, played: string[], list: readonly ExtrasEntry[], won = false, everything = false) =>
+    watch
+      .look(
+        {
+          everything,
+          isOpen: (one) => everything || (one.kind === "packCampaignWon" ? won : progress(played).isOpen(one)),
+          openSlides: () => [],
+        },
+        list,
+      )
+      .map((item) => item.title);
 
-  test("is no news when its pack loads with it already earned, and is once it is won", () => {
-    const listed = packEntryIds(art);
-    expect([...listed]).toEqual(["pack-art:one"]);
-    expect(newExtrasOf(new Set(), open, listed)).toEqual([]);
-    expect(newExtrasOf(new Set(), open).map((item) => item.title)).toEqual(["One"]);
+  test("says nothing of what is open at the first look or by Unlock everything", () => {
+    const watch = new ExtrasWatch();
+    expect(look(watch, ["music:A"], entries)).toEqual([]);
+    expect(look(watch, ["music:A", "villain:rhino"], entries)).toEqual(["Rhino"]);
+    expect(look(new ExtrasWatch(), [], entries)).toEqual([]);
+    const other = new ExtrasWatch();
+    look(other, [], entries);
+    expect(look(other, [], entries, false, true)).toEqual([]);
+  });
+
+  test("says nothing of a mod campaign's picture earned before its pack loaded, and announces one won since", () => {
+    const withPack = [...entries, fromPack("pack-art:crisis:art/issue-#1.webp", "Issue One")];
+    const before = new ExtrasWatch();
+    look(before, [], entries);
+    expect(look(before, [], withPack, true)).toEqual([]);
+    expect(look(before, [], withPack, true)).toEqual([]);
+    const since = new ExtrasWatch();
+    look(since, [], entries);
+    look(since, [], withPack);
+    expect(look(since, [], withPack, true)).toEqual(["Issue One"]);
+    expect(look(since, [], withPack, true)).toEqual([]);
   });
 });
 

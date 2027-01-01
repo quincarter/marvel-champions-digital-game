@@ -24,13 +24,12 @@
  * - **Promo cards:** a hero's opens with wins as that hero, a villain's with wins against it, an event's with wins with
  *   it in a deck (`art/promo-art.ts`). Open, one can be used in place of the normal card (`Settings.promoArt`).
  * - **Artwork:** the title wallpapers and the loose pictures in `art/extras/` are always open; the generic victory and defeat scenes open with a first win
- *   and a first loss, and a campaign box's cover with its first run.
+ *   and a first loss, and a campaign box's cover with its first run. The pictures a mod campaign lists (`pack-extras.ts`)
+ *   open by winning its issues or the whole of it.
  *
  * **Progress is derived, never stored twice**, the same as `unlocks.ts`: `extrasProgressOf` reads the rows the
  * results history and the Saga shelf already read (`mc-saves`, `mc-campaigns`). "Unlock everything" in Settings ▸
  * Unlocks opens every extra too, since it is the way out of progression altogether.
- *
- * - **A mod campaign's pictures:** the ones its pack lists (`pack-extras.ts`), by winning its issues or the campaign.
  *
  * Pure: no storage, no Phaser. The picture and track catalogs are the build-time globs every other screen reads.
  */
@@ -76,7 +75,7 @@ export interface ExtrasProgress {
   readonly reachedIssues: readonly string[];
   readonly startedCampaignIds: readonly string[];
   readonly wonCampaignIds: readonly string[];
-  /** `<campaignId>/<nodeId>` of every issue won, and every campaign won, in a pack's campaign: for its own pictures only. */
+  /** `<campaignId>/<nodeId>` of every issue won in a pack's campaign, and every one won: for its own pictures only. */
   readonly packIssuesWon: readonly string[];
   readonly packCampaignsWon: readonly string[];
   /** Ids of the achievements earned (`achievements.ts`), for an extra gated on one. */
@@ -342,7 +341,8 @@ export const EXTRAS_TABS: readonly { readonly id: ExtrasTab; readonly label: str
 
 /** One picture of a gallery, opened on its own: a villain's defeat scene opens on a win, not on the first game. */
 export interface ExtrasSlide {
-  readonly picture: Picture;
+  /** Null while a pack's picture is still being read. */
+  readonly picture: Picture | null;
   readonly caption: string;
   readonly unlock: ExtrasUnlock;
 }
@@ -1177,8 +1177,9 @@ function currentMusicEntries(): readonly ExtrasEntry[] {
 const OWN_ART = artEntriesOf();
 
 /**
- * Every extra, by tab. Built once from the build-time globs, except a mod campaign's art and the music: the installed app downloads it after
- * install (`setInstalledMusic`), so that tab reads the catalog in use each time a screen builds its tiles.
+ * Every extra, by tab. Built once from the build-time globs, except two that are read on each use: the artwork, since a
+ * mod campaign's pictures come and go with its pack, and the music, which the installed app downloads after install
+ * (`setInstalledMusic`).
  */
 export const EXTRAS_ENTRIES: Readonly<Record<ExtrasTab, readonly ExtrasEntry[]>> = {
   stories: storyEntriesOf(),
@@ -1186,7 +1187,6 @@ export const EXTRAS_ENTRIES: Readonly<Record<ExtrasTab, readonly ExtrasEntry[]>>
   books: bookEntriesOf(),
   heroes: heroEntriesOf(),
   villains: villainEntriesOf(),
-  // The game's own, and the loaded packs': a pack can come and go.
   get art(): readonly ExtrasEntry[] {
     return [...OWN_ART, ...packArtEntriesOf()];
   },

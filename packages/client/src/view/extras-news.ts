@@ -2,7 +2,7 @@
  * What just opened in Extras, for the "New song earned" notice (#191): every open entry and every open picture inside
  * an open gallery, by a stable id, so the notice can tell what is new since it last looked.
  *
- * Pure: `scenes/music-button.ts` keeps the ids it has seen and draws the notice.
+ * No Phaser: `scenes/music-button.ts` looks every second (`ExtrasWatch`) and draws the notice.
  */
 import { artLanguageNow } from "../art/art-source.js";
 import type { CardLanguage } from "../art/card-language.js";
@@ -34,25 +34,42 @@ export function openExtrasOf(
   return open;
 }
 
-/** The id of every pack entry listed now, open or locked (`progression/pack-extras.ts`). */
-export function packEntryIds(entries: readonly ExtrasEntry[] = EXTRAS_ENTRIES.art): Set<string> {
-  return new Set(
-    entries.flatMap(({ id, unlock }) =>
-      unlock.kind === "packIssueWon" || unlock.kind === "packCampaignWon" ? [id] : [],
-    ),
-  );
+/** What is open now that `known` hadn't seen, in Extras' own order. */
+export function newExtrasOf(known: ReadonlySet<string>, open: ReadonlyMap<string, ExtrasNewsItem>): ExtrasNewsItem[] {
+  return [...open.values()].filter((item) => !known.has(item.id));
 }
 
+/** Whether an entry came with a pack (`progression/pack-extras.ts`). Such an entry has one picture, so one item. */
+const ofPack = ({ unlock }: ExtrasEntry): boolean =>
+  unlock.kind === "packIssueWon" || unlock.kind === "packCampaignWon";
+
 /**
- * What is open now that `known` hadn't seen, in Extras' own order. An entry in `arrived` is left out: its pack has only
- * just loaded (the packs load after the first look), so it was earned some other day.
+ * What each look at Extras finds newly open. Three things are learned without a word: whatever is open at the first look,
+ * everything "Unlock everything" opens, and a picture already earned when its pack loads (packs load after the first look).
  */
-export function newExtrasOf(
-  known: ReadonlySet<string>,
-  open: ReadonlyMap<string, ExtrasNewsItem>,
-  arrived: ReadonlySet<string> = new Set(),
-): ExtrasNewsItem[] {
-  return [...open.values()].filter((item) => !known.has(item.id) && !arrived.has(item.id.split("#")[0]!));
+export class ExtrasWatch {
+  readonly #known = new Set<string>();
+  /** Every pack entry seen listed, open or locked. */
+  readonly #listed = new Set<string>();
+  #primed = false;
+  #everything = false;
+
+  look(
+    extras: Pick<Extras, "isOpen" | "openSlides" | "everything">,
+    entries: readonly ExtrasEntry[] = Object.values(EXTRAS_ENTRIES).flat(),
+  ): ExtrasNewsItem[] {
+    const open = openExtrasOf(extras, entries);
+    for (const { id } of entries.filter(ofPack)) {
+      if (!this.#listed.has(id) && open.has(id)) this.#known.add(id);
+      this.#listed.add(id);
+    }
+    const quiet = !this.#primed || (extras.everything && !this.#everything);
+    const fresh = quiet ? [] : newExtrasOf(this.#known, open);
+    for (const id of open.keys()) this.#known.add(id);
+    this.#primed = true;
+    this.#everything = extras.everything;
+    return fresh;
+  }
 }
 
 /**
