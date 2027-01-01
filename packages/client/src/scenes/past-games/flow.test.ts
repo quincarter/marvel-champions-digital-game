@@ -292,6 +292,26 @@ describe("PastGamesFlow: games moved to a deck (#1827)", () => {
     moved.any = false;
   });
 
+  it.each([
+    ["both wait for names", true],
+    ["the newer one waits for none", false],
+  ])("shows the newest list of two still arriving, when %s", async (_, waits) => {
+    Object.assign(moved, { any: true, reads: [] });
+    const s = setup();
+    const older = [{ id: "older" }] as never;
+    const newer = [{ id: "newer" }] as never;
+    s.flow.loaded(older);
+    moved.any = waits;
+    s.flow.loaded(newer);
+    // The newer names answer first, the older ones last.
+    moved.reads[1]?.(undefined);
+    await settle();
+    moved.reads[0]!(undefined);
+    await settle();
+    expect(s.st.saves).toBe(newer);
+    moved.any = false;
+  });
+
   it("reads the names again when asked, and an older read answering late writes nothing", async () => {
     Object.assign(moved, { any: false, reads: [] });
     const s = setup();

@@ -9,6 +9,15 @@ export const McStatsAssignStyles = [
     :host {
       display: contents;
     }
+    /* The theme toggle floats at the top centre: a full-height dialog starts below it (as the histogram's does). */
+    mc-dialog {
+      padding-top: 26px;
+    }
+    @container mc-screen (min-width: 600px) {
+      mc-dialog {
+        padding-top: 42px;
+      }
+    }
     .content {
       display: flex;
       flex-direction: column;

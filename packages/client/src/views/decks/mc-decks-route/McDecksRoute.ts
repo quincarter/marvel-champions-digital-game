@@ -30,6 +30,7 @@ import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { appSession, deckStorage } from "../../../session.js";
 import { onSyncApplied } from "../../../sync/sync-events.js";
+import { latestOnly } from "../../../view/latest-only.js";
 import { DecksStore } from "../../../shared/stores/decks.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
 import { CardPoolSearch } from "../../../view/card-pool-search.js";
@@ -254,17 +255,47 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
       const assigned = resolveDeckAssignments(readDeckAssignments(), isLive);
       st.history = resultsHistoryOf(saves, (id) => precons.has(id), assigned);
     };
-    const readInsights = (listed: readonly SaveMeta[]): void =>
+    // Each read is numbered: one asked for again makes an older one still running stale.
+    const folds = latestOnly();
+    const deckReads = latestOnly();
+    const saveReads = latestOnly();
+    const readInsights = (listed: readonly SaveMeta[]): void => {
+      const isLatest = folds.next();
       visit.then(
         loadDeckInsights(listed),
         (insights) => {
-          if (!alive()) return;
+          if (!alive() || !isLatest()) return;
           st.insights = insights;
           queueRebuild();
         },
         () => undefined,
       );
-    // A pack loaded or removed, or a sync, can change which deck moved games count in (#1827).
+    };
+    const readDecks = (): void => {
+      const isLatest = deckReads.next();
+      visit.then(deckStorage().list(), (decks) => {
+        if (!alive() || !isLatest()) return;
+        st.savedDecks = decks;
+        // The saves may have been read first: games moved to a deck are counted once the decks are known (#1827).
+        foldHistory();
+        queueRebuild();
+      });
+    };
+    const readSaves = (): void => {
+      const isLatest = saveReads.next();
+      visit.then(
+        appSession().store.listSaves(),
+        (listed) => {
+          if (!alive() || !isLatest()) return;
+          saves = listed;
+          foldHistory();
+          queueRebuild();
+          readInsights(listed);
+        },
+        () => undefined,
+      );
+    };
+    // A pack loaded or removed can change which deck moved games count in (#1827).
     const recount = (): void => {
       if (!alive()) return;
       foldHistory();
@@ -272,7 +303,14 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
       rebuild();
     };
     visit.add(onLoadedPacksChange(recount));
-    visit.add(onSyncApplied(recount));
+    // A sync brings in games and decks too: both are read again before they are counted.
+    visit.add(
+      onSyncApplied(() => {
+        if (!alive()) return;
+        readDecks();
+        readSaves();
+      }),
+    );
     visit.add(onArtChange(() => alive() && rebuild()));
     visit.add(onLanguageChange(() => alive() && rebuild()));
     visit.listen(window, PAGE_LIVE_EVENT, () => this.requestUpdate());
@@ -284,28 +322,12 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
       host.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "hero" } } });
     });
     rebuild();
-    visit.then(deckStorage().list(), (decks) => {
-      if (!alive()) return;
-      st.savedDecks = decks;
-      // The saves may have been read first: games moved to a deck are counted once the decks are known (#1827).
-      foldHistory();
-      queueRebuild();
-    });
+    readDecks();
     // A community deck is offered only when its hero and cards are open; the wins that decide that load here.
     visit.then(refreshUnlocks(), (changed) => {
       if (changed && alive()) queueRebuild();
     });
-    visit.then(
-      appSession().store.listSaves(),
-      (listed) => {
-        if (!alive()) return;
-        saves = listed;
-        foldHistory();
-        queueRebuild();
-        readInsights(listed);
-      },
-      () => undefined,
-    );
+    readSaves();
     // The screen shows at once on the void's fade (a Phaser screen fades in the same way).
     this.ready = true;
     this.#fade?.in();

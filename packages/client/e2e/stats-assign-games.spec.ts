@@ -87,6 +87,9 @@ test("games with no deck are moved to one, stay moved after a reload, and can be
 
   await press(page, ASSIGN);
   if (phone) {
+    // The choices fill the height, and start below the dark mode button at the top centre (a 20px tab here).
+    await waitStop(page, "assign-to:custom:e2e-assign-deck-06");
+    expect((await page.locator("mc-stats-assign mc-dialog .box").boundingBox())!.y).toBeGreaterThanOrEqual(20);
     // A swipe that scrolls the choices and lifts over one of them picks nothing.
     const scrolled = () =>
       page.locator("mc-stats-assign").evaluate((el) => (el as unknown as { scroller: HTMLElement }).scroller.scrollTop);

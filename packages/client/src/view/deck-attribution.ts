@@ -46,6 +46,9 @@ export function rawDeckKeyOfSeat(meta: SaveMeta, index: number, isPrecon: (id: s
   const starter = seat?.starterDeckId ?? (player && "starterDeckId" in player ? player.starterDeckId : undefined);
   if (starter) return `starter:${starter}`;
   const deckId = seat?.deckId ?? (player && "deckId" in player ? player.deckId : undefined);
-  if (deckId) return isPrecon(deckId) ? `starter:${deckId}` : `custom:${deckId}`;
+  // A pack's precon is still one once the pack is removed: the game carries the packs it was played with.
+  const precon = (id: string): boolean =>
+    isPrecon(id) || (meta.config.packs ?? []).some((pack) => pack.decks?.some((deck) => (deck.id as string) === id));
+  if (deckId) return precon(deckId) ? `starter:${deckId}` : `custom:${deckId}`;
   return looseKeyOfSeat(meta, index);
 }

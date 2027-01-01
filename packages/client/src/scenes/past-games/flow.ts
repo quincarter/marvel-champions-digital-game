@@ -11,6 +11,7 @@
  * rather than say or draw anything for a screen that has gone.
  */
 import { assignedDeckNamesNow, hasAssignedDecks } from "../../view/assigned-decks-now.js";
+import { latestOnly } from "../../view/latest-only.js";
 import type { PastGamesEventDetail } from "../../components/past-games/shared/past-games-events.types.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { PictureLeases } from "../../dom/picture-leases.js";
@@ -81,6 +82,8 @@ export class PastGamesFlow {
   #assignedDeck: AssignedDeckNames | undefined;
   /** The latest read of the moved games' deck names: an older one that answers late writes nothing. */
   #namesRead: Promise<void> = Promise.resolve();
+  /** The lists of saves: one still waiting for the names never replaces a newer one. */
+  readonly #lists = latestOnly();
   readonly #actions: PastGamesActions;
 
   constructor(deps: PastGamesFlowDeps) {
@@ -156,12 +159,13 @@ export class PastGamesFlow {
   /** The saves are read: draw them, and bring a linked game to the middle of the list once its row is drawn. */
   loaded(saves: readonly SaveMeta[]): void {
     if (this.#st.leaving) return;
+    const isLatest = this.#lists.next();
     // Games moved to a deck are listed under its name from the first draw: a search for that deck, kept from the last
     // visit, would otherwise find nothing and forget the picked game.
     if (!hasAssignedDecks()) return this.#show(saves);
     const visit = this.#epoch;
     void this.#readAssigned().then(() => {
-      if (this.#current(visit)) this.#show(saves);
+      if (this.#current(visit) && isLatest()) this.#show(saves);
     });
   }
 
@@ -340,7 +344,10 @@ export class PastGamesFlow {
       // A partial failure may have deleted some games: read the list again so the counts are not stale.
       const left = await this.#deps.saves.list().catch(() => null);
       if (!this.#current(visit)) return;
-      if (left) st.saves = left;
+      if (left) {
+        this.#lists.next();
+        st.saves = left;
+      }
       removal.busy = false;
       removal.error = t("pastGames.remove.failed", { reason: cause instanceof Error ? cause.message : String(cause) });
       this.#deps.store.changed();
@@ -348,6 +355,7 @@ export class PastGamesFlow {
     }
     if (!this.#current(visit)) return;
     st.removal = null;
+    this.#lists.next();
     st.saves = saves;
     this.#deps.store.changed();
     this.#say(tPlural("pastGames.removed", deleted));

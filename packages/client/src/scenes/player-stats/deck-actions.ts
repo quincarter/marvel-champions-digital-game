@@ -1,7 +1,7 @@
 /**
  * The buttons of the Decks tab's rows and the "These games belong to a deck" question (#1827): what each row offers, from
  * the folded stats and the decks there are. A row is loose when no deck answers for its key (`loose:<hero>:<aspects>`, or
- * a deleted deck's `custom:<id>`): its games can be moved to a saved deck of the same hero, and its Showcase is built
+ * a deleted deck's `custom:<id>`, a removed precon's `starter:<id>`): its games can be moved to a saved deck of the same hero, and its Showcase is built
  * from the newest game's card list, labelled with that game's day. A precon of the hero can take them too.
  */
 import type { CardId, Deck, DeckId } from "@mc/content";
@@ -23,9 +23,8 @@ import type { StatsDecks } from "./deck-showcase.js";
 export const dayOf = (at: number, lang: CardLanguage): string =>
   new Intl.DateTimeFormat(lang, { dateStyle: "medium" }).format(at);
 
-/** No deck answers for the row. Only sure once the saved decks are read: until then no row offers a loose row's buttons. */
-export const isLoose = (view: DeckView, decks: StatsDecks): boolean =>
-  decks.saved !== undefined && !view.id.startsWith("starter:") && !decks.has(view.id);
+/** No deck answers for the row (a removed pack's precon is no longer one). Only sure once the saved decks are read: until then no row offers a loose row's buttons. */
+export const isLoose = (view: DeckView, decks: StatsDecks): boolean => decks.saved !== undefined && !decks.has(view.id);
 
 const liveIn = (decks: StatsDecks): ((key: string) => boolean) =>
   liveDecksOf(
@@ -43,8 +42,8 @@ export function playedDeckOf(view: DeckView, isCard: (cardId: string) => boolean
   const counts = new Map<string, number>();
   for (const id of played.cards) counts.set(id, (counts.get(id) ?? 0) + 1);
   return {
-    // A deleted deck keeps its id, so "Show usage" finds its record under the same key.
-    id: (view.id.startsWith("custom:") ? view.id.slice("custom:".length) : view.id) as DeckId,
+    // A deleted deck, or a removed precon, keeps its id ("Show usage" is handed the row's key itself).
+    id: view.id.replace(/^(custom|starter):/, "") as DeckId,
     name: view.name,
     identityCardId: played.identityCardId as CardId,
     ...(played.identityPrinting !== undefined ? { identityPrinting: played.identityPrinting as CardId } : {}),

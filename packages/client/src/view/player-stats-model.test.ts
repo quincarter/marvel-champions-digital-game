@@ -1227,6 +1227,7 @@ describe("games moved to a deck (#1827)", () => {
     const mine = own();
     const aggression = {
       ...mine,
+      config: { ...mine.config, players: [{ ...mine.config.players[0]!, aspects: ["aggression"] }] as never },
       summary: summary({ seats: [seat({ deckId: "d1", deckName: "Mine", aspects: ["aggression"] })] }),
     };
     const [deck] = playerStatsOf([aggression, moved], NAMES, {}, "en", { [LOOSE]: "custom:d1" }).decks;
@@ -1275,5 +1276,45 @@ describe("games moved to a deck (#1827)", () => {
     const views = playerStatsOf([campaign(), newest, meta({ summary: summary() })], NAMES).decks;
     expect(views.find((d) => d.id === LOOSE)!.played).toMatchObject({ at: 999, cards: ["tac"] });
     expect(playerStatsOf([meta()], NAMES).decks[0]!.played).toBeNull();
+  });
+});
+
+describe("playerStatsOf: the Decks tab's aspects (#1827)", () => {
+  test("are the ones the seat chose, not every aspect in its cards", () => {
+    const cards = ["webs", "aunt"];
+    const [view] = playerStatsOf(
+      [
+        meta({
+          config: {
+            ...CONFIG,
+            players: [{ identityCardId: "spidey", aspects: ["justice"], deck: cards, deckId: "mine" }] as never,
+          },
+          summary: summary({ seats: [seat({ aspects: ["justice", "aggression"], deck: cards })] }),
+        }),
+      ],
+      NAMES,
+    ).decks;
+    expect(view!.id).toBe("custom:mine");
+    expect(view!.aspects).toEqual(["justice"]);
+    expect(view!.played!.aspects).toEqual(["justice"]);
+    expect(view!.detail).not.toContain("Aggression");
+  });
+
+  test("a pack's precon stays one with its pack removed, and keeps the list it was dealt", () => {
+    const [view] = playerStatsOf(
+      [
+        meta({
+          config: {
+            ...CONFIG,
+            players: [{ identityCardId: "spidey", deck: ["webs"], deckId: "mod-precon" }] as never,
+            packs: [{ decks: [{ id: "mod-precon" }], cards: [], abilities: {} }] as never,
+          },
+          summary: summary({ seats: [seat({ deck: ["webs"] })] }),
+        }),
+      ],
+      NAMES,
+    ).decks;
+    expect(view!.id).toBe("starter:mod-precon");
+    expect(view!.played!.cards).toEqual(["webs"]);
   });
 });

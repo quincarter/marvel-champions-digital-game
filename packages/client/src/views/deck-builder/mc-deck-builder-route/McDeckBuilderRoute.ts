@@ -15,6 +15,7 @@ import { PictureLeases } from "../../../dom/picture-leases.js";
 import { onArtChange, onLanguageChange } from "../../../language-change.js";
 import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
 import { onSyncApplied } from "../../../sync/sync-events.js";
+import { latestOnly } from "../../../view/latest-only.js";
 import { deckBuilderView, rememberDeckBuilderView } from "../../../platform/deck-builder-view.js";
 import { isStartAbandoned } from "../../../router/cancelled-starts.js";
 import { McRoutePage } from "../../../router/route-page.js";
@@ -365,18 +366,22 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       },
       compose,
     );
-    const readInsights = (): void =>
+    // A fold asked for again makes an older one still running stale.
+    const folds = latestOnly();
+    const readInsights = (): void => {
+      const isLatest = folds.next();
       visit.then(
         appSession()
           .store.listSaves()
           .then((saves) => loadDeckInsights(saves)),
         (insights) => {
-          if (!alive()) return;
+          if (!alive() || !isLatest()) return;
           state.insights = insights;
           if (host.showsGames()) compose();
         },
         () => undefined,
       );
+    };
     readInsights();
 
     this.#measure();

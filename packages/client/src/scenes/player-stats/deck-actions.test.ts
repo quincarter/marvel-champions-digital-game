@@ -34,6 +34,13 @@ describe("a deck row's buttons (#1827)", () => {
     expect(deckActionsOf(row(), decks, options)[0]!.label).toBe("Showcase (as played on Jan 1, 2027)");
   });
 
+  test("a removed pack's precon is loose too, and its Showcase files under its own id", () => {
+    const gone = row({ id: "starter:mod-precon" });
+    expect(stops(gone)).toEqual(["showcase:starter:mod-precon", "assign:starter:mod-precon"]);
+    expect(playedDeckOf(gone, () => true)!.id).toBe("mod-precon");
+    expect(stops(row({ id: "starter:mod-precon", played: null }))).toEqual(["assign:starter:mod-precon"]);
+  });
+
   test("no list, no Showcase; no saved deck of the hero, no move; a saved deck's row offers neither move", () => {
     expect(stops(row({ played: null }))).toEqual(["assign:loose:spidey:justice"]);
     expect(stops(row(), { ...options, isCard: () => false })).toEqual(["assign:loose:spidey:justice"]);
