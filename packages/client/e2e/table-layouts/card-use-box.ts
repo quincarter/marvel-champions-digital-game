@@ -13,6 +13,7 @@ import {
   trackPageErrors,
   waitFor,
   warnedInBox,
+  warningTakesAPress,
 } from "../helpers.js";
 import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
 import type { Layout } from "./asked-box.js";
@@ -27,8 +28,16 @@ const presser = async (page: Page, hand: Hand): Promise<(rect: Rect) => Promise<
   return (rect) => tap(centre(rect));
 };
 
+/** The prepared game's one copy of `code`: an upgrade on the hero is attached to the identity, not in the play area. */
 const inPlay = (page: Page, code: string) =>
-  gameFacts<string>(page, `(s) => s.game.players[0].playArea.find((i) => s.game.instances[i].cardId === "${code}")`);
+  waitFor(
+    () =>
+      gameFacts<string | undefined>(
+        page,
+        `(s) => Object.keys(s.game?.instances ?? {}).find((i) => s.game.instances[i].cardId === "${code}")`,
+      ),
+    `${code} in the game`,
+  );
 const exhausted = (page: Page, id: string) => gameFacts<boolean>(page, `(s) => s.game.instances["${id}"].exhausted`);
 
 const wordsAt = async (page: Page, words: string, scene: string): Promise<Rect | null> => {
@@ -166,8 +175,7 @@ export async function usesACardByKeyboard(page: Page, layout: Layout): Promise<v
   await words(page, "READ THE CARD");
   await page.keyboard.press("1");
   await waitFor(async () => (await warnedInBox(page)) || null, "the guard warning in the box");
-  // It takes no yes in its first moment.
-  await page.waitForTimeout(400);
+  await warningTakesAPress(page);
   await page.keyboard.press("p");
   await waitFor(() => exhausted(page, gauntlets), "the Gauntlets to be used");
 }

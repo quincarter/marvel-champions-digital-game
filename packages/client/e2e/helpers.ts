@@ -682,6 +682,9 @@ export const warnedInBox = (page: Page): Promise<boolean> =>
       "warned",
   );
 
+/** Waits until the warning in the yellow box takes its yes: in its first 300 ms it ignores one, as a second press would be. */
+export const warningTakesAPress = (page: Page): Promise<void> => page.waitForTimeout(400);
+
 /**
  * Presses End turn on the board until the game has reacted (the end-turn confirm, a decision sheet or the villain
  * phase is up), then answers the end-turn confirm if one came. Waits on those states, so a hint that does or does not
@@ -704,6 +707,7 @@ export async function pressEndTurn(page: Page): Promise<void> {
       "the end-turn confirm is answered",
     );
   } else if (await warnedInBox(page)) {
+    await warningTakesAPress(page);
     await pressUntil(
       page,
       () => clickFocus(page, "bar:0"),
