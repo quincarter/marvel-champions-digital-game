@@ -204,6 +204,7 @@ export const LOG_KINDS: Readonly<Record<GameEvent["type"], readonly LogKind[]>> 
   playerSatOut: ALL_ONLY,
   playerSideSchemeLimitDiscard: CARDS,
   playerThwartEnded: THREAT,
+  thwartRemovedNothing: THREAT,
   podEffectRequested: ALL_ONLY,
   preThenUnresolved: ALL_ONLY,
   putIntoPlayRefused: CARDS,

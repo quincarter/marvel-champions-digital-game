@@ -477,7 +477,7 @@ export interface ScenarioCuration {
   readonly usesIdentityEncounterSets?: boolean;
   /** With `usesIdentityEncounterSets: false`: the nemesis sets are set aside all the same (`Scenario.nemesisSetsSetAside`). */
   readonly nemesisSetsSetAside?: true;
-  /** Absent = 1 (one modular encounter set). The Wrecking Crew insert sets this 0. */
+  /** Absent = as many as it recommends (`modularSetCountOf`). The Wrecking Crew insert sets this 0. */
   readonly modularSetCount?: number;
   /** `Scenario.modularSetCountRange` (docs/phase7-wave10.md §1.4): "three or four modular sets", MC56 p. 4. */
   readonly modularSetCountRange?: { readonly min: number; readonly max: number };

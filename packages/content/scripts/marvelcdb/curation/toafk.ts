@@ -152,7 +152,7 @@ export const TOAFK_CURATION: PackCuration = {
         setAsideVillainCardCodes: ["11035", "11036", "11037", "11038", "11039"],
       },
       // Kang insert, "Modular Encounter Sets": Temporal is recommended; Master of Time or Anachronauts may
-      // replace it. Only one is used at a time (modularSetCount absent = 1).
+      // replace it. Only one is used at a time (modularSetCount absent = the one recommended).
       recommendedModularSetCodes: ["temporal"],
       standardSetCodes: ["standard"],
       expertSetCodes: ["expert"],

@@ -6,12 +6,12 @@ import {
   WAVE10_SCENARIOS,
   WAVE6_ENCOUNTER_SETS,
   type Scenario,
+  modularSetCountRangeOf,
 } from "@mc/content";
 import {
   checkModularPickCount,
   chooseModularSets,
   modularPickCountProblem,
-  modularPickCountRange,
   modularPickProblem,
   scenarioSideClause,
 } from "./modular-pool.js";
@@ -154,7 +154,7 @@ describe("the count of modular picks", () => {
   const ironMan = WAVE10_SCENARIOS.find((s) => s.id === "registration-iron-man")!;
 
   it("is a range at a scenario that has one: three or four at a Civil War leader", () => {
-    expect(modularPickCountRange(ironMan)).toEqual({ min: 3, max: 4 });
+    expect(modularSetCountRangeOf(ironMan)).toEqual({ min: 3, max: 4 });
     expect([2, 3, 4, 5].map((count) => modularPickCountProblem(ironMan, count))).toEqual([
       "Registration: Iron Man uses 3 to 4 modular sets, got 2",
       null,
@@ -169,7 +169,7 @@ describe("the count of modular picks", () => {
   });
 
   it("is one number everywhere else, in the old words", () => {
-    expect(modularPickCountRange(scenario("rhino"))).toEqual({ min: 1, max: 1 });
+    expect(modularSetCountRangeOf(scenario("rhino"))).toEqual({ min: 1, max: 1 });
     expect(() => checkModularPickCount(scenario("rhino"), ["bomb_scare", "under_attack"])).toThrow(
       "Rhino uses 1 modular set(s), got 2",
     );

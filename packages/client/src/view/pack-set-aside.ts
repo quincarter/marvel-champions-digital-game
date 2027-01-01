@@ -10,6 +10,7 @@
  * reads the recommendation, or draws seeded random sets when there is none.
  */
 import type { Scenario } from "@mc/content";
+import { modularSetCountOf } from "@mc/content";
 import { ALL_OPEN, modularCandidatesFor, type ModularScope } from "./modular-candidates.js";
 import { effectiveModularSetIds } from "./modular-sets.js";
 import { houseModularSetIdsOf } from "./house-modular-sets.js";
@@ -57,7 +58,7 @@ export function packSetAsideCandidates(
     ...((scenario.recommendedSetAsideModularSetIds ?? []) as readonly string[]),
     // A scenario that shuffles in no modular set gets the picker's short Core list there; the sets it sets aside are
     // still any modular set, so the candidates are read as if it took one.
-    ...modularCandidatesFor(scenario.modularSetCount === 0 ? { ...scenario, modularSetCount: 1 } : scenario, scope)
+    ...modularCandidatesFor(modularSetCountOf(scenario) === 0 ? { ...scenario, modularSetCount: 1 } : scenario, scope)
       .filter((candidate) => candidate.disabledReason === undefined)
       .map((candidate) => candidate.id),
   ];
