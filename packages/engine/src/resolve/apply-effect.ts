@@ -3709,9 +3709,39 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // Engine reading: p. 45 gives the occurrence a single interrupt window too; here each half keeps its own, so the
       // damage's interrupts open after the heal, when the amount that moves is known.
       if (!sentenceHoldsResponses(ctx, null)) {
-        pushSentence(ctx, frame, [effect]);
+        // An end its "when … is targeted" window changed is read from a slot bound in `context` only (`heldTargets`),
+        // which the new frame would not have: it gets the characters held, under slots of its own.
+        const held: Record<string, readonly InstanceId[]> = {};
+        const keep = (ref: TargetRef, end: string): TargetRef => {
+          if (heldRefKind(ref) === undefined) return ref;
+          const slot = `${MOVING_DAMAGE}.${end}`;
+          held[slot] = targets(ref);
+          return { kind: "slot", slot };
+        };
+        const move = {
+          ...effect,
+          moveDamageFrom: keep(effect.moveDamageFrom, "from"),
+          target: keep(effect.target, "to"),
+        };
+        pushSentence(ctx, { ...frame, bindings: { ...frame.bindings, ...held } }, [move]);
         return;
       }
+      // What the move reports, and clears: nothing of its own wait is left on the frame, and nothing an earlier move
+      // with the same `bind` reported.
+      const report = (moved: number): void =>
+        updateFrame(ctx, frame.frameId, (f) => {
+          if (f.kind !== "effects") return f;
+          const without = <T>(record: Readonly<Record<string, T>>, none: T): Record<string, T> =>
+            Object.fromEntries(
+              Object.entries(record)
+                .filter(([key]) => !key.startsWith(MOVING_DAMAGE))
+                .map(([key, kept]) => [key, effect.bind && key.startsWith(`${effect.bind}.dealt.`) ? none : kept]),
+            );
+          const moves = effect.bind
+            ? { [`${effect.bind}.made`]: moved > 0 ? 1 : 0, [`${effect.bind}.amount`]: moved }
+            : {};
+          return { ...f, bindings: without(f.bindings, []), vars: { ...without(f.vars, 0), ...moves } };
+        });
       const waiting = frame.bindings[MOVING_DAMAGE];
       if (waiting) {
         // Second half: the heal has resolved. What it healed is dealt, if the character is still there: no more than
@@ -3720,19 +3750,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         // (#49)", p. 58, for a tough status card).
         const most = frame.vars[`${MOVING_DAMAGE}.asked`] ?? 0;
         const moved = Math.min(frame.vars[`${MOVING_DAMAGE}.amount`] ?? 0, most);
-        updateFrame(ctx, frame.frameId, (f) => {
-          if (f.kind !== "effects") return f;
-          const { [MOVING_DAMAGE]: _to, ...bindings } = f.bindings;
-          const vars = Object.fromEntries(
-            Object.entries(f.vars).filter(([key]) => !key.startsWith(`${MOVING_DAMAGE}.`)),
-          );
-          return { ...f, bindings, vars };
-        });
-        if (effect.bind)
-          addFrameVars(ctx, frame.frameId, {
-            [`${effect.bind}.made`]: moved > 0 ? 1 : 0,
-            [`${effect.bind}.amount`]: moved,
-          });
+        report(moved);
         const inPlay = cardsInPlay(ctx.state);
         // RRG 1.8 "'Then'" (p. 44): a heal blocked or cancelled, or a destination gone, is a move not fully made.
         if (moved <= 0 || !waiting.some((id) => inPlay.includes(id))) {
@@ -3764,7 +3782,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       const blocked = !noMove && !canMoveDamageTo(ctx.state, ctx.deps, to, context);
       if (noMove || blocked) {
         if (blocked) emit(ctx, { type: "damagePrevented", targetInstanceId: to, amount, reason: "cannotTakeDamage" });
-        if (effect.bind) addFrameVars(ctx, frame.frameId, { [`${effect.bind}.made`]: 0 });
+        report(0);
         markPreThenUnresolved(ctx, frame.frameId, "moveNotCompleted", from);
         return;
       }

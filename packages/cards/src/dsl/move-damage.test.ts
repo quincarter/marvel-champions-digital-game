@@ -2,7 +2,7 @@
 
 import type { EffectSpec } from "@mc/engine";
 import { describe, expect, it } from "vitest";
-import { heroAction } from "./abilities.js";
+import { exhaustCardsCost, heroAction } from "./abilities.js";
 import { attack, chooseTarget, dealDamage, draw, ifThen, moveDamage } from "./effects.js";
 import { validateDefinition } from "./validate.js";
 import { chosen, each, query, self, theVillain, varAtLeast, varOf, yourIdentity } from "./values.js";
@@ -39,24 +39,43 @@ describe("moveDamage", () => {
     const chosenMove = moveDamage(yourIdentity, chosen("to"), { amount: 2 });
     expect(attackWith(chooseTarget("to", query("character")), chosenMove)).toEqual([problem]);
     expect(attackWith(dealDamage(1, theVillain), chooseTarget("to", query("ally")), chosenMove)).toEqual([]);
+    // "Exhaust an ally you control → deal 2 damage to the villain and move 1 damage from your hero to that ally."
+    const payingWith = (category: "ally" | "character") =>
+      validateDefinition(
+        heroAction(
+          { label: "attack", cost: exhaustCardsCost(query(category), { slot: "to" }) },
+          dealDamage(2, theVillain),
+          chosenMove,
+        ),
+      );
+    expect(payingWith("ally")).toEqual([]);
+    expect(payingWith("character")).toEqual([problem]);
     expect(attackWith(attack(2, theVillain, { moveDamageFrom: yourIdentity }))).toEqual([]);
   });
 
   it("refuses each(...) for either end of an attack that moves its damage", () => {
     const several = [
-      "attack: with moveDamageFrom, damage moves from one character to one enemy; choose each with chooseTarget, not each(...)",
+      "attack: with moveDamageFrom, damage moves from one character to one enemy; choose one of each with chooseTarget",
     ];
     const attackOn = (target: Parameters<typeof attack>[1], moveDamageFrom: Parameters<typeof attack>[1]) =>
       validateDefinition(heroAction({ label: "attack" }, attack(1, target, { moveDamageFrom })));
     expect(attackOn(each(query("enemy")), yourIdentity)).toEqual(several);
     expect(attackOn(theVillain, each(query("ally")))).toEqual(several);
+    const two = chooseTarget("two", query("ally"), { count: 2 });
+    const fromTwo = attack(1, theVillain, { moveDamageFrom: chosen("two") });
+    expect(validateDefinition(heroAction({ label: "attack" }, two, fromTwo))).toEqual(several);
   });
 
   it("refuses an end that names several characters: a move has one of each", () => {
-    const several = [
-      "moveDamage: damage moves from one character to one other; choose each with chooseTarget, not each(...)",
-    ];
+    const several = ["moveDamage: damage moves from one character to one other; choose one of each with chooseTarget"];
     expect(validateDefinition(heroAction(moveDamage(yourIdentity, each(query("enemy")))))).toEqual(several);
     expect(validateDefinition(heroAction(moveDamage(each(query("ally")), theVillain)))).toEqual(several);
+    const moving = moveDamage(chosen("from"), theVillain, { amount: 1 });
+    const choosing = (count: number) => chooseTarget("from", query("ally"), { count });
+    expect(validateDefinition(heroAction(choosing(2), moving))).toEqual(several);
+    expect(validateDefinition(heroAction(choosing(1), moving))).toEqual([]);
+    const paying = (max: number) => exhaustCardsCost(query("ally"), { slot: "from", max });
+    expect(validateDefinition(heroAction({ cost: paying(2) }, moving))).toEqual(several);
+    expect(validateDefinition(heroAction({ cost: paying(1) }, moving))).toEqual([]);
   });
 });

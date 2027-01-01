@@ -3366,7 +3366,11 @@ function applyPlayerAttack(
   const target = attack.targetInstanceId;
   // Its player was eliminated while it was underway: it ends, logged at its response step (`endEliminatedAttack`).
   const marked = findFrame(ctx.state, frameId);
-  if (marked?.kind === "event" && endedByElimination(marked)) return;
+  // An attack that moves its damage made no move if it ends early, so a later "then" is skipped ("'Then'", p. 44).
+  const notMoved = (): void => {
+    if (attack.movesDamage && marked?.kind === "event") reportNotMade(ctx, marked);
+  };
+  if (marked?.kind === "event" && endedByElimination(marked)) return notMoved();
   if (
     !cardsInPlay(ctx.state).includes(attack.attackerInstanceId) &&
     !attackOfEliminatedResolves(ctx.state, attack, frameId)
@@ -3381,9 +3385,7 @@ function applyPlayerAttack(
         reason: "attackerLeftPlay",
       });
     }
-    // An attack that moves its damage made no move if it ends here, so a later "then" is skipped ("'Then'", p. 44).
-    if (attack.movesDamage && marked?.kind === "event") reportNotMade(ctx, marked);
-    return;
+    return notMoved();
   }
   // The attack of an "(attack)" ability with no attack effect (owner ruling Q48, `attack-ability.ts`): it deals no
   // damage of its own and does not use the attacker's ATK. It waits for its ability, whose damage instructions are

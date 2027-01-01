@@ -20,6 +20,7 @@ import {
   type DamageCostPick,
   type EffectSpec,
   type EventPattern,
+  type TargetQuery,
   type ValueSpec,
 } from "@mc/engine";
 
@@ -1813,50 +1814,78 @@ function nestedLists(effect: EffectSpec): (readonly EffectSpec[])[] {
 
 const FRIENDLY_CHARACTERS: readonly string[] = ["identity", "hero", "alterEgo", "ally"];
 
+/** A choice of cards that fills a slot: a `chooseTarget` effect, or a pick made in paying the cost. */
+interface SlotChoice {
+  readonly slot: string;
+  readonly query: TargetQuery;
+  readonly count?: number | ValueSpec;
+  readonly min?: number;
+  readonly max?: number;
+}
+
+/** Every pick inside a cost that binds the cards it chose to a slot (`AbilityCost.exhaustCards`, `chooseTarget`, …). */
+function costChoices(cost: unknown): readonly SlotChoice[] {
+  if (Array.isArray(cost)) return cost.flatMap(costChoices);
+  if (cost === null || typeof cost !== "object") return [];
+  if ("slot" in cost && "query" in cost) return [cost as SlotChoice];
+  return Object.values(cost).flatMap(costChoices);
+}
+
+/** Whether the choice may bind more than one card. A cost's pick has a `min`, and no cap without a `max`. */
+const choosesSeveral = ({ count = 1, min, max }: SlotChoice): boolean => {
+  const chosen = typeof count === "object" && count.kind === "const" ? count.value : count;
+  return (min === undefined ? chosen : max) !== 1;
+};
+
 /**
  * A move needs two placements: damage cannot move to where it is (RRG 1.8 "Move", p. 30). It goes from one character to
- * one other, so an `each(...)` end, which names several, would silently move to or from the first. An "(attack)"
- * ability's damage to an enemy is its attack's (RRG 1.8 "Attack (Player Ability Type)", p. 10), so a move to one is
- * `attack.moveDamageFrom`, which a cancelled attack leaves unmade: `moveDamage` would heal its source all the same.
+ * one other, so an end that names several (`each(...)`, a choice of more than one) would silently move to or from the
+ * first. An "(attack)" ability's damage to an enemy is its attack's (RRG 1.8 "Attack (Player Ability Type)", p. 10), so
+ * a move to one is `attack.moveDamageFrom`, which a cancelled attack leaves unmade: `moveDamage` would heal its source
+ * all the same.
  */
 function checkDamageMoves(definition: AbilityDefinition, problems: string[]): void {
   const effects = allEffects(definition.effects);
-  const onlyFriendly = (ref: Extract<EffectSpec, { kind: "moveDamage" }>["target"]): boolean => {
+  /** The choices that fill a slot; null when something else fills it, or nothing this reads does. */
+  const choicesOf = (slot: string): readonly SlotChoice[] | null => {
+    const fills = effects.filter((effect) => "slot" in effect && effect.slot === slot);
+    const choices = fills.flatMap((effect) => (effect.kind === "chooseTarget" ? [effect] : []));
+    if (choices.length < fills.length) return null;
+    const all = [...choices, ...costChoices(definition.cost).filter((choice) => choice.slot === slot)];
+    return all.length > 0 ? all : null;
+  };
+  const onlyFriendly = (ref: MoveEnd): boolean => {
     if (ref.kind === "self" || ref.kind === "identityOf") return true;
-    if (ref.kind !== "slot") return false;
-    const choices = effects.filter((effect) => "slot" in effect && effect.slot === ref.slot);
+    const choices = ref.kind === "slot" ? choicesOf(ref.slot) : null;
     return (
-      choices.length > 0 &&
-      choices.every(
-        (choice) =>
-          choice.kind === "chooseTarget" &&
-          choice.query.categories !== undefined &&
-          choice.query.categories.length > 0 &&
-          choice.query.categories.every((category) => FRIENDLY_CHARACTERS.includes(category)),
-      )
+      choices?.every(
+        ({ query: { categories = [] } }) =>
+          categories.length > 0 && categories.every((category) => FRIENDLY_CHARACTERS.includes(category)),
+      ) ?? false
     );
   };
+  const several = (ref: MoveEnd): boolean =>
+    ref.kind === "each" || (ref.kind === "slot" && (choicesOf(ref.slot)?.some(choosesSeveral) ?? false));
   for (const effect of effects) {
-    if (effect.kind === "attack" && effect.moveDamageFrom !== undefined) {
-      if (effect.moveDamageFrom.kind === "each" || effect.target.kind === "each")
-        problems.push(
-          "attack: with moveDamageFrom, damage moves from one character to one enemy; choose each with chooseTarget, not each(...)",
-        );
-      continue;
-    }
-    if (effect.kind !== "moveDamage") continue;
-    if (definition.label?.includes("attack") && !onlyFriendly(effect.target))
+    if (effect.kind !== "moveDamage" && (effect.kind !== "attack" || effect.moveDamageFrom === undefined)) continue;
+    const [from, to] = [effect.moveDamageFrom!, effect.target];
+    if (several(from) || several(to))
+      problems.push(
+        effect.kind === "attack"
+          ? "attack: with moveDamageFrom, damage moves from one character to one enemy; choose one of each with chooseTarget"
+          : "moveDamage: damage moves from one character to one other; choose one of each with chooseTarget",
+      );
+    if (effect.kind === "attack") continue;
+    if (definition.label?.includes("attack") && !onlyFriendly(to))
       problems.push(
         "moveDamage: damage an (attack) ability moves to an enemy is its attack's; use attack(n, enemy, { moveDamageFrom })",
       );
-    if (JSON.stringify(effect.moveDamageFrom) === JSON.stringify(effect.target))
+    if (JSON.stringify(from) === JSON.stringify(to))
       problems.push("moveDamage: the damage is moved from a character to that same character");
-    if (effect.moveDamageFrom.kind === "each" || effect.target.kind === "each")
-      problems.push(
-        "moveDamage: damage moves from one character to one other; choose each with chooseTarget, not each(...)",
-      );
   }
 }
+
+type MoveEnd = Extract<EffectSpec, { kind: "moveDamage" }>["target"];
 
 /**
  * An attack/thwart effect is what the engine resolves as the labeled action, so

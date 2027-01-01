@@ -181,6 +181,44 @@ const ASSIGN_FIRST = card("assignfirst", [
   { kind: "assignDamage", amount: n(2), among: { categories: ["identity"] }, chooser: you },
   move(HERO, slot("to"), 2),
 ]);
+/** "Take 1 damage → move 1 damage from your identity to the villain", as a cost and as leading cost effects. */
+const costed = (id: string, more: Partial<AbilityDefinition>, effects: readonly EffectSpec[]) => {
+  const use = stubAbility(`${id}.action`, { trigger: { kind: "action" }, effects, ...more });
+  return { use, card: stubSupport({ id, cost: 0, abilities: [use.ref] }) };
+};
+const PAID_IN_DAMAGE = costed("paidindamage", { cost: { damageSelf: 1 } }, [move(HERO, VILLAIN, 1)]);
+const PAID_BY_EFFECT = costed("paidbyeffect", { costEffects: 1 }, [
+  { kind: "dealDamage", target: HERO, amount: n(1) },
+  move(HERO, VILLAIN, 1),
+]);
+/** "Exhaust this card → move 1 damage from your identity to the villain." */
+const PAID_BY_EXHAUST = costed("paidbyexhaust", { cost: { exhaustSelf: true } }, [move(HERO, VILLAIN, 1)]);
+/** "Move 2 damage from your identity to the villain", twice, then what the second one reports. */
+const GIVE_TWICE = card("givetwice", [
+  move(HERO, VILLAIN, 2),
+  move(HERO, VILLAIN, 2),
+  note("made", "moved.made"),
+  note("moved", "moved.amount"),
+  note("taken", "moved.dealt.amount"),
+]);
+const GIVE_TWICE_ONLY = card("givetwiceonly", [move(HERO, VILLAIN, 1), move(HERO, VILLAIN, 1)]);
+/** "Choose the villain. Play a card from your hand. Move 1 damage from your identity to that enemy." */
+const PLAY_FIRST = card("playfirst", [enemyTo, { kind: "playFromHand", player: you }, move(HERO, slot("to"), 1)]);
+/** "Choose your identity. Put an ally from your discard pile into play. Move 1 damage from the first to an ally." */
+const ARRIVAL = card("arrival", [
+  { kind: "chooseTarget", slot: "from", chooser: you, query: { categories: ["identity"] } },
+  {
+    kind: "chooseCards",
+    slot: "ally",
+    chooser: you,
+    from: { kind: "zone", zone: "discard", player: you, filter: { categories: ["ally"] } },
+    min: 1,
+    max: 1,
+  },
+  { kind: "putIntoPlay", card: slot("ally"), controller: you },
+  { kind: "chooseTarget", slot: "to", chooser: you, query: { categories: ["ally"] } },
+  move(slot("from"), slot("to"), 1),
+]);
 /** "(attack): Move 1 damage from your identity to the villain / an enemy": the move as an attack's damage. */
 const attackMove = (from: TargetRef, to: TargetRef): EffectSpec => ({
   kind: "attack",
@@ -194,6 +232,7 @@ const attackCard = (id: string, effects: readonly EffectSpec[]) => {
 };
 const ATTACK_FIXED = attackCard("attackfixed", [attackMove(HERO, VILLAIN)]);
 const ATTACK_CHOSEN = attackCard("attackchosen", [enemyTo, attackMove(HERO, slot("to"))]);
+const ATTACK_TWICE = attackCard("attacktwice", [attackMove(HERO, VILLAIN), attackMove(HERO, VILLAIN)]);
 /** The source is chosen: "(attack): Move 1 damage from a friendly character to the villain." */
 const ATTACK_FROM = attackCard("attackfrom", [friendly("from"), attackMove(slot("from"), VILLAIN)]);
 /** "Move 1 damage from your identity to a minion" that names its minion instead of choosing it. */
@@ -223,6 +262,14 @@ const SUPPORTS = [
   ATTACK_FIXED,
   ATTACK_CHOSEN,
   ATTACK_FROM,
+  ATTACK_TWICE,
+  PAID_IN_DAMAGE,
+  PAID_BY_EFFECT,
+  PAID_BY_EXHAUST,
+  GIVE_TWICE,
+  GIVE_TWICE_ONLY,
+  PLAY_FIRST,
+  ARRIVAL,
 ];
 const CARDS = [...SUPPORTS.map((entry) => entry.card), EAR, SEER, BUDDY];
 const deps = depsOf(...SUPPORTS.map((entry) => entry.use), HEAR_HEAL, HEAR_DAMAGE, SEE_VILLAIN);
@@ -282,6 +329,14 @@ describe("moveDamage: healed off one character, dealt to the other", () => {
     ).toEqual(["damageHealed", "damageDealt"]);
     // Read back through `bind`.
     expect(mustInstance(after.state, ids[0]!).counters).toMatchObject({ moved: 2, taken: 2 });
+  });
+
+  it("a move that is not made reports 0, whatever an earlier one with the same bind moved", () => {
+    const { state, ids } = table(2, GIVE_TWICE.card);
+    const after = run(state, ids[0]!, GIVE_TWICE.use).state;
+    expect([damage(after, hero(after)), damage(after, villain(after))]).toEqual([0, 2]);
+    const { counters } = mustInstance(after, ids[0]!);
+    expect([counters["made"] ?? 0, counters["moved"] ?? 0, counters["taken"] ?? 0]).toEqual([0, 0, 0]);
   });
 
   it("moves no more than the damage there, and all of it with no amount", () => {
@@ -486,6 +541,49 @@ describe("moveDamage with no valid source or destination is not made", () => {
     const { state, ids } = table(0, ASSIGN_FIRST.card);
     const after = run(state, ids[0]!, ASSIGN_FIRST.use).state;
     expect([damage(after, hero(after)), damage(after, villain(after))]).toEqual([0, 2]);
+  });
+
+  it("a cost that damages the source: the move is offered with an undamaged source, and made once it is paid", () => {
+    for (const shape of [PAID_IN_DAMAGE, PAID_BY_EFFECT]) {
+      const { state, ids } = table(0, shape.card);
+      expect(offered(state, ids[0]!)).toBe(true);
+      const after = run(state, ids[0]!, shape.use).state;
+      expect([damage(after, hero(after)), damage(after, villain(after))]).toEqual([0, 1]);
+    }
+    // A cost that changes no damage leaves the move as impossible as it is now (RRG 1.8 "Cost", p. 13).
+    const { state, ids } = table(0, PAID_BY_EXHAUST.card);
+    refused(state, ids[0]!, PAID_BY_EXHAUST.use);
+  });
+
+  it("two moves in a row from an undamaged source: neither can be made, so the ability is not offered", () => {
+    for (const shape of [GIVE_TWICE_ONLY, ATTACK_TWICE]) {
+      const unhurt = table(0, shape.card);
+      refused(unhurt.state, unhurt.ids[0]!, shape.use);
+      const hurt = table(2, shape.card);
+      expect(offered(hurt.state, hurt.ids[0]!)).toBe(true);
+    }
+  });
+
+  it("an effect that may play another card, or bring the other end into play, leaves the choice before it open", () => {
+    const first = table(0, PLAY_FIRST.card);
+    const played = run(first.state, first.ids[0]!, PLAY_FIRST.use);
+    expect(played.events).toContainEqual(
+      expect.objectContaining({ type: "targetChosen", slot: "to", instanceIds: [villain(first.state)] }),
+    );
+    const { state, ids } = table(2, ARRIVAL.card);
+    const player = mustPlayer(state, P1);
+    const ally = [...player.deck, ...player.hand].find((id) => mustInstance(state, id).cardId === BUDDY.id)!;
+    const discarded = {
+      ...state,
+      players: state.players.map((p) => ({
+        ...p,
+        deck: p.deck.filter((id) => id !== ally),
+        hand: p.hand.filter((id) => id !== ally),
+        discard: [ally],
+      })),
+    };
+    const after = run(discarded, ids[0]!, ARRIVAL.use).state;
+    expect([damage(after, hero(after)), damage(after, ally)]).toEqual([1, 1]);
   });
 
   it("an '(attack)' that only moves damage is offered as moveDamage is: with a source to move it from", () => {

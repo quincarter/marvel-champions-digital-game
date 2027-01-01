@@ -780,9 +780,12 @@ What this means in practice:
   is healed all the same. It is not an attack.
   Nothing moves, neither half, when `from` has no damage or cannot be healed, when `to` cannot take damage, or when both
   are the same character: the two choices above offer only characters the damage can move from and to, and an ability or
-  a `chooseOne` option that could only make such a move is not offered. With `bind: "moved"`, `varOf("moved.amount")` is
+  a `chooseOne` option that could only make such a move is not offered. Both are judged early only when nothing
+  before the move, its cost included, could change the answer; after "take 1 damage →" or a card put into play, the move
+  is offered and decided as it resolves. With `bind: "moved"`, `varOf("moved.amount")` is
   the damage moved and `varOf("moved.dealt.amount")` the damage `to` took. A following `andThen` is skipped when the
-  move is not made in full (RRG 1.8 "'Then'", p. 44). Each end names one character: `validatePack` refuses `each(...)`.
+  move is not made in full (RRG 1.8 "'Then'", p. 44). Each end names one character: `validatePack` refuses
+  `each(...)` and a choice of more than one.
 
   For an "(attack)" ability whose damage is moved ("Special (attack): Move 1 damage from your hero to an enemy"), use
   `attack(1, chosen("enemy"), { moveDamageFrom: yourIdentity })`, which guard, retaliate and "after you attack" see, and

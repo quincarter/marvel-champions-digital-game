@@ -178,6 +178,11 @@ const AMBUSH = stubAbility("ambush.forced-interrupt", {
   trigger: { kind: "interrupt", forced: true, on: { on: "attack", playerIs: "controller" } },
   effects: [{ kind: "discardFromPlay", target: { kind: "each", query: { categories: ["ally"] } } }],
 } satisfies AbilityDefinition);
+/** "Forced Interrupt: When you attack, deal 99 damage to your identity." */
+const DOOM = stubAbility("doom.forced-interrupt", {
+  trigger: { kind: "interrupt", forced: true, on: { on: "attack", playerIs: "controller" } },
+  effects: [{ kind: "dealDamage", target: yourIdentity, amount: n(99) }],
+} satisfies AbilityDefinition);
 /** "The villain cannot take damage except from ranged attacks." */
 const FAR = stubAbility("far.constant", {
   trigger: {
@@ -272,6 +277,7 @@ const EAR = support("ear", HEARD);
 const WARD = support("ward", IMMUNE);
 const MIRROR_CARD = support("mirror", MIRROR);
 const TRAP = support("trap", AMBUSH);
+const GRAVE = support("grave", DOOM);
 const HAZE = support("haze", FAR);
 const SIGHT = support("sight", SCOPE);
 const WOUND = support("wound", SCAR);
@@ -286,6 +292,7 @@ const deps: EngineDeps = depsOf(
   IMMUNE,
   MIRROR,
   AMBUSH,
+  DOOM,
   FAR,
   SCOPE,
   SCAR,
@@ -302,6 +309,7 @@ const PLAYER_CARDS: readonly AnyCard[] = [
   WARD,
   MIRROR_CARD,
   TRAP,
+  GRAVE,
   HAZE,
   SIGHT,
   WOUND,
@@ -317,11 +325,12 @@ interface Table {
 }
 
 /** P1 in hero form on their turn, `minion` engaged with them, and the given cards of theirs in play. */
-function table(minion: AnyCard, ...inPlay: readonly AnyCard[]): Table {
+const table = (minion: AnyCard, ...inPlay: readonly AnyCard[]): Table => tableOf(1, minion, ...inPlay);
+function tableOf(players: 1 | 2, minion: AnyCard, ...inPlay: readonly AnyCard[]): Table {
   const base = gameAtFirstTurn({
     cards: CARDS,
     deps,
-    players: 1,
+    players,
     deck: PLAYER_CARDS.map((card) => card.id),
     encounter: [GOON.id, BODYGUARD.id, DECOY.id, ...copiesOf(BLANK.id, 30)],
   });
@@ -593,6 +602,15 @@ describe("an attack that moves damage heals its source only when the attack is m
     expect(ofType(events, "playerAttackEnded")).toMatchObject([{ reason: "attackerLeftPlay" }]);
     expect([damageOn(state, t.minion), counter(state, "made"), counter(state, "then")]).toEqual([0, 0, 0]);
     expect(ofType(events, "preThenUnresolved").map((e) => e.cause)).toEqual(["attackNotMade"]);
+  });
+
+  it("the hero is eliminated in the window: nothing moved, and a 'then' is skipped", () => {
+    const t = tableOf(2, GOON, GRAVE);
+    const { state, events } = play({ ...t, state: damaged(t.state, t.hero, 2) }, SUIT_THEN);
+    expect(mustPlayer(state, P1).eliminated).toBe(true);
+    expect(ofType(events, "playerAttackEnded")).toMatchObject([{ reason: "attackerLeftPlay" }]);
+    expect(ofType(events, "preThenUnresolved").map((e) => e.cause)).toEqual(["attackNotMade"]);
+    expect(counter(state, "then")).toBe(0);
   });
 
   it("the move cannot be made: the '(attack)' ability still makes one attack, and nothing is healed or dealt", () => {
