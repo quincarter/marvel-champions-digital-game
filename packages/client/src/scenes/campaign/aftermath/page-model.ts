@@ -11,19 +11,14 @@ import type {
   AftermathPickerModel,
   AftermathStoryModel,
 } from "../../../components/aftermath/aftermath.types.js";
-import { CAMPAIGN_RECORDS } from "../../../campaign/campaign-service.js";
+import { campaignBoxArt } from "../../../campaign/box-art.js";
 import { issueNumberOf, issueStoryFor } from "../../../campaign/story.js";
 import { villainIn } from "../../../campaign/campaign-text.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession, campaignService } from "../../../session.js";
-import {
-  artboardPicture,
-  campaignCoverPicture,
-  campaignPagePicture,
-  villainPicture,
-} from "../../../ui/campaign-chrome.js";
+import { artboardPicture, campaignPagePicture, villainPicture } from "../../../ui/campaign-chrome.js";
 import { campaignAccentOf } from "../../../view/campaign-accent.js";
 import type { CampaignMomentModel } from "../../../view/campaign-moment/moment.types.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
@@ -360,19 +355,9 @@ export function aftermathPageModelOf(input: AftermathPageInput): AftermathPageMo
   const room = input.room ?? null;
   const phone = frame.phone;
   const record = state.record;
-  const finale = record
-    ? (CAMPAIGN_RECORDS[record.campaignId as string]?.scenarioIds.at(-1) as string | undefined)
-    : undefined;
   const art =
     record && appSession().settings.fadedCampaignArt
-      ? sourcePicture(
-          leases,
-          campaignCoverPicture(record.campaignId as string) ?? (finale ? villainPicture(finale) : null),
-          {
-            x: 0.5,
-            y: 0.2,
-          },
-        )
+      ? sourcePicture(leases, campaignBoxArt(record.campaignId as string), { x: 0.5, y: 0.2 })
       : null;
   const motion = {
     reducedMotion: appSession().settings.reducedMotion,

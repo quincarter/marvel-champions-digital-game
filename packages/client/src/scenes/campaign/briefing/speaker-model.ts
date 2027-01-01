@@ -3,8 +3,8 @@
  * as the `SpeakerModel` the speaker element shows. A hero whose portrait is not filed yet (a new box `art/heroes/_pending/`) speaks
  * over the box own cover; a voice with no picture gets its initial, never somebody else face.
  */
-import { campaignCoverFor, CAMPAIGN_ART } from "../../../art/campaign-art.js";
 import { artLanguageNow } from "../../../art/art-source.js";
+import { campaignCoverArt } from "../../../campaign/box-art.js";
 import { briefingLineIn } from "../../../campaign/briefing-text.js";
 import { villainIn } from "../../../campaign/campaign-text.js";
 import { lineForRoster } from "../../../campaign/story.js";
@@ -46,8 +46,10 @@ export function speakerModelOf(state: BriefingState, leases: PictureLeases): Spe
   if (speaker.villainScenarioId) {
     picture = sourcePicture(leases, villainPicture(speaker.villainScenarioId));
   } else if (speaker.heroIdentityId) {
-    const cover = campaignCoverFor(CAMPAIGN_ART, record.campaignId as string);
-    picture = heroFace(leases, speaker.heroIdentityId) ?? sourcePicture(leases, cover, coverOf(cover?.focus));
+    const cover = campaignCoverArt(record.campaignId as string);
+    picture =
+      heroFace(leases, speaker.heroIdentityId) ??
+      sourcePicture(leases, cover, coverOf((cover as { focus?: { x?: number; y?: number } } | null)?.focus));
   }
   return {
     portrait: { picture, initial: !speaker.heroIdentityId && speaker.initial ? speaker.initial : null },

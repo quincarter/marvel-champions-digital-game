@@ -6,8 +6,10 @@ vi.mock("../../../art/campaign-art.js", () => ({
 }));
 vi.mock("../../../ui/campaign-chrome.js", () => ({
   campaignPagePicture: (campaignId: string, name: string) => ({ name: `page:${campaignId}/${name}` }),
-  campaignCoverPicture: () => null,
-  villainPicture: () => null,
+}));
+
+vi.mock("../../../campaign/box-art.js", () => ({
+  campaignBoxArt: (campaignId: string, scenarioId?: string) => ({ name: `box:${campaignId}/${scenarioId}` }),
 }));
 
 const { storyPagesOf } = await import("../../../campaign/story-pages/index.js");
@@ -48,5 +50,10 @@ describe("the picture that heads the Briefing", () => {
       }
     }
     expect(seen).toBeGreaterThan(20);
+  });
+
+  test("an issue with no picture of its own gets the box's, with its own villain and not the last one to fall back on", () => {
+    const issue = { nodeId: "demo-first", title: "Demo", opener: [] } as never;
+    expect(heroModelOf("demo-campaign", issue, 1, leases).picture?.src).toBe("box:demo-campaign/demo-first");
   });
 });

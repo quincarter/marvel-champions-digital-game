@@ -6,7 +6,6 @@ import { bottomModelOf, topBarOf } from "./chrome-model.js";
 
 // The campaign chrome draws with Phaser; the bottom bar needs none of it.
 vi.mock("../../../ui/campaign-chrome.js", () => ({
-  campaignCoverPicture: () => null,
   villainPicture: () => null,
 }));
 

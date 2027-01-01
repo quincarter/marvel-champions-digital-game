@@ -11,7 +11,7 @@ import type {
   RosterSeatModel,
 } from "../../../components/roster/roster.types.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../../../art/team-up-art.js";
-import { CAMPAIGN_RECORDS } from "../../../campaign/campaign-service.js";
+import { campaignBoxArt } from "../../../campaign/box-art.js";
 import { rosterBannerIn, rosterNoteIn } from "../../../campaign/campaign-text.js";
 import { storyFor } from "../../../campaign/story.js";
 import { currentCardsById } from "../../../content/pool.js";
@@ -20,7 +20,6 @@ import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import { installedSetupHouseRules } from "../../../packs/game-packs.js";
 import { appSession } from "../../../session.js";
-import { campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import { ROSTER_SEAT_COUNT } from "../../../view/campaign-roster-model.js";
 import { deckReasonText } from "../../../view/deck-reason.js";
@@ -158,7 +157,6 @@ export function rosterPageModelOf(input: RosterPageInput): RosterPageBuild {
   const blocked =
     state.model?.canSign === true && !state.signing ? null : deckReasonText(state.model?.blockedReason ?? null);
   const enabled = state.model?.canSign === true && !state.signing;
-  const finale = CAMPAIGN_RECORDS[state.campaignId]?.scenarioIds.at(-1) as string | undefined;
   const picker = state.pickerSeat === null ? null : pickerModelOf(state, state.pickerSeat, leases, input.syncSearch);
   const model: RosterPageModel = {
     phone,
@@ -170,7 +168,7 @@ export function rosterPageModelOf(input: RosterPageInput): RosterPageBuild {
       backGlyph: glyphs.back,
     },
     art: appSession().settings.fadedCampaignArt
-      ? sourcePicture(leases, campaignCoverPicture(state.campaignId) ?? (finale ? villainPicture(finale) : null), {
+      ? sourcePicture(leases, campaignBoxArt(state.campaignId), {
           x: 0.5,
           y: 0.2,
         })

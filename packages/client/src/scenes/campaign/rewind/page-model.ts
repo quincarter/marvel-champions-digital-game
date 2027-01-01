@@ -3,18 +3,14 @@
  * (`view/campaign-rewind-model.ts`, which owns what the log kept and what it struck). The page and its elements render this and decide nothing.
  */
 import type { HintGlyph } from "@mc/ui";
+import { campaignBoxArt } from "../../../campaign/box-art.js";
 import { villainIn } from "../../../campaign/campaign-text.js";
 import { issueStoryFor, storyFor, type ComicBeatRef, type ComicPage } from "../../../campaign/story.js";
 import type { RewindPageModel, RewindPanelModel } from "../../../components/rewind/rewind.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
-import {
-  campaignCoverPicture,
-  campaignPagePicture,
-  villainPicture,
-  type CampaignFrame,
-} from "../../../ui/campaign-chrome.js";
+import { campaignPagePicture, villainPicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
 import {
   rewindActionLabelOf,
   rewindHeadlineOf,
@@ -62,7 +58,7 @@ export const printedPagePicture = (
   campaignId: string,
   nodeId: string,
   panel: LastPanelCrop | null = panelOf(campaignId, nodeId),
-) => (panel ? campaignPagePicture(campaignId, panel.file) : campaignCoverPicture(campaignId));
+) => (panel ? campaignPagePicture(campaignId, panel.file) : campaignBoxArt(campaignId));
 
 export interface RewindPageInput {
   readonly frame: CampaignFrame;

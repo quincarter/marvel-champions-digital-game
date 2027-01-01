@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { SagaVolumeRow } from "../../../view/campaign-saga-model.js";
 vi.mock("../../unlock-confirm.js", () => ({ unlockCostOf: () => 0 }));
-vi.mock("../../../ui/campaign-chrome.js", () => ({ campaignCoverPicture: () => null, villainPicture: () => null }));
+vi.mock("../../../ui/campaign-chrome.js", () => ({ villainPicture: () => null }));
 
 import { featuredModelOf } from "./models.js";
 

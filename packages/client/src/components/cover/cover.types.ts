@@ -48,7 +48,9 @@ export interface CoverPageModel {
   readonly phone: boolean;
   /** The box's own cover art, else its final villain's; null: the plain ink. */
   readonly art: PictureSource | null;
-  /** "MC10 · Campaign box" and the box code alone, for a phone too narrow for the whole. */
+  /** The big faint letter on the ink while there is no picture to show; empty for none. */
+  readonly glyph: string;
+  /** "MC10 · Campaign box" and the box code (a pack's: its badge) alone, for a phone too narrow for the whole. */
   readonly chip: string;
   readonly chipShort: string;
   readonly name: string;
