@@ -197,6 +197,8 @@ export function startSagaScreen(
     state.confirmAbandon = false;
     const runId = row.runId;
     if (!runId) return;
+    // Switched off since the shelf was read (a sync): no new run may start, so this one is kept (#1833).
+    if (unlocks().campaignClosed(row.volume.campaignId)) return void load(true);
     state.error = null;
     abandoning = true;
     const page = host.element;

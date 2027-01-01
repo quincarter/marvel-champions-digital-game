@@ -137,9 +137,9 @@ campaign switched off can still be reread and a run under way finished, but no n
 - **A campaign's cast is on its own switches too.** Opening a campaign turns its cast on and closing it turns them off,
   but each hero can be switched by itself. With Free picks off again, a campaign still opened by hand brings its whole
   cast, as it always does.
-- **Switching it off** charges nothing and closes no hero or scenario: what it opened stays open, what was earned (before or
-  meanwhile) is open again, and later switches cost points again. The Saga's volume order applies again too, so an
-  earned campaign can wait there for the volume before it, as it did before.
+- **Switching it off** charges nothing and closes no hero or scenario: what it opened stays open, what was earned
+  (before or meanwhile) is open again, and later switches cost points again. The Saga's volume order applies again
+  too, so an earned campaign can wait there for the volume before it, as it did before.
 
 With "Unlock everything" on it has nothing to do and is dimmed. Sync keeps the side that switched it last
 (`freePicksAt`), and each switch as it was pressed last. Free picks covers the whole synced account: a device that joins

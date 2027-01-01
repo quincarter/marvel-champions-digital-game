@@ -2,7 +2,7 @@
  * Where "start a new run of this campaign" goes (issue #609): the Roster, except for a campaign with a Balanced
  * version (Galaxy's Most Wanted, with the GMW Fixes mod installed), which asks Play as normal or Rebalance first. A
  * Resume never comes through here. A campaign switched off under Free picks (issue #1833) starts no run: whichever screen
- * asks, it goes to the Saga, which says so and opens it for free.
+ * asks, it goes to the Saga, where its card says so and opens it for free.
  */
 import type Phaser from "phaser";
 import { goToScreen } from "../../ui/transitions.js";
