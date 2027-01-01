@@ -6,6 +6,8 @@ import type { PictureSource } from "@mc/ui";
 import type { ArtSource } from "../../../art/art-source.js";
 import type { Picture } from "../../../art/pictures.js";
 import { campaignBoxArt } from "../../../campaign/box-art.js";
+import { packCampaignEntryOf } from "../../../campaign/pack-campaigns.js";
+import { loadedPacks } from "../../../packs/pack-registry.js";
 import type { SagaVolume } from "../../../campaign/story.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 
@@ -19,6 +21,8 @@ export const volumeArtOf = (volume: SagaVolume): Picture | ArtSource | null => {
     const url = volume.custom.partial.cover;
     return url === undefined ? null : { key: `box-set-cover:${volume.custom.packId}`, url };
   }
+  // A run that outlived its pack keeps its letter here, whether or not it was opened since the game started.
+  if (volume.custom && !packCampaignEntryOf(loadedPacks(), volume.campaignId)) return null;
   return campaignBoxArt(volume.campaignId);
 };
 

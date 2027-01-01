@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 
-vi.mock("../../../campaign/box-art.js", () => ({ campaignBoxArt: () => null }));
+const h = vi.hoisted(() => ({ coming: false }));
+vi.mock("../../../campaign/box-art.js", () => ({ campaignBoxArt: () => null, campaignCoverComing: () => h.coming }));
 // The buttons start scenes, so their module brings Phaser in; the page model needs only the main one's words.
 vi.mock("./actions.js", () => ({ ctaOf: () => ({ title: "Begin", enabled: true }) }));
 vi.mock("../briefing/pictures.js", () => ({ sourcePicture: () => null }));
@@ -21,4 +22,10 @@ test("only a pack campaign has a letter to stand in for its picture", () => {
   expect(pageOf("", "élan vital").glyph).toBe("É");
   expect(pageOf("", "🔥 Hot Streak").glyph).toBe("🔥");
   expect(pageOf("MC10", "The Rise of Red Skull").glyph).toBe("");
+});
+
+test("the letter waits while the picture is still being read", () => {
+  h.coming = true;
+  expect(pageOf("", "Hot Streak").glyph).toBe("");
+  h.coming = false;
 });

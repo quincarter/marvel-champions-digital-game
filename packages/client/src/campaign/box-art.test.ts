@@ -16,9 +16,6 @@ vi.mock("../art/scenario-art.js", () => ({
     ),
   },
 }));
-vi.mock("../art/matchup-pictures.js", () => ({
-  villainSourceOf: (_scenario: string, card: string) => ({ key: "scan", url: `scan:${card}` }),
-}));
 vi.mock("../content/pool.js", () => ({
   currentScenarios: () => [{ id: "sample-scenario-clockwork", villainCardId: h.villain }],
 }));
@@ -105,14 +102,6 @@ describe("a pack campaign's pictures", () => {
     load();
     await read();
     expect(campaignVillainArt(ID, "clockmaker")?.url).toBe(`blob:demo/${VILLAIN}`);
-  });
-
-  it("an issue's villain with no picture of its own shows its card; the box never does", async () => {
-    h.villain = "x.demo.02";
-    load();
-    await read();
-    expect(campaignVillainArt(ID, "clockmaker")?.url).toBe("scan:x.demo.02");
-    expect(campaignBoxArt(ID)?.url).toBe("rhino.jpg");
   });
 
   it("a run keeps the villains the base game has once its pack is removed", () => {

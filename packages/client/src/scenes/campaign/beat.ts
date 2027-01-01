@@ -15,7 +15,7 @@ import { onTap } from "../../ui/tap.js";
 import { issueStoryFor, storyFor, type ComicBeatRef, type ComicPage } from "../../campaign/story.js";
 import { campaignFrame, campaignPagePicture, drawPicture, speechBubble } from "../../ui/campaign-chrome.js";
 import { ensurePictureLoaded } from "../../art/pictures.js";
-import { onArtChange, onLanguageChange } from "../../language-change.js";
+import { onLanguageChange } from "../../language-change.js";
 import { beatVillainName } from "../../view/campaign-beat-model.js";
 import { scaledGlyphHeight } from "../../view/glyph-placement.js";
 import { coverCropFavoringBeats } from "../../view/comic-crop.js";
@@ -138,11 +138,6 @@ export class CampaignBeatOverlay extends Phaser.Scene {
       Phaser.Scenes.Events.SHUTDOWN,
       onLanguageChange(() => this.#draw()),
     );
-    // A pack's picture may be read only now.
-    this.events.once(
-      Phaser.Scenes.Events.SHUTDOWN,
-      onArtChange(() => this.#draw()),
-    );
     this.#draw();
     if (!appSession().settings.reducedMotion) {
       this.#closeTimer = this.time.delayedCall(AUTO_CLOSE_DELAY_MS, () => this.#close());
@@ -251,7 +246,7 @@ export class CampaignBeatOverlay extends Phaser.Scene {
     const splashBg = this.add.rectangle(local.x, local.y, local.width, local.height, surface.ink.hex).setOrigin(0, 0);
     const splashImage = panelCrop
       ? drawStagePanelPicture(this, this.#data.campaignId, panelCrop, local, () => this.#draw())
-      : drawPicture(this, campaignVillainArt(this.#data.campaignId, this.#data.scenarioId), local, () => this.#draw(), {
+      : drawPicture(this, campaignVillainArt(this.#data.campaignId, this.#data.nodeId), local, () => this.#draw(), {
           focusY: 0.3,
         });
     const border = this.add.graphics();

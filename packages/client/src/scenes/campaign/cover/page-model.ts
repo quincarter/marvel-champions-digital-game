@@ -5,7 +5,7 @@
 import type { HintGlyph } from "@mc/ui";
 import type { CoverActionsModel, CoverPageModel } from "../../../components/cover/cover.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
-import { campaignBoxArt } from "../../../campaign/box-art.js";
+import { campaignBoxArt, campaignCoverComing } from "../../../campaign/box-art.js";
 import { campaignMapOf } from "../../../campaign/maps/index.js";
 import { t } from "../../../i18n/translate.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
@@ -79,7 +79,7 @@ export function coverPageModelOf(
     phone: frame.phone,
     art: sourcePicture(leases, campaignBoxArt(model.campaignId), { x: 0.5, y: 0.1 }),
     // A pack campaign may ship no picture at all: its first letter stands on the ink, as on its Saga card.
-    glyph: model.boxCode === "" ? campaignInitialOf(model.name) : "",
+    glyph: model.boxCode === "" && !campaignCoverComing(model.campaignId) ? campaignInitialOf(model.name) : "",
     chip: chipOf(model),
     chipShort: boxLabelOf(model),
     name: model.name,
