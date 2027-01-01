@@ -767,6 +767,7 @@ export const en = {
   "extras.hint.anyWin": "Win any game",
   "extras.hint.anyLoss": "Lose any game",
   "extras.hint.campaignStart": "Start {campaign}",
+  "extras.hint.issueWon": "Win issue #{issue} of {campaign}",
   "extras.hint.issueReached": "Reach issue #{issue} of {campaign}",
   "extras.hint.achievement": "Earn the {achievement} achievement",
   "music.nothingPlaying": "NOTHING PLAYING",

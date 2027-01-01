@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { ExtrasContent, ExtrasEntry, ExtrasSlide, ExtrasTab, ExtrasUnlock } from "../progression/extras.js";
-import { extrasNewsHeadline, newExtrasOf, openExtrasOf, type ExtrasNewsItem } from "./extras-news.js";
+import { ExtrasWatch, extrasNewsHeadline, newExtrasOf, openExtrasOf, type ExtrasNewsItem } from "./extras-news.js";
 
 const entry = (id: string, tab: ExtrasTab, title: string, content?: ExtrasContent): ExtrasEntry => ({
   id,
@@ -39,6 +39,50 @@ describe("a promo card", () => {
       entry("promo:marauders", "promos", "The Marauders", content),
     ]);
     expect([...open.keys()]).toEqual(["promo:marauders"]);
+  });
+});
+
+describe("the watch", () => {
+  const unlock: ExtrasUnlock = {
+    kind: "packCampaignWon",
+    packId: "my-pack",
+    campaignId: "my-pack-crisis",
+    campaign: "Crisis",
+  };
+  const fromPack = (id: string, title: string) => ({ ...entry(id, "art", title), unlock });
+  const look = (watch: ExtrasWatch, played: string[], list: readonly ExtrasEntry[], won = false, everything = false) =>
+    watch
+      .look(
+        {
+          everything,
+          isOpen: (one) => everything || (one.kind === "packCampaignWon" ? won : progress(played).isOpen(one)),
+          openSlides: () => [],
+        },
+        list,
+      )
+      .map((item) => item.title);
+
+  test("says nothing of what is open at the first look or by Unlock everything", () => {
+    const watch = new ExtrasWatch();
+    expect(look(watch, ["music:A"], entries)).toEqual([]);
+    expect(look(watch, ["music:A", "villain:rhino"], entries)).toEqual(["Rhino"]);
+    expect(look(new ExtrasWatch(), [], entries)).toEqual([]);
+    const other = new ExtrasWatch();
+    look(other, [], entries);
+    expect(look(other, [], entries, false, true)).toEqual([]);
+  });
+
+  test("says nothing of a mod campaign's picture earned before its pack loaded, and announces one won since", () => {
+    const withPack = [...entries, fromPack("pack-art:crisis:art/issue-#1.webp", "Issue One")];
+    const before = new ExtrasWatch();
+    look(before, [], entries);
+    expect(look(before, [], withPack, true)).toEqual([]);
+    expect(look(before, [], withPack, true)).toEqual([]);
+    const since = new ExtrasWatch();
+    look(since, [], entries);
+    look(since, [], withPack);
+    expect(look(since, [], withPack, true)).toEqual(["Issue One"]);
+    expect(look(since, [], withPack, true)).toEqual([]);
   });
 });
 

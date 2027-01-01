@@ -1105,10 +1105,10 @@ function checkCredits(manifest: PackManifest, add: Add): void {
  * The approval gate of a pack this repo publishes (docs/custom-content-packs.md §11.4): what stops it being published,
  * on top of `validatePack`. Its `pack.json` `permission` must record an explicit grant (`status: "granted"` with who,
  * when, the evidence and the scope; `checkCredits` checks those fields are there) whose `languages` cover every
- * language the pack ships: its card pictures' (`languages.available`) and its campaign stories' translations
- * (`story.translations`, #1275), both translations of the creator's work. It takes the whole pack, so the campaigns
- * are never left out of the check. Empty when the pack may be published. A pack with a `DRAFT` file is never published, so
- * `mc-pack validate --publish` doesn't run this on one.
+ * language the pack ships: its card pictures' (`languages.available`), its campaign stories' translations
+ * (`story.translations`, #1275) and those of the pictures to earn (`art.extras`), all translations of the creator's
+ * work. It takes the whole pack, so the campaigns are never left out of the check. Empty when the pack may be
+ * published. A pack with a `DRAFT` file is never published, so `mc-pack validate --publish` doesn't run this on one.
  */
 export function publishIssues(pack: {
   readonly manifest: PackManifest;
@@ -1134,7 +1134,10 @@ export function publishIssues(pack: {
   const covered = new Set(Array.isArray(permission.languages) ? permission.languages : []);
   const stories = campaigns.flatMap((campaign) => {
     const translations = isObj(campaign) && isObj(campaign.story) ? campaign.story.translations : undefined;
-    return isObj(translations) ? Object.keys(translations) : [];
+    const extras = isObj(campaign) && isObj(campaign.art) ? campaign.art.extras : undefined;
+    return [translations, ...(Array.isArray(extras) ? extras : []).map((one) => (isObj(one) ? one.translations : null))]
+      .filter(isObj)
+      .flatMap(Object.keys);
   });
   const shipped = [...new Set([...(manifest.languages?.available ?? []), ...stories])];
   const missing = shipped.filter((lang) => !covered.has(lang));
