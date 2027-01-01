@@ -11,6 +11,7 @@ import {
   unlockBoxByHand,
   unlockByHand,
   type UnlockPrefs,
+  withEarnedSwitches,
 } from "../progression/unlocks.js";
 import {
   confirmOf,
@@ -189,7 +190,7 @@ describe("summaries", () => {
     try {
       const byHand = unlockByHand(rich(), { kind: "hero", identityCardId: thor });
       expect(unlocksSummaryOf(rich(byHand))).toMatch(
-        /^600 puntos de campeón · 2 de 12 ciclos abiertos · 1 desbloqueado con puntos\. Siguiente: /,
+        /^600 puntos de campeón · 2 de 12 ciclos abiertos · 1 desbloqueado a mano\. Siguiente: /,
       );
     } finally {
       useEnglish();
@@ -417,6 +418,35 @@ describe("Free picks (issue #1302)", () => {
     const back = freePicksTapOf(make(on), 2000);
     expect(back.freePicks).toBeUndefined();
     expect(back.freePicksAt).toBe(2000);
+  });
+
+  it("puts what was earned on a live switch, off and on again (issue #1833)", () => {
+    const earned = make({ ...DEFAULT_UNLOCK_PREFS, freePicks: true }, ["ebony-maw"]);
+    const nebula = "hero:22001a";
+    const open = make(withEarnedSwitches(earned), ["ebony-maw"]);
+    const row = rowOf(unlockListRowsOf(open), nebula);
+    expect(row).toMatchObject({ state: "on", detail: "Earned · Beat Ebony Maw" });
+    const off = rowTapOf(open, row);
+    if (off?.kind !== "apply") throw new Error("expected the switch to turn off");
+    const closed = make(off.prefs, ["ebony-maw"]);
+    const closedRow = rowOf(unlockListRowsOf(closed), nebula);
+    expect(closedRow).toMatchObject({ state: "off", detail: "Off. Switch it on to open it" });
+    expect(rowTapOf(closed, closedRow)?.kind).toBe("apply");
+    // Turning Free picks off brings back what was earned.
+    const back = make(freePicksTapOf(closed), ["ebony-maw"]);
+    expect(rowOf(unlockListRowsOf(back), nebula).state).toBe("earned");
+  });
+
+  it("has no switch outside the Core Set that can't be pressed", () => {
+    const played = make({ ...DEFAULT_UNLOCK_PREFS, freePicks: true, campaignIds: ["gmw"] }, ["rhino", "ebony-maw"]);
+    const rows = unlockListRowsOf(make(withEarnedSwitches(played), ["rhino", "ebony-maw"]));
+    const stuck = rows.filter((r) => "state" in r && r.state !== "on" && r.state !== "off" && r.state !== "always");
+    expect(stuck).toEqual([]);
+  });
+
+  it("doesn't point at a next wave, which no longer opens anything", () => {
+    const u = make({ ...DEFAULT_UNLOCK_PREFS, freePicks: true });
+    expect(unlocksSummaryOf(make(withEarnedSwitches(u)))).toBe("0 champion points · Free picks on.");
   });
 
   it("is dimmed with a reason while everything is unlocked", () => {

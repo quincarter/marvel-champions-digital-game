@@ -20,7 +20,7 @@ import { runMomentOf } from "../moment-model.js";
 import { finalePageModelOf } from "./page-model.js";
 import { refreshUnlocks, runProgress, unlocks } from "../../../progression/progression.js";
 import type { RunProgress } from "../../../progression/run-progress.js";
-import { campaignOpensWaves } from "../../../view/unlock-splash-model.js";
+import { campaignOpensWaves, winsUnlock } from "../../../view/unlock-splash-model.js";
 
 export function startFinaleScreen(
   start: CampaignRouteStart<"mc-finale-page", CampaignFinaleData>,
@@ -71,7 +71,7 @@ export function startFinaleScreen(
     const won = unlocks();
     splash =
       campaignOpensWaves(record.campaignId as string) &&
-      !won.everything &&
+      winsUnlock(won) &&
       won.progress.wonCampaignIds.includes(record.campaignId as string);
     status = null;
     host.draw();
@@ -89,6 +89,8 @@ export function startFinaleScreen(
     runAdded = outcome.value;
     host.draw();
   };
+
+  const closed = (): boolean => record !== null && unlocks().campaignClosed(record.campaignId as string);
 
   const expert = (): void => {
     if (!record) return;
@@ -108,7 +110,7 @@ export function startFinaleScreen(
       void host.navigate(() => requestScreenAsync(scene, SCENES.campaignUnlocks, data));
       return;
     }
-    if (view.alreadyExpert) return saga();
+    if (view.alreadyExpert || closed()) return saga();
     expert();
   };
 
@@ -178,6 +180,7 @@ export function startFinaleScreen(
         status,
         glyphs: { primary: hints.glyph("confirm") },
         splash,
+        closed: closed(),
         runProgress: runAdded,
         moment: record && !status ? runMomentOf(record, lastNodeId, leases) : null,
       });

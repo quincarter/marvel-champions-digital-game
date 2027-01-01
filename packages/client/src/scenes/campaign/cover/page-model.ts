@@ -59,7 +59,7 @@ export function actionsModelOf(model: CoverModel, cta: HintGlyph | null): CoverA
       : null,
     expert: {
       label: t("cover.expert.title"),
-      subtitle: model.expertUnlocked ? t("cover.expert.ready") : t("cover.expert.locked"),
+      subtitle: model.closedReason ?? (model.expertUnlocked ? t("cover.expert.ready") : t("cover.expert.locked")),
       enabled: model.expertUnlocked,
       chevron: model.expertUnlocked,
     },

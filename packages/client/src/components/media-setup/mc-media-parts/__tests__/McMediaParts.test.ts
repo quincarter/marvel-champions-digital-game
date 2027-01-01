@@ -6,6 +6,13 @@ import type { McMediaParts } from "../McMediaParts.js";
 
 afterEach(() => document.body.replaceChildren());
 
+/** A finger's press and release in the same place. */
+function tap(element: Element): void {
+  const at = { bubbles: true, composed: true, clientX: 5, clientY: 5, pointerId: 1, button: 0 };
+  element.dispatchEvent(new PointerEvent("pointerdown", at));
+  element.dispatchEvent(new PointerEvent("pointerup", at));
+}
+
 async function render(set: Partial<McMediaParts> = {}) {
   const el = document.createElement("mc-media-parts");
   el.rows = [
@@ -22,6 +29,34 @@ async function render(set: Partial<McMediaParts> = {}) {
 }
 
 describe("mc-media-parts", () => {
+  it("answers a finger's tap, and not the click a phone sends after another step's tap in the same place (#1831)", async () => {
+    const el = await render({ backLabel: "Back", metered: true });
+    const heard: string[] = [];
+    const answers = {
+      back: "mc-media-back",
+      download: "mc-media-start",
+      wifi: "mc-media-start",
+      later: "mc-media-later",
+      "part:music": "mc-media-toggle",
+    };
+    for (const type of new Set(Object.values(answers))) el.addEventListener(type, () => heard.push(type));
+    for (const [stop, type] of Object.entries(answers)) {
+      const button = el.shadowRoot!.querySelector<HTMLElement>(`[data-stop="${stop}"]`)!;
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail: 1 }));
+      expect(heard, `${stop}: the click a lift elsewhere sends`).toEqual([]);
+      tap(button);
+      expect(heard.splice(0), stop).toEqual([type]);
+    }
+  });
+
+  it("starts nothing from a tap while the download is blocked", async () => {
+    const el = await render({ metered: true, blocked: true });
+    let starts = 0;
+    el.addEventListener("mc-media-start", () => (starts += 1));
+    for (const stop of ["download", "wifi"]) tap(el.shadowRoot!.querySelector(`[data-stop=${stop}]`)!);
+    expect(starts).toBe(0);
+  });
+
   it("makes a needed part fixed and the others switches", async () => {
     const el = await render();
     const root = el.shadowRoot!;

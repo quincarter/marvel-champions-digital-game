@@ -123,10 +123,11 @@ export function freePicksRowOf(unlocks: Unlocks): UnlockAllRow {
 
 /**
  * The prefs after tapping Free picks: flips only that flag, free and immediate, and stamps when (`freePicksAt`, so a
- * sync keeps the later choice). What it opened stays open.
+ * sync keeps the later choice). Neither way closes anything: what it opened stays open, and turning it on puts what is
+ * open on its own switch (`withEarnedSwitches`, once the prefs are saved).
  */
 export function freePicksTapOf(unlocks: Unlocks, now: number = Date.now()): UnlockPrefs {
-  const { freePicks: _was, ...rest } = unlocks.prefs;
+  const { freePicks: _was, freePicksSwitches: _switches, ...rest } = unlocks.prefs;
   return unlocks.freePicks ? { ...rest, freePicksAt: now } : { ...rest, freePicks: true, freePicksAt: now };
 }
 
@@ -152,10 +153,10 @@ export function unlockListRowsOf(
 ): UnlockListRow[] {
   const rows: UnlockListRow[] = [{ kind: "section", id: "section:campaigns", title: t("unlocks.section.campaigns") }];
   for (const campaign of campaigns) {
-    const state = switchStateOf(unlocks, unlocks.campaignEarned(campaign.campaignId), (u) =>
-      u.prefs.campaignIds.includes(campaign.campaignId),
+    const state = switchStateOf(unlocks, unlocks.campaignOpenByPlay(campaign.campaignId), (u) =>
+      u.campaignManual(campaign.campaignId),
     );
-    const lock = unlocks.campaignHint(campaign.campaignId);
+    const lock = unlocks.switchesDecide ? t("unlocks.state.off") : unlocks.campaignHint(campaign.campaignId);
     rows.push({
       kind: "campaign",
       id: `campaign:${campaign.campaignId}`,
@@ -167,7 +168,14 @@ export function unlockListRowsOf(
           : state === "off"
             ? (lock ?? t("unlocks.state.locked"))
             : state === "on"
-              ? t("unlocks.state.handCast")
+              ? t(
+                  unlocks.campaignEarned(campaign.campaignId)
+                    ? "unlocks.state.earned"
+                    : // Under Free picks each of its cast has a switch of its own, which may be off.
+                      unlocks.switchesDecide
+                      ? "unlocks.state.hand"
+                      : "unlocks.state.handCast",
+                )
               : t("unlocks.state.everything"),
       state,
     });
@@ -186,19 +194,21 @@ export function unlockListRowsOf(
       status:
         status.wave.gate === null
           ? t("unlocks.state.always")
-          : status.earned
-            ? t("unlocks.state.unlocked")
-            : status.unlocked
-              ? t("unlocks.state.setting")
-              : (status.lockReasonIn(artLanguageNow()) ?? t("unlocks.state.locked")),
-      open: status.unlocked,
+          : unlocks.switchesDecide && !unlocks.everything
+            ? t("unlocks.state.pick")
+            : status.earned
+              ? t("unlocks.state.unlocked")
+              : status.unlocked
+                ? t("unlocks.state.setting")
+                : (status.lockReasonIn(artLanguageNow()) ?? t("unlocks.state.locked")),
+      open: status.unlocked || unlocks.switchesDecide,
     });
     for (const scenario of POOL_SCENARIOS.filter((sc) => scenarioCycleOf(sc) === status.wave.cycleId)) {
       const id = scenario.id as string;
       const always = status.wave.gate === null;
       const state: UnlockSwitchState = always
         ? "always"
-        : switchStateOf(unlocks, unlocks.scenarioEarned(id), (u) => u.prefs.scenarioIds.includes(id));
+        : switchStateOf(unlocks, unlocks.scenarioOpenByPlay(id), (u) => u.scenarioManual(id));
       rows.push({
         kind: "scenario",
         id: `scenario:${id}`,
@@ -210,9 +220,11 @@ export function unlockListRowsOf(
             : state === "earned"
               ? t("unlocks.state.earned")
               : state === "off"
-                ? (unlocks.scenarioLock(scenario) ?? t("unlocks.state.locked"))
+                ? unlocks.switchesDecide
+                  ? t("unlocks.state.off")
+                  : (unlocks.scenarioLock(scenario) ?? t("unlocks.state.locked"))
                 : state === "on"
-                  ? t("unlocks.state.hand")
+                  ? t(unlocks.scenarioEarned(id) ? "unlocks.state.earned" : "unlocks.state.hand")
                   : t("unlocks.state.everything"),
         state,
       });
@@ -221,14 +233,18 @@ export function unlockListRowsOf(
       const always = status.wave.gate === null;
       // A campaign opened by hand brings its cast; that hero's own switch has nothing to add until it's closed.
       const viaCampaign =
-        unlocks.heroManual(hero.identityCardId) && !unlocks.prefs.heroIds.includes(hero.identityCardId);
+        !unlocks.switchesDecide &&
+        unlocks.heroManual(hero.identityCardId) &&
+        !unlocks.prefs.heroIds.includes(hero.identityCardId);
       const state: UnlockSwitchState = always
         ? "always"
-        : switchStateOf(unlocks, unlocks.heroEarned(hero.identityCardId), (u) =>
-            u.prefs.heroIds.includes(hero.identityCardId),
+        : switchStateOf(unlocks, unlocks.heroOpenByPlay(hero.identityCardId), (u) =>
+            // Under Free picks a campaign's cast is on switches of their own, so each can be closed.
+            u.switchesDecide ? u.heroManual(hero.identityCardId) : u.prefs.heroIds.includes(hero.identityCardId),
           );
       const shownState: UnlockSwitchState = state === "off" && viaCampaign ? "all" : state;
       const hint = unlocks.heroHint(hero.identityCardId, artLanguageNow());
+      const earnedLine = `${t("unlocks.state.earned")}${hint ? ` · ${hint}` : ""}`;
       rows.push({
         kind: "hero",
         id: `hero:${hero.identityCardId}`,
@@ -238,11 +254,15 @@ export function unlockListRowsOf(
           shownState === "always"
             ? t("unlocks.state.core")
             : shownState === "earned"
-              ? `${t("unlocks.state.earned")}${hint ? ` · ${hint}` : ""}`
+              ? earnedLine
               : shownState === "off"
-                ? (unlocks.heroLock(hero.identityCardId, artLanguageNow()) ?? t("unlocks.state.locked"))
+                ? unlocks.switchesDecide
+                  ? t("unlocks.state.off")
+                  : (unlocks.heroLock(hero.identityCardId, artLanguageNow()) ?? t("unlocks.state.locked"))
                 : shownState === "on"
-                  ? t("unlocks.state.hand")
+                  ? unlocks.heroEarned(hero.identityCardId)
+                    ? earnedLine
+                    : t("unlocks.state.hand")
                   : unlocks.everything
                     ? t("unlocks.state.everything")
                     : t("unlocks.state.campaign"),
@@ -512,9 +532,12 @@ export function unlocksSummaryOf(unlocks: Unlocks): string {
   const byHand =
     unlocks.prefs.heroIds.filter((id) => !unlocks.heroEarned(id)).length +
     unlocks.prefs.campaignIds.filter((id) => !unlocks.campaignEarned(id)).length;
-  const parts = [points, t("settings.unlocks.waves", { open, total: waves.length })];
+  // Under Free picks no wave opens anything, so neither the count nor what comes next says anything.
+  const parts = unlocks.switchesDecide
+    ? [points]
+    : [points, t("settings.unlocks.waves", { open, total: waves.length })];
   if (unlocks.freePicks) parts.push(t("settings.unlocks.freePicks"));
   if (byHand > 0) parts.push(tPlural("settings.unlocks.byHand", byHand));
-  const reason = next?.lockReasonIn(artLanguageNow());
+  const reason = unlocks.switchesDecide ? null : next?.lockReasonIn(artLanguageNow());
   return `${parts.join(" · ")}.${reason ? ` ${t("settings.unlocks.next", { reason })}` : ""}`;
 }
