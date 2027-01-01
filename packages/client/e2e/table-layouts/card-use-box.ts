@@ -16,6 +16,7 @@ import {
 } from "../helpers.js";
 import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
 import type { Layout } from "./asked-box.js";
+import { pickBehind } from "./layout-helpers.js";
 import { cardRect, centre, finger } from "./shared.js";
 
 type Hand = "mouse" | "finger";
@@ -129,6 +130,24 @@ export async function usesACardFromTheSheet(page: Page, layout: Layout): Promise
   await words(page, "READ THE CARD");
   expect(await activeScenes(page)).not.toContain("PlaySheetOverlay");
   expect(await activeScenes(page)).not.toContain("InspectOverlay");
+}
+
+/** The same layout picked again keeps the question; the classic table, which has no box for it, comes in without it. */
+export async function questionGoesWithTheLayout(page: Page, layout: Layout): Promise<void> {
+  await layout.keep(page);
+  await openApp(page, "screen=board&unlock=all&fixture=ability-drag", { landing: "Board" });
+  const gauntlets = await inPlay(page, "01038");
+  await settle(page);
+  const press = await presser(page, "mouse");
+  await askAbout(page, press, gauntlets);
+  await pickBehind(page, layout.name);
+  await settle(page);
+  await words(page, "READ THE CARD");
+  await pickBehind(page, "classic");
+  await waitFor(async () => !(await wordsAt(page, "READ THE CARD", "Board")) || null, "the question to go");
+  await settle(page);
+  await press(await cardRect(page, gauntlets));
+  await waitFor(async () => (await isSceneUp(page, "InspectOverlay")) || null, "the card to open to be read");
 }
 
 /** The same with the keys alone: Enter asks about the card, and its number uses it. */
