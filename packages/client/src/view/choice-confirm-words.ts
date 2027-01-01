@@ -79,6 +79,10 @@ export const pickDiscardWords = (count: number): string => tPlural("choice.words
 export const pickDiscardRangeWords = (least: number, most: number): string =>
   t("choice.words.pickDiscardRange", { range: `${least}–${most}` });
 
+/** An `orderKeywords` choice's options are effects, whatever card each names: how many go in order. Null for any other. */
+const orderEffectsWords = ({ prompt, minSelections }: PendingChoice): string | null =>
+  prompt.kind === "orderKeywords" ? t("choice.words.pickEffectsInOrder", { count: minSelections }) : null;
+
 /** Answers of `size` picks that between them hold every option, so none on offer goes untried. */
 export function sampleAnswers(ids: readonly string[], size: number): string[][] {
   return Array.from({ length: Math.ceil(ids.length / size) }, (_, index) => {
@@ -88,10 +92,12 @@ export function sampleAnswers(ids: readonly string[], size: number): string[][] 
 }
 
 /**
- * "Pick 1 card to discard", when every way of answering is known to discard what it picks; null when the action is not
- * known. Confirm and the line that asks say the same thing with it.
+ * "Pick 1 card to discard", when every way of answering is known to discard what it picks, and "Pick 3 effects in order";
+ * null when the action is not known. Confirm and the line that asks say the same thing with it.
  */
 export function knownActionWords(state: GameState, choice: PendingChoice, deps: EngineDeps): string | null {
+  const ordering = orderEffectsWords(choice);
+  if (ordering !== null) return ordering;
   const least = confirmMinimum(choice);
   if (choice.minSelections < 1 || isAcknowledgeOnly(choice) || !allCards(choice.options)) return null;
   if (divideWordsOf(choice, 0) !== null) return null;
@@ -145,6 +151,8 @@ export function confirmWordsOf(
     return orderWordsOf(
       selected.flatMap((id) => choice.options.filter((option) => option.optionId === id).map(nameOf)),
     );
+  const ordering = missing > 0 ? orderEffectsWords(choice) : null;
+  if (ordering !== null) return selected.length === 0 ? ordering : t("choice.words.pickMore", { count: missing });
   if (selected.length === 0 || missing > 0) {
     if (missing === 0) return commitLabelOf(choice);
     if (!allCards(choice.options)) return pickWordsOf(choice.options, missing);

@@ -359,6 +359,14 @@ export function keywordsOf(
   return lost.size === 0 ? all : all.filter((keyword) => !lost.has(keyword.name));
 }
 
+/** Whether an effect makes this card lose the keyword right now, printed or gained (RRG 1.8 "'Loses'", p. 27). */
+export const losesKeyword = (
+  state: GameState,
+  id: InstanceId,
+  name: KeywordName,
+  deps: EngineDeps = DEFAULT_DEPS,
+): boolean => grantedKeywords(state, deps, id).lost.has(name);
+
 export const hasKeyword = (
   state: GameState,
   id: InstanceId,

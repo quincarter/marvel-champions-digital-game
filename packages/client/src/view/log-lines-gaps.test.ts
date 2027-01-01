@@ -246,22 +246,30 @@ describe("a card flipped by a card, and its counters", () => {
     );
   });
 
-  test("a ready right after a flip or form change is told; a plain ready stays quiet", () => {
-    const flipThenReady: GameEvent[] = [
-      { type: "cardFlipped", instanceId: handCard, flipped: true },
-      { type: "cardReadied", instanceId: otherCard },
-    ];
-    expect(lines(flipThenReady, as(handCard, "34002a", true))).toHaveLength(2);
-    expect(lines([{ type: "cardReadied", instanceId: otherCard }])).toHaveLength(0);
+  test("a ready an ability made is told, naming its card when it is another one; the ordinary ready stays quiet", () => {
+    const ready = (sourceInstanceId?: InstanceId): GameEvent => ({
+      type: "cardReadied",
+      instanceId: otherCard,
+      ...(sourceInstanceId ? { sourceInstanceId } : {}),
+    });
+    const at = as(handCard, "34002a", true);
+    expect(lines([ready(handCard)], at)).toEqual([`Phoenix Force readies ${cardName(at, otherCard)}.`]);
+    expect(lines([ready(otherCard)], at)).toEqual([`${cardName(at, otherCard)} readies.`]);
+    expect(lines([ready()], at)).toEqual([]);
   });
 
-  test("a card ability's ready is told, past the frames between them (Indomitable: discard it → ready your hero)", () => {
-    const ability = [
-      { type: "abilityResolved", instanceId: handCard, abilityId: "01082.indomitable-response" },
-      { type: "framePushed" },
-      { type: "cardReadied", instanceId: otherCard },
+  test("a card readied to pay a cost has the cost's line alone", () => {
+    const paid = [
+      { type: "cardReadied", instanceId: otherCard, sourceInstanceId: handCard },
+      { type: "readyCardsCostSettled", playerId: me, sourceInstanceId: handCard, instanceIds: [otherCard] },
     ] as unknown as GameEvent[];
-    expect(lines(ability).at(-1)).toMatch(/readies\.$/);
+    expect(lines(paid).filter((line) => /readies/.test(line))).toHaveLength(0);
+    // A reload words the whole game at once: a cost paid after the card exhausted again hides no earlier ready.
+    const earlier: GameEvent[] = [
+      { type: "cardReadied", instanceId: otherCard, sourceInstanceId: otherCard },
+      { type: "cardExhausted", instanceId: otherCard },
+    ];
+    expect(lines([...earlier, ...paid]).filter((line) => /readies/.test(line))).toHaveLength(1);
   });
 });
 

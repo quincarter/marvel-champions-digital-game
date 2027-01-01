@@ -65,6 +65,16 @@ export const McSeatsTeamStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .deck {
+    font-weight: 700;
+    font-size: var(--mc-small-11);
+    letter-spacing: 0;
+    line-height: 1.3;
+    text-transform: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .action {
     flex: none;
     font-weight: 800;

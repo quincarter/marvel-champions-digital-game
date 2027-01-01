@@ -38,6 +38,15 @@ describe("mc-detail-hero", () => {
     expect([nemesis.label, nemesis.text]).toEqual(["Nemesis", "Sandman"]);
   });
 
+  it("puts the deck's name directly under the hero's", async () => {
+    const el = await mount(hero({ deck: "Web Warriors" }));
+    const line = el.shadowRoot!.querySelector(".name")!.nextElementSibling!;
+    expect([line.className, line.textContent]).toEqual(["deck", "Web Warriors"]);
+    el.model = hero();
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector(".deck")).toBeNull();
+  });
+
   it("leaves out a credit it has none of, and draws nothing without a hero", async () => {
     const el = await mount(hero({ credit: null }));
     expect(el.shadowRoot!.querySelector(".credit")).toBeNull();

@@ -376,7 +376,7 @@ export function readyCard(ctx: Ctx, id: InstanceId, sourceInstanceId: InstanceId
   // Storm) reads what readies it.
   if (cannotReady(ctx.state, ctx.deps, id, sourceInstanceId)) return;
   updateInstance(ctx, id, (i) => ({ ...i, exhausted: false }));
-  emit(ctx, { type: "cardReadied", instanceId: id });
+  emit(ctx, { type: "cardReadied", instanceId: id, ...(sourceInstanceId ? { sourceInstanceId } : {}) });
 }
 
 /**

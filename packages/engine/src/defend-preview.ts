@@ -357,6 +357,24 @@ function boundOf(
 }
 
 /**
+ * The most boost icons an attack by `enemyId` on `youId` not begun yet could count: its facedown boost cards, and `dealt`
+ * more it will be given, bounded over the same unseen pool as the preview (never which card is where).
+ */
+export function mostBoostIcons(
+  state: GameState,
+  deps: EngineDeps,
+  enemyId: InstanceId,
+  dealt: number,
+  youId: PlayerId,
+): number {
+  const held = getInstance(state, enemyId)?.boostCards.filter((id) => !getInstance(state, id)?.faceup).length ?? 0;
+  const count = held + dealt;
+  return count === 0
+    ? 0
+    : boundOf(state, deps, enemyId, count, "unseen", 0, amplifyIconsInPlay(state, deps), youId).max;
+}
+
+/**
  * The defender's own boost cards: its villainous card and those it holds for its basic powers (`heldBoostCardsOf`,
  * ruling September 10, 2026 - Ruling 3 (A)), `count` cards off the same unseen pool, which already holds the held ones
  * (they are facedown out of the deck). Each gains one icon per amplify icon in play (MC60 p. 4's updated Amplify text

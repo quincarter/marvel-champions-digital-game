@@ -98,8 +98,25 @@ export type ChoicePrompt =
    * p. 43), so the first player chooses which resolves first ("Forced", p. 20; "Simultaneous Resolution", p. 40). The options are
    * `quickstrike` and `teamwork`, each `ref` the minion `instanceId`; both are selected, in the order they resolve.
    * Not asked when only one of the two would do anything.
+   *
+   * The toughness and retaliate the reveal held are forced responses of the same moment (issue #1827), so they are
+   * options too wherever their order can matter (`RevealForcedStep`): `toughness:<instance>`, its `ref` the character
+   * entering play, and `retaliate:<n>`, its `ref` the attacker that takes the damage, with the rest in `retaliates`.
+   * `instanceId` is then the revealed card, which need not be a minion.
    */
-  | { readonly kind: "orderKeywords"; readonly instanceId: InstanceId }
+  | {
+      readonly kind: "orderKeywords";
+      readonly instanceId: InstanceId;
+      /** One per `retaliate:<n>` option. `amount` is the retaliate as it stands now; it is read again as it resolves. */
+      readonly retaliates?: readonly {
+        readonly optionId: string;
+        readonly characterInstanceId: InstanceId;
+        readonly attackerInstanceId: InstanceId;
+        readonly amount: number;
+        /** Which attack of the reveal it answers, from 1 (`HeldRetaliate.attack`); absent in a game saved before. */
+        readonly attack?: number;
+      }[];
+    }
   /**
    * The quickstrike and teamwork keywords of the minions an "each time" loop put into play (Drang III), held until the
    * loop has resolved (FFG ruling 38; `resolve/initiated-activation.ts`): two or more initiate at the same moment, so

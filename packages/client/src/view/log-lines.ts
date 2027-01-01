@@ -791,6 +791,18 @@ function describe(
           voice: "player",
         };
       }
+      // A card discarded from the deck and then added to hand, when it was the deck's last: the emptied deck reshuffled it
+      // in between, so it comes back out of the deck (Gamora 19020, issue #1827). Its discard line already named it.
+      if (event.from.kind === "deck" && event.to.kind === "hand" && justMilled(burst, event.instanceId)) {
+        return {
+          text: t("logLine.deckToHand", {
+            card: cardIdName(state, event.cardId),
+            from: own(event.from.playerId),
+            to: own(event.to.playerId),
+          }),
+          voice: "player",
+        };
+      }
       // A card taken back from a discard pile (Black Cat adds the [mental] ones): it sat faceup, so it is named.
       if (event.from.kind === "discard" && event.to.kind === "hand") {
         return {
@@ -1821,6 +1833,15 @@ function describe(
         }),
         voice: "player",
       };
+    // A thwart for 0 (issue #1827): without this line a character only exhausts.
+    case "thwartRemovedNothing":
+      return {
+        text: t("logLine.thwartRemovedNothing", {
+          thwarter: card(event.thwarterInstanceId),
+          scheme: card(event.schemeInstanceId),
+        }),
+        voice: "player",
+      };
     // An attack (an "(attack)" ability's damage instruction, or an unlabeled "attack the villain" effect) skipped an
     // enemy its player cannot attack (guard): without this line the villain silently takes none of the damage.
     case "attackTargetSkipped":
@@ -2389,8 +2410,6 @@ function describe(
         voice: "player",
       };
     }
-    // A hero readied right after a card turned a card over or changed form (Phoenix Firebird readies the hero as the
-    // form changes): the ordinary ready step has no line, so only a ready that follows one is told.
     // A card an encounter card exhausts (Sonic Boom, Exhaustion, Melter's boost): the player did not choose it, and a card
     // exhausted in the villain phase stays exhausted through the next player phase (RRG 1.8 "End of Player Phase", p. 18,
     // readies at the end of the player phase), so without a line it reads as a card that failed to ready (issue 136).
@@ -2400,15 +2419,28 @@ function describe(
       if (!source || source === event.instanceId || playerCardOwnerOf(state, source) !== null) return null;
       return { text: t("logLine.exhausts", { source: card(source), card: card(event.instanceId) }), voice: "villain" };
     }
-    // A card ability's ready is told too ("discard Indomitable → ready your hero"): the log showed only the cost, so a
-    // ready mid villain phase read as a response that did nothing.
+    // A card an ability readies names that ability's card ("discard Indomitable → ready your hero", Leading Blow's ready
+    // once its attack is over, issue #1827): the end-of-phase ready has no source and no line. A ready paid as a cost has
+    // its own line (`readyCardsCostSettled`).
     case "cardReadied": {
-      let at = burst ? burst.at - 1 : -1;
-      while (at >= 0 && (burst!.events[at]!.type === "framePushed" || burst!.events[at]!.type === "framePopped")) at--;
-      const cause = at >= 0 ? burst!.events[at] : undefined;
-      if (cause?.type !== "formChanged" && cause?.type !== "cardFlipped" && cause?.type !== "abilityResolved")
-        return null;
-      return { text: t("logLine.readies", { card: card(event.instanceId) }), voice: "player" };
+      const source = event.sourceInstanceId;
+      if (!source) return null;
+      // Read up to the card's next exhaust: a reload words the whole game as one batch, later costs included.
+      const next = burst?.events
+        .slice(burst.at + 1)
+        .find(
+          (later) =>
+            (later.type === "cardExhausted" && later.instanceId === event.instanceId) ||
+            (later.type === "readyCardsCostSettled" && later.instanceIds.includes(event.instanceId)),
+        );
+      if (next?.type === "readyCardsCostSettled") return null;
+      return {
+        text:
+          source === event.instanceId
+            ? t("logLine.readies", { card: card(event.instanceId) })
+            : t("logLine.readiedBy", { source: card(source), card: card(event.instanceId) }),
+        voice: "player",
+      };
     }
     // Storm's Weather Control / Weather Goddess, and every other swap (RRG 1.8 "Swap", p. 42).
     case "cardsSwapped":
@@ -3477,13 +3509,41 @@ function drawRunBy(burst: Burst | undefined, playerId: PlayerId): number {
   return count;
 }
 
-/** A label without its "remove N <type> counter(s)" clause when a `counterRemoved` of that card in the command says it. */
+/**
+ * A label without its "remove N <type> counter(s)" clause when a `counterRemoved` in the command says it: one of that
+ * card's, or one of that type from another card ("We Are Groot" takes up to 4 of Groot's, so its printed 4 is not what
+ * was paid; issue #1827).
+ */
 function withoutCounterClause(label: string, instanceId: InstanceId, burst: Burst | undefined): string {
-  if (!burst?.events.some((e) => e.type === "counterRemoved" && e.instanceId === instanceId)) return label;
+  const told = (type: string): boolean =>
+    burst?.events.some((e) => e.type === "counterRemoved" && (e.instanceId === instanceId || e.counterType === type)) ??
+    false;
   return label
     .split(", ")
-    .filter((part) => !/^remove (\d+|X) [\w-]+ counters?$/.test(part))
+    .filter((part) => {
+      const type = /^remove (?:\d+|X) ([\w-]+) counters?$/.exec(part)?.[1];
+      return type === undefined || !told(type);
+    })
     .join(", ");
+}
+
+/**
+ * Whether the ability resolving at this point of the burst discarded this card from its deck before the move to hand, or
+ * is the card's own answer to being discarded (Digging Deep), whose discard was told in an earlier command.
+ * A draw is never one (`cardDrawn` follows its move): what was drawn stays the player's own.
+ */
+function justMilled(burst: Burst | undefined, instanceId: InstanceId): boolean {
+  if (!burst) return false;
+  const next = burst.events[burst.at + 1];
+  if (next?.type === "cardDrawn" && next.instanceId === instanceId) return false;
+  for (let i = burst.at - 1; i >= 0; i--) {
+    const earlier = burst.events[i]!;
+    if (earlier.type === "abilityResolved") return earlier.instanceId === instanceId;
+    if (earlier.type === "choiceRequested") return false;
+    if (earlier.type === "cardMoved" && earlier.instanceId === instanceId && earlier.to.kind === "discard")
+      return earlier.from.kind === "deck";
+  }
+  return false;
 }
 
 /** A card's printed name from its id; only for cards an event has already made open to every player. */
