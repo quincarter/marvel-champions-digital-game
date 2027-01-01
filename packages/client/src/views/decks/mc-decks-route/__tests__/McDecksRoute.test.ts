@@ -27,6 +27,7 @@ const h = vi.hoisted(() => ({
     showPaneCard: ReturnType<typeof import("vitest").vi.fn>;
   }[],
   builds: 0,
+  folds: 0,
   kept: [] as unknown[],
   taken: null as unknown,
   visits: [] as unknown[][],
@@ -61,7 +62,9 @@ vi.mock("../../../../session.js", () => ({
   deckStorage: () => ({ list: () => new Promise((resolve) => h.lists.push(resolve)) }),
 }));
 vi.mock("../../../../progression/progression.js", () => ({ refreshUnlocks: () => Promise.resolve(false) }));
-vi.mock("../../../../view/player-stats-client.js", () => ({ loadDeckInsights: () => Promise.resolve(null) }));
+vi.mock("../../../../view/player-stats-client.js", () => ({
+  loadDeckInsights: () => (h.folds++, Promise.resolve(null)),
+}));
 vi.mock("../../../../view/deck-list-open.js", () => ({
   freshDeckVisit: (...args: unknown[]) => (
     h.visits.push(args),
@@ -177,7 +180,7 @@ afterEach(() => {
   delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
   document.body.replaceChildren();
   h.waiting.length = h.lists.length = h.actions.length = 0;
-  h.builds = 0;
+  h.builds = h.folds = 0;
   h.kept.length = h.visits.length = 0;
   h.taken = null;
   h.saves = h.history = null;
@@ -316,6 +319,34 @@ describe("McDecksRoute", () => {
     h.precons.push({ id: "mod-precon" });
     for (const loaded of h.packs) loaded();
     await vi.waitFor(() => expect(h.history?.decks[0]?.key).toEqual({ kind: "starter", starterDeckId: "mod-precon" }));
+  });
+
+  it("counts games moved to a saved deck, and folds the insights again when the packs change or a sync lands (#1827)", async () => {
+    const { emitSyncApplied } = await import("../../../../sync/sync-events.js");
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) =>
+        key === "mc-deck-assignments"
+          ? JSON.stringify({ version: 1, decks: { "custom:gone": { to: "custom:d1", at: 1 } } })
+          : null,
+      setItem: () => undefined,
+    });
+    h.saves = [
+      {
+        id: "g",
+        status: "won",
+        round: 3,
+        updatedAt: 1,
+        config: { scenarioId: "rhino", difficulty: "standard", players: [{ deck: [], deckId: "gone" }] },
+      } as unknown as SaveMeta,
+    ];
+    await mount(new FocusService(), fakeScene().phaser);
+    h.lists[0]!([{ id: "d1" }]);
+    await vi.waitFor(() => expect(h.history?.decks[0]?.key).toEqual({ kind: "custom", deckId: "d1" }));
+    expect(h.folds).toBe(1);
+    for (const loaded of h.packs) loaded();
+    expect(h.folds).toBe(2);
+    emitSyncApplied();
+    expect(h.folds).toBe(3);
   });
 
   it("allocates nothing when the hand-off resolves and the page goes before its continuation runs", async () => {

@@ -14,6 +14,9 @@ const h = vi.hoisted(() => ({
   saves: [] as ((saves: unknown[]) => void)[],
   /** The flow's `loaded()` calls. */
   loaded: 0,
+  /** The flow's `refreshNames()` calls, and who hears the packs change. */
+  renamed: 0,
+  packs: new Set<() => void>(),
   /** Who hears the stats backfill. */
   backfill: new Set<(progress: { running: boolean; written: number }) => void>(),
 }));
@@ -37,6 +40,9 @@ vi.mock("../../../../scenes/past-games/flow.js", () => ({
     build = () => ({ model: {}, rows: [], popup: false });
     loaded(): void {
       h.loaded++;
+    }
+    refreshNames(): void {
+      h.renamed++;
     }
   },
 }));
@@ -81,6 +87,12 @@ vi.mock("../../../../progression/stats-backfill.js", () => ({
     return () => h.backfill.delete(listener);
   },
 }));
+vi.mock("../../../../packs/pack-registry.js", () => ({
+  onLoadedPacksChange: (listener: () => void) => {
+    h.packs.add(listener);
+    return () => h.packs.delete(listener);
+  },
+}));
 vi.mock("../../../../art/pack-art.js", () => ({ refreshPackArt: () => undefined }));
 vi.mock("../../../../language-change.js", () => ({
   onLanguageChange: () => () => undefined,
@@ -108,6 +120,8 @@ afterEach(() => {
   h.saves.length = 0;
   h.allocated = 0;
   h.loaded = 0;
+  h.renamed = 0;
+  h.packs.clear();
 });
 
 const { McPastGamesRoute } = await import("../McPastGamesRoute.js");
@@ -182,6 +196,21 @@ describe("McPastGamesRoute", () => {
     route.remove();
     tell(false, 1);
     expect(h.saves).toHaveLength(2);
+  });
+
+  it("reads the moved games' deck names again when the packs change or a sync lands, until the page leaves", async () => {
+    const { emitSyncApplied } = await import("../../../../sync/sync-events.js");
+    const route = new McPastGamesRoute();
+    document.body.append(route);
+    h.waiting.shift()!({ scene, data: {} });
+    await flush();
+    h.packs.forEach((listener) => listener());
+    emitSyncApplied();
+    expect(h.renamed).toBe(2);
+    route.remove();
+    emitSyncApplied();
+    expect(h.renamed).toBe(2);
+    expect(h.packs.size).toBe(0);
   });
 
   it("a read of the saves finishing while the page is up draws them", async () => {

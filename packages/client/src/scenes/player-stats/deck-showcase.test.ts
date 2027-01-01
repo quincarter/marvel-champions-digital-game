@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock("phaser", () => ({ default: { Scene: class {}, Scenes: { Events: {} }, GameObjects: {} } }));
 vi.mock("../../session.js", () => ({ deckStorage: () => ({ list: h.list }) }));
 
+const { deckDisplayName } = await import("../../view/deck-names.js");
 const { readStatsDecks, showcaseFromStats, withCurrentNames } = await import("./deck-showcase.js");
 const mine = { ...preconDecks()[0]!, id: "deck-1", source: { kind: "userBuilt", createdAt: "" } } as unknown as Deck;
 
@@ -48,7 +49,8 @@ test("a renamed deck goes by its name now, whatever its newest game recorded; a 
     { id: "starter:core-spider-man-justice", name: "Spider-Man (Justicia)" },
   ];
   const { decks } = withCurrentNames({ decks: views } as unknown as PlayerStats, await readStatsDecks());
-  expect(decks.map((deck) => deck.name)).toEqual(["Arrow", "Long gone", "Spider-Man (Justicia)"]);
+  const precon = (await readStatsDecks()).get("starter:core-spider-man-justice")!;
+  expect(decks.map((deck) => deck.name)).toEqual(["Arrow", "Long gone", deckDisplayName(precon, "en")]);
 });
 
 test("a row made of moved games shows the saved deck's aspect, not the one they were played with", async () => {
@@ -67,4 +69,21 @@ test("a row made of moved games shows the saved deck's aspect, not the one they 
   expect([moved!.aspects, moved!.detail]).toEqual([["aggression"], "Spider-Man · Agresividad · 2 partidas"]);
   const own = withCurrentNames({ decks: [{ ...view, movedOnly: false }] } as unknown as PlayerStats, decks, "es");
   expect(own.decks[0]!.detail).toBe(view.detail);
+});
+
+test("a precon no game has used, holding only moved games, goes by its own name in the screen's language", async () => {
+  h.list.mockResolvedValue([]);
+  const decks = await readStatsDecks();
+  const precon = decks.get("starter:core-spider-man-justice")!;
+  const view = {
+    id: "starter:core-spider-man-justice",
+    name: "Spider-Man (precon)",
+    heroName: "Spider-Man",
+    detail: "",
+    tally: "",
+    movedOnly: false,
+  };
+  const [named] = withCurrentNames({ decks: [view] } as unknown as PlayerStats, decks, "es").decks;
+  expect(named!.name).toBe(deckDisplayName(precon, "es"));
+  expect(named!.name).not.toContain("precon");
 });

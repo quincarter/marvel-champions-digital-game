@@ -3,10 +3,13 @@ import { liveDecksOf } from "./live-decks.js";
 import type { AssignedDeckNames } from "./past-games-model.js";
 import { readDeckAssignments, resolveDeckAssignments, type AssignedKeys } from "../platform/deck-assignments.js";
 
+/** Whether any games were ever moved to a deck: with none, there is nothing to wait for. */
+export const hasAssignedDecks = (): boolean => Object.values(readDeckAssignments()).some((entry) => entry.to !== null);
+
 /** Null when nothing was ever assigned: the caller then has nothing to wait for. */
 export function assignedDecksNow(): Promise<AssignedKeys> | null {
+  if (!hasAssignedDecks()) return null;
   const stored = readDeckAssignments();
-  if (!Object.values(stored).some((entry) => entry.to !== null)) return null;
   return (async () => {
     try {
       const [{ deckStorage }, { currentStarterDecks }] = await Promise.all([

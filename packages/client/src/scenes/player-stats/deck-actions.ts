@@ -13,6 +13,7 @@ import type { CardLanguage } from "../../art/card-language.js";
 import { keysMovedBy, readDeckAssignments, type DeckAssignments } from "../../platform/deck-assignments.js";
 import { aspectName } from "../../view/aspect-stamp.js";
 import { deckKeyOf } from "../../view/deck-attribution.js";
+import { deckDisplayName } from "../../view/deck-names.js";
 import { liveDecksOf } from "../../view/live-decks.js";
 import { deckKeyToString } from "../../view/results-history.js";
 import type { DeckView, PlayerStats } from "../../view/player-stats-model.js";
@@ -58,12 +59,12 @@ export function playedDeckOf(view: DeckView, isCard: (cardId: string) => boolean
  * The decks the row's games can be moved to, the same hero's: the saved ones by name, then the precons (old campaign
  * games played with one can go back to it).
  */
-export function assignTargetsOf(view: DeckView, decks: StatsDecks): readonly Deck[] {
+export function assignTargetsOf(view: DeckView, decks: StatsDecks, lang: CardLanguage): readonly Deck[] {
   if (!isLoose(view, decks)) return [];
   const byName = (list: readonly Deck[]): Deck[] =>
     list
       .filter((deck) => (deck.identityCardId as string) === view.identityCardId)
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => deckDisplayName(a, lang).localeCompare(deckDisplayName(b, lang), lang));
   return [...byName(decks.saved ?? []), ...byName([...decks.values()].filter((deck) => deck.source.kind === "precon"))];
 }
 
@@ -99,7 +100,7 @@ export function deckActionsOf(
       t("stats.showcaseAsPlayedOf", { date, name: view.name }, lang),
     );
   }
-  if (assignTargetsOf(view, decks).length > 0)
+  if (assignTargetsOf(view, decks, lang).length > 0)
     actions.push({
       stop: `assign:${view.id}`,
       label: t("stats.assign", undefined, lang),
@@ -153,7 +154,7 @@ export function assignModelOf(
     };
   const view = stats.decks.find((deck) => deck.id === state.from);
   if (!view) return null;
-  const targets = assignTargetsOf(view, decks);
+  const targets = assignTargetsOf(view, decks, lang);
   const keyOf = (deck: Deck): string => deckKeyToString(deckKeyOf(deck));
   const picked = state.to === null ? null : targets.find((deck) => keyOf(deck) === state.to);
   if (targets.length === 0 || picked === undefined) return null;
@@ -168,7 +169,8 @@ export function assignModelOf(
   const labelOf = (deck: Deck): string => {
     // A precon is marked as one, unless its own name says it is a starter deck.
     const untold = deck.source.kind === "precon" && !/starter deck/i.test(deck.name);
-    const name = untold ? t("stats.assign.precon", { name: deck.name }, lang) : deck.name;
+    const shown = deckDisplayName(deck, lang);
+    const name = untold ? t("stats.assign.precon", { name: shown }, lang) : shown;
     return [name, aspectsText(deck.aspects, lang)].filter((part) => part !== "").join(" · ");
   };
   const aspectsDiffer = picked !== null && [...view.aspects].sort().join() !== [...picked.aspects].sort().join();
@@ -187,7 +189,7 @@ export function assignModelOf(
     choices: picked ? [] : targets.map((deck) => ({ deckKey: keyOf(deck), label: labelOf(deck) })),
     confirm: picked
       ? {
-          text: tPlural("stats.assign.confirm", games, { deck: picked.name }, lang),
+          text: tPlural("stats.assign.confirm", games, { deck: deckDisplayName(picked, lang) }, lang),
           note,
           label: t("stats.assign.yes", undefined, lang),
           back: t("stats.assign.back", undefined, lang),

@@ -10,7 +10,7 @@
  * Each action runs against the epoch it began in (`current`): Back bumps it, so a Share or Export still running stands down
  * rather than say or draw anything for a screen that has gone.
  */
-import { assignedDeckNamesNow } from "../../view/assigned-decks-now.js";
+import { assignedDeckNamesNow, hasAssignedDecks } from "../../view/assigned-decks-now.js";
 import type { PastGamesEventDetail } from "../../components/past-games/shared/past-games-events.types.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { PictureLeases } from "../../dom/picture-leases.js";
@@ -79,6 +79,8 @@ export class PastGamesFlow {
   readonly #deps: PastGamesFlowDeps;
   #epoch = 0;
   #assignedDeck: AssignedDeckNames | undefined;
+  /** The latest read of the moved games' deck names: an older one that answers late writes nothing. */
+  #namesRead: Promise<void> = Promise.resolve();
   readonly #actions: PastGamesActions;
 
   constructor(deps: PastGamesFlowDeps) {
@@ -153,24 +155,43 @@ export class PastGamesFlow {
 
   /** The saves are read: draw them, and bring a linked game to the middle of the list once its row is drawn. */
   loaded(saves: readonly SaveMeta[]): void {
+    if (this.#st.leaving) return;
+    // Games moved to a deck are listed under its name from the first draw: a search for that deck, kept from the last
+    // visit, would otherwise find nothing and forget the picked game.
+    if (!hasAssignedDecks()) return this.#show(saves);
+    const visit = this.#epoch;
+    void this.#readAssigned().then(() => {
+      if (this.#current(visit)) this.#show(saves);
+    });
+  }
+
+  /** Reads the names again: a pack loaded or removed, or a sync, can change which deck moved games count in. */
+  async refreshNames(): Promise<void> {
+    const visit = this.#epoch;
+    await this.#readAssigned();
+    if (this.#current(visit)) this.#deps.store.changed();
+  }
+
+  #show(saves: readonly SaveMeta[]): void {
     const st = this.#st;
-    if (st.leaving) return;
     st.saves = saves;
     this.#deps.store.changed();
     void this.#deps.afterDraw().then((drawn) => {
       if (drawn) this.#revealSelected();
     });
     void this.#readFolded();
-    void this.#readAssigned();
   }
 
   /** Names the decks games were moved to; a read that fails leaves each row with its own record. */
-  async #readAssigned(): Promise<void> {
+  #readAssigned(): Promise<void> {
     const visit = this.#epoch;
-    const names = await assignedDeckNamesNow();
-    if (!names || !this.#current(visit)) return;
-    this.#assignedDeck = names;
-    this.#deps.store.changed();
+    const read: Promise<void> = assignedDeckNamesNow().then((names) => {
+      // A newer read was asked for meanwhile: wait for its answer instead.
+      if (read !== this.#namesRead) return this.#namesRead;
+      if (this.#current(visit)) this.#assignedDeck = names;
+    });
+    this.#namesRead = read;
+    return read;
   }
 
   /** Reads which games the campaign logs hold; unread (or failed) leaves campaign games out of every removal. */

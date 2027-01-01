@@ -13,6 +13,8 @@ import { onBackfillProgress } from "../../../progression/stats-backfill.js";
 import { settleElements } from "../../../dom/element-settle.js";
 import { PictureLeases } from "../../../dom/picture-leases.js";
 import { onArtChange, onLanguageChange } from "../../../language-change.js";
+import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
+import { onSyncApplied } from "../../../sync/sync-events.js";
 import { inputDevice } from "../../../platform/input-device.js";
 import { McRoutePage } from "../../../router/route-page.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
@@ -202,6 +204,9 @@ export class McPastGamesRoute extends SignalWatcher(McRoutePage) {
     );
     // A pack's pictures are read from the store after the packs load: draw again when they land.
     visit.add(onArtChange(changed));
+    // Which deck moved games count in follows the installed packs and what a sync brings (#1827).
+    visit.add(onLoadedPacksChange(() => void flow.refreshNames()));
+    visit.add(onSyncApplied(() => void flow.refreshNames()));
     visit.listen(window, PAGE_LIVE_EVENT, () => this.requestUpdate());
     visit.listen(this, "mc-past-games", (event) => flow.heard((event as CustomEvent<PastGamesEventDetail>).detail));
     visit.listen(this, "mc-search", (event) => flow.search((event as CustomEvent<{ value: string }>).detail.value));

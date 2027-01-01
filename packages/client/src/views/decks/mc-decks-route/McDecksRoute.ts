@@ -29,6 +29,7 @@ import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { appSession, deckStorage } from "../../../session.js";
+import { onSyncApplied } from "../../../sync/sync-events.js";
 import { DecksStore } from "../../../shared/stores/decks.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
 import { CardPoolSearch } from "../../../view/card-pool-search.js";
@@ -253,13 +254,25 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
       const assigned = resolveDeckAssignments(readDeckAssignments(), isLive);
       st.history = resultsHistoryOf(saves, (id) => precons.has(id), assigned);
     };
-    visit.add(
-      onLoadedPacksChange(() => {
-        if (!alive()) return;
-        foldHistory();
-        rebuild();
-      }),
-    );
+    const readInsights = (listed: readonly SaveMeta[]): void =>
+      visit.then(
+        loadDeckInsights(listed),
+        (insights) => {
+          if (!alive()) return;
+          st.insights = insights;
+          queueRebuild();
+        },
+        () => undefined,
+      );
+    // A pack loaded or removed, or a sync, can change which deck moved games count in (#1827).
+    const recount = (): void => {
+      if (!alive()) return;
+      foldHistory();
+      if (saves) readInsights(saves);
+      rebuild();
+    };
+    visit.add(onLoadedPacksChange(recount));
+    visit.add(onSyncApplied(recount));
     visit.add(onArtChange(() => alive() && rebuild()));
     visit.add(onLanguageChange(() => alive() && rebuild()));
     visit.listen(window, PAGE_LIVE_EVENT, () => this.requestUpdate());
@@ -289,15 +302,7 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
         saves = listed;
         foldHistory();
         queueRebuild();
-        visit.then(
-          loadDeckInsights(listed),
-          (insights) => {
-            if (!alive()) return;
-            st.insights = insights;
-            queueRebuild();
-          },
-          () => undefined,
-        );
+        readInsights(listed);
       },
       () => undefined,
     );

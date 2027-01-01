@@ -62,6 +62,12 @@ describe("loadPlayerStats", { timeout: 30_000 }, () => {
     expect(stats.header.rate).toBe("No games yet");
   });
 
+  test("a fold that fails here too is a failure the page can show, not an endless wait", async () => {
+    const worker = fakeWorker("failed");
+    await expect(loadPlayerStats(null as never, () => worker)).rejects.toThrow();
+    await expect(loadPlayerStats(null as never, () => null)).rejects.toThrow();
+  });
+
   test("with no worker at all, the stats are worked out here", async () => {
     vi.mocked(loadCardNames).mockClear();
     const stats = await loadPlayerStats([], () => null);

@@ -10,6 +10,7 @@ import { deckStorage } from "../../session.js";
 import { deckKeyToString } from "../../view/results-history.js";
 import type { CardLanguage } from "../../art/card-language.js";
 import { aspectName } from "../../view/aspect-stamp.js";
+import { deckDisplayName } from "../../view/deck-names.js";
 import type { DeckView, PlayerStats } from "../../view/player-stats-model.js";
 import { seatableDecksOf } from "../../view/seatable-decks.js";
 import type { DeckCheckSceneData } from "../deck-check.js";
@@ -34,13 +35,15 @@ export async function readStatsDecks(): Promise<StatsDecks> {
 }
 
 /**
- * The stats with each saved deck under the name it has now. A game records the name of its day, and a campaign's games
+ * The stats with each deck under the name it has now. A game records the name of its day, and a campaign's games
  * the one its deck was seated with, so the newest game can hold an old name.
  */
 export function withCurrentNames(stats: PlayerStats, decks: StatsDecks, lang: CardLanguage = "en"): PlayerStats {
+  // A precon's is built in the screen's language, as every deck list does; a pack precon no game has used yet has no
+  // other name to show.
   const nameOf = (id: string): string | undefined => {
     const deck = decks.get(id);
-    return deck && deck.source.kind !== "precon" ? deck.name.trim() || undefined : undefined;
+    return deck ? deckDisplayName(deck, lang).trim() || undefined : undefined;
   };
   /** A row made of moved games only shows the deck's own aspect, not the one they were played with. */
   const aspectsOf = (view: DeckView): Partial<DeckView> => {

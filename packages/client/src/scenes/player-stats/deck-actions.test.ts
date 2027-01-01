@@ -4,6 +4,7 @@ import type { DeckView, PlayerStats } from "../../view/player-stats-model.js";
 
 vi.mock("../../content/pool.js", () => ({ POOL_VERSION: "p1" }));
 
+const { deckDisplayName } = await import("../../view/deck-names.js");
 const { assignModelOf, deckActionsOf, playedDeckOf } = await import("./deck-actions.js");
 
 const deck = (id: string, identityCardId = "spidey", aspects = ["justice"]): Deck =>
@@ -98,11 +99,11 @@ describe("a deck row's buttons (#1827)", () => {
       ["custom:tempo", "tempo · Justice"],
       ["starter:spidey-justice", "Spider-Man (Justice) (precon) · Justice"],
     ]);
-    // A name that already says so is not told twice.
+    // A name that already says so is not told twice; like every deck list, its aspect is said once, after it.
     const named = { ...precon, name: "Spider-Man (Justice) — Core Set starter deck" } as Deck;
     const told = Object.assign(new Map([...decks, ["starter:spidey-justice", named]]), { saved });
     const again = assignModelOf({ from: row().id, to: null }, stats, told, "en", {})!;
-    expect(again.choices.at(-1)!.label).toBe("Spider-Man (Justice) — Core Set starter deck · Justice");
+    expect(again.choices.at(-1)!.label).toBe("Spider-Man — Core Set starter deck · Justice");
     expect(picking.choices.map((c) => c.deckKey)).toEqual(["custom:brawl", "custom:tempo", "starter:spidey-justice"]);
     const asked = assignModelOf({ from: row().id, to: "starter:spidey-justice" }, stats, withPrecon, "en", {})!;
     expect(asked.confirm!.text).toContain("Count 5 games in Spider-Man (Justice)'s record?");
@@ -118,6 +119,22 @@ describe("a deck row's buttons (#1827)", () => {
     expect(asked.confirm!.note).toContain("Agresividad");
     const picking = assignModelOf({ from: row().id, to: null }, stats, decks, "es", {})!;
     expect(picking.choices[1]!.label).toBe("tempo · Justicia");
+  });
+
+  test("a precon is named in the screen's language, in the choice and in the question", () => {
+    const precon = {
+      ...deck("Spider-Man (Justice) — Core Set starter deck", "01001a"),
+      source: { kind: "precon", starterDeckId: "spidey-justice" },
+    } as unknown as Deck;
+    const withPrecon = Object.assign(new Map([["starter:spidey-justice", precon]]), { saved: [] });
+    const view = row({ identityCardId: "01001a" });
+    const stats = { decks: [view], recordGames: { [view.id]: 5 } } as unknown as PlayerStats;
+    const title = deckDisplayName(precon, "es");
+    expect(title).not.toContain("starter deck");
+    const picking = assignModelOf({ from: view.id, to: null }, stats, withPrecon, "es", {})!;
+    expect(picking.choices[0]!.label).toBe(`${title} · Justicia`);
+    const asked = assignModelOf({ from: view.id, to: "starter:spidey-justice" }, stats, withPrecon, "es", {})!;
+    expect(asked.confirm!.text).toContain(title);
   });
 
   test("the as-played Showcase is read out by the words on it, then the row's", () => {

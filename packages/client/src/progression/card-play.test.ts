@@ -4,6 +4,9 @@ import type { StatsNames } from "../view/player-stats-model.js";
 import { loadSpanishSearch, resetSpanishSearchForTest } from "../view/spanish-search.js";
 import { cardAboutOf, cardPlaySectionOf, deckInsightsNow } from "./card-play.js";
 
+const moved = vi.hoisted(() => ({ to: {} as Record<string, string> }));
+vi.mock("../view/assigned-decks-now.js", () => ({ assignedDecksNow: () => Promise.resolve(moved.to) }));
+
 const NAMES: StatsNames = {
   cardName: (id) => ({ spidey: "Spider-Man (Peter Parker)", webs: "Web-Shooter" })[id],
   cardType: (id) => ({ spidey: "hero_identity", webs: "upgrade", minion: "minion" })[id],
@@ -62,21 +65,20 @@ describe("deckInsightsNow", () => {
     expect(reads).toBe(2);
   });
 
-  test("folds again once the choice of which deck old games count in changes", async () => {
-    let text: string | null = null;
-    vi.stubGlobal("localStorage", { getItem: () => text });
+  test("folds again once the deck old games count in changes, though the stored choice did not", async () => {
     let reads = 0;
     const listSaves = async () => {
       reads++;
       return [];
     };
-    await deckInsightsNow(listSaves, 2_000_000, fold);
-    // A press on Your stats, or a sync that brought the choice from another device.
-    text = '{"version":1,"decks":{"loose:a:":{"to":"custom:d1","at":1}}}';
-    await deckInsightsNow(listSaves, 2_000_001, fold);
-    await deckInsightsNow(listSaves, 2_000_002, fold);
+    moved.to = { "loose:a:": "starter:pack-precon" };
+    await deckInsightsNow(listSaves, 100_000, fold);
+    await deckInsightsNow(listSaves, 100_001, fold);
+    expect(reads).toBe(1);
+    // The pack is removed (or the deck deleted): the same choice now resolves to nothing.
+    moved.to = {};
+    await deckInsightsNow(listSaves, 100_002, fold);
     expect(reads).toBe(2);
-    vi.unstubAllGlobals();
   });
 
   test("a failed read is not kept: the next ask reads again", async () => {

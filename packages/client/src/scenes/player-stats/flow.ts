@@ -128,6 +128,7 @@ export class PlayerStatsFlow {
       const stats = await this.#deps.read(mem.filter);
       if (!this.#deps.alive() || token !== st.loads) return;
       st.stats = stats;
+      st.failed = false;
       const data = st.data;
       first = this.#opening;
       this.#opening = false;
@@ -529,18 +530,24 @@ export class PlayerStatsFlow {
   }
 
   async #unassign(from: string): Promise<void> {
+    const left = this.#st.stats?.decks.find((deck) => deck.assigned.some((moved) => moved.from === from))?.id;
     if (!(this.#deps.unassign ?? unassignDeckGames)(from)) return this.#ask({ from, to: null, undoFailed: true });
-    await this.#readThenShow(`assign:${from}`);
+    // A filter can leave the row the games went back to off the list: then the one they left, else the tab.
+    await this.#readThenShow(`assign:${from}`, ...(left ? [`row:deck:${left}`] : []), "tab:decks");
   }
 
-  /** Folds the games again, then brings `stop` (the row they are on now) into view, focused for the keys. */
-  async #readThenShow(stop: string): Promise<void> {
+  /**
+   * Folds the games again, then brings `stop` (the row they are on now) into view, focused for the keys; the first of
+   * `fallbacks` the page has, when it is not there.
+   */
+  async #readThenShow(stop: string, ...fallbacks: readonly string[]): Promise<void> {
     await this.load();
     if (!this.#deps.alive()) return;
-    if (this.#deps.byKeys()) return this.#focusAfterDraw(stop);
     if (!(await this.#deps.afterDraw())) return;
+    const shown = [stop, ...fallbacks].find((key) => this.#deps.focus.has(key)) ?? stop;
+    if (this.#deps.byKeys()) return this.#deps.focus.focusKey(shown);
     const page = this.#deps.page();
-    if (page) revealListStop(page, stop);
+    if (page) revealListStop(page, shown);
   }
 
   /** Opens a record's game in Game review (Past games); its Back comes back here, to the same tab. */

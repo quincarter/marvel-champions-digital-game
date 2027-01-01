@@ -5,10 +5,13 @@ export const LOOSE = "loose:01001a:justice";
 export const ROW = `row:deck:custom:${SAVED}`;
 export const LOOSE_ROW = `row:deck:${LOOSE}`;
 
-/** A saved deck with one lost game, and two won games recorded with no deck (as old campaign saves were). */
-export async function seedLooseGames(page: Page, deckName = "Web of Justice"): Promise<void> {
+/**
+ * A saved deck with one lost game, and two won games recorded with no deck (as old campaign saves were). `extra` adds
+ * that many more saved decks of the hero ("Extra 01" on), none with a game, so the choice of decks has to scroll.
+ */
+export async function seedLooseGames(page: Page, deckName = "Web of Justice", extra = 0): Promise<void> {
   await page.evaluate(
-    async ({ saved, name }) => {
+    async ({ saved, name, extra }) => {
       const cards = ["01002", "01005", "01060"];
       const { IdbGameStorage } = (await import("/src/engine/idb-game-storage.ts")) as never as {
         IdbGameStorage: new () => { create(meta: unknown, state: unknown): Promise<void> };
@@ -22,16 +25,22 @@ export async function seedLooseGames(page: Page, deckName = "Web of Justice"): P
       });
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction("decks", "readwrite");
-        tx.objectStore("decks").put({
-          id: saved,
-          name,
-          identityCardId: "01001a",
-          aspects: ["justice"],
-          cards: cards.map((cardId) => ({ cardId, quantity: 1 })),
-          poolVersion: "e2e",
-          source: { kind: "userBuilt", createdAt: "2026-12-01T00:00:00.000Z" },
-          updatedAt: "2026-12-01T00:00:00.000Z",
-        });
+        const put = (id: string, title: string): void =>
+          void tx.objectStore("decks").put({
+            id,
+            name: title,
+            identityCardId: "01001a",
+            aspects: ["justice"],
+            cards: cards.map((cardId) => ({ cardId, quantity: 1 })),
+            poolVersion: "e2e",
+            source: { kind: "userBuilt", createdAt: "2026-12-01T00:00:00.000Z" },
+            updatedAt: "2026-12-01T00:00:00.000Z",
+          });
+        put(saved, name);
+        for (let i = 1; i <= extra; i++) {
+          const number = String(i).padStart(2, "0");
+          put(`${saved}-${number}`, `Extra ${number}`);
+        }
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
@@ -90,6 +99,6 @@ export async function seedLooseGames(page: Page, deckName = "Web of Justice"): P
         );
       }
     },
-    { saved: SAVED, name: deckName },
+    { saved: SAVED, name: deckName, extra },
   );
 }

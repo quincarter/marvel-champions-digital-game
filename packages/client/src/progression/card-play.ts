@@ -6,7 +6,7 @@
 import type { SaveMeta } from "../engine/game-storage.js";
 import type { AnyCard } from "@mc/content";
 import type { CardLanguage } from "../art/card-language.js";
-import { DECK_ASSIGNMENTS_KEY } from "../platform/deck-assignments.js";
+import { assignedDecksNow } from "../view/assigned-decks-now.js";
 import { t } from "../i18n/translate.js";
 import { cardSearchDocumentOf } from "../view/card-search-document.js";
 import { cardPlayOf, oftenWithOf, type CardPlayLine, type DeckInsights } from "../view/deck-insights.js";
@@ -20,15 +20,12 @@ const KEEP_MS = 30_000;
 let cached: { readonly at: number; readonly moves: string; readonly insights: Promise<DeckInsights> } | null = null;
 
 /**
- * The choices of which deck old games count in (#1827), as stored. Insights folded under other ones are stale, whoever
- * changed them: a press on Your stats, a sync from another device or an imported save.
+ * Which deck old games count in right now (#1827), resolved: the stored choices against the decks and packs there are.
+ * Insights folded under another answer are stale, whatever changed it: a press on Your stats, a sync, an imported save,
+ * a deck deleted or brought back, a pack removed.
  */
-function movesNow(): string {
-  try {
-    return (typeof localStorage === "undefined" ? null : localStorage.getItem(DECK_ASSIGNMENTS_KEY)) ?? "";
-  } catch {
-    return "";
-  }
+async function movesNow(): Promise<string> {
+  return JSON.stringify((await assignedDecksNow()) ?? {});
 }
 
 /** Forgets the kept insights: games were deleted from the history (#1159), so the next ask folds the saves again. */
@@ -37,12 +34,12 @@ export function forgetDeckInsights(): void {
 }
 
 /** The insights, folded now or within the last `KEEP_MS`. */
-export function deckInsightsNow(
+export async function deckInsightsNow(
   listSaves: () => Promise<readonly SaveMeta[]>,
   now = Date.now(),
   load: (saves: readonly SaveMeta[]) => Promise<DeckInsights> = loadDeckInsights,
 ): Promise<DeckInsights> {
-  const moves = movesNow();
+  const moves = await movesNow();
   if (!cached || now - cached.at > KEEP_MS || cached.moves !== moves) {
     const insights = listSaves().then((saves) => load(saves));
     cached = { at: now, moves, insights };

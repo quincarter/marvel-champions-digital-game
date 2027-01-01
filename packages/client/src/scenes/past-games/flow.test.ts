@@ -8,6 +8,7 @@ import {
 import type { PastGameRow } from "../../view/past-games-model.js";
 import { SCENES } from "../keys.js";
 import { PastGamesFlow } from "./flow.js";
+import { buildPastGamesPage } from "./past-games-page-model.js";
 
 // The page model reads the saves and draws through the UI kit; the actions reach the replay machinery: nothing here draws.
 vi.mock("./past-games-page-model.js", () => ({ buildPastGamesPage: vi.fn() }));
@@ -38,6 +39,11 @@ vi.mock("./past-games-actions.js", () => ({
       return Promise.resolve();
     }
   },
+}));
+const moved = vi.hoisted(() => ({ any: false, reads: [] as ((names: unknown) => void)[] }));
+vi.mock("../../view/assigned-decks-now.js", () => ({
+  hasAssignedDecks: () => moved.any,
+  assignedDeckNamesNow: () => new Promise((resolve) => moved.reads.push(resolve)),
 }));
 vi.mock("../../art/art-source.js", () => ({ defaultFaceFor: () => ({ kind: "hero" }) }));
 vi.mock("../../view/game-label-names.js", () => ({ cardInPacks: (_packs: unknown, id: string) => ({ id }) }));
@@ -259,5 +265,48 @@ describe("PastGamesFlow", () => {
     s.flow.focusChanged("game:g");
     s.st.popupOpen = true;
     expect(s.flow.activeScroller()).toBeNull();
+  });
+});
+
+describe("PastGamesFlow: games moved to a deck (#1827)", () => {
+  const settle = async (): Promise<void> => {
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  };
+  const named = (s: ReturnType<typeof setup>) => {
+    vi.mocked(buildPastGamesPage).mockReturnValue({ rows: [], records: new Map() } as never);
+    s.flow.build({ width: 1440, height: 980 }, {} as never, {} as never, { pad: false, steam: false });
+    return vi.mocked(buildPastGamesPage).mock.lastCall![0].assignedDeck;
+  };
+
+  it("draws no list until the decks' names are in, so a search kept for one still finds the picked game", async () => {
+    Object.assign(moved, { any: true, reads: [] });
+    const s = setup();
+    s.flow.loaded([]);
+    await settle();
+    expect(s.st.saves).toBeNull();
+    const names = () => undefined;
+    moved.reads[0]!(names);
+    await settle();
+    expect(s.st.saves).toEqual([]);
+    expect(named(s)).toBe(names);
+    moved.any = false;
+  });
+
+  it("reads the names again when asked, and an older read answering late writes nothing", async () => {
+    Object.assign(moved, { any: false, reads: [] });
+    const s = setup();
+    const first = s.flow.refreshNames();
+    const second = s.flow.refreshNames();
+    const old = () => undefined;
+    const latest = () => undefined;
+    moved.reads[1]!(latest);
+    moved.reads[0]!(old);
+    await Promise.all([first, second]);
+    expect(named(s)).toBe(latest);
+    // Every move undone or its pack gone: the rows go back to their own names.
+    const third = s.flow.refreshNames();
+    moved.reads[2]!(undefined);
+    await third;
+    expect(named(s)).toBeUndefined();
   });
 });

@@ -98,13 +98,14 @@ function ask<T>(
 ): Promise<T> {
   const worker = factory();
   if (!worker) return here();
-  return new Promise<T>((resolve) => {
+  return new Promise<T>((resolve, reject) => {
     const finish = (answer: T | undefined): void => {
       worker.onmessage = null;
       worker.onerror = null;
       worker.terminate();
       if (answer !== undefined) resolve(answer);
-      else void here().then(resolve);
+      // A fold that fails here too is the caller's failure to show, never a wait with no end.
+      else here().then(resolve, reject);
     };
     worker.onmessage = (event) => finish(pick(event.data));
     worker.onerror = () => finish(undefined);

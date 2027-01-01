@@ -62,7 +62,8 @@ test("games with no deck are moved to one, stay moved after a reload, and can be
   if (phone) await page.setViewportSize({ width: 375, height: 667 });
   const errors = trackPageErrors(page);
   await openApp(page, "unlock=all");
-  await seedLooseGames(page);
+  // On a phone, enough decks that the choice scrolls.
+  await seedLooseGames(page, undefined, phone ? 12 : 0);
   await openDecksTab(page);
 
   await waitStop(page, ASSIGN);
@@ -85,6 +86,17 @@ test("games with no deck are moved to one, stay moved after a reload, and can be
   }
 
   await press(page, ASSIGN);
+  if (phone) {
+    // A swipe that scrolls the choices and lifts over one of them picks nothing.
+    const scrolled = () =>
+      page.locator("mc-stats-assign").evaluate((el) => (el as unknown as { scroller: HTMLElement }).scroller.scrollTop);
+    await waitStop(page, "assign-to:custom:e2e-assign-deck-06");
+    const before = await scrolled();
+    await swipeOver(page, "assign-to:custom:e2e-assign-deck-06");
+    await expect(page.locator("mc-stats-assign")).not.toContainText("Count 2 games");
+    await expect(stop(page, "assign-to:custom:e2e-assign-deck-06")).toHaveCount(1);
+    expect(await scrolled()).not.toBe(before);
+  }
   await press(page, "assign-to:custom:e2e-assign-deck");
   await expect(page.locator("mc-stats-assign")).toContainText("Count 2 games");
   await press(page, "assign:confirm");

@@ -608,3 +608,27 @@ describe("PlayerStatsFlow: an undo that can't be saved (#1827)", () => {
     expect(s.focusKey).toHaveBeenLastCalledWith("unassign:loose:a:");
   });
 });
+
+describe("PlayerStatsFlow: an undo under a filter (#1827)", () => {
+  const withMoved = stats({
+    decks: [{ id: "custom:d1", assigned: [{ from: "loose:a:", name: "Old", games: 1 }] }],
+  } as unknown as Partial<PlayerStats>);
+
+  it.each([
+    [["assign:loose:a:", "row:deck:custom:d1", "tab:decks"], "assign:loose:a:"],
+    [["row:deck:custom:d1", "tab:decks"], "row:deck:custom:d1"],
+    [["tab:decks"], "tab:decks"],
+  ])("puts the ring on a stop that is there (%j)", async (there, wanted) => {
+    const s = setup({}, there, undefined, { unassign: () => true });
+    s.keys();
+    void s.flow.load();
+    s.reads[0]!.resolve(withMoved);
+    await flush();
+    s.flow.heard({ type: "unassign", deckKey: "loose:a:" });
+    s.reads[1]!.resolve(stats());
+    await flush();
+    s.drawn();
+    await flush();
+    expect(s.focusKey).toHaveBeenLastCalledWith(wanted);
+  });
+});
