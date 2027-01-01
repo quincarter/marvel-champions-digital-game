@@ -249,7 +249,9 @@ const NARROW_PAD = 16;
 const GAP = 12;
 const HEADER_HEIGHT = 80;
 const ROW_HEIGHT = 40;
-const UP_NEXT_ROW_HEIGHT = 70;
+/** Room for the next lesson's second line. */
+const UP_NEXT_EXTRA = 30;
+const MIN_ROW_HEIGHT = 28;
 const WORTH_REMEMBERING_HEIGHT = 80;
 const NEW_ON_BOARD_HEIGHT = 64;
 const GUIDE_LABEL_HEIGHT = 18;
@@ -258,25 +260,39 @@ const ACTION_HEIGHT = 52;
 const WIDE_ART_WIDTH_RATIO = 0.4;
 const CONTENT_MAX_WIDTH = 1200;
 
-function rowHeightOf(index: number, upNextIndex: number): number {
-  return index === upNextIndex ? UP_NEXT_ROW_HEIGHT : ROW_HEIGHT;
+const extraOf = (row: RoundDebriefLessonRow): number => (row.status === "upNext" ? UP_NEXT_EXTRA : 0);
+
+const lessonsHeight = (lessons: readonly RoundDebriefLessonRow[], rowHeight = ROW_HEIGHT): number =>
+  lessons.reduce((sum, row) => sum + rowHeight + extraOf(row), 0);
+
+/** The rows' height where the whole list has `room`: the usual one, or as much shorter as it takes. */
+function rowHeightFor(lessons: readonly RoundDebriefLessonRow[], room: number): number {
+  const each = Math.floor((room - lessonsHeight(lessons, 0)) / Math.max(1, lessons.length));
+  return Math.max(MIN_ROW_HEIGHT, Math.min(ROW_HEIGHT, each));
 }
 
-function lessonRowRects(x: number, y: number, width: number, lessons: readonly RoundDebriefLessonRow[]): Rect[] {
-  const upNextIndex = lessons.findIndex((row) => row.status === "upNext");
-  const rows: Rect[] = [];
+function lessonRowRects(
+  x: number,
+  y: number,
+  width: number,
+  lessons: readonly RoundDebriefLessonRow[],
+  rowHeight = ROW_HEIGHT,
+): Rect[] {
   let cy = y;
-  lessons.forEach((_row, index) => {
-    const height = rowHeightOf(index, upNextIndex);
-    rows.push({ x, y: cy, width, height });
-    cy += height;
+  return lessons.map((row) => {
+    const rect: Rect = { x, y: cy, width, height: rowHeight + extraOf(row) };
+    cy += rect.height;
+    return rect;
   });
-  return rows;
 }
 
-function lessonsHeight(lessons: readonly RoundDebriefLessonRow[]): number {
-  const upNextIndex = lessons.findIndex((row) => row.status === "upNext");
-  return lessons.reduce((sum, _row, index) => sum + rowHeightOf(index, upNextIndex), 0);
+/** The two buttons side by side: Replay a lesson, and the wider Round N+1. */
+function actionRow(x: number, y: number, width: number, height = ACTION_HEIGHT) {
+  const replay = Math.round(width * 0.42);
+  return {
+    replayLesson: { x, y, width: replay, height },
+    nextRound: { x: x + replay + GAP, y, width: width - replay - GAP, height },
+  };
 }
 
 function narrowLayout(
@@ -290,9 +306,17 @@ function narrowLayout(
   const header: Rect = { x: 0, y: 0, width, height: HEADER_HEIGHT };
   const banner: Rect = { x: 0, y: 0, width: 0, height: 0 };
 
+  const belowRows =
+    WORTH_REMEMBERING_HEIGHT + NEW_ON_BOARD_HEIGHT + GUIDE_LABEL_HEIGHT + 6 + GUIDE_LEVEL_HEIGHT + GAP * 4;
+  // One button over the other where there is room; side by side on a short phone, with shorter rows if it takes that too.
+  const stackedTop = height - pad - ACTION_HEIGHT * 2 - GAP;
+  const stacked = HEADER_HEIGHT + GAP + lessonsHeight(lessons) + belowRows <= stackedTop;
+  const actionsTop = stacked ? stackedTop : height - pad - ACTION_HEIGHT;
+  const rowHeight = rowHeightFor(lessons, actionsTop - belowRows - HEADER_HEIGHT - GAP);
+
   let y = HEADER_HEIGHT + GAP;
-  const lessonRows = lessonRowRects(pad, y, column, lessons);
-  y += lessonsHeight(lessons) + GAP;
+  const lessonRows = lessonRowRects(pad, y, column, lessons, rowHeight);
+  y += lessonsHeight(lessons, rowHeight) + GAP;
 
   const worthRemembering: Rect = { x: pad, y, width: column, height: WORTH_REMEMBERING_HEIGHT };
   y += WORTH_REMEMBERING_HEIGHT + GAP;
@@ -304,10 +328,12 @@ function narrowLayout(
   y += GUIDE_LABEL_HEIGHT + 6;
   const guideLevel: Rect = { x: pad, y, width: column, height: GUIDE_LEVEL_HEIGHT };
 
-  const nextRoundY = height - pad - ACTION_HEIGHT;
-  const replayY = nextRoundY - GAP - ACTION_HEIGHT;
-  const replayLesson: Rect = { x: pad, y: replayY, width: column, height: ACTION_HEIGHT };
-  const nextRound: Rect = { x: pad, y: nextRoundY, width: column, height: ACTION_HEIGHT };
+  const { replayLesson, nextRound } = stacked
+    ? {
+        replayLesson: { x: pad, y: actionsTop, width: column, height: ACTION_HEIGHT },
+        nextRound: { x: pad, y: actionsTop + ACTION_HEIGHT + GAP, width: column, height: ACTION_HEIGHT },
+      }
+    : actionRow(pad, actionsTop, column);
 
   return {
     formFactor,
@@ -322,6 +348,39 @@ function narrowLayout(
     guideLevel,
     replayLesson,
     nextRound,
+  };
+}
+
+/** A phone held sideways: the lessons on the left, and everything else beside them. */
+function sidewaysLayout(
+  width: number,
+  height: number,
+  formFactor: FormFactor,
+  lessons: readonly RoundDebriefLessonRow[],
+): RoundDebriefLayout {
+  const gap = 6;
+  const top = HEADER_HEIGHT + gap;
+  const bottom = height - gap;
+  const column = Math.floor((width - NARROW_PAD * 2 - GAP) / 2);
+  const right = NARROW_PAD + column + GAP;
+  const levelHeight = 46;
+  const actionsTop = bottom - 44;
+  const levelTop = actionsTop - gap - levelHeight;
+  const labelTop = levelTop - GUIDE_LABEL_HEIGHT;
+  // What is worth remembering runs to more lines than what is new.
+  const newTop = labelTop - gap - 56;
+  return {
+    formFactor,
+    wide: false,
+    art: { x: 0, y: 0, width: 0, height: 0 },
+    banner: { x: 0, y: 0, width: 0, height: 0 },
+    header: { x: 0, y: 0, width, height: HEADER_HEIGHT },
+    lessonRows: lessonRowRects(NARROW_PAD, top, column, lessons, rowHeightFor(lessons, bottom - top)),
+    worthRemembering: { x: right, y: top, width: column, height: newTop - gap - top },
+    newOnBoard: { x: right, y: newTop, width: column, height: 56 },
+    guideLevelLabel: { x: right, y: labelTop, width: column, height: GUIDE_LABEL_HEIGHT },
+    guideLevel: { x: right, y: levelTop, width: column, height: levelHeight },
+    ...actionRow(right, actionsTop, column, 44),
   };
 }
 
@@ -388,6 +447,9 @@ export function roundDebriefLayout(
   lessons: readonly RoundDebriefLessonRow[],
 ): RoundDebriefLayout {
   const formFactor = formFactorFor(width, height);
+  // The smallest phones are narrower than a tablet even sideways, so they count as "phone" here.
+  if (formFactor === "phoneLandscape" || (formFactor === "phone" && width > height))
+    return sidewaysLayout(width, height, formFactor, lessons);
   const wide = formFactor === "desktop" || formFactor === "tabletLandscape";
   return wide ? wideLayout(width, height, formFactor, lessons) : narrowLayout(width, height, formFactor, lessons);
 }

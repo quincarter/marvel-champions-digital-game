@@ -16,7 +16,7 @@ import {
   type CampaignRecord,
 } from "../engine/campaign-storage.js";
 import { stampedWrite } from "../engine/campaign-token.js";
-import { GUIDE_PREFS_VERSION, parseGuidePrefs } from "../guide/guide-prefs.js";
+import { GUIDE_PREFS_VERSION, parseGuidePrefs, type TutorialRun } from "../guide/guide-prefs.js";
 import { SEAT_BEACON_KEY } from "../live/seat-beacon.js";
 import { ACHIEVEMENTS_SEEN_KEY } from "../platform/achievements-seen.js";
 import { mergerFor } from "../sync/sync-merge.js";
@@ -252,27 +252,34 @@ function addDeckFeats(mine: string | null, theirs: string): string | null {
   return JSON.stringify(out);
 }
 
-/** Only the lessons and Try-its done: the rest of the guide's preferences stay as they are here. */
+/** The tutorial game to resume: this device's own, unless its guidance is over and the file's is another one. */
+function joinedRun(mine: string | null, theirs: string): TutorialRun | null {
+  const own = parseGuidePrefs(mine).tutorial.run;
+  const file = parseGuidePrefs(theirs).tutorial.run;
+  return own && file && own.over && own.gameId !== file.gameId ? file : (own ?? file);
+}
+
+/** Only the lessons and Try-its done, and the tutorial left partway: the guide's other preferences stay as they are. */
 function addLessons(mine: string | null, theirs: string): string | null {
   const file = jsonObject(theirs);
   const done = strings((file?.tutorial as Json | undefined)?.lessonsDone);
   const aspects = strings(file?.aspectLessonsDone);
-  if (done.length + aspects.length === 0) return null;
+  const run = joinedRun(mine, theirs);
+  if (done.length + aspects.length === 0 && !run) return null;
   const own = jsonObject(mine) ?? { version: GUIDE_PREFS_VERSION };
   const tutorial = (jsonObject(JSON.stringify(own.tutorial ?? {})) ?? {}) as Json;
   const union = (here: unknown, more: readonly string[]) => [...new Set([...strings(here), ...more])];
   return JSON.stringify({
     ...own,
     ...(aspects.length ? { aspectLessonsDone: union(own.aspectLessonsDone, aspects) } : {}),
-    ...(done.length
+    ...(done.length || run
       ? {
           tutorial: {
             ...tutorial,
             lessonsDone: union(tutorial.lessonsDone, done),
             // Said outright: lessons added to a version 1 record are not the first tutorial's.
             finishedFirst: [mine, theirs].some((prefs) => parseGuidePrefs(prefs).tutorial.finishedFirst),
-            // The file's half-played tutorial can be resumed here too, unless this device has one of its own.
-            run: parseGuidePrefs(mine).tutorial.run ?? parseGuidePrefs(theirs).tutorial.run,
+            run,
           },
         }
       : {}),

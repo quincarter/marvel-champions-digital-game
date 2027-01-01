@@ -9,8 +9,9 @@
  * The text here is the English source. `tutorial-text.ts` words each lesson in the player's language (its Spanish is
  * `content/tutorial-lessons-es.ts`) and numbers its steps.
  *
- * An awaited step also completes once its moment has passed (the card left the hand another way, the character is
- * exhausted, the turn is over), so a player who plays it their own way is never held on it.
+ * Most awaited steps also complete once their moment has passed (the character is exhausted, the turn is over), so a
+ * player who goes their own way is not held on them. Round 1's plays, the flip and Spider-Man's attack do not: the game
+ * waits for them there, and Skip this step is the way past.
  *
  * Copy is short and original, in the guide's own voice (`docs/guided-mode.md` §1). Mid-sentence terms use
  * `[[id|label]]` so a lowercase mention doesn't draw the glossary's capitalized display name

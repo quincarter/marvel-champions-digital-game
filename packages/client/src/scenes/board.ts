@@ -278,6 +278,7 @@ import type { OptionNoticeData, OptionNoticeOverlay } from "./option-notice.js";
 import { optionNoticesOf, unofferedNoticesOf, type OptionNotice } from "../view/option-notice.js";
 import { showHoldOn } from "./hold-on.js";
 import { markAspectLessonDone, silenceWarning } from "../guide/guide-prefs.js";
+import { tutorialRecord } from "../guide/tutorial-record.js";
 import { guidePrefs, setGuidePrefs, setGuideRunLevelOverride } from "../guide/guide-store.js";
 import { aspectGuideOf } from "../guide/aspects.js";
 import { ASPECT_TRYIT_LESSONS } from "../guide/aspect-lessons.js";
@@ -2730,6 +2731,7 @@ export class BoardScene extends Phaser.Scene {
         alreadyDone: appSession().guidedRunAlreadyDone ?? ["how-to-win"],
         runLabel: () => t("lesson.firstGame"),
         wordLesson: wordTutorialLesson,
+        ...tutorialRecord(appSession().store.state.gameId),
       },
       observation,
     );

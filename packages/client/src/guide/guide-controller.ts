@@ -16,7 +16,7 @@
  *    (its own `when`/`completes` gates still apply to whatever comes next), never the whole run. `skipLesson`
  *    (which *does* end scripted lessons for the run) is kept only for `stop()`, below.
  *  - `stop()` ("Stop tutorial") calls `skipLesson`, plus marks itself `stopped` (every later `view()` call reports
- *    nothing at all) and records `endTutorialRun` in the guide prefs — the game keeps going, only guidance
+ *    nothing at all) and calls `onStop` — the game keeps going, only guidance
  *    stops. The caller (the adapter) still has to clear the board's own input gate and tear down the panel/
  *    spotlight/tag itself; this module has no Phaser objects to hide.
  *  - Escape's own release (`GuideGate.onGateReleased`) counts the step as skipped, via the same `skip()`.
@@ -65,10 +65,8 @@ import {
   type LessonStep,
 } from "../view/lesson-model.js";
 import type { GuideGate } from "../scenes/board/guide-gate.js";
-import { guidePrefs, setGuidePrefs } from "./guide-store.js";
 import { t } from "../i18n/translate.js";
 import { lessonWindowStart, LESSON_WINDOW } from "../view/lesson-window.js";
-import { endTutorialRun, markLessonDone, markTutorialFinished } from "./guide-prefs.js";
 
 export interface GuideControllerOptions {
   readonly lessons: readonly Lesson[];
@@ -117,21 +115,12 @@ export interface GuideControllerOptions {
    * overlay). Omit for never blocked.
    */
   readonly blocked?: () => boolean;
-  /**
-   * Records one finished lesson in the live guide prefs — called for every `lessonId` a reducer's own `lessonDone`
-   * returns (`#apply`, below). Defaults to the tutorial's own `markLessonDone` (`guide/guide-prefs.ts`), since the
-   * tutorial is still this module's only real caller until guided mode G10d's aspect "Try it" runs (`scenes/board.ts
-   * #syncGuide`) pass their own — an aspect run's single lesson has nothing worth recording per-step, only on
-   * completion (`onComplete`, below), so it can leave this at the default without it ever firing anything odd (a
-   * lesson id `guide/guide-prefs.ts` has never heard of is simply appended and never read back).
-   */
+  /** Called for each lesson as it is done. What a run records is its caller's: the tutorial passes `tutorialRecord`. */
   readonly onLessonDone?: (lessonId: string) => void;
-  /**
-   * Records the whole run finished — called once, the moment `doneLessonIds` first covers every lesson (`#apply`'s
-   * own "Complete" contract, this module's own header). Defaults to the tutorial's own `markTutorialFinished`. A
-   * guided mode G10d aspect run passes `() => setGuidePrefs(markAspectLessonDone(guidePrefs(), aspect))` instead.
-   */
+  /** Called once, the moment every lesson is done (this module's own header's "Complete"). */
   readonly onComplete?: () => void;
+  /** Called when the player presses "Stop tutorial" (§3.10). */
+  readonly onStop?: () => void;
   /** The complete state's own title/body/primary label (this module's own header's "Complete") — default to the
    * tutorial's own copy. An aspect run (G10d) names its own aspect instead of "Tutorial complete". */
   readonly completeTitle?: string;
@@ -200,8 +189,6 @@ export class GuideController {
   #override: { readonly stepId: string; readonly override: GuideStepOverride } | null = null;
   readonly #extraFor: GuideControllerOptions["extraFor"];
   readonly #panelExtraFor: GuideControllerOptions["panelExtraFor"];
-  readonly #onLessonDone: (lessonId: string) => void;
-  readonly #onComplete: () => void;
   readonly #options: GuideControllerOptions;
   readonly #wordLesson: (lesson: Lesson) => Lesson;
   readonly #onLeave: (() => void) | undefined;
@@ -213,8 +200,6 @@ export class GuideController {
     this.#panelExtraFor = options.panelExtraFor;
     this.#options = options;
     this.#wordLesson = options.wordLesson ?? ((lesson) => lesson);
-    this.#onLessonDone = options.onLessonDone ?? ((id) => setGuidePrefs(markLessonDone(guidePrefs(), id)));
-    this.#onComplete = options.onComplete ?? (() => setGuidePrefs(markTutorialFinished(guidePrefs())));
     this.#onLeave = options.onLeave;
     this.#state = startLessons(options.lessons, options.alreadyDone ?? []);
     this.#observation = observation;
@@ -282,7 +267,7 @@ export class GuideController {
     this.#stopped = true;
     this.#nudged = false;
     this.#apply(skipLesson(this.#state));
-    setGuidePrefs(endTutorialRun(guidePrefs()));
+    this.#options.onStop?.();
   }
 
   /** Closes the complete state's own panel (its "Close" primary action, routed there by `primary()`) — distinct
@@ -451,8 +436,8 @@ export class GuideController {
   #apply(result: LessonResult): void {
     const wasComplete = this.#isComplete();
     this.#state = result.state;
-    for (const id of result.lessonDone) this.#onLessonDone(id);
-    if (!wasComplete && this.#isComplete()) this.#onComplete();
+    for (const id of result.lessonDone) this.#options.onLessonDone?.(id);
+    if (!wasComplete && this.#isComplete()) this.#options.onComplete?.();
   }
 
   /** True once every lesson in this run is done and none is current — the "complete" state (this module's own

@@ -179,24 +179,28 @@ export function startTutorialRun(prefs: GuidePrefs, gameId: string, lessonsDone:
   return { ...prefs, tutorial: { ...prefs.tutorial, run: { gameId, lessonsDone, over: false } } };
 }
 
-/** Adds `lessonId` to the tutorial's completed lessons, and to this game's, where it isn't there already. */
-export function markLessonDone(prefs: GuidePrefs, lessonId: string): GuidePrefs {
+/** Adds `lessonId` to the tutorial's completed lessons, and to its run if `gameId` is that game. */
+export function markLessonDone(prefs: GuidePrefs, lessonId: string, gameId: string | null = null): GuidePrefs {
   const { lessonsDone, run } = prefs.tutorial;
   const withIt = (done: readonly string[]) => (done.includes(lessonId) ? done : [...done, lessonId]);
-  const next = { lessonsDone: withIt(lessonsDone), run: run && { ...run, lessonsDone: withIt(run.lessonsDone) } };
+  const next = {
+    lessonsDone: withIt(lessonsDone),
+    run: run && run.gameId === gameId ? { ...run, lessonsDone: withIt(run.lessonsDone) } : run,
+  };
   if (next.lessonsDone === lessonsDone && next.run?.lessonsDone === run?.lessonsDone) return prefs;
   return { ...prefs, tutorial: { ...prefs.tutorial, ...next } };
 }
 
-/** The guidance is over in this tutorial game: "Stop tutorial" (§3.10), or its last lesson done. */
-export function endTutorialRun(prefs: GuidePrefs): GuidePrefs {
+/** The guidance is over in the tutorial game `gameId`: "Stop tutorial" (§3.10), or its last lesson done. */
+export function endTutorialRun(prefs: GuidePrefs, gameId: string | null): GuidePrefs {
   const { run } = prefs.tutorial;
-  return run ? { ...prefs, tutorial: { ...prefs.tutorial, run: { ...run, over: true } } } : prefs;
+  if (!run || run.gameId !== gameId) return prefs;
+  return { ...prefs, tutorial: { ...prefs.tutorial, run: { ...run, over: true } } };
 }
 
 /** Marks the scripted tutorial finished (every lesson done). */
-export function markTutorialFinished(prefs: GuidePrefs): GuidePrefs {
-  const ended = endTutorialRun(prefs);
+export function markTutorialFinished(prefs: GuidePrefs, gameId: string | null = null): GuidePrefs {
+  const ended = endTutorialRun(prefs, gameId);
   return { ...ended, tutorial: { ...ended.tutorial, finished: true } };
 }
 

@@ -12,6 +12,7 @@ import { EngineSessionCore, type Snapshot } from "../engine/session-core.js";
 import { TUTORIAL_CONFIG, TUTORIAL_PLAYER_ID, TUTORIAL_SCRIPT } from "./tutorial-config.js";
 import { TUTORIAL_LESSONS } from "./tutorial-lessons.js";
 import { startTutorialRun } from "./guide-prefs.js";
+import { tutorialRecord } from "./tutorial-record.js";
 import { guidePrefs, resetGuidePrefsCacheForTests, setGuidePrefs } from "./guide-store.js";
 import { GuideController } from "./guide-controller.js";
 import { currentStep, type LessonObservation } from "../view/lesson-model.js";
@@ -69,7 +70,7 @@ const BEFORE_VILLAIN_PHASE = [...BEFORE_FIRST_PLAY, "paying-for-cards", "hero-an
 /** A fresh controller against `TUTORIAL_LESSONS`, at the first play. */
 function newController(observation: LessonObservation): GuideController {
   return new GuideController(
-    { lessons: TUTORIAL_LESSONS, alreadyDone: BEFORE_FIRST_PLAY, holdGate: true },
+    { lessons: TUTORIAL_LESSONS, alreadyDone: BEFORE_FIRST_PLAY, holdGate: true, ...tutorialRecord("g1") },
     observation,
   );
 }
@@ -380,7 +381,7 @@ describe("GuideController — the whole tutorial, rounds 1 to 3 (#1753)", () => 
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = new GuideController(
-      { lessons: TUTORIAL_LESSONS, alreadyDone: ["how-to-win"], holdGate: true },
+      { lessons: TUTORIAL_LESSONS, ...tutorialRecord("g1"), alreadyDone: ["how-to-win"], holdGate: true },
       observationOf(started.snapshot),
     );
     const seen: string[] = [];
@@ -746,7 +747,11 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = new GuideController(
-      { lessons: TUTORIAL_LESSONS, alreadyDone: TUTORIAL_LESSONS.slice(0, -1).map((lesson) => lesson.id) },
+      {
+        lessons: TUTORIAL_LESSONS,
+        alreadyDone: TUTORIAL_LESSONS.slice(0, -1).map((lesson) => lesson.id),
+        ...tutorialRecord("g1"),
+      },
       observationOf(started.snapshot),
     );
     expect(guidePrefs().tutorial.finished).toBe(false);
@@ -762,24 +767,7 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
 });
 
 describe("GuideController — custom onLessonDone/onComplete/complete copy (guided mode G10d)", () => {
-  test("a caller with no overrides gets the tutorial's own defaults (the run descriptor's tutorial path, unchanged)", async () => {
-    const core = new EngineSessionCore();
-    const started = await core.start(TUTORIAL_CONFIG);
-    const controller = newController(observationOf(started.snapshot));
-    run(core, controller, 0);
-    run(core, controller, 1); // play Aunt May
-    run(core, controller, 2); // play Black Cat
-    run(core, controller, 3); // play Interrogation Room
-    run(core, controller, 4);
-    run(core, controller, 5);
-    run(core, controller, 6);
-
-    // No `onLessonDone`/`onComplete` was passed — `#apply`'s own default still writes the tutorial's own prefs,
-    // exactly as it did before G10d generalized these into options (`guide-controller.ts`'s own header).
-    expect(guidePrefs().tutorial.lessonsDone).toContain("hero-and-alter-ego");
-  });
-
-  test("a caller with overrides never touches the tutorial's own prefs, and shows its own complete copy", async () => {
+  test("a Try-it, finished or stopped, leaves the tutorial's own record alone, and shows its own complete copy", async () => {
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const onLessonDone = vi.fn();
@@ -798,12 +786,14 @@ describe("GuideController — custom onLessonDone/onComplete/complete copy (guid
       observationOf(started.snapshot),
     );
 
+    setGuidePrefs(startTutorialRun(guidePrefs(), "g1", ["how-to-win"]));
+    const before = guidePrefs();
+    new GuideController({ lessons: TUTORIAL_LESSONS }, observationOf(started.snapshot)).stop();
     controller.primary(); // finishes the lesson's one step, and the run
 
     expect(onLessonDone).toHaveBeenCalledWith("solo");
     expect(onComplete).toHaveBeenCalledTimes(1);
-    expect(guidePrefs().tutorial.lessonsDone).not.toContain("solo");
-    expect(guidePrefs().tutorial.finished).toBe(false);
+    expect(guidePrefs()).toBe(before);
 
     const view = controller.view();
     expect(view.panel?.title).toBe("Aspect complete");

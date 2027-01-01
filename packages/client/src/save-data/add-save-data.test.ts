@@ -204,6 +204,22 @@ describe("addSaveData: progress and online copies", () => {
     expect((await addSaveData(file, ADD_ALL, here)).progress).toBe(false);
   });
 
+  test("a tutorial left partway in the file can be resumed here, unless this device has its own (#1753)", async () => {
+    const run = (gameId: string, over = false) => ({ gameId, lessonsDone: ["how-to-win"], over });
+    const prefs = (tutorial: object) => JSON.stringify({ version: 2, tutorial });
+    // Started at a later lesson from How to play, so no lesson is credited yet.
+    const file = await fileWith({ "mc-guide": prefs({ lessonsDone: [], run: run("theirs") }) });
+    const added = async (mine: Record<string, string>) => {
+      const here = await device({}, mine);
+      await addSaveData(file, ADD_ALL, here);
+      return parseGuidePrefs(here.localStorage.getItem("mc-guide")).tutorial.run;
+    };
+    expect(await added({})).toEqual(run("theirs"));
+    expect(await added({ "mc-guide": prefs({ run: run("mine", true) }) })).toEqual(run("theirs"));
+    expect(await added({ "mc-guide": prefs({ run: run("mine") }) })).toEqual(run("mine"));
+    expect(await added({ "mc-guide": prefs({ run: run("theirs", true) }) })).toEqual(run("theirs", true));
+  });
+
   test("brings in having finished the first tutorial, which keeps How to play's basics done (#1753)", async () => {
     const lessonsDone = [
       "how-to-win",

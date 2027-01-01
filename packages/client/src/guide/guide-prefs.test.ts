@@ -212,16 +212,19 @@ describe("tutorial progress helpers", () => {
     const before = markLessonDone(markLessonDone(defaultGuidePrefs, "how-to-win"), "villain-phase");
     const started = startTutorialRun(before, "g1", ["how-to-win"]);
     expect(started.tutorial.run).toEqual({ gameId: "g1", lessonsDone: ["how-to-win"], over: false });
-    const done = markLessonDone(started, "villain-phase");
+    const done = markLessonDone(started, "villain-phase", "g1");
     expect(done.tutorial.run?.lessonsDone).toEqual(["how-to-win", "villain-phase"]);
     expect(done.tutorial.lessonsDone).toBe(before.tutorial.lessonsDone);
     expect(parseGuidePrefs(JSON.stringify(done)).tutorial.run).toEqual(done.tutorial.run);
+    // Another game's lessons are not this run's.
+    expect(markLessonDone(started, "villain-phase", "g2")).toBe(started);
+    expect(endTutorialRun(started, "g2")).toBe(started);
   });
 
   it("stopping ends the run only, finishing ends it and marks the tutorial finished", () => {
     const started = startTutorialRun(defaultGuidePrefs, "g1", []);
-    expect(endTutorialRun(started).tutorial).toMatchObject({ finished: false, run: { over: true } });
-    expect(markTutorialFinished(started).tutorial).toMatchObject({ finished: true, run: { over: true } });
+    expect(endTutorialRun(started, "g1").tutorial).toMatchObject({ finished: false, run: { over: true } });
+    expect(markTutorialFinished(started, "g1").tutorial).toMatchObject({ finished: true, run: { over: true } });
   });
 });
 

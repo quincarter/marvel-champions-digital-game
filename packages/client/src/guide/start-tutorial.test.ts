@@ -171,7 +171,7 @@ describe("startTutorialGame ownership", () => {
     const { startTutorialGame } = await import("./start-tutorial.js");
     const { guidePrefs, setGuidePrefs } = await import("./guide-store.js");
     const { endTutorialRun, startTutorialRun } = await import("./guide-prefs.js");
-    setGuidePrefs(endTutorialRun(startTutorialRun(guidePrefs(), "an-older-game", ["how-to-win"])));
+    setGuidePrefs(endTutorialRun(startTutorialRun(guidePrefs(), "an-older-game", ["how-to-win"]), "an-older-game"));
     session.store = storeLogging([]);
     const playing = { ...session.store.state, status: "playing" as const, gameId: "this-game" };
     vi.spyOn(session.store, "state", "get").mockReturnValue(playing);

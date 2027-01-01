@@ -199,10 +199,10 @@ function replacedLessons(mine: string | null, theirs: string | null): string | n
   const file = jsonObject(theirs);
   const done = strings((file?.tutorial as Json | undefined)?.lessonsDone);
   const aspects = strings(file?.aspectLessonsDone);
-  if (mine === null && done.length + aspects.length === 0) return null;
+  const { finishedFirst, run } = parseGuidePrefs(theirs).tutorial;
+  if (mine === null && done.length + aspects.length === 0 && !run) return null;
   const own = jsonObject(mine) ?? { version: GUIDE_PREFS_VERSION };
   const tutorial = (jsonObject(JSON.stringify(own.tutorial ?? {})) ?? {}) as Json;
-  const { finishedFirst, run } = parseGuidePrefs(theirs).tutorial;
   const next = JSON.stringify({
     ...own,
     aspectLessonsDone: aspects,

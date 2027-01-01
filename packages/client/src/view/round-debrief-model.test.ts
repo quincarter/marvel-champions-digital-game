@@ -7,6 +7,7 @@
  */
 import { EngineSessionCore } from "../engine/session-core.js";
 import { TUTORIAL_CONFIG, TUTORIAL_SCRIPT } from "../guide/tutorial-config.js";
+import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import { describe, expect, test } from "vitest";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
 import { instanceId, playerId } from "@mc/engine";
@@ -291,21 +292,28 @@ describe("roundDebriefLayout", () => {
     expect(layout.header.x).toBeGreaterThanOrEqual(layout.art.x + layout.art.width);
   });
 
-  test("no overlap among the non-art content regions, narrow and wide", () => {
-    for (const [w, h] of [
-      [390, 844],
-      [1024, 768],
-      [1440, 900],
-    ] as const) {
-      const layout = roundDebriefLayout(w, h, lessons);
-      const rects = roundDebriefLayoutRects(layout);
-      for (let i = 0; i < rects.length; i++) {
-        for (let j = i + 1; j < rects.length; j++) {
-          const a = rects[i]!;
-          const b = rects[j]!;
-          const overlaps = a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
-          expect(overlaps).toBe(false);
-        }
+  test.each([
+    [375, 667],
+    [390, 844],
+    [667, 375],
+    [860, 360],
+    [768, 1024],
+    [1024, 768],
+    [1440, 900],
+  ])("nothing overlaps or leaves the screen at %ix%i, with the tutorial's own lessons", (width, height) => {
+    for (const done of [6, 9, TUTORIAL_LESSONS.length]) {
+      const rows = lessonRowsOf(
+        entries(
+          ...TUTORIAL_LESSONS.map((l, i) => [i < done ? "done" : "upcoming", l] as [LessonListEntry["status"], Lesson]),
+        ),
+      );
+      const rects = roundDebriefLayoutRects(roundDebriefLayout(width, height, rows));
+      for (const [i, a] of rects.entries()) {
+        expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= width && a.y + a.height <= height).toBe(true);
+        for (const b of rects.slice(i + 1))
+          expect(a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y).toBe(
+            false,
+          );
       }
     }
   });
