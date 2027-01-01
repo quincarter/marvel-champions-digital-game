@@ -9,6 +9,7 @@ import { cardId, glossaryEntry, trait } from "@mc/content";
 import { beforeAll, describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
 import { EngineSessionCore } from "../engine/session-core.js";
+import { inLanguage } from "../i18n/translate.js";
 import { choiceSourcePanelOf } from "./choice-source-panel.js";
 import { firstSentence, keywordOrderTilesOf } from "./keyword-order-choice.js";
 
@@ -112,5 +113,64 @@ describe("the keyword-order choice tiles", () => {
   test("firstSentence stops at the first full stop followed by a space", () => {
     expect(firstSentence("One thing. Another thing.")).toBe("One thing.");
     expect(firstSentence("No stop")).toBe("No stop");
+  });
+});
+
+describe("retaliate that waited for Gang-Up (01189) to finish (#1827)", () => {
+  /** Black Panther (Retaliate 1) in hero form with two Hydra Mercenaries engaged, as Gang-Up finishes in round 3. */
+  async function ganged(): Promise<{ state: GameState; choice: PendingChoice }> {
+    const core = new EngineSessionCore();
+    const started = await core.start({
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-black-panther-protection" }],
+      seed: 11,
+      // Each round a boost card and the card dealt: a minion, the other minion (whose attack takes a boost first), Gang-Up.
+      stack: { encounter: ["01186", "01101", "01186", "01101", "01098", "01189"].map(cardId) },
+    });
+    let state = { ...started.snapshot.state, cardPool: started.cardPool } as GameState;
+    while (state.pendingChoice) state = answerDefault(state);
+    const player = state.players[0]!.playerId;
+    for (let guard = 0; guard < 400 && !state.outcome && state.round < 5; guard++) {
+      if (state.pendingChoice?.prompt.kind === "orderKeywords") return { state, choice: state.pendingChoice };
+      if (state.pendingChoice) state = answerDefault(state);
+      // Hero form from the last turn before Gang-Up, so he is not worn down on the way.
+      else if (state.round === 3 && state.players[0]!.identity.form !== "hero")
+        state = run(state, { type: "changeForm", playerId: player });
+      else state = run(state, { type: "endTurn", playerId: player } as Command);
+    }
+    throw new Error("nobody was asked to order the retaliate");
+  }
+
+  test("each retaliate reads as who strikes whom, in both languages, and two alike say which attack", async () => {
+    const { state, choice } = await ganged();
+    const tiles = () => [...keywordOrderTilesOf(choice, state)!.values()];
+    expect(tiles().map(({ name, subject, line }) => [name, subject, line])).toEqual([
+      ["Retaliate 1", "Black Panther (T'Challa)", "Deals 1 damage to Rhino."],
+      ["Retaliate 1", "Black Panther (T'Challa)", "Deals 1 damage to Hydra Mercenary, for attack 2."],
+      ["Retaliate 1", "Black Panther (T'Challa)", "Deals 1 damage to Hydra Mercenary, for attack 3."],
+    ]);
+    // The tile's hover shows the attacker that takes the damage.
+    expect(tiles().map((tile) => tile.instanceId)).toEqual(
+      choice.options.map((o) => (o.ref.kind === "card" ? o.ref.instanceId : null)),
+    );
+    const [first] = inLanguage("es", tiles);
+    expect([first!.name, first!.line]).toEqual(["Represalia 1", "Inflige 1 de daño a Rhino."]);
+  });
+
+  test("a held toughness reads as its character getting a tough status card", async () => {
+    const { state, choice } = await ganged();
+    const ref = choice.options[1]!.ref;
+    const instanceId = ref.kind === "card" ? ref.instanceId : ("" as never);
+    const withToughness: PendingChoice = {
+      ...choice,
+      options: [...choice.options, { optionId: `toughness:${instanceId}`, label: "Toughness: Hydra Mercenary", ref }],
+    };
+    expect(keywordOrderTilesOf(withToughness, state)!.get(`toughness:${instanceId}`)).toMatchObject({
+      name: "Toughness",
+      subject: "Hydra Mercenary",
+      instanceId,
+      line: "Gets a tough status card.",
+    });
   });
 });

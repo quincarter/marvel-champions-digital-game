@@ -95,6 +95,23 @@ export type RevealSource = "encounterDeck" | "elsewhere";
 export type RevealKeyword = "quickstrike" | "teamwork";
 
 /**
+ * One forced response that resolves once a reveal's steps are done, in the reveal's `keywords` stage: a keyword of the
+ * revealed minion, a held toughness by its character's id, or a held retaliate by its place in `heldRetaliate`. Also the
+ * option ids of the `orderKeywords` prompt.
+ */
+export type RevealForcedStep = RevealKeyword | `toughness:${string}` | `retaliate:${number}`;
+
+/** An attack made while an encounter card was being revealed, whose retaliate waits for the end of the reveal. */
+export interface HeldRetaliate {
+  readonly event: Extract<TriggerEvent, { kind: "characterAttacked" }>;
+  /**
+   * The retaliate the attacked character had "for this attack" alone (Aerial Agility 42004, Tonfa 64020, Gauntlets of
+   * Hercules 59013), which has expired by the time the retaliate resolves. Added to what it has then. Absent: none.
+   */
+  readonly forThisAttack?: number;
+}
+
+/**
  * The one thwart a "(thwart)" ability makes (RRG 1.8 "Thwart", p. 44: "An ability labeled as a thwart is considered a
  * single thwart, even if that thwart removes multiple instances of threat"), carried by the root effects frame of the
  * ability's resolution from its first instance of threat removal on. See `resolve/thwart-session.ts`.
@@ -1323,22 +1340,28 @@ export type StackFrame =
       readonly heldResponses?: readonly TriggerEvent[];
       /**
        * Characters that entered play with toughness while this card was being revealed, oldest first: each is given its
-       * tough status card once the reveal's steps are done, before quickstrike and teamwork (RRG 1.8 "Toughness",
-       * p. 45, a forced response to entering play; "Reveal", p. 38; owner decision 2026-10-16, audit finding 18,
-       * superseding answer 33A).
+       * tough status card once the reveal's steps are done, in the `keywords` stage (RRG 1.8 "Toughness", p. 45, a forced
+       * response to entering play; "Reveal", p. 38; owner decision 2026-10-16, audit finding 18, superseding answer
+       * 33A).
        */
       readonly heldToughness?: readonly InstanceId[];
       /**
-       * The `characterAttacked` conditions whose retaliate waits for the end of this reveal, oldest first: retaliate is
-       * a forced response to the attack (RRG 1.8 "Retaliate X", p. 38), so it resolves once the reveal's steps are done,
-       * beside `heldToughness` (owner decision 2027-01-01, issue #1827).
+       * The attacks whose retaliate waits for the end of this reveal, oldest first: every attack that does not ignore
+       * retaliate, whatever its target has now, since how much retaliate it has is read as the retaliate resolves. A
+       * forced response to the attack (RRG 1.8 "Retaliate X", p. 38), it resolves in the `keywords` stage, beside
+       * `heldToughness` (owner decision 2027-01-01, issue #1827).
        */
-      readonly heldRetaliate?: readonly TriggerEvent[];
+      readonly heldRetaliate?: readonly HeldRetaliate[];
       /**
-       * With `stage: "keywords"`: the engagement keywords still to resolve, in the order they resolve. Absent until the
-       * order is known (a minion with both asks the first player, the owner's answer 34B).
+       * With `stage: "keywords"`: the forced responses still to resolve, in the order they resolve. Absent until the
+       * order is known (the first player is asked where it can matter, the owner's answers 34B and 37A).
        */
-      readonly keywordOrder?: readonly RevealKeyword[];
+      readonly keywordOrder?: readonly RevealForcedStep[];
+      /**
+       * Not a reveal of its own: what a reveal that ended before its last step had held (`releaseHeld`), resolving in the
+       * `keywords` stage as at a finished reveal's end. The card is not announced as revealed.
+       */
+      readonly heldOnly?: true;
       /**
        * The effects frame whose pre-"then" text this reveal is ("Reveal that minion, then give it a tough status
        * card"): if the card's effects are cancelled, that frame is marked unresolved (RRG 1.8 "'Then'", p. 44).

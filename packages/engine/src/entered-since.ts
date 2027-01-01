@@ -181,7 +181,9 @@ function note(state: GameState, id: InstanceId, replaced: boolean): GameState {
         return {
           ...frame,
           ...(frame.heldResponses !== undefined ? { heldResponses: markAll(frame.heldResponses) } : {}),
-          ...(frame.heldRetaliate !== undefined ? { heldRetaliate: markAll(frame.heldRetaliate) } : {}),
+          ...(frame.heldRetaliate !== undefined
+            ? { heldRetaliate: frame.heldRetaliate.map((held) => ({ ...held, event: mark(held.event) })) }
+            : {}),
         };
       case "damageGroup": {
         if (frame.stage !== "responses") return frame;

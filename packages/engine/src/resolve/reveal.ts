@@ -22,7 +22,6 @@ import {
   encounterDealAwaitingInterrupt,
 } from "../effects.js";
 import { type FrameId, type InstanceId, instanceId as asInstanceId, type PlayerId } from "../ids.js";
-import { enteredPlaySince } from "../entered-since.js";
 import { hasKeyword, keywordTotal } from "../keywords.js";
 import {
   cardOf,
@@ -43,7 +42,7 @@ import {
   traitGrantReach,
   type EffectContext,
 } from "../select.js";
-import type { RevealKeyword, RevealSource, StackFrame } from "../stack.js";
+import type { HeldRetaliate, RevealForcedStep, RevealKeyword, RevealSource, StackFrame } from "../stack.js";
 import type { ZoneId } from "../state.js";
 import type { TriggerEvent } from "../trigger-events.js";
 import { entersRevealersPlayArea, firstRevealGainsSurge, whenRevealedRepeats } from "../rules.js";
@@ -69,7 +68,7 @@ import { asksTraitGrants, hasCandidates, heard } from "./triggers.js";
 import { noteUnoffered, pushWindow } from "./window.js";
 import { markPreThenUnresolved } from "./then.js";
 import { hasPerPlayerMainSchemes, mainSchemesFor } from "../per-player-main-schemes.js";
-import { holdRetaliateForReveal, retaliateDamage } from "./reveal-hold.js";
+import { heldRetaliateNow, holdRetaliates, retaliateDamage } from "./reveal-hold.js";
 import { base, eventFrame, type Frame, gameAbilityFrames, gameAbilityIds, pushEvent } from "./frames.js";
 
 /**
@@ -553,7 +552,7 @@ export function executeRevealFrame(ctx: Ctx, frame: Frame<"reveal">): void {
       stepRevealKeywords(ctx, frame);
       return;
     case "responses":
-      announceRevealFinished(ctx, frame, card);
+      finishRevealKeywords(ctx, frame);
       return;
     case "done":
       popFrame(ctx);
@@ -604,8 +603,9 @@ const REVEAL_KEYWORD_LABELS: Readonly<Record<RevealKeyword, string>> = {
 };
 
 /**
- * The `keywords` stage: the keywords that answer a revealed minion's engagement, resolved once every step of its
- * reveal is done and before any response to the reveal (the owner's answers 30B and 32B, 2026-10-12).
+ * The `keywords` stage: the keywords that are forced responses to a step of the reveal, resolved once every step of it
+ * is done and before any response ability (the owner's answers 30B and 32B, 2026-10-12): the toughness and retaliate it
+ * held (`heldToughness`, `heldRetaliate`), and a revealed minion's quickstrike and teamwork.
  *
  * RRG 1.8 "Quickstrike" (p. 36): "If a minion with the quickstrike keyword is being revealed, the quickstrike keyword
  * resolves after any 'When Revealed' abilities on that minion are resolved." "Teamwork (Trait)" (p. 43) has the same
@@ -617,61 +617,187 @@ const REVEAL_KEYWORD_LABELS: Readonly<Record<RevealKeyword, string>> = {
  * describes a minion put into play or engaged without a reveal, where nothing stands between the engagement and the
  * keyword (`putIntoPlay`, `engagedInPlayFrames`).
  *
- * One keyword at a time: each is read as it resolves (`revealKeywordApplies`), so the second sees what the first
- * did. A minion with both, where both would do something now, asks the first player which resolves first (answer 34B;
- * RRG 1.8 "Forced", p. 20: "If two or more forced abilities would initiate at the same moment, the first player
- * determines the order"). With teamwork's condition unmet there is nothing to order: quickstrike resolves, then
- * teamwork checks its condition as it always does (`resolveTeamwork`).
+ * One at a time: each is read as it resolves (`pushForcedStep`), so a later one sees what an earlier one did, and a
+ * character that an earlier retaliate's damage took out of play does not retaliate. The first player determines the
+ * order (answer 34B; RRG 1.8 "Forced", p. 20: "If two or more forced abilities would initiate at the same moment, the
+ * first player determines the order") and is asked only where it can matter (answer 37A; `forcedStepOrder`).
+ * With teamwork's condition unmet there is nothing to order: quickstrike resolves, then teamwork checks its condition
+ * as it always does (`resolveTeamwork`).
  * A minion its When Revealed moved to another player has only teamwork live here (`revealKeywordApplies`), so nobody
  * is asked (answer 37A): teamwork activates it against its new player.
- *
- * Toughness held by this reveal comes first (`placeHeldToughness`), then the retaliate it held (`pushHeldRetaliate`),
- * whose damage resolves before this step is taken again.
  */
-function stepRevealKeywords(ctx: Ctx, held: Frame<"reveal">): void {
-  const settled = placeHeldToughness(ctx, held);
-  if (pushHeldRetaliate(ctx, held.frameId)) return;
-  const { heldRetaliate: _settled, ...frame } = settled;
-  const { keywordOrder, ...bare } = frame;
-  let order = keywordOrder;
-  if (order === undefined) {
-    const live = REVEAL_KEYWORDS.filter((keyword) => revealKeywordApplies(ctx, frame, keyword));
-    if (live.length === 2 && teamworkWouldActivate(ctx, frame.instanceId)) {
-      if (!frame.answer) {
-        requestChoice(ctx, {
-          playerId: simultaneousOrderer(ctx.state, { playerId: frame.playerId, instanceId: frame.instanceId }),
-          authority: "firstPlayerOrders",
-          prompt: { kind: "orderKeywords", instanceId: frame.instanceId },
-          options: live.map((keyword) => ({
-            optionId: keyword,
-            label: REVEAL_KEYWORD_LABELS[keyword],
-            ref: { kind: "card", instanceId: frame.instanceId } as const,
-          })),
-          minSelections: live.length,
-          maxSelections: live.length,
-          frameId: frame.frameId,
-          ordered: true,
-        });
-        return;
-      }
-      order = frame.answer.filter(
-        (picked): picked is RevealKeyword => picked === "quickstrike" || picked === "teamwork",
-      );
-    } else order = live;
-  }
+function stepRevealKeywords(ctx: Ctx, entered: Frame<"reveal">): void {
+  const frame = entered.keywordOrder === undefined ? handRetaliateOutward(ctx, entered) : entered;
+  const order = frame.keywordOrder ?? forcedStepOrder(ctx, frame);
+  if (order === null) return;
   const [next, ...rest] = order;
+  const { keywordOrder: _order, heldToughness: _toughness, heldRetaliate: _retaliate, ...settled } = frame;
   const after: Frame<"reveal"> =
     rest.length > 0
-      ? { ...bare, answer: null, stage: "keywords", keywordOrder: rest }
-      : { ...bare, answer: null, stage: "responses" };
+      ? { ...frame, answer: null, stage: "keywords", keywordOrder: rest }
+      : { ...settled, answer: null, stage: "responses" };
   setFrame(ctx, after);
-  if (next === undefined) {
-    // Neither applies: the responses follow in this same step, as they did before the keywords had a stage.
-    announceRevealFinished(ctx, after, mustCardOf(ctx.state, frame.instanceId));
+  if (next !== undefined && pushForcedStep(ctx, frame, next)) return;
+  // Nothing to wait for: the next forced step, or the responses, follow in this same step.
+  if (rest.length > 0) stepRevealKeywords(ctx, after);
+  else finishRevealKeywords(ctx, after);
+}
+
+/** The forced responses of `stepRevealKeywords` have resolved: the responses to the reveal are announced. */
+function finishRevealKeywords(ctx: Ctx, frame: Frame<"reveal">): void {
+  if (!frame.heldOnly) {
+    announceRevealFinished(ctx, frame, mustCardOf(ctx.state, frame.instanceId));
     return;
   }
-  const resolving = revealKeywordFrame(ctx, frame, next);
-  if (resolving) pushFrames(ctx, [resolving]);
+  setFrame(ctx, { ...frame, stage: "done" });
+  openHeldResponses(ctx, frame.frameId);
+}
+
+/**
+ * A reveal inside another's step is part of that step, so the retaliate it held waits for the outer reveal's end
+ * (`holdingReveal`). Returns the frame as it now stands.
+ */
+function handRetaliateOutward(ctx: Ctx, frame: Frame<"reveal">): Frame<"reveal"> {
+  const { heldRetaliate: held, ...rest } = frame;
+  if (held === undefined || !holdRetaliates(ctx, held)) return frame;
+  setFrame(ctx, rest);
+  return rest;
+}
+
+/** One forced response of the `keywords` stage that would do something if it resolved now (`RevealForcedStep`). */
+type ForcedStep =
+  | { readonly kind: "toughness"; readonly id: RevealForcedStep; readonly character: InstanceId }
+  | {
+      readonly kind: "retaliate";
+      readonly id: RevealForcedStep;
+      readonly character: InstanceId;
+      readonly attacker: InstanceId;
+      readonly amount: number;
+    }
+  | { readonly kind: "minion"; readonly id: RevealKeyword; readonly character: InstanceId };
+
+/** What `step` would do if it resolved now, or null for nothing. */
+function forcedStepNow(ctx: Ctx, frame: Frame<"reveal">, step: RevealForcedStep): ForcedStep | null {
+  if (step === "quickstrike" || step === "teamwork") {
+    const live =
+      revealKeywordApplies(ctx, frame, step) &&
+      (step === "quickstrike" || teamworkWouldActivate(ctx, frame.instanceId));
+    return live ? { kind: "minion", id: step, character: frame.instanceId } : null;
+  }
+  const toughened = toughnessOf(step);
+  if (toughened !== null) {
+    const live = cardsInPlay(ctx.state).includes(toughened) && hasKeyword(ctx.state, toughened, "toughness", ctx.deps);
+    return live ? { kind: "toughness", id: step, character: toughened } : null;
+  }
+  const held = retaliateOf(frame, step);
+  const amount = held ? heldRetaliateNow(ctx, held) : 0;
+  if (!held || amount <= 0) return null;
+  const { targetInstanceId: character, attackerInstanceId: attacker } = held.event;
+  return { kind: "retaliate", id: step, character, attacker, amount };
+}
+
+const TOUGHNESS_STEP = "toughness:";
+const RETALIATE_STEP = "retaliate:";
+const toughnessOf = (step: RevealForcedStep): InstanceId | null =>
+  step.startsWith(TOUGHNESS_STEP) ? asInstanceId(step.slice(TOUGHNESS_STEP.length)) : null;
+const retaliateOf = (frame: Frame<"reveal">, step: RevealForcedStep): HeldRetaliate | undefined =>
+  step.startsWith(RETALIATE_STEP) ? frame.heldRetaliate?.[Number(step.slice(RETALIATE_STEP.length))] : undefined;
+
+/**
+ * Whether the order of two forced responses can change what they do:
+ * - toughness and a retaliate against that same character: the damage removes the tough status card, or lands before it;
+ * - a revealed minion's quickstrike or teamwork and a retaliate against that minion: the damage may defeat it first;
+ * - two retaliates against different attackers: the first's damage can take the second's character out of play;
+ * - the revealed minion's toughness and its quickstrike or teamwork, when the hero it is engaged with has retaliate: that
+ *   hero strikes back as the attack ends (an ally that may defend is not looked at: who defends is not known yet);
+ * - quickstrike and teamwork on one minion (the owner's answers 34B and 37A).
+ */
+function orderMatters(ctx: Ctx, a: ForcedStep, b: ForcedStep): boolean {
+  if (a.kind === "retaliate" && b.kind === "retaliate") return a.attacker !== b.attacker;
+  if (a.kind === "retaliate") return a.attacker === b.character;
+  if (b.kind === "retaliate") return b.attacker === a.character;
+  if (a.kind === b.kind) return a.kind === "minion";
+  if (a.character !== b.character) return false;
+  const engagedWith = getInstance(ctx.state, a.character)?.engagedWith;
+  const player = ctx.state.players.find((p) => p.playerId === engagedWith);
+  return (
+    player?.identity.form === "hero" && keywordTotal(ctx.state, player.identity.instanceId, "retaliate", ctx.deps) > 0
+  );
+}
+
+const forcedStepLabel = (ctx: Ctx, step: ForcedStep): string => {
+  if (step.kind === "minion") return REVEAL_KEYWORD_LABELS[step.id];
+  if (step.kind === "toughness") return `Toughness: ${displayNameOf(ctx.state, step.character)}`;
+  return `Retaliate ${step.amount}: ${displayNameOf(ctx.state, step.attacker)}`;
+};
+
+/**
+ * The order in which the reveal's forced responses resolve, or null when the first player has just been asked.
+ *
+ * Asked only about those whose order can change something (`orderMatters`; the owner's answer 37A). The others keep the
+ * silent order: toughness, retaliate oldest attack first, quickstrike, teamwork. A retaliate that would deal nothing
+ * now stays in the order, since it is read again as it resolves.
+ */
+function forcedStepOrder(ctx: Ctx, frame: Frame<"reveal">): readonly RevealForcedStep[] | null {
+  const held: readonly RevealForcedStep[] = [
+    ...[...new Set(frame.heldToughness ?? [])].map((id) => `${TOUGHNESS_STEP}${id}` as const),
+    ...(frame.heldRetaliate ?? []).map((_, index) => `${RETALIATE_STEP}${index}` as const),
+  ];
+  const minion = REVEAL_KEYWORDS.filter((keyword) => revealKeywordApplies(ctx, frame, keyword));
+  const live = [...held, ...minion].flatMap((step) => forcedStepNow(ctx, frame, step) ?? []);
+  const asked = live.filter((step) => live.some((other) => other !== step && orderMatters(ctx, step, other)));
+  if (asked.length === 0) return [...held, ...minion];
+  if (!frame.answer) {
+    const retaliates = asked.flatMap((step) =>
+      step.kind === "retaliate"
+        ? [
+            {
+              optionId: step.id,
+              characterInstanceId: step.character,
+              attackerInstanceId: step.attacker,
+              amount: step.amount,
+            },
+          ]
+        : [],
+    );
+    requestChoice(ctx, {
+      playerId: simultaneousOrderer(ctx.state, { playerId: frame.playerId, instanceId: frame.instanceId }),
+      authority: "firstPlayerOrders",
+      prompt: {
+        kind: "orderKeywords",
+        instanceId: frame.instanceId,
+        ...(retaliates.length > 0 ? { retaliates } : {}),
+      },
+      options: asked.map((step) => ({
+        optionId: step.id,
+        label: forcedStepLabel(ctx, step),
+        ref: { kind: "card", instanceId: step.kind === "retaliate" ? step.attacker : step.character } as const,
+      })),
+      minSelections: asked.length,
+      maxSelections: asked.length,
+      frameId: frame.frameId,
+      ordered: true,
+    });
+    return null;
+  }
+  const picked = frame.answer.flatMap((id) => asked.find((step) => step.id === id)?.id ?? []);
+  const unasked = (step: RevealForcedStep): boolean => !picked.includes(step);
+  return [...held.filter(unasked), ...picked, ...minion.filter(unasked)];
+}
+
+/** Resolves one forced response. True when it put something on the stack to resolve before the reveal goes on. */
+function pushForcedStep(ctx: Ctx, frame: Frame<"reveal">, step: RevealForcedStep): boolean {
+  if (step === "quickstrike" || step === "teamwork") {
+    const resolving = revealKeywordFrame(ctx, frame, step);
+    if (resolving) pushFrames(ctx, [resolving]);
+    return resolving !== null;
+  }
+  const now = forcedStepNow(ctx, frame, step);
+  if (now?.kind === "toughness") applyToughness(ctx, now.character);
+  const held = retaliateOf(frame, step);
+  if (now?.kind !== "retaliate" || !held) return false;
+  pushEvent(ctx, retaliateDamage(held.event, now.amount));
+  return true;
 }
 
 /**
@@ -828,63 +954,52 @@ function resolveSurgeKeyword(ctx: Ctx, frame: Frame<"reveal">): void {
 }
 
 /**
- * The tough status cards this reveal held (`Frame<"reveal">.heldToughness`): each character that entered play with
- * toughness while the card was being revealed, and is still in play, is given one now that every step of the reveal
- * is done. Toughness is "Forced Response: After this character enters play, give it a tough status card" (RRG 1.8
- * "Toughness", p. 45), held like every response to a step of the reveal (RRG 1.8 "Reveal", p. 38; owner decision
- * 2026-10-16, audit finding 18, superseding answer 33A). Returns the frame as it now stands.
- *
- * Engine call where no official source answers: it resolves first in the end-of-reveal window, before a revealed
- * minion's quickstrike and teamwork. All three are forced responses to step 2, so RRG 1.8 "Forced" (p. 20) would have
- * the first player order them; keywords have timing priority over Response abilities (FAQ "Widow's Bite (#10)",
- * p. 60), and toughness is a keyword with nothing to choose, so it is placed first rather than asked.
+ * The tough status cards held by a reveal that ended early with no retaliate to order them against (`releaseHeld`):
+ * each character that entered play with toughness while the card was being revealed, and is still in play, is given one.
+ * Returns the frame as it now stands.
  */
 function placeHeldToughness(ctx: Ctx, frame: Frame<"reveal">): Frame<"reveal"> {
   const { heldToughness: held, ...rest } = frame;
   if (held === undefined) return frame;
   setFrame(ctx, rest);
-  for (const id of held) if (cardsInPlay(ctx.state).includes(id)) applyToughness(ctx, id);
+  for (const id of new Set(held)) if (cardsInPlay(ctx.state).includes(id)) applyToughness(ctx, id);
   return rest;
 }
 
 /**
- * The retaliate this reveal held (`Frame<"reveal">.heldRetaliate`): each character attacked while the card was being
- * revealed deals its damage now, oldest attack first, if it and its attacker have been in play since (RRG 1.8 "Retaliate
- * X", p. 38). True when any damage was pushed, to resolve before the reveal goes on.
- *
- * Engine call where no official source answers: like toughness, a keyword with nothing to choose, it resolves before a
- * revealed minion's quickstrike and teamwork and before the response window, without asking the first player for an order.
- */
-function pushHeldRetaliate(ctx: Ctx, frameId: FrameId): boolean {
-  const found = findFrame(ctx.state, frameId);
-  if (found?.kind !== "reveal" || found.heldRetaliate === undefined) return false;
-  const { heldRetaliate: held, ...rest } = found;
-  setFrame(ctx, rest);
-  const inPlay = cardsInPlay(ctx.state);
-  const stayed = (event: TriggerEvent, id: InstanceId): boolean => inPlay.includes(id) && !enteredPlaySince(event, id);
-  const frames: StackFrame[] = [];
-  for (const event of held) {
-    // A reveal inside another's step: its end is still part of that step, so the retaliate waits for the outer one.
-    if (event.kind !== "characterAttacked" || holdRetaliateForReveal(ctx, event)) continue;
-    if (!stayed(event, event.targetInstanceId) || !stayed(event, event.attackerInstanceId)) continue;
-    const amount = keywordTotal(ctx.state, event.targetInstanceId, "retaliate", ctx.deps);
-    if (amount > 0) frames.push(eventFrame(ctx, retaliateDamage(event, amount)));
-  }
-  pushFrames(ctx, frames);
-  return frames.length > 0;
-}
-
-/**
  * A reveal that ended before its last step (turned away by the unique rule, an obligation removed from the game, a
- * reveal replaced): the tough status cards and response windows it held are released now, in one window as at a
- * finished reveal's end (`announceRevealFinished`). `ignoring`: the turned-away card, whose own entering play is
- * ignored (RRG 1.8 "Unique Icon", pp. 45-46: "any effects of it entering play are ignored"). The retaliate it held
- * goes on top of that window, so it resolves first (`pushHeldRetaliate`).
+ * reveal replaced): the tough status cards, retaliate and response windows it held are released now, the windows in one
+ * as at a finished reveal's end (`announceRevealFinished`). `ignoring`: the turned-away card, whose own entering play is
+ * ignored (RRG 1.8 "Unique Icon", pp. 45-46: "any effects of it entering play are ignored").
+ *
+ * With retaliate held, all of it moves to a frame of its own on top of the stack (`heldOnly`), which takes the same
+ * `keywords` stage a finished reveal does: one retaliate at a time, in the first player's order where it matters.
  */
 function releaseHeld(ctx: Ctx, frameId: FrameId, ignoring?: InstanceId): void {
-  openHeldResponses(ctx, frameId, ignoring);
-  pushHeldRetaliate(ctx, frameId);
+  const ended = findFrame(ctx.state, frameId);
+  if (ended?.kind !== "reveal") return;
+  const found = handRetaliateOutward(ctx, ended);
+  if (found.heldRetaliate === undefined) {
+    openHeldResponses(ctx, frameId, ignoring);
+    return;
+  }
+  const { heldToughness, heldRetaliate, heldResponses, ...rest } = found;
+  setFrame(ctx, rest);
+  const responses = heldResponses?.filter((e) => !entersPlayAs(e, ignoring));
+  pushFrames(ctx, [
+    {
+      ...revealFrame(ctx, found.playerId, found.instanceId),
+      stage: "keywords",
+      heldOnly: true,
+      heldRetaliate,
+      ...(heldToughness !== undefined ? { heldToughness } : {}),
+      ...(responses !== undefined ? { heldResponses: responses } : {}),
+    },
+  ]);
 }
+
+const entersPlayAs = (event: TriggerEvent, id: InstanceId | undefined): boolean =>
+  event.kind === "cardEntersPlay" && event.instanceId === id;
 
 function openHeldResponses(ctx: Ctx, frameId: FrameId, ignoring?: InstanceId): void {
   const found = findFrame(ctx.state, frameId);
@@ -892,7 +1007,7 @@ function openHeldResponses(ctx: Ctx, frameId: FrameId, ignoring?: InstanceId): v
   const { heldResponses: held = [], ...rest } = placeHeldToughness(ctx, found);
   if (held.length === 0) return;
   setFrame(ctx, rest);
-  const events = held.filter((e) => !(e.kind === "cardEntersPlay" && e.instanceId === ignoring));
+  const events = held.filter((e) => !entersPlayAs(e, ignoring));
   const last = events[events.length - 1];
   if (last && events.some((event) => hasCandidates(ctx.state, ctx.deps, event, "response")))
     pushWindow(ctx, last, "response", null, events.slice(0, -1));

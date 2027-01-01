@@ -7,6 +7,7 @@
  */
 import { glossaryEntry, type GlossaryId } from "@mc/content";
 import type { GameState, InstanceId, PendingChoice } from "@mc/engine";
+import { t } from "../i18n/translate.js";
 import { cardName } from "./names.js";
 
 export interface KeywordOrderTile {
@@ -16,12 +17,16 @@ export interface KeywordOrderTile {
   /**
    * `orderLoopKeywords` only: the minion the keyword belongs to, which no source card shows (several minions can be
    * ordered at once). Two minions sharing a name read apart by the order the loop discarded them ("Kree Private, 2nd
-   * of 2 discarded"); one minion's two keywords share the line.
+   * of 2 discarded"); one minion's two keywords share the line. In `orderKeywords`, the character a held toughness or
+   * retaliate belongs to, which may not be the revealed card.
    */
   readonly subject?: string;
-  /** `orderLoopKeywords` only: that minion, for the tile's hover and press-and-hold read. */
+  /** That minion, for the tile's hover and press-and-hold read; for a retaliate, the attacker that takes the damage. */
   readonly instanceId?: InstanceId;
-  /** The first sentence of the keyword's glossary definition; "" when the glossary has no entry. */
+  /**
+   * The first sentence of the keyword's glossary definition; "" when the glossary has no entry. For a held toughness or
+   * retaliate, what it is about to do.
+   */
   readonly line: string;
 }
 
@@ -34,7 +39,8 @@ export function firstSentence(text: string): string {
 /**
  * A tile per option drawn in words rather than as a card face, or null for a choice with none:
  *
- * - `orderKeywords`: each option (quickstrike, teamwork on one minion).
+ * - `orderKeywords`: each option (quickstrike, teamwork on one minion; and the toughness and retaliate that waited for
+ *   the reveal to finish, each with its character, issue #1827).
  * - `orderWhenRevealed` (FFG ruling, September 22, 2026): a revealed card's incite, printed When Revealed abilities and
  *   surge, all on the same card. A keyword's line is its glossary sentence; a printed ability's is that ability's own
  *   paragraph of the card's text (the n-th "When Revealed" paragraph for the n-th printed option), when `state` is given.
@@ -68,11 +74,17 @@ export function keywordOrderTilesOf(
   const subjects = kind === "orderLoopKeywords" ? loopSubjects(choice, state) : null;
   let printedIndex = 0;
   const tiles: [string, KeywordOrderTile][] = [];
+  const held = heldKeywordTiles(choice, state);
   for (const option of choice.options) {
     if (option.ref.kind === "ability") {
       if (kind !== "orderWhenRevealed") continue;
       const line = paragraphs[printedIndex++] ?? "";
       tiles.push([option.optionId, { optionId: option.optionId, name: option.label, line }]);
+      continue;
+    }
+    const heldTile = held.get(option.optionId);
+    if (heldTile) {
+      tiles.push([option.optionId, heldTile]);
       continue;
     }
     const keyword = keywordOf(option.optionId);
@@ -87,6 +99,49 @@ export function keywordOrderTilesOf(
     tiles.push([option.optionId, { optionId: option.optionId, name: option.label, line }]);
   }
   return tiles.length > 0 ? new Map(tiles) : null;
+}
+
+/**
+ * The tiles of an `orderKeywords` choice's held toughness and retaliate (`toughness:<instance>`, `retaliate:<n>`), by
+ * option id. Two retaliates that would read alike (one character, two attackers of one name) say which attack they
+ * answer, counted from 1 in the order the attacks were made.
+ */
+function heldKeywordTiles(choice: PendingChoice, state: GameState | undefined): ReadonlyMap<string, KeywordOrderTile> {
+  const tiles = new Map<string, KeywordOrderTile>();
+  const prompt = choice.prompt;
+  if (prompt.kind !== "orderKeywords" || !state) return tiles;
+  for (const { optionId, ref } of choice.options) {
+    if (!optionId.startsWith("toughness:") || ref.kind !== "card") continue;
+    const { instanceId } = ref;
+    tiles.set(optionId, {
+      optionId,
+      name: t("choice.keyword.toughness"),
+      subject: cardName(state, instanceId),
+      instanceId,
+      line: t("choice.keyword.toughnessLine"),
+    });
+  }
+  const retaliates = (prompt.retaliates ?? []).map((of) => ({
+    ...of,
+    character: cardName(state, of.characterInstanceId),
+    attacker: cardName(state, of.attackerInstanceId),
+  }));
+  for (const { optionId, attackerInstanceId, amount, character, attacker } of retaliates) {
+    const alike = retaliates.some(
+      (other) => other.optionId !== optionId && other.character === character && other.attacker === attacker,
+    );
+    const words = { n: amount, name: attacker };
+    tiles.set(optionId, {
+      optionId,
+      name: t("combat.retaliate", { n: amount }),
+      subject: character,
+      instanceId: attackerInstanceId,
+      line: alike
+        ? t("choice.keyword.retaliateLineAgain", { ...words, attack: Number(optionId.slice("retaliate:".length)) + 1 })
+        : t("choice.keyword.retaliateLine", words),
+    });
+  }
+  return tiles;
 }
 
 const ORDINALS = ["1st", "2nd", "3rd"];

@@ -3,11 +3,13 @@
  * waits until the card has finished being revealed. Retaliate is a forced response (RRG 1.8 "Retaliate X", p. 38), and
  * "Responses (both forced and non-forced) to any step of the revealing of an encounter card are not resolved until after
  * all steps of the reveal process have been completed" (RRG 1.8 "Reveal", p. 38; the owner, 2027-01-01, issue #1827).
+ * The first player chooses which attacker he strikes first (RRG 1.8 "Forced", p. 20).
  */
 import type { GameEvent, GameState, InstanceId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import {
   endTurn,
+  firstLegal,
   identityOf,
   inst,
   P1,
@@ -17,7 +19,7 @@ import {
   startCoreGame,
   toHero,
 } from "../../testing/harness.js";
-import { driveEvents, encounterCardInVillainArea, withDamage } from "../../testing/staging.js";
+import { driveEvents, driveEventsPicking, encounterCardInVillainArea, withDamage } from "../../testing/staging.js";
 import { CORE_DEPS } from "../index.js";
 import { coreScenario } from "../setup.js";
 
@@ -71,6 +73,23 @@ describe("Gang-Up against a character with retaliate (#1827)", () => {
     // One each in the villain phase's own activations, one each for Gang-Up.
     expect(inst(state, villain).damage).toBe(2);
     expect(inst(state, minion).damage).toBe(2);
+  });
+
+  it("the first player may have him strike the minion first", () => {
+    const { state: start, minion } = table();
+    let asked = 0;
+    const minionFirst = (state: GameState): readonly string[] => {
+      const choice = state.pendingChoice!;
+      if (choice.prompt.kind !== "orderKeywords") return firstLegal(state);
+      asked += 1;
+      return choice.options.map((o) => o.optionId).reverse();
+    };
+    const { state, events } = driveEventsPicking(CORE_DEPS, start, minionFirst, endTurn());
+    expect(asked).toBe(1);
+    expect(duringGangUp(events, state).slice(2)).toEqual([
+      `retaliate ${minion}`,
+      `retaliate ${start.activeVillainId!}`,
+    ]);
   });
 
   it("defeated before the card is finished, he never retaliates", () => {
