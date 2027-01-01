@@ -13,7 +13,7 @@
 import { resyncLiveRegions } from "../dom/dom-region.js";
 import Phaser from "phaser";
 import type { AnyCard } from "@mc/content";
-import { cardOf, getInstance, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { cardOf, getInstance, type InstanceId } from "@mc/engine";
 import {
   CARD_BACKS,
   artLanguageNow,
@@ -26,8 +26,8 @@ import { artKeyFor, cardArt, drawArt } from "../art/card-art.js";
 import { gameDeps } from "../content/game-deps.js";
 import { hoverCardOf, hoverKindShown } from "../content/hover-card.js";
 import type { FacedownHover } from "../scenes/board/context.js";
-import { handVisibleHere } from "../scenes/hand-privacy-here.js";
 import { SCENES } from "../scenes/keys.js";
+import { tableCardModelOf } from "../scenes/table-card-model.js";
 import { appSession } from "../session.js";
 import { font, surface, typeRole } from "../tokens.js";
 import { drawGeneratedFace, faceModelOf } from "./generated-card-face.js";
@@ -75,7 +75,7 @@ import {
   plainHoverSignature,
   type Size,
 } from "../view/card-hover.js";
-import { cardInspectModel, inspectModel, type InspectModel } from "../view/inspect-model.js";
+import { cardInspectModel, type InspectModel } from "../view/inspect-model.js";
 import type { Rect } from "../view/layout.js";
 import { zoomPlacement } from "../view/inspect-hold.js";
 import { peekCardSize, peekPlacement, peekReadable } from "../view/long-press-peek.js";
@@ -239,10 +239,6 @@ export interface PinnedHover {
    */
   readonly at?: { readonly x: number; readonly y: number };
 }
-
-/** A card on the table as the card sheet reads it, through the eyes of the players whose own cards this device sees. */
-const tableModelOf = (game: GameState, id: InstanceId, perspectiveId: PlayerId): InspectModel =>
-  inspectModel(game, id, null, perspectiveId, gameDeps(), { seesAs: handVisibleHere });
 
 export class HoverPreview {
   /** The held-Inspect zoom (decision 8): while set, the popover shows this card beside its table rect and the pointer does nothing. */
@@ -851,7 +847,7 @@ export class HoverPreview {
     const game = tableGame(state.game);
     const onTable = this.#candidateRect;
     if (!game || state.perspectiveId === null || !onTable) return;
-    const model = tableModelOf(game, id as InstanceId, state.perspectiveId);
+    const model = tableCardModelOf(game, id as InstanceId, state.perspectiveId);
     if (model.hidden && !isStandInArt(model.art)) return;
     const key = cardArt(this.scene).request(this.scene, model.art);
     if (!key) return;
@@ -1026,7 +1022,7 @@ export class HoverPreview {
     const state = appSession().store.state;
     const game = tableGame(state.game);
     if (!game || state.perspectiveId === null) return null;
-    const model = tableModelOf(game, id, state.perspectiveId);
+    const model = tableCardModelOf(game, id, state.perspectiveId);
     // A facedown card or pile shows nothing the table doesn't: no popover. A Drone drawn with its earned Drone art
     // (#291) is the exception: the popover shows that picture, which is all the table sees of it too.
     if (model.hidden && !isStandInArt(model.art)) return null;

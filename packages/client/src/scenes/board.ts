@@ -861,6 +861,11 @@ export class BoardScene extends Phaser.Scene {
     toggleTheme: () => (this.scene.manager.getScene(SCENES.themeButton) as ThemeButtonScene | null)?.toggle(),
     hasDiscardStop: () => this.#frame.focusRects.has(focusKey({ kind: "discard" })),
     openDiscard: () => this.#openMyDiscard(),
+    hasEncounterDeckStop: () => this.#frame.focusRects.has(focusKey({ kind: "encounterDeck" })),
+    openEncounterTop: () => {
+      const top = this.#model?.encounterDeckTopInstanceId;
+      if (top) this.#inspect(top);
+    },
     hasVictoryDisplayStop: () => this.#frame.focusRects.has(focusKey({ kind: "victoryDisplay" })),
     openVictoryDisplay: () => {
       if (this.#model) this.#openPile(t("board.pile.victoryDisplay"), this.#model.victoryDisplay);
@@ -6064,11 +6069,13 @@ export class BoardScene extends Phaser.Scene {
         .join("|") ?? "";
     const state = appSession().store.state;
     const shown = state.perspectiveId !== null ? this.#handVisible(shownSeat(state)!, state) : true;
+    // Another seat's hand shown to the table opens the cards that seat alone may read (`handVisibleHere`).
+    const seen = state.game?.players.map((player) => (handVisibleHere(player.playerId) ? 1 : 0)).join("") ?? "";
     // On the title bar two questions that read the same are still two.
     const bar = this.#onBar
       ? `${this.#news.chatKey(this.time.now)}#${view.prompt ? roomPromptKey(view.prompt.prompt) : ""}#`
       : "";
-    return `${bar}${turn}#${prompt}#${strip}#${this.#podStuck()}#${view.chatOn ? unreadChatCount(this.#room.chat) : -1}#${this.#held(state)}#${shown}`;
+    return `${bar}${turn}#${prompt}#${strip}#${this.#podStuck()}#${view.chatOn ? unreadChatCount(this.#room.chat) : -1}#${this.#held(state)}#${shown}#${seen}`;
   }
 
   /** True while the hero who must act sits behind a seat this device does not act for (#881). */
@@ -6905,7 +6912,8 @@ export class BoardScene extends Phaser.Scene {
     // Piles lying on the table's own ground scroll with it, as cards do.
     const pile =
       layout.looseCards === true &&
-      (focus.kind === "victoryDisplay" ||
+      (focus.kind === "encounterDeck" ||
+        focus.kind === "victoryDisplay" ||
         focus.kind === "scenarioArea" ||
         focus.kind === "strip" ||
         (focus.kind === "discard" && layout.zones.myPiles !== null));

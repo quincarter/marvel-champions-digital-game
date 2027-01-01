@@ -305,6 +305,9 @@ export interface BoardControllerHost {
   /** True while your discard pile has a card to open (a stop after the hand), and what Enter on it does. */
   hasDiscardStop?(): boolean;
   openDiscard?(): void;
+  /** True while the encounter deck's top card can be read on this device, and what Enter on the deck does. */
+  hasEncounterDeckStop?(): boolean;
+  openEncounterTop?(): void;
   hasVictoryDisplayStop?(): boolean;
   openVictoryDisplay?(): void;
   /** The scenario areas (The Collection) with a pile drawn, by name. */
@@ -703,6 +706,7 @@ export class BoardController {
         ...(this.#host.hasTableViewStop?.() ? { tableView: true as const } : {}),
         ...(this.#host.hasThemeStop?.() ? { theme: true as const } : {}),
         ...(this.#host.hasDiscardStop?.() ? { discard: true as const } : {}),
+        ...(this.#host.hasEncounterDeckStop?.() ? { encounterDeck: true as const } : {}),
         ...(this.#host.hasVictoryDisplayStop?.() ? { victoryDisplay: true as const } : {}),
         scenarioAreas: this.#host.scenarioAreaStops?.() ?? [],
         strip: this.#host.stripStops?.() ?? [],
@@ -823,6 +827,10 @@ export class BoardController {
       return;
     }
     // The pile sends nothing, so it opens on a replayed board too, as a tap does.
+    if (focus.kind === "encounterDeck") {
+      this.#host.openEncounterTop?.();
+      return;
+    }
     if (focus.kind === "victoryDisplay") {
       this.#host.openVictoryDisplay?.();
       return;

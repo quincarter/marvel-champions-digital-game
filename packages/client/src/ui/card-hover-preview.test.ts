@@ -53,9 +53,9 @@ vi.mock("../view/inspect-model.js", () => ({
     _game: unknown,
     _id: unknown,
     _legal: unknown,
-    acting: string,
+    _acting: unknown,
     _deps: unknown,
-    { seesAs = (seat: string) => seat === acting }: { seesAs?: (seat: string) => boolean } = {},
+    { seesAs = () => false }: { seesAs?: (seat: string) => boolean } = {},
   ) => ({
     hidden: table.looker !== null && !seesAs(table.looker),
     art: null,

@@ -51,12 +51,14 @@ describe("Inspect on the encounter deck's top card (§3.28)", () => {
 
   test("shows its face to the player the rule names, and to no one else", () => {
     const top = activeEncounterDeck(state).deck[0]!;
-    const mine = inspectModel(withLook(me), top, null, me, CORE_DEPS);
+    const mine = inspectModel(withLook(me), top, null, me, CORE_DEPS, { seesAs: (seat) => seat === me });
     expect(mine.hidden).toBe(false);
     expect(mine.typeLine).not.toBe("Facedown");
     expect(mine.name).toBe(state.cardPool[state.instances[top]!.cardId]!.name);
 
-    const someoneElse = inspectModel(withLook(playerId("elsewhere")), top, null, me, CORE_DEPS);
+    const someoneElse = inspectModel(withLook(playerId("elsewhere")), top, null, me, CORE_DEPS, {
+      seesAs: (seat) => seat === me,
+    });
     expect(someoneElse.hidden).toBe(true);
     // "At any time" (29008): on a teammate's turn too, and the seat that must act decides nothing.
     const acting = playerId("elsewhere");
@@ -64,8 +66,10 @@ describe("Inspect on the encounter deck's top card (§3.28)", () => {
       inspectModel(withLook(me), top, null, turn, CORE_DEPS, { seesAs: (seat) => seat === seer });
     expect(sheet(me, acting).hidden).toBe(false);
     expect(sheet(acting, me).hidden).toBe(true);
+    // A caller that does not say whose cards it sees keeps the card closed.
+    expect(inspectModel(withLook(me), top, null, me, CORE_DEPS).hidden).toBe(true);
     // Only the top card.
     const second = activeEncounterDeck(state).deck[1]!;
-    expect(inspectModel(withLook(me), second, null, me, CORE_DEPS).hidden).toBe(true);
+    expect(inspectModel(withLook(me), second, null, me, CORE_DEPS, { seesAs: () => true }).hidden).toBe(true);
   });
 });

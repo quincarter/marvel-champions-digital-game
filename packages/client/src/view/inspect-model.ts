@@ -391,7 +391,7 @@ export function inspectViewOf(
   instanceId: InstanceId,
   perspectiveId: PlayerId,
   deps: EngineDeps,
-  seesAs: SeesAs = (playerId) => playerId === perspectiveId,
+  seesAs: SeesAs = () => false,
 ): ViewerContext | TableContext {
   if (offeredByOpenChoice(state, instanceId)) {
     return { viewer: state.pendingChoice?.playerId ?? perspectiveId, deps };
@@ -415,7 +415,7 @@ export function inspectModel(
     readonly face?: CardFace;
     /** Opened from a table of loose cards (`deckTopPlaysOf`'s `paid`). */
     readonly looseCards?: boolean;
-    /** Whose own cards this device reads; without it, `perspectiveId`'s alone. */
+    /** Whose own cards this device reads; without it no one's, so a card only some may look at stays closed. */
     readonly seesAs?: SeesAs;
   } = {},
 ): InspectModel {

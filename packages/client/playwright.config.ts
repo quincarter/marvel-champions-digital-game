@@ -187,6 +187,7 @@ export default defineConfig({
         "grand-collection-hero-form.spec.ts",
         "campaign-load-deck.spec.ts",
         "saga-phone-page.spec.ts",
+        "sector-scan.spec.ts",
         "campaign-cover-lit-panel.spec.ts",
         "campaign-roster-lit-panel.spec.ts",
         "gmw-market-sold-out-tier.spec.ts",

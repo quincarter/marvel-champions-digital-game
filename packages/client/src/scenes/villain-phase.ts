@@ -412,6 +412,7 @@ import {
 } from "../view/villain-pacing.js";
 import { whoseTurnOf } from "../view/whose-turn.js";
 import { handVisibleHere } from "./hand-privacy-here.js";
+import { tableCardModelOf } from "./table-card-model.js";
 import {
   abilityName,
   drawInterruptAnswer,
@@ -939,10 +940,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           // A facedown card has no popover (it shows nothing the table doesn't), so the check skips it.
           return hoverCardHitsOf(this).map((hit) => ({
             ...hit,
-            hidden:
-              !game ||
-              perspectiveId === null ||
-              inspectModel(game, hit.id, null, perspectiveId, gameDeps(), { seesAs: handVisibleHere }).hidden,
+            hidden: !game || perspectiveId === null || tableCardModelOf(game, hit.id, perspectiveId).hidden,
           }));
         },
         shown: () => this.#hover?.shownKey ?? null,
