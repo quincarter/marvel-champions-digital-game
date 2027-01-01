@@ -9,11 +9,14 @@ import type { CardLanguage } from "../art/card-language.js";
 import { t } from "../i18n/translate.js";
 import { cardTextDisplay, cardTextDisplayEs } from "./card-text-display.js";
 import { localizedFaceTextOf, textOf } from "./localized-face.js";
+import type { OverpaidAmount } from "./payment-verdict.js";
 
 export interface OverpayHint {
   readonly text: string;
   /** The picks overpay at least 1 of what the card reads. */
   readonly met: boolean;
+  /** Once met: the count alone, for a box too narrow for the sentence. */
+  readonly short?: string;
 }
 
 /** How a printed sentence speaks of overpaying: "overpaid", "overpay"; "pagado de más", "pagas de más". */
@@ -46,12 +49,16 @@ const countedIcons = (text: string): string =>
 
 /** What the card says about overpaying in `lang`, as the app writes card text; null when its text doesn't say. */
 function printedSentence(card: AnyCard, lang: CardLanguage): string | null {
-  const text =
-    lang === "en" ? textOf(card).current : (localizedFaceTextOf(card, { kind: "front" }, lang)?.text ?? null);
-  const sentence = text === null ? null : overpaySentence(text, lang);
+  const localized = lang === "en" ? null : (localizedFaceTextOf(card, { kind: "front" }, lang)?.text ?? null);
+  // A card with no text in this language (a mod's) shows its English sentence, as its face does.
+  const textLang = localized === null ? "en" : lang;
+  const sentence = overpaySentence(localized ?? textOf(card).current, textLang);
   if (sentence === null) return null;
   const counted = countedIcons(sentence);
-  return lang === "es" ? cardTextDisplayEs(counted) : cardTextDisplay(counted);
+  // "with a [energy] resource": the icon's word takes "an".
+  return textLang === "es"
+    ? cardTextDisplayEs(counted)
+    : cardTextDisplay(counted).replace(/\b([Aa]) (?=energy\b)/g, "$1n ");
 }
 
 /** For a card whose text can't be quoted: the resource type it reads, or that overpaying does something at all. */
@@ -61,15 +68,26 @@ function fallback(reads: readonly OverpaidKind[]): string {
   return t("board.bar.overpay.typed", { type: types.join(t("board.bar.overpay.or")) });
 }
 
-/** `metBy`: how many resources the picks overpay, once they overpay what the card reads; null until then. */
+/** "2" for the total, "1 energy" for a type the card reads: never a count the card doesn't. */
+const amount = ({ kind, count }: OverpaidAmount): string =>
+  kind === "total" ? `${count}` : `${count} ${t(`board.bar.overpay.type.${kind}`)}`;
+
+/** `met`: what the picks overpay of what the card reads (`PaymentVerdict.overpayMet`); null until at least 1. */
 export function overpayHint(
   card: AnyCard,
   reads: readonly OverpaidKind[],
-  metBy: number | null,
+  met: readonly OverpaidAmount[] | null,
   lang: CardLanguage,
 ): OverpayHint {
   const sentence = printedSentence(card, lang);
   const text = sentence ?? fallback(reads);
-  if (metBy !== null) return { text: t("board.bar.overpay.met", { n: metBy, text }), met: true };
+  if (met !== null) {
+    const amounts = met.map(amount).join(", ");
+    return {
+      text: t("board.bar.overpay.met", { amount: amounts, text }),
+      short: t("board.bar.overpay.metShort", { amount: amounts }),
+      met: true,
+    };
+  }
   return { text: sentence === null ? text : t("board.bar.overpay.hint", { text }), met: false };
 }

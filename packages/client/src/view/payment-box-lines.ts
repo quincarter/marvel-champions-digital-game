@@ -15,6 +15,8 @@ export interface PaymentBoxLine {
   readonly owed?: true;
   /** The overpaying line once its condition is met, drawn lit. */
   readonly lit?: true;
+  /** Said instead where `text` would wrap into a tall, narrow column. */
+  readonly short?: string;
 }
 
 const DROP = { instruction: 0, order: 1, counters: 2, helpers: 3, overpay: 4 } as const;
@@ -66,7 +68,12 @@ export const overpayLines = (payment: Pick<PaymentView, "overpayHint">): Payment
     ? [
         {
           text: payment.overpayHint.text,
-          ...(payment.overpayHint.met ? { lit: true as const } : { optional: DROP.overpay }),
+          ...(payment.overpayHint.met
+            ? {
+                lit: true as const,
+                ...(payment.overpayHint.short === undefined ? {} : { short: payment.overpayHint.short }),
+              }
+            : { optional: DROP.overpay }),
         },
       ]
     : [];

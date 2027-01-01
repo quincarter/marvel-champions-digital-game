@@ -46,6 +46,8 @@ export interface BoxChoice {
 /** A line of the box's words; `drawn` gets the text object once it is in place. */
 export interface BoxWords {
   readonly text: string;
+  /** Said instead of `text` where that would wrap past `SHORT_PAST_LINES` lines in the box's width. */
+  readonly short?: string;
   readonly optional?: number;
   readonly drawn?: (line: Phaser.GameObjects.Text) => void;
 }
@@ -104,6 +106,8 @@ export interface BoxPrompt {
   readonly placed?: (rects: { readonly primary: Rect | null; readonly cancel: Rect | null }) => void;
 }
 
+/** A line with a `short` form that wraps past this many lines says that instead (a phone's or a low box's column). */
+const SHORT_PAST_LINES = 4;
 const CHOICE_WIDTH = 130;
 const BUTTON_WIDTH = 96;
 /** Room for a word such as "Cancelar" with its key glyph beside it, which otherwise hangs over the box's words. */
@@ -196,14 +200,15 @@ function promptWords(
   const error = ctx.controller.selection.kind === "paying" ? null : appSession().store.state.error;
   const said: readonly BoxWords[] = compact ? compact.lines : (prompt.lines ?? []);
   const asked = [...said, ...(error && prompt.title ? [{ text: error }] : [])];
-  const lines = asked.map(({ text }) => {
+  const lines = asked.map(({ text, short }) => {
     const line = scene.add.text(0, 0, text, textStyle(typeRole.emphasis, inkHex));
     if (compact?.oneLine) fitWrapped(line, inner, 1, typeRole.emphasis.size);
     else line.setWordWrapWidth(inner);
+    if (short !== undefined && line.getWrappedText().length > SHORT_PAST_LINES) line.setText(short);
     return line;
   });
   // Too long for its one line even at the smallest size: the words were cut.
-  const cut = lines.some((line, index) => line.text !== asked[index]!.text);
+  const cut = lines.some((line, index) => line.text !== asked[index]!.text && line.text !== asked[index]!.short);
   return { title, asked, lines, cut };
 }
 

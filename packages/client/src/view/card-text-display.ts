@@ -69,7 +69,7 @@ export function cardTextDisplayEs(text: string): string {
   return (
     text
       // "un máximo de [energy]": the icon's own words begin with "de", which would otherwise be said twice.
-      .replace(/\bde (?=\[energy\])/g, "")
+      .replace(/\bde (?=\[energy\](?!\s*\[))/g, "")
       .replace(/(?:\[(?:energy|mental|physical|wild)\]){2,}/g, resourceRunEs)
       .replace(/\[per_hero\]/g, " por héroe")
       .replace(/\[per_group\]/g, " por grupo")

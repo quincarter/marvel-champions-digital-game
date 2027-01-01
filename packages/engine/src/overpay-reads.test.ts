@@ -9,11 +9,11 @@ import { describe, expect, it } from "vitest";
 import type { AbilityDefinition } from "./abilities.js";
 import type { Command } from "./commands.js";
 import type { InstanceId } from "./ids.js";
-import { overpaidBy, paymentFor, tryPayment } from "./legal.js";
+import { legalActions, overpaidBy, paymentFor, tryPayment } from "./legal.js";
 import type { ValueSpec } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
-import { stubEvent, stubResource, stubVillain } from "./testing/fixtures.js";
+import { stubAlly, stubEvent, stubResource, stubVillain } from "./testing/fixtures.js";
 import { gameAtFirstTurn, P1 } from "./testing/wave3.js";
 
 const reads = (id: string, ...names: readonly string[]) =>
@@ -31,6 +31,24 @@ const ENERGY_READ = reads("energy.action", "overpaid.energy");
 /** Moon Girl's shape: reads what was paid, never what was overpaid. */
 const PAID = reads("paid.action", "paid.total");
 
+/** Make the Call's shape (01071): pay an ally's printed cost out of the discard pile, and put it into play. */
+const CALL_ACTION = stubAbility("call.action", {
+  trigger: { kind: "action" },
+  cost: {
+    payPrintedCostOf: {
+      slot: "ally",
+      from: { zone: "discard", player: "any", query: { categories: ["ally"] } },
+      entersPlay: true,
+    },
+  },
+  effects: [{ kind: "putIntoPlay", card: { kind: "slot", slot: "ally" }, controller: { kind: "controller" } }],
+} satisfies AbilityDefinition);
+const OVERPAID_ON_ENTRY = stubAbility("ally.enters", {
+  trigger: { kind: "interrupt", forced: true, on: { on: "cardEntersPlay", selfIs: "target" } },
+  effects: [{ kind: "dealDamage", target: { kind: "villain" }, amount: { kind: "var", name: "overpaid.total" } }],
+} as unknown as AbilityDefinition);
+const CALL = stubEvent({ id: "call", cost: 0, abilities: [CALL_ACTION.ref] });
+const CALLED = stubAlly({ id: "called", cost: 1, atk: 1, thw: 1, hp: 2, abilities: [OVERPAID_ON_ENTRY.ref] });
 const COSTED = stubEvent({ id: "costed", cost: 1, abilities: [TOTAL.ref] });
 const FREE = stubEvent({ id: "free", cost: 0, abilities: [TOTAL.ref] });
 const TYPED = stubEvent({ id: "typed", cost: 1, abilities: [ENERGY_READ.ref] });
@@ -40,8 +58,16 @@ const PHYSICAL_2 = stubResource({ id: "physical-card-2", icons: 1, produces: { p
 const ENERGY = stubResource({ id: "energy-card", icons: 1, produces: { energy: 1 } });
 const WILD = stubResource({ id: "wild-card", icons: 1, produces: { wild: 1 } });
 const VILLAIN = stubVillain({ id: "quiet", stages: [{ hp: flat(900), atk: 0, sch: 0 }] });
-const CARDS = [COSTED, FREE, TYPED, NONE, PHYSICAL, PHYSICAL_2, ENERGY, WILD];
-const deps = depsOf(TOTAL, ENERGY_READ, PAID);
+const CALLED_FREE = stubAlly({
+  id: "called-free",
+  cost: 0,
+  atk: 1,
+  thw: 1,
+  hp: 2,
+  abilities: [OVERPAID_ON_ENTRY.ref],
+});
+const CARDS = [CALL, CALLED, CALLED_FREE, COSTED, FREE, TYPED, NONE, PHYSICAL, PHYSICAL_2, ENERGY, WILD];
+const deps = depsOf(TOTAL, ENERGY_READ, PAID, CALL_ACTION, OVERPAID_ON_ENTRY);
 
 /** P1 at their first turn with exactly these cards in hand. */
 function table(ids: readonly (typeof COSTED.id)[]): { state: GameState; hand: InstanceId[] } {
@@ -90,6 +116,51 @@ describe("PaymentQuery.overpayReads", () => {
     const { state, hand } = table([NONE.id, PHYSICAL.id]);
     expect(query(state, hand[0]!)).not.toBeNull();
     expect(query(state, hand[0]!)?.overpayReads).toBeUndefined();
+  });
+});
+
+describe("a payment for another card's printed cost", () => {
+  /** The ally in the discard pile, the action and two resources in hand. */
+  function called() {
+    const { state, hand } = table([CALL.id, CALLED.id, PHYSICAL.id, ENERGY.id]);
+    const [call, ally, physical, energy] = hand as [InstanceId, InstanceId, InstanceId, InstanceId];
+    const players = state.players.map((p) =>
+      p.playerId === P1 ? { ...p, hand: [call, physical, energy], discard: [ally] } : p,
+    );
+    return { state: { ...state, players }, call, ally, physical, energy };
+  }
+
+  it("reads what that card reads, and counts what it will see", () => {
+    const { state, call, ally, physical, energy } = called();
+    expect(query(state, call)).toMatchObject({ overpayReads: ["total"], overpayCard: ally });
+    const attempt = tryPayment(
+      state,
+      P1,
+      { kind: "playCard", instanceId: call },
+      [`hand:${physical}`, `hand:${energy}`],
+      {},
+      deps,
+    );
+    if (!attempt.ok) throw new Error(attempt.message);
+    const command = attempt.command as Extract<Command, { type: "playCard" }>;
+    // Either resource may be read as the one past the cost, as for a card played (below).
+    expect(overpaidBy(state, command, deps, ally)).toMatchObject({ total: 1, physical: 1, energy: 1 });
+  });
+});
+
+describe("a free card paid for by another", () => {
+  it("still has a pay step, since overpaying means something for it", () => {
+    const { state, hand } = table([CALL.id, CALLED_FREE.id, PHYSICAL.id]);
+    const [call, ally, physical] = hand as [InstanceId, InstanceId, InstanceId];
+    const players = state.players.map((p) =>
+      p.playerId === P1 ? { ...p, hand: [call, physical], discard: [ally] } : p,
+    );
+    const now = { ...state, players };
+    const legal = legalActions(now, P1, deps);
+    if (legal.kind !== "turn") throw new Error(legal.kind);
+    const entry = legal.legal.find((e) => e.action.kind === "playCard" && e.action.instanceId === call);
+    expect(entry?.needsPayment).toBe(true);
+    expect(query(now, call)).toMatchObject({ overpayReads: ["total"], overpayCard: ally, overpayMatters: true });
   });
 });
 

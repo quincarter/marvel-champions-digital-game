@@ -180,8 +180,9 @@ describe("overpaying: a cost-0 play and a resource that can only overpay (Mr. Ho
     const both = paymentView(state, me, togglePayment(covered, star.optionId), "x", WAVE10_DEPS);
     expect(both.command).not.toBeNull();
     expect(both.overpaid).toBe(both.paid - both.required + 1);
-    // Ionic Blast reads [energy], so the overpaying line is met and says the count, with no second line (#1827).
-    expect(both.overpayHint?.text).toContain(`✓ Overpaid by ${both.overpaid}: `);
+    // Ionic Blast reads [energy], so the overpaying line is met and counts the energy overpaid, with no second line
+    // (#1827).
+    expect(both.overpayHint?.text).toContain("✓ Overpaid by 2 energy: ");
     expect(both.overpaidNote).toBeNull();
   }, 120_000);
 });

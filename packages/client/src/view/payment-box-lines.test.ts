@@ -65,4 +65,9 @@ describe("the overpaying line", () => {
     expect(paymentBoxLines(met, "Spend 1.", false)).toContainEqual({ text: "✓ Overpaid.", lit: true });
     expect(paymentBoxLines(hinted, "Spend 1.", false).some((line) => line.lit)).toBe(false);
   });
+
+  it("carries the count alone, for a box too narrow for the sentence", () => {
+    const met = { ...hinted, overpayHint: { text: "✓ Overpaid by 1: words.", short: "✓ Overpaid by 1", met: true } };
+    expect(closedPaymentBoxLines(met, false).find((line) => line.lit)?.short).toBe("✓ Overpaid by 1");
+  });
 });

@@ -24,7 +24,7 @@ describe("what the card says about overpaying", () => {
   const english: Readonly<Record<string, string>> = {
     "12011":
       "When Ant-Man enters play, place 1 pym counter on him (to a maximum of 4) for each resource you overpaid for Ant-Man's cost.",
-    "58005": "If you overpaid for this card with a energy resource, stun that enemy.",
+    "58005": "If you overpaid for this card with an energy resource, stun that enemy.",
     "58012": "If you overpaid for Firebird, put 1 rebirth counter on her.",
     "58018": "Remove 2 threat from each chosen scheme (3 threat instead if you overpaid for this card).",
   };
@@ -41,10 +41,26 @@ describe("what the card says about overpaying", () => {
   });
 
   test("met is said in words and a check mark, not by color alone", () => {
-    expect(overpayHint(card("58012"), ["total"], 1, "en")).toEqual({
+    expect(overpayHint(card("58012"), ["total"], [{ kind: "total", count: 1 }], "en")).toEqual({
       text: "✓ Overpaid by 1: If you overpaid for Firebird, put 1 rebirth counter on her.",
+      short: "✓ Overpaid by 1",
       met: true,
     });
+  });
+
+  test("a card that reads one type counts that type and names it, in both languages", () => {
+    const met = [{ kind: "energy" as const, count: 1 }];
+    expect(overpayHint(card("58004"), ["energy"], met, "en").text).toMatch(/^✓ Overpaid by 1 energy: Deal 2 /);
+    useSpanish();
+    expect(overpayHint(card("58004"), ["energy"], met, "es").text).toMatch(/^✓ Pagado de más: 1 de energía\. /);
+  });
+
+  test("a card with no text in the card language shows its English sentence", () => {
+    // A mod's card: its words are in no text pack.
+    const words = "If you overpaid for Fireball, draw 1 card.";
+    const mod = { ...card("58012"), text: { printed: words, current: words } } as ReturnType<typeof card>;
+    useSpanish();
+    expect(overpayHint(mod, ["total"], null, "es").text).toBe(`Pagar de más: ${words}`);
   });
 
   test("a run of one resource icon is a count, in both languages", () => {
@@ -117,7 +133,11 @@ describe("the payment step for Ionic Blast", () => {
     expect(overByOther.overpaidNote).toBe("Overpaid by 1");
     const overByEnergy = view(pick([...other.slice(0, cost), energy[0]!]));
     expect(overByEnergy.overpayHint).toMatchObject({ met: true });
-    expect(overByEnergy.overpayHint!.text).toMatch(/^✓ Overpaid by 1: Deal 2 additional damage/);
+    expect(overByEnergy.overpayHint!.text).toMatch(/^✓ Overpaid by 1 energy: Deal 2 additional damage/);
     expect(overByEnergy.overpaidNote).toBeNull();
+    // 3 past the cost, 2 of them physical: the card reads only the energy one.
+    const mixed = view(pick([...other.slice(0, cost + 2), energy[0]!]));
+    expect(mixed.overpaid).toBe(3);
+    expect(mixed.overpayHint!.text).toMatch(/^✓ Overpaid by 1 energy: /);
   });
 });

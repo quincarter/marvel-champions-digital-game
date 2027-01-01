@@ -19,6 +19,7 @@ import {
   type EngineDeps,
   type GameState,
   type InstanceId,
+  type OverpaidKind,
   type PlayerId,
 } from "@mc/engine";
 import { tryReducedPlay } from "./cost-reduction-model.js";
@@ -32,11 +33,28 @@ export interface PaymentVerdict {
   /** The picks that count toward the cost are accepted without the overpay-only ones (Mr. Hollywood). */
   readonly covered: boolean;
   /**
-   * How many resources the picks overpay (`overpaid.total`), present only once they overpay at least 1 of what the card
-   * reads (`PaymentQuery.overpayReads`).
+   * What the picks overpay of what the card reads (`PaymentQuery.overpayReads`): the total for a card that reads the
+   * total, else each type it reads that is overpaid. Present only once that is at least 1.
    */
-  readonly overpayMetBy?: number;
+  readonly overpayMet?: readonly OverpaidAmount[];
 }
+
+export interface OverpaidAmount {
+  readonly kind: OverpaidKind;
+  readonly count: number;
+}
+
+const amountsRead = (reads: readonly OverpaidKind[], over: Readonly<Record<OverpaidKind, number>>): OverpaidAmount[] =>
+  (reads.includes("total") ? (["total"] as const) : reads)
+    .map((kind) => ({ kind, count: over[kind] }))
+    .filter((amount) => amount.count > 0);
+
+/** Whether the pay step would draw two verdicts the same, so a board already showing one need not be redrawn. */
+export const sameReading = (a: PaymentVerdict, b: PaymentVerdict): boolean =>
+  (a.command === null) === (b.command === null) &&
+  a.blockedBy === b.blockedBy &&
+  a.covered === b.covered &&
+  JSON.stringify(a.overpayMet) === JSON.stringify(b.overpayMet);
 
 /** A verdict and the game version (command count) it was judged at: one for an older version is never used. */
 export interface JudgedPayment {
@@ -110,12 +128,14 @@ export function judgePayment(
   const counted = picked.filter((id) => !overpayOnly.has(id));
   const covered = counted.length === picked.length ? attempt.ok : attemptWith(counted).ok;
   // How much of each type is overpaid is the engine's reading of this exact command, never counted here.
+  const command = attempt.ok ? attempt.command : null;
   const over =
-    query.overpayReads && attempt.ok && attempt.command.type === "playCard"
-      ? overpaidBy(state, attempt.command, deps)
+    query.overpayReads && (command?.type === "playCard" || command?.type === "useAbility")
+      ? overpaidBy(state, command, deps, query.overpayCard)
       : null;
+  const met = over ? amountsRead(query.overpayReads!, over) : [];
   return {
-    ...(over && query.overpayReads!.some((kind) => over[kind] > 0) ? { overpayMetBy: over.total } : {}),
+    ...(met.length > 0 ? { overpayMet: met } : {}),
     command: attempt.ok ? attempt.command : null,
     blockedBy: attempt.ok ? null : attempt.message,
     covered,

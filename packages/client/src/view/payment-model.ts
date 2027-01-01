@@ -55,7 +55,7 @@ import { faceUpName } from "./names.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { overpayHint, type OverpayHint } from "./overpay-hint.js";
 import { cardName, nameShown } from "./names-shown.js";
-import { judgePayment, paymentContext, type PaymentVerdict } from "./payment-verdict.js";
+import { judgePayment, paymentContext, type OverpaidAmount, type PaymentVerdict } from "./payment-verdict.js";
 import { notForReason } from "./resource-limit.js";
 import type { OwedResource } from "./owed-resources-text.js";
 
@@ -289,9 +289,12 @@ export interface PaymentView {
   readonly payLabel: string | null;
   /** The order note of the picked card tagged "on top" or "under <card>" (`PaymentSourceView.orderNote`), or null. */
   readonly orderNote: string | null;
-  /** "Overpaid by 2", or null. What overpaying does for the card is not exposed by the engine, so it is not said. */
+  /** "Overpaid by 2", or null: every resource past the cost. Left out once `overpayHint` says what was overpaid. */
   readonly overpaidNote: string | null;
-  /** What overpaying does for the card being paid for, from the start; null for a card that reads nothing overpaid. */
+  /**
+   * What overpaying does for the card being paid for (`PaymentQuery.overpayCard`: the card played, or the one whose
+   * printed cost this pays), from the start; null for a card that reads nothing overpaid.
+   */
   readonly overpayHint: OverpayHint | null;
   /**
    * One line per other player whose hand cards the picks spend toward an alliance card: "Helped by Ana: 1 energy",
@@ -1031,12 +1034,11 @@ export const clearPayment = (payment: PaymentState): PaymentState => ({ ...payme
 /** The pay step's line about overpaying, for a card the engine says reads it. */
 function overpayHintOf(
   state: GameState,
-  subject: InstanceId | null,
   query: PaymentQuery,
-  metBy: number | null,
+  met: readonly OverpaidAmount[] | null,
 ): OverpayHint | null {
-  const card = subject !== null && query.overpayReads ? cardOf(state, subject) : undefined;
-  return card && query.overpayReads ? overpayHint(card, query.overpayReads, metBy, artLanguageNow()) : null;
+  const card = query.overpayCard === undefined ? undefined : cardOf(state, query.overpayCard);
+  return card && query.overpayReads ? overpayHint(card, query.overpayReads, met, artLanguageNow()) : null;
 }
 
 /**
@@ -1130,7 +1132,7 @@ export function paymentView(
   const pickGroups = pickGroupBases(query.sources);
   const requiredTotal = poolTotal(fixed) + (query.chosenResources?.max ?? spentAsX(spendX, payingPool, fixed));
   const overpaid = accepted ? Math.max(0, paid - requiredTotal) + overpayOnlyPaid : 0;
-  const hint = overpayHintOf(state, subject, query, drawn?.overpayMetBy ?? null);
+  const hint = overpayHintOf(state, query, drawn?.overpayMet ?? null);
   return {
     headline,
     subject,

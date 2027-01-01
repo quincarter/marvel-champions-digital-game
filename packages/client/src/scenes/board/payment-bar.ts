@@ -395,8 +395,9 @@ function paymentRows(ctx: BoardDrawContext, payment: PaymentView): Pick<BoxPromp
 /** A payment line as a prompt box takes it: the owed resources' icons drawn over it, a met overpay line lit. */
 const boxLine =
   (scene: Phaser.Scene, payment: PaymentView) =>
-  ({ text, optional, owed, lit }: PaymentBoxLine) => ({
+  ({ text, optional, owed, lit, short }: PaymentBoxLine) => ({
     text,
+    ...(short === undefined ? {} : { short }),
     ...(optional === undefined ? {} : { optional }),
     ...(owed
       ? {
