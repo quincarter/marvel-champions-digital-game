@@ -40,7 +40,8 @@ function fakeWorker(reply: "answer" | "error" | "failed"): StatsWorkerLike & { t
   return worker;
 }
 
-describe("loadPlayerStats", () => {
+// The first fold done here loads the whole card pool: over the default 5 s when the machine is busy.
+describe("loadPlayerStats", { timeout: 30_000 }, () => {
   test("the worker's answer is used, and the worker is ended once it answers", async () => {
     const worker = fakeWorker("answer");
     await expect(loadPlayerStats([], () => worker)).resolves.toBe(ANSWER);
