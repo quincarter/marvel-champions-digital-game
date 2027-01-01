@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { cardId } from "@mc/content";
 import type { LessonStep } from "./lesson-model.js";
-import { targetOverrideFor } from "./guide-target-override.js";
+import { suggestedTarget, targetOverrideFor } from "./guide-target-override.js";
 
 const BOMBER = cardId("01110");
 const step: LessonStep = {
@@ -19,4 +19,10 @@ test("rings the suggested target while it is one of the candidates, and nothing 
   expect(targetOverrideFor(step, "i68", null)).toBeNull();
   expect(targetOverrideFor(step, "i68", ["i1"])).toBeNull();
   expect(targetOverrideFor(step, null, ["i1"])).toBeNull();
+});
+
+test("suggests the Bomber to Spider-Man, whom the step names, and not to an ally who wouldn't set off his support", () => {
+  expect(suggestedTarget("i68", { named: "i1", aiming: "i1" })).toBe("i68");
+  expect(suggestedTarget("i68", { named: "i1", aiming: "i9" })).toBeNull();
+  expect(suggestedTarget("i68", null)).toBe("i68");
 });

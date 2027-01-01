@@ -7,6 +7,14 @@
 import type { GuideStepOverride } from "../guide/guide-controller.js";
 import type { LessonStep } from "./lesson-model.js";
 
+/** The card a step suggests as the target, unless it names who should act and someone else is aiming. */
+export function suggestedTarget<Id extends string>(
+  targetId: Id | null,
+  source: { readonly named: string | null; readonly aiming: string | null } | null,
+): Id | null {
+  return source && source.named !== source.aiming ? null : targetId;
+}
+
 export function targetOverrideFor(
   step: LessonStep | null,
   suggestedId: string | null,

@@ -79,7 +79,7 @@ import { logGateFor, type LogGate } from "../../view/log-gate-model.js";
 import { payingOverrideFor, resolvePayers } from "../../view/guide-paying-override.js";
 import { guideChoiceOptionId } from "../../view/guide-choice-pick.js";
 import { sourceOverrideFor } from "../../view/guide-source-override.js";
-import { targetOverrideFor } from "../../view/guide-target-override.js";
+import { suggestedTarget, targetOverrideFor } from "../../view/guide-target-override.js";
 import { t } from "../../i18n/translate.js";
 import { shouldFireRoundDebrief, splitAtRoundBoundary } from "../../view/round-debrief-trigger.js";
 import { waitingNoteKeyOf, waitingNoteVisible } from "../../view/guide-waiting-note.js";
@@ -105,11 +105,12 @@ const VILLAIN_STEP_ROW: Readonly<Record<string, number>> = {
 };
 const VILLAIN_ROW_LABELS = ["lesson.phase.threat", "lesson.phase.attack", "lesson.phase.encounter"] as const;
 /**
- * The side panel's extra rows for a step about the villain phase (`overWalkthrough`, guided mode G7c): the villain phase's three steps, in order, with the current
- * one highlighted — read straight off the engine's own `GameState.step`, never re-derived, so the rail always
- * agrees with whatever the villain-phase walkthrough is narrating on the same frame. `null` for every step but
- * those (every other step's rail keeps its ordinary lesson list instead — `ui/guide-panel.ts`'s
- * own `lessons`/`extra` are mutually exclusive by convention, not enforced by the type).
+ * The side panel's extra rows for a step about the villain phase (`overWalkthrough`, guided mode G7c): the villain
+ * phase's three steps, in order, with the current one highlighted — read straight off the engine's own
+ * `GameState.step`, never re-derived, so the rail always agrees with whatever the villain-phase walkthrough is
+ * narrating on the same frame. `null` for every step but those (every other step's rail keeps its ordinary lesson list
+ * instead — `ui/guide-panel.ts`'s own `lessons`/`extra` are mutually exclusive by convention, not enforced by the
+ * type).
  */
 function villainPhaseExtraRowsOf(
   step: LessonStep,
@@ -122,11 +123,12 @@ function villainPhaseExtraRowsOf(
   return { heading: t("lesson.phase.heading"), rows };
 }
 
-/** The side panel's extra rows for a step that pays for a card (owner's tutorial reorder, `docs/guided-mode.md` §4): the T02 tile's resource
- * legend, one row per resource type. Each swatch is the type's printed card color (`view/resource-glyphs.ts#resourceFill`),
- * and the letter in each row's label still names the type (never color alone). Only steps with `extra: "resources"`
- * show it; the callout surfaces (phone, tablet portrait) get the step's own one-line `tip` instead —
- * `McGuideCallout` has no `extra` rows at all. */
+/** The side panel's extra rows for a step that pays for a card (owner's tutorial reorder, `docs/guided-mode.md` §4): the
+ * T02 tile's resource legend, one row per resource type. Each swatch is the type's printed card color
+ * (`view/resource-glyphs.ts#resourceFill`), and the letter in each row's label still names the type (never color
+ * alone). Only steps with `extra: "resources"` show it; the callout surfaces (phone, tablet portrait) get the step's
+ * own one-line `tip` instead — `McGuideCallout` has no `extra` rows at all.
+ */
 const resourceLegendRows = (): readonly GuidePanelExtraRow[] =>
   // One line each: a status row has no room for a second line, and the step's own tip already says any type pays.
   (["energy", "mental", "physical", "wild"] as const).map((type) => ({
@@ -1194,8 +1196,10 @@ export class BoardGuideMount {
   /** The target the current step suggests (`LessonStepCopy.pickTarget`), or null: it is for the character it names only. */
   pickTargetId(): InstanceId | null {
     const { pickSource, pickTarget } = this.#controller.step?.copy ?? {};
-    if (pickSource && this.#scene.targetingSource() !== this.#idOfPick(pickSource)) return null;
-    return this.#idOfPick(pickTarget);
+    return suggestedTarget(
+      this.#idOfPick(pickTarget),
+      pickSource ? { named: this.#idOfPick(pickSource), aiming: this.#scene.targetingSource() } : null,
+    );
   }
 
   #idOfPick(pick: { readonly code: CardId } | undefined): InstanceId | null {

@@ -236,6 +236,7 @@ export interface RoundDebriefLayout {
   /** One rect per `RoundDebriefContent.lessons` entry, in order — the `upNext` row is taller (room for its subline). */
   readonly lessonRows: readonly Rect[];
   readonly worthRemembering: Rect;
+  /** Zero-area where a short phone has no room for it. */
   readonly newOnBoard: Rect;
   readonly guideLevelLabel: Rect;
   /** The three-cell segmented row; the scene divides it into `guideLevelOptions().length` equal cells. */
@@ -252,6 +253,7 @@ const ROW_HEIGHT = 40;
 /** Room for the next lesson's second line. */
 const UP_NEXT_EXTRA = 30;
 const MIN_ROW_HEIGHT = 28;
+const NO_RECT: Rect = { x: 0, y: 0, width: 0, height: 0 };
 const WORTH_REMEMBERING_HEIGHT = 80;
 const NEW_ON_BOARD_HEIGHT = 64;
 const GUIDE_LABEL_HEIGHT = 18;
@@ -306,8 +308,12 @@ function narrowLayout(
   const header: Rect = { x: 0, y: 0, width, height: HEADER_HEIGHT };
   const banner: Rect = { x: 0, y: 0, width: 0, height: 0 };
 
-  const belowRows =
-    WORTH_REMEMBERING_HEIGHT + NEW_ON_BOARD_HEIGHT + GUIDE_LABEL_HEIGHT + 6 + GUIDE_LEVEL_HEIGHT + GAP * 4;
+  // A browser's toolbar can leave too little even for the shortest rows: what's new goes, which the next table shows.
+  const withoutNew = WORTH_REMEMBERING_HEIGHT + GUIDE_LABEL_HEIGHT + 6 + GUIDE_LEVEL_HEIGHT + GAP * 3;
+  const withNew = withoutNew + NEW_ON_BOARD_HEIGHT + GAP;
+  const mostBelow = height - pad - ACTION_HEIGHT - HEADER_HEIGHT - GAP - lessonsHeight(lessons, MIN_ROW_HEIGHT);
+  const showsNew = withNew <= mostBelow;
+  const belowRows = showsNew ? withNew : withoutNew;
   // One button over the other where there is room; side by side on a short phone, with shorter rows if it takes that too.
   const stackedTop = height - pad - ACTION_HEIGHT * 2 - GAP;
   const stacked = HEADER_HEIGHT + GAP + lessonsHeight(lessons) + belowRows <= stackedTop;
@@ -321,8 +327,8 @@ function narrowLayout(
   const worthRemembering: Rect = { x: pad, y, width: column, height: WORTH_REMEMBERING_HEIGHT };
   y += WORTH_REMEMBERING_HEIGHT + GAP;
 
-  const newOnBoard: Rect = { x: pad, y, width: column, height: NEW_ON_BOARD_HEIGHT };
-  y += NEW_ON_BOARD_HEIGHT + GAP;
+  const newOnBoard: Rect = showsNew ? { x: pad, y, width: column, height: NEW_ON_BOARD_HEIGHT } : NO_RECT;
+  if (showsNew) y += NEW_ON_BOARD_HEIGHT + GAP;
 
   const guideLevelLabel: Rect = { x: pad, y, width: column, height: GUIDE_LABEL_HEIGHT };
   y += GUIDE_LABEL_HEIGHT + 6;
@@ -368,7 +374,8 @@ function sidewaysLayout(
   const levelTop = actionsTop - gap - levelHeight;
   const labelTop = levelTop - GUIDE_LABEL_HEIGHT;
   // What is worth remembering runs to more lines than what is new.
-  const newTop = labelTop - gap - 56;
+  const roomForNew = labelTop - gap - 56 - gap - top >= 76;
+  const newTop = roomForNew ? labelTop - gap - 56 : labelTop;
   return {
     formFactor,
     wide: false,
@@ -377,7 +384,7 @@ function sidewaysLayout(
     header: { x: 0, y: 0, width, height: HEADER_HEIGHT },
     lessonRows: lessonRowRects(NARROW_PAD, top, column, lessons, rowHeightFor(lessons, bottom - top)),
     worthRemembering: { x: right, y: top, width: column, height: newTop - gap - top },
-    newOnBoard: { x: right, y: newTop, width: column, height: 56 },
+    newOnBoard: roomForNew ? { x: right, y: newTop, width: column, height: 56 } : NO_RECT,
     guideLevelLabel: { x: right, y: labelTop, width: column, height: GUIDE_LABEL_HEIGHT },
     guideLevel: { x: right, y: levelTop, width: column, height: levelHeight },
     ...actionRow(right, actionsTop, column, 44),

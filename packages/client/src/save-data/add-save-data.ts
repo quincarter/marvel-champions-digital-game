@@ -279,7 +279,7 @@ function addLessons(mine: string | null, theirs: string): string | null {
             lessonsDone: union(tutorial.lessonsDone, done),
             // Said outright: lessons added to a version 1 record are not the first tutorial's.
             finishedFirst: [mine, theirs].some((prefs) => parseGuidePrefs(prefs).tutorial.finishedFirst),
-            run,
+            ...(run ? { run } : {}),
           },
         }
       : {}),

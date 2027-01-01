@@ -8,8 +8,9 @@
  * A tutorial save prompts by lesson: the first of `TUTORIAL_LESSONS` (excluding `"how-to-win"`, which is its own
  * pre-game screen, never a board checkpoint — same exclusion `TutorialLessonId` already makes) not yet done in that
  * very game (`TutorialProgress.run`), whatever the player did in an earlier one. A tutorial that is over (stopped or
- * finished), or a game older than the newest one, has nothing left to resume: the save opens plainly, no prompt. An aspect "Try it" save always prompts (there is only the one lesson, so "resume" and "restart" are
- * the same thing); "Include this only if it's trivial" per the brief — it is, so it's included.
+ * finished), or a game older than the newest one, has nothing left to resume: the save opens plainly, no prompt.
+ * An aspect "Try it" save always prompts (there is only the one lesson, so "resume" and "restart" are the same thing);
+ * "Include this only if it's trivial" per the brief — it is, so it's included.
  */
 import type { GuidePrefs } from "./guide-prefs.js";
 import type { SaveMeta } from "../engine/game-storage.js";

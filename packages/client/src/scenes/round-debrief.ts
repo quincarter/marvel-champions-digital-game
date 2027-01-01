@@ -18,7 +18,7 @@ import Phaser from "phaser";
 import { addPressShield } from "../ui/press-shield.js";
 import { dotGrid, signal, surface, typeRole, type TypeSpec } from "../tokens.js";
 import { cssOf, textStyle } from "../ui/theme.js";
-import { McButton, paintDotGrid } from "../ui/widgets.js";
+import { fitWrapped, McButton, paintDotGrid } from "../ui/widgets.js";
 import { drawPicture, heroPicture } from "../ui/campaign-chrome.js";
 import { howToWinContent } from "../view/how-to-win-model.js";
 import {
@@ -248,21 +248,23 @@ export class RoundDebriefScene extends Phaser.Scene {
     g.fillStyle(surface.parchment.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
     g.lineStyle(2, surface.ink.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
     this.add.text(rect.x + 12, rect.y + 10, t("debrief.worth"), textStyle(CAPTION_TYPE, surface.ink.hex, 0.7));
-    this.add
-      .text(rect.x + 12, rect.y + 28, content.worthRemembering, textStyle(BODY_TYPE, surface.ink.hex))
-      .setWordWrapWidth(rect.width - 24);
+    this.#drawBoxText(rect, content.worthRemembering);
   }
 
   #drawNewOnBoard(layout: RoundDebriefLayout, content: RoundDebriefContent): void {
-    if (content.newOnBoard.length === 0) return;
     const rect = layout.newOnBoard;
+    if (content.newOnBoard.length === 0 || rect.height === 0) return;
     const g = this.add.graphics();
     g.fillStyle(surface.parchment.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
     g.lineStyle(2, surface.ink.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
     this.add.text(rect.x + 12, rect.y + 10, t("debrief.new"), textStyle(CAPTION_TYPE, surface.ink.hex, 0.7));
-    this.add
-      .text(rect.x + 12, rect.y + 28, content.newOnBoard.join(" "), textStyle(BODY_TYPE, surface.ink.hex))
-      .setWordWrapWidth(rect.width - 24);
+    this.#drawBoxText(rect, content.newOnBoard.join(" "));
+  }
+
+  /** The words under a box's heading, smaller where the box has too few lines for them. */
+  #drawBoxText(rect: Rect, words: string): void {
+    const text = this.add.text(rect.x + 12, rect.y + 28, words, textStyle(BODY_TYPE, surface.ink.hex));
+    fitWrapped(text, rect.width - 24, Math.max(1, Math.floor((rect.height - 28) / 16)), BODY_TYPE.size);
   }
 
   /** The three-cell "Guide level" segmented row, styled like `scenes/settings.ts`'s own but on paper, not ink. */

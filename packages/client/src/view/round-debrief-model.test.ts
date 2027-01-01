@@ -293,8 +293,11 @@ describe("roundDebriefLayout", () => {
   });
 
   test.each([
+    // The iPhone SE, with and without Safari's toolbar.
+    [375, 553],
     [375, 667],
     [390, 844],
+    [667, 331],
     [667, 375],
     [860, 360],
     [768, 1024],
@@ -307,7 +310,9 @@ describe("roundDebriefLayout", () => {
           ...TUTORIAL_LESSONS.map((l, i) => [i < done ? "done" : "upcoming", l] as [LessonListEntry["status"], Lesson]),
         ),
       );
-      const rects = roundDebriefLayoutRects(roundDebriefLayout(width, height, rows));
+      const layout = roundDebriefLayout(width, height, rows);
+      const rects = roundDebriefLayoutRects(layout);
+      expect(layout.worthRemembering.height, "three lines under its heading").toBeGreaterThanOrEqual(76);
       for (const [i, a] of rects.entries()) {
         expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= width && a.y + a.height <= height).toBe(true);
         for (const b of rects.slice(i + 1))

@@ -124,7 +124,7 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
           "Como Spiderman puedes [[attack|atacar]], y la Gata Negra también. Cada ataque inflige tanto daño como el ATQ " +
           "de ese personaje y lo [[exhaustCost|agota]]. Con dos preparados, Atacar pregunta quién va primero, y el " +
           "orden es cosa tuya: importa cuando uno pega mucho más fuerte que el otro, o tiene algo como Penetrante, que " +
-          "se salta la Dureza de un villano. Empieza con la Gata Negra: su ataque no tiene " +
+          "se salta el estado «Duro» de un villano. Empieza con la Gata Negra: su ataque no tiene " +
           "[[consequentialDamage|daño derivado]].",
         tip: "Siempre eliges tú quién ataca primero.",
         doThis: "Pulsa Atacar y elige a la Gata Negra",
@@ -207,7 +207,8 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
         title: "El Plan principal tiene {threat} de Amenaza",
         body:
           "¿De dónde ha salido? El plan gana 1 de [[threat|Amenaza]] por sí solo cada ronda, y Rino añade más " +
-          "cuando lo hace avanzar. La carta de Encuentro, Mover ficha, le hizo hacerlo. Con 7 pierdes, y algunas rondas sube de golpe.",
+          "cuando lo hace avanzar. La carta de Encuentro, Mover ficha, le hizo hacerlo. Con 7 pierdes, y algunas " +
+          "rondas sube de golpe.",
         secondaryLabel: "¿Cómo lo paro?",
       },
       "flip-first": {
@@ -232,8 +233,9 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
       "play-web-kick": {
         title: "Una carta más que jugar",
         body:
-          "Un héroe agotado no puede usar su propio ataque, pero sí jugar cartas, incluso una que ataque. Balanceo con patada es un evento: hace lo suyo " +
-          "una vez y va a tu pila de descartes. 8 de daño por 3 [[resource|recursos]] es lo mejor que tienes en la mano.",
+          "Un héroe agotado no puede usar su propio ataque, pero sí jugar cartas, incluso una que ataque. Balanceo " +
+          "con patada es un evento: hace lo suyo una vez y va a tu pila de descartes. 8 de daño por 3 " +
+          "[[resource|recursos]] es lo mejor que tienes en la mano.",
         tip: "Los eventos no agotan a tu héroe. Atacar, intervenir y defender, sí.",
         doThis: "Toca Balanceo con patada para jugarla",
         doThisSmallScreen: "Toca Balanceo con patada y luego Jugar",
@@ -242,8 +244,8 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
       "why-keep-cards": {
         title: "¿Y por qué no pagar con Voltereta?",
         body:
-          "Podrías: casi todas las cartas pueden pagar. Pero Voltereta hacia atrás evita todo el daño de un ataque, y Rino está " +
-          "a punto de atacar. El poder de la justicia paga el doble para las cartas amarillas de Justicia, así que " +
+          "Podrías: casi todas las cartas pueden pagar. Pero Voltereta hacia atrás evita todo el daño de un ataque, y " +
+          "Rino está a punto de atacar. El poder de la justicia paga el doble para las cartas amarillas de Justicia, así que " +
           "valdrá más el próximo turno. Antes de pagar, piensa qué cartas echarás de menos.",
       },
       "end-turn-again": {
@@ -301,7 +303,7 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
           "para ti o 1 de Amenaza más. Tienes Vida de sobra y una forma de curarte, así que sufre el daño. Con menos " +
           "Vida, o con más margen en el plan, elige lo otro.",
         short: "Tienes Vida de sobra y puedes curarte. Sufre los 2 de daño.",
-        doThis: "Muestra la carta y sufre 2 de Daño",
+        doThis: "Muestra la carta y sufre 2 de daño",
       },
       "encounter-choice-hurt": {
         title: "Elige tu veneno",

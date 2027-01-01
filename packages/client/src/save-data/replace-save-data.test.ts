@@ -236,7 +236,7 @@ function expectFileSaves(local: FakeLocal) {
 }
 
 describe("replaceSaveData", () => {
-  test("having finished the first tutorial comes from the file, not from this device (#1753)", async () => {
+  test("having finished the first tutorial, and the one left partway, come from the file, not from this device (#1753)", async () => {
     const lessonsDone = [
       "how-to-win",
       "paying-for-cards",
@@ -251,10 +251,14 @@ describe("replaceSaveData", () => {
       await signIn(a);
       const file = await fileOf(game("kept", 2), entries);
       expect(await replaceSaveData(file, undefined, deps(a))).toMatchObject({ ok: true });
-      return parseGuidePrefs(a.local.values.get("ls:mc-guide") as string).tutorial.finishedFirst;
+      return parseGuidePrefs(a.local.values.get("ls:mc-guide") as string).tutorial;
     };
-    expect(await credited(old, {})).toBe(false);
-    expect(await credited(JSON.stringify({ version: 2 }), { "mc-guide": old })).toBe(true);
+    const run = { gameId: "kept", lessonsDone: ["how-to-win"], over: false };
+    const halfway = JSON.stringify({ version: 2, tutorial: { lessonsDone: [], run } });
+    expect(await credited(old, {})).toMatchObject({ finishedFirst: false });
+    expect(await credited(JSON.stringify({ version: 2 }), { "mc-guide": old })).toMatchObject({ finishedFirst: true });
+    expect(await credited(old, { "mc-guide": halfway })).toMatchObject({ run });
+    expect(await credited(halfway, { "mc-guide": old })).toMatchObject({ run: null });
   });
 
   test("both devices and the account end with the file's saves; settings and mods stay", async () => {

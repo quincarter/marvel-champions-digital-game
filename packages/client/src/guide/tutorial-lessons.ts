@@ -16,8 +16,8 @@
  * Copy is short and original, in the guide's own voice (`docs/guided-mode.md` §1). Mid-sentence terms use
  * `[[id|label]]` so a lowercase mention doesn't draw the glossary's capitalized display name
  * (`view/term-text-model.ts`'s header). Glossary ids are `@mc/content`'s concept entries (G3a): `mainScheme`,
- * `threat`, `heroAlterEgoForm`, `flip`, `cost`, `resource`, `mentalResource`, `aspect`, `villainPhase`, `defend`, `exhaustCost`,
- * `thwart`, `attack`, `consequentialDamage`.
+ * `threat`, `heroAlterEgoForm`, `flip`, `cost`, `resource`, `mentalResource`, `aspect`, `villainPhase`, `defend`,
+ * `exhaustCost`, `thwart`, `attack`, `consequentialDamage`.
  *
  * `McGuideCalloutContent`'s own fields (`ui/guide-callout.ts`: `continueHint`, `primaryLabel`, `skipLabel`, …) are
  * G5c's concern, not this module's — a `LessonStep`'s `copy` only carries `title`/`body`/`tip`/`stepLabel`/`rows`
@@ -501,7 +501,8 @@ const EVENTS: Lesson = {
         title: "One more thing to play",
         body:
           "An exhausted hero can't use his own attack, but he can still play cards, even one that attacks. Swinging Web " +
-          "Kick is an event: it does its thing once, then goes to your discard pile. 8 damage for 3 [[resource|resources]] is the best deal in your hand.",
+          "Kick is an event: it does its thing once, then goes to your discard pile. 8 damage for 3 " +
+          "[[resource|resources]] is the best deal in your hand.",
         tip: "Events don't exhaust your hero. Your own attack, thwart and defense do.",
         doThis: "Tap Swinging Web Kick to play it",
         doThisSmallScreen: "Tap Swinging Web Kick, then Play",

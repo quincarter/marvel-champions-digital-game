@@ -161,7 +161,7 @@ import {
 import { hintsFor, type Hint, type HintTrigger } from "../../view/guide-hints.js";
 import { guidePrefs } from "../../guide/guide-store.js";
 import { GuideGateHolder, type GuideGate } from "./guide-gate.js";
-import { BASIC_TO_KIND, basicKindOf, retarget, type Selection } from "./selection.js";
+import { BASIC_TO_KIND, basicKindOf, retarget, targetingSourceOf, type Selection } from "./selection.js";
 import {
   costPickSlot,
   needsPlayAim,
@@ -1330,11 +1330,9 @@ export class BoardController {
     return this.#selection.kind === "targeting" ? this.#pickIdsNow() : null;
   }
 
-  /** The character whose action is being aimed, or null when nothing is or the action has none. */
+  /** Whose action is being aimed (`targetingSourceOf`). */
   targetingSource(): InstanceId | null {
-    if (this.#selection.kind !== "targeting") return null;
-    const { action } = this.#selection.action;
-    return "instanceId" in action ? action.instanceId : null;
+    return targetingSourceOf(this.#selection);
   }
 
   #pickIdsNow(): readonly InstanceId[] | null {
