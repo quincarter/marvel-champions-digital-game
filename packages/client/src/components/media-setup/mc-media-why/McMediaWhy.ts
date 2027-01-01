@@ -1,5 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { BaseStyles, type ControlGlyph } from "@mc/ui";
+import { BaseStyles, type ControlGlyph, tapped } from "@mc/ui";
 import { withGlyph } from "../media-glyph.js";
 import { MediaStepStyles } from "../media-setup.styles.js";
 import { MEDIA_BACK_EVENT, MEDIA_NEXT_EVENT } from "../media-setup.types.js";
@@ -99,12 +99,14 @@ export class McMediaWhy extends LitElement {
         </ul>
       </div>
       <div slot="foot" class="actions">
-        ${withGlyph(this.confirmGlyph, html`<button class="cta" data-stop="next" @click=${this.#next}>${this.cta} ▸</button>`)}
+        ${withGlyph(this.confirmGlyph, html`<button class="cta" data-stop="next" ${tapped(this.#next, undefined, { click: true })}>${this.cta} ▸</button>`)}
         ${
           this.backLabel
             ? withGlyph(
                 this.backGlyph,
-                html`<button class="quiet plain" data-stop="back" @click=${this.#back}>${this.backLabel}</button>`,
+                html`<button class="quiet plain" data-stop="back" ${tapped(this.#back, undefined, { click: true })}>
+                  ${this.backLabel}
+                </button>`,
               )
             : nothing
         }
