@@ -36,7 +36,7 @@
  * test), because `SessionConfig` is also the save shape and Phase 5's future
  * network shape.
  */
-import { setAsideModularSetCountFor, type DifficultySetChoice, type Scenario } from "@mc/content";
+import { modularSetCountOf, setAsideModularSetCountFor, type DifficultySetChoice, type Scenario } from "@mc/content";
 import { horsemanSidesOffer, type CorePlayer, type HorsemanSide } from "@mc/cards";
 import type { TableRules } from "@mc/engine";
 import type { HorsemanSides, SessionConfig } from "../engine/host.js";
@@ -633,7 +633,7 @@ export function toSessionConfig(
   // A pooled scenario (MojoMania) takes exactly `modularSetCount` picks or none (random from its pool): a half-made
   // pick on the picker is not sent, so the game still builds.
   const picked =
-    draft.modularSetIds && scenario?.modularSetPool && draft.modularSetIds.length !== (scenario.modularSetCount ?? 1)
+    draft.modularSetIds && scenario?.modularSetPool && draft.modularSetIds.length !== modularSetCountOf(scenario)
       ? null
       : draft.modularSetIds;
   // A hero's nemesis set among the picks (the house option, #1559) goes apart: the builder counts it with the rest.
