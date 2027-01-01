@@ -19,6 +19,7 @@ import type { Command } from "./commands.js";
 import { createCtx, moveCard, updateInstance } from "./ctx.js";
 import { replay } from "./engine.js";
 import type { GameEvent } from "./events.js";
+import type { LastingEffect } from "./lasting.js";
 import { playerId, type InstanceId, type PlayerId } from "./ids.js";
 import { activeEncounterDeck, activeEncounterDeckId, mustInstance, mustPlayer } from "./query.js";
 import { createGame, type GameSetupConfig } from "./setup.js";
@@ -109,6 +110,18 @@ const RECALL = stubAbility("memory.interrupt", {
   ],
 });
 const MEMORY = stubSupport({ id: "memory", cost: 0, abilities: [RECALL.ref] });
+/** The same, after the villain attacks you: an attack made while the card about to be replaced is being revealed. */
+const PROVOKED = stubAbility("grudge.interrupt", {
+  trigger: { kind: "interrupt", forced: false, on: youReveal },
+  cost: { exhaustSelf: true },
+  effects: [
+    { kind: "enemyAttack", enemies: { kind: "named", name: "quiet" }, against: you },
+    chooseTucked,
+    { kind: "swapCards", a: eventTarget, b: chosenTucked },
+    { kind: "revealCard", cards: chosenTucked, player: you, instead: true },
+  ],
+});
+const GRUDGE = stubSupport({ id: "grudge", cost: 0, abilities: [PROVOKED.ref] });
 /** The same interrupt without its swap: the card being revealed never leaves, so there is nothing to replace. */
 const MISREAD = stubAbility("muddle.interrupt", {
   trigger: { kind: "interrupt", forced: false, on: youReveal },
@@ -147,9 +160,9 @@ const CALL_PLOT = caller(PLOT);
 const CALLS = [CALL_TRAP, CALL_SNARE, CALL_THUG, CALL_BRUTE, CALL_PLOT];
 
 const REVEALED = [TRAP_REVEALED, SNARE_REVEALED, THUG_REVEALED, BRUTE_REVEALED, PLOT_REVEALED, STRAY_REVEALED];
-const deps: EngineDeps = depsOf(...CALLS.map((c) => c.ability), ...REVEALED, RECALL, MISREAD, WARDED);
+const deps: EngineDeps = depsOf(...CALLS.map((c) => c.ability), ...REVEALED, RECALL, MISREAD, WARDED, PROVOKED);
 const ENCOUNTER = [TRAP, SNARE, THUG, BRUTE, PLOT, STRAY];
-const SUPPORTS = [MEMORY, MUDDLE, WARD];
+const SUPPORTS = [MEMORY, MUDDLE, WARD, GRUDGE];
 const CARDS = [
   ...DEFAULT_CARDS,
   QUIET_VILLAIN,
@@ -266,6 +279,24 @@ const offered = (events: readonly GameEvent[]) =>
   typed(events, "choiceRequested").filter((e) => e.choice.prompt.kind === "chooseTriggers");
 
 describe("§3.41: a treachery tucked, a minion of its set revealed", () => {
+  it("retaliate held by the replaced reveal still strikes back, once (RRG 1.8 'Reveal', p. 38; #1827)", () => {
+    const { state: at, ids } = ready([TRAP], GRUDGE);
+    const grant: LastingEffect = {
+      id: "test.retaliate",
+      kind: "keywordGrant",
+      keyword: { name: "retaliate", value: 1 },
+      targets: [identityId(at)],
+      affects: null,
+      scope: { selfInstanceId: null, controllerId: null, vars: {}, bindings: {} },
+      duration: { kind: "endOfRound" },
+    };
+    const { state, events } = call({ ...at, lastingEffects: [...at.lastingEffects, grant] }, CALL_THUG);
+    expect(typed(events, "revealReplaced").map((e) => e.withInstanceIds)).toEqual([ids]);
+    expect(counterOn(state, "trapped")).toBe(1);
+    expect(typed(events, "damageDealt").filter((e) => e.retaliate)).toHaveLength(1);
+    expect(mustInstance(state, state.villains[0]!.instanceId).damage).toBe(1);
+  });
+
   it("the minion ends tucked and never enters play; the treachery is revealed instead and resolves once", () => {
     const { state: at, ids, support } = ready([TRAP]);
     const [trap] = ids as [InstanceId];

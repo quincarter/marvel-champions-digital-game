@@ -33,7 +33,7 @@ import { EVIDENCE_COLORS, EVIDENCE_KINDS } from "./cards/evidence.js";
 import type { AbilityReference } from "./abilities.js";
 import type { CampaignId, EncounterSetId } from "./ids.js";
 import { KNOWN_KEYWORD_NAMES, type KeywordName } from "./keywords.js";
-import { CIVIL_WAR_SIDES, setAsideModularSetCountFor } from "./sets.js";
+import { CIVIL_WAR_SIDES, modularSetCountOf, setAsideModularSetCountFor } from "./sets.js";
 import type { Campaign, EncounterSet, Scenario, ScenarioSeparateDeck, StarterDeck } from "./sets.js";
 
 export interface ValidationResult {
@@ -1703,7 +1703,8 @@ function wave10ScenarioErrors(scenario: Scenario): string[] {
     if (!isNonNegativeInteger(min) || !isNonNegativeInteger(max) || min > max)
       errors.push("scenario modularSetCountRange needs whole numbers with min at most max");
     else {
-      const count = scenario.modularSetCount ?? 1;
+      // A record under validation may still be missing its recommendations, which is its own error.
+      const count = Array.isArray(scenario.recommendedModularSetIds) ? modularSetCountOf(scenario) : min;
       if (count < min || count > max) errors.push("scenario modularSetCount must lie within modularSetCountRange");
     }
   }
@@ -1790,7 +1791,7 @@ function modularPoolErrors(scenario: Scenario): string[] {
   if (new Set(setIds).size !== setIds.length) errors.push("scenario modularSetPool.setIds lists a set twice");
   if (typeof restricted !== "boolean") errors.push("scenario modularSetPool.restricted must be a boolean");
   else if (restricted && errors.length === 0) {
-    const needed = (scenario.modularSetCount ?? 1) + setAsideModularSetCountFor(scenario, 4);
+    const needed = modularSetCountOf(scenario) + setAsideModularSetCountFor(scenario, 4);
     if (setIds.length < needed)
       errors.push(`scenario modularSetPool holds ${setIds.length} sets, but four players need ${needed}`);
   }

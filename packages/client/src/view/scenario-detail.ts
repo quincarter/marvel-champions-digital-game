@@ -18,6 +18,7 @@
  * view is left for whoever builds it, not invented here to fill space.
  */
 import type { AnyCard, CardId, EncounterSet, ScalingValue, Scenario, VillainStage } from "@mc/content";
+import { modularSetCountOf } from "@mc/content";
 import { pooledModularShortSummary, pooledModularSummary } from "./modular-summary.js";
 import type { CardLanguage } from "../art/card-language.js";
 import { t } from "../i18n/translate.js";
@@ -88,7 +89,7 @@ export interface ScenarioDetail {
   readonly modularSummary: string | null;
   /** `modularSummary` in a few words, for the stat strip's one-line cell (`pooledModularShortSummary`). */
   readonly modularShortSummary: string | null;
-  /** How many modular sets setup calls for (`Scenario.modularSetCount`, absent = 1). */
+  /** How many modular sets setup calls for (`modularSetCountOf`). */
   readonly modularSetCount: number;
   readonly villainStagesStandard: readonly [number, number];
   readonly villainStagesExpert: readonly [number, number];
@@ -186,7 +187,7 @@ export function scenarioDetailOf(
     recommendedModularSetNames: scenario.recommendedModularSetIds.map((id) => setName(id as string, sets)),
     modularSummary: pooledModularSummary(scenario),
     modularShortSummary: pooledModularShortSummary(scenario),
-    modularSetCount: scenario.modularSetCount ?? 1,
+    modularSetCount: modularSetCountOf(scenario),
     villainStagesStandard: scenario.villainStages.standard,
     villainStagesExpert: scenario.villainStages.expert,
   };

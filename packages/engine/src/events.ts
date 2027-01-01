@@ -424,7 +424,8 @@ export type GameEvent =
     }
   /** `sourceInstanceId`: the card whose effect exhausted it, absent for a cost, attack, thwart or defense. */
   | { readonly type: "cardExhausted"; readonly instanceId: InstanceId; readonly sourceInstanceId?: InstanceId }
-  | { readonly type: "cardReadied"; readonly instanceId: InstanceId }
+  /** `sourceInstanceId`: the card whose ability readied it, absent for the end-of-phase ready and a manual adjustment. */
+  | { readonly type: "cardReadied"; readonly instanceId: InstanceId; readonly sourceInstanceId?: InstanceId }
   /**
    * `fromHeroFormIndex` / `heroFormIndex` are the hero faces before and after (null for alter-ego), present only for an
    * identity with more than one hero face (docs/phase7-wave2.md §3.2), so every other identity logs exactly as before.
@@ -1338,6 +1339,12 @@ export type GameEvent =
       readonly thwarterInstanceId: InstanceId;
       readonly schemeInstanceId: InstanceId;
       readonly reason: "targetLeftPlay";
+    }
+  /** A thwart removed no threat (a THW of 0, or a scheme with none left): nothing else says the thwart was made. */
+  | {
+      readonly type: "thwartRemovedNothing";
+      readonly thwarterInstanceId: InstanceId;
+      readonly schemeInstanceId: InstanceId;
     }
   /**
    * `outsideActivation`: a card ability dealt this one, not the activation procedure ("give the villain 1 facedown

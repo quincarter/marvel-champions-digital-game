@@ -42,6 +42,7 @@ import {
   yourIdentity,
   you,
   zone,
+  ofIdentitySetTitled,
 } from "../../dsl/index.js";
 
 /** "…the enemy with Death-Glow attached" (Valhalla, Valkyrie's Spear, Dragonfang, Flight of the Valkyrior,
@@ -86,12 +87,13 @@ export const VALKYRIE_KIT = defineAbilities({
   ),
 
   // Annabelle Riggs (ally, 25003) — Alter-Ego Action: Exhaust Annabelle Riggs → search the top 5 cards of your deck
-  // for a Valkyrie card and add it to your hand. Shuffle the rest back into your deck. "A Valkyrie card" is her own
-  // identity-specific set (RRG 1.8 "Identity-Specific Card", p. 23), `identitySetOf: you` — the `msm`/`drs` reading.
+  // for a Valkyrie card and add it to your hand. Shuffle the rest back into your deck. "A Valkyrie card" is a card of
+  // Valkyrie's identity-specific set (RRG 1.8 "Identity-Specific Card", p. 23), by her title and not "your" set: brought
+  // by Cameo (58031) she finds no card of her controller's own hero (issue #1827).
   "25003.annabelle-riggs-action": alterEgoAction(
     { cost: exhaustThis },
     selectCards("looked", topOfDeck(5)),
-    chooseCards("found", cards(chosen("looked"), { identitySetOf: you }), { min: 0, max: 1 }),
+    chooseCards("found", cards(chosen("looked"), ofIdentitySetTitled("Valkyrie")), { min: 0, max: 1 }),
     moveCards(cards(chosen("found")), "hand"),
     moveCards(cards(chosen("looked"), { excludeSlots: ["found"] }), "deckShuffle"),
   ),

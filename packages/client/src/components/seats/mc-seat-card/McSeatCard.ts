@@ -6,9 +6,9 @@ import { McSeatCardStyles } from "./mc-seat-card.styles.js";
 
 /**
  * # Seat card
- * One of the four seats on the wide layout: a portrait thumbnail, the red seat label, the Bangers hero name, a meta line and,
- * on a filled seat, its ✕. The frame (solid, dashed or thin) says the seat's state without the colour. A reachable seat
- * is one stop, `seat:<index>`; the ✕ is `seat-clear:<deck id>`.
+ * One of the four seats on the wide layout: a portrait thumbnail, the red seat label, the Bangers hero name, a meta line
+ * and, on a filled seat, the deck's name on one truncated line and its ✕. The frame (solid, dashed or thin) says the
+ * seat's state without the colour. A reachable seat is one stop, `seat:<index>`; the ✕ is `seat-clear:<deck id>`.
  *
  * @element mc-seat-card
  * @prop model - The seat (`SeatModel`).
@@ -41,7 +41,8 @@ export class McSeatCard extends SeatsElement {
         ${
           filled
             ? html`<span class="name">${seat.name ?? "?"}</span>
-                ${seat.meta ? html`<span class="meta">${seat.meta}</span>` : nothing}`
+                ${seat.meta ? html`<span class="meta">${seat.meta}</span>` : nothing}
+                ${seat.deck ? html`<span class="deck">${seat.deck}</span>` : nothing}`
             : seat.empty
               ? html`<span class="empty">${seat.empty}</span>`
               : nothing
@@ -55,7 +56,9 @@ export class McSeatCard extends SeatsElement {
                 type="button"
                 class="press"
                 data-stop=${`seat:${seat.index}`}
-                aria-label=${[seat.label, seat.name ?? seat.empty ?? ""].filter((part) => part !== "").join(", ")}
+                aria-label=${[seat.label, seat.name ?? seat.empty ?? "", filled ? (seat.deck ?? "") : ""]
+                  .filter((part) => part !== "")
+                  .join(", ")}
               ></button
             ></mc-seats-part>`
       }

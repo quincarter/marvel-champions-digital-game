@@ -24,7 +24,8 @@
  * - **Promo cards:** a hero's opens with wins as that hero, a villain's with wins against it, an event's with wins with
  *   it in a deck (`art/promo-art.ts`). Open, one can be used in place of the normal card (`Settings.promoArt`).
  * - **Artwork:** the title wallpapers and the loose pictures in `art/extras/` are always open; the generic victory and defeat scenes open with a first win
- *   and a first loss, and a campaign box's cover with its first run.
+ *   and a first loss, and a campaign box's cover with its first run. The pictures a mod campaign lists
+ *   (`pack-extras.ts`) open by winning its issues or the whole of it.
  *
  * **Progress is derived, never stored twice**, the same as `unlocks.ts`: `extrasProgressOf` reads the rows the
  * results history and the Saga shelf already read (`mc-saves`, `mc-campaigns`). "Unlock everything" in Settings ▸
@@ -59,6 +60,7 @@ import { achievementTextIn } from "./achievements-es.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { t } from "../i18n/translate.js";
 import { TEAM_UP_TROPHIES, teamUpPairLabel, teamUpTrophyId, type TeamUpTrophy } from "./team-up-trophies.js";
+import { packArtEntriesOf } from "./pack-extras.js";
 import { SHADOWLAND_COMIC_CREDIT, SHADOWLAND_EXTRAS } from "./shadowland-extras.js";
 
 /** What the player has done, as far as Extras cares, read from storage by `extrasProgressOf`. */
@@ -73,6 +75,9 @@ export interface ExtrasProgress {
   readonly reachedIssues: readonly string[];
   readonly startedCampaignIds: readonly string[];
   readonly wonCampaignIds: readonly string[];
+  /** Every issue won in a pack's campaign, and every one won, for its own pictures only (`packWinKey`). */
+  readonly packIssuesWon: readonly string[];
+  readonly packCampaignsWon: readonly string[];
   /** Ids of the achievements earned (`achievements.ts`), for an extra gated on one. */
   readonly earnedAchievementIds: readonly string[];
   /** Games won, by each hero seated in them, by scenario, and by each card in a seat's deck: what a promo card counts. */
@@ -95,6 +100,8 @@ export const NO_EXTRAS_PROGRESS: ExtrasProgress = {
   reachedIssues: [],
   startedCampaignIds: [],
   wonCampaignIds: [],
+  packIssuesWon: [],
+  packCampaignsWon: [],
   earnedAchievementIds: [],
   heroWins: {},
   scenarioWins: {},
@@ -118,6 +125,10 @@ function tally(games: readonly (readonly string[])[]): WinCounts {
   for (const ids of games) for (const id of new Set(ids)) counts.set(id, (counts.get(id) ?? 0) + 1);
   return Object.fromEntries([...counts].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
+
+/** A win in a pack's campaign, or in one issue of it. With the pack's id, since two packs may use one campaign id. */
+export const packWinKey = (packId: string, campaignId: string, nodeId?: string): string =>
+  [packId, campaignId, ...(nodeId === undefined ? [] : [nodeId])].join("/");
 
 const issueKey = (campaignId: string, nodeId: string): string => `${campaignId}/${nodeId}`;
 
@@ -167,8 +178,8 @@ export function extrasProgressOf(
     readonly id?: string;
     readonly status: string;
     readonly campaignId: string;
-    /** Set for a run of a pack's campaign: custom content earns nothing here. */
-    readonly pack?: unknown;
+    /** Set for a run of a pack's campaign: custom content earns nothing here but that campaign's own pictures. */
+    readonly pack?: { readonly id: string };
     /** Set once an adjusted game was folded in (issue #791): the run earns nothing. */
     readonly adjusted?: unknown;
     readonly position: { readonly nextNodeId: string | null; readonly resolved: Readonly<Record<string, string>> };
@@ -176,9 +187,9 @@ export function extrasProgressOf(
   earnedAchievementIds: readonly string[] = [],
 ): ExtrasProgress {
   // A copy the device never played in is no run it started or reached (`countsForRun`).
-  const campaigns = allCampaigns.filter(
-    (run) => run.pack === undefined && !isAdjustedCampaign(run) && countsForRun(run, saves),
-  );
+  const counted = allCampaigns.filter((run) => !isAdjustedCampaign(run) && countsForRun(run, saves));
+  const campaigns = counted.filter((run) => run.pack === undefined);
+  const packRuns = counted.filter((run) => run.pack !== undefined);
   const ended = mergeRoomGames(saves).filter(
     (save) =>
       ENDED.has(save.status) &&
@@ -212,6 +223,16 @@ export function extrasProgressOf(
     startedCampaignIds: unique(campaigns.map((run) => run.campaignId)),
     // An online copy of a won run counts only on a device that played in that run with a seat of its own.
     wonCampaignIds: unique(campaigns.filter((run) => run.status === "won").map((run) => run.campaignId)),
+    packIssuesWon: unique(
+      packRuns.flatMap((run) =>
+        Object.entries(run.position.resolved).flatMap(([nodeId, result]) =>
+          result === "completed" ? [packWinKey(run.pack!.id, run.campaignId, nodeId)] : [],
+        ),
+      ),
+    ),
+    packCampaignsWon: unique(
+      packRuns.filter((run) => run.status === "won").map((run) => packWinKey(run.pack!.id, run.campaignId)),
+    ),
     earnedAchievementIds: unique(earnedAchievementIds),
     heroWins: tally(won.map(myHeroes)),
     scenarioWins: tally(won.map((save) => [save.config.scenarioId])),
@@ -295,6 +316,21 @@ export type ExtrasUnlock =
   | { readonly kind: "issueReached"; readonly campaignId: string; readonly nodeId: string; readonly issue: number }
   | { readonly kind: "campaignStarted"; readonly campaignId: string }
   | { readonly kind: "campaignWon"; readonly campaignId: string }
+  /** An issue, or the whole, of a pack's campaign, which names itself (`campaign`): it is in no list of the game's. */
+  | {
+      readonly kind: "packIssueWon";
+      readonly packId: string;
+      readonly campaignId: string;
+      readonly nodeId: string;
+      readonly issue: number;
+      readonly campaign: string;
+    }
+  | {
+      readonly kind: "packCampaignWon";
+      readonly packId: string;
+      readonly campaignId: string;
+      readonly campaign: string;
+    }
   /** An achievement in the Trophy Room (`achievements.ts`), by id. */
   | { readonly kind: "achievement"; readonly achievementId: string }
   /** One track filed in several slots (the same song as a campaign finale and a pack's victory theme). */
@@ -317,7 +353,8 @@ export const EXTRAS_TABS: readonly { readonly id: ExtrasTab; readonly label: str
 
 /** One picture of a gallery, opened on its own: a villain's defeat scene opens on a win, not on the first game. */
 export interface ExtrasSlide {
-  readonly picture: Picture;
+  /** Null while a pack's picture is still being read. */
+  readonly picture: Picture | null;
   readonly caption: string;
   readonly unlock: ExtrasUnlock;
 }
@@ -430,8 +467,11 @@ export function unlockHint(unlock: ExtrasUnlock, wins: number | null = null): st
         : t("extras.hint.issueReached", { issue: unlock.issue, campaign: campaignName(unlock.campaignId) });
     case "campaignStarted":
       return t("extras.hint.campaignStart", { campaign: campaignName(unlock.campaignId) });
+    case "packIssueWon":
+      return t("extras.hint.issueWon", { issue: unlock.issue, campaign: unlock.campaign });
+    case "packCampaignWon":
     case "campaignWon": {
-      const name = campaignName(unlock.campaignId);
+      const name = unlock.kind === "packCampaignWon" ? unlock.campaign : campaignName(unlock.campaignId);
       // English prints "Complete The Rise of Red Skull campaign", not "the The Rise".
       return t(name.startsWith("The ") ? "unlock.completeCampaignThe" : "unlock.completeCampaign", { campaign: name });
     }
@@ -457,6 +497,8 @@ export class Extras {
     readonly issues: ReadonlySet<string>;
     readonly started: ReadonlySet<string>;
     readonly completed: ReadonlySet<string>;
+    readonly packIssues: ReadonlySet<string>;
+    readonly packCampaigns: ReadonlySet<string>;
     readonly achievements: ReadonlySet<string>;
   };
 
@@ -471,6 +513,8 @@ export class Extras {
       issues: new Set(progress.reachedIssues),
       started: new Set(progress.startedCampaignIds),
       completed: new Set(progress.wonCampaignIds),
+      packIssues: new Set(progress.packIssuesWon),
+      packCampaigns: new Set(progress.packCampaignsWon),
       achievements: new Set(progress.earnedAchievementIds),
     };
   }
@@ -481,6 +525,14 @@ export class Extras {
     switch (unlock.kind) {
       case "always":
         return true;
+      case "packIssueWon":
+        // A campaign won by its last issue's own text ends before that issue is marked won.
+        return (
+          s.packIssues.has(packWinKey(unlock.packId, unlock.campaignId, unlock.nodeId)) ||
+          s.packCampaigns.has(packWinKey(unlock.packId, unlock.campaignId))
+        );
+      case "packCampaignWon":
+        return s.packCampaigns.has(packWinKey(unlock.packId, unlock.campaignId));
       case "heroPlayed":
         return s.heroes.has(unlock.identityCardId);
       case "scenarioPlayed":
@@ -1138,9 +1190,12 @@ function currentMusicEntries(): readonly ExtrasEntry[] {
   return musicEntries.entries;
 }
 
+const OWN_ART = artEntriesOf();
+
 /**
- * Every extra, by tab. Built once from the build-time globs, except the music: the installed app downloads it after
- * install (`setInstalledMusic`), so that tab reads the catalog in use each time a screen builds its tiles.
+ * Every extra, by tab. Built once from the build-time globs, except two that are read on each use: the artwork, since a
+ * mod campaign's pictures come and go with its pack, and the music, which the installed app downloads after install
+ * (`setInstalledMusic`).
  */
 export const EXTRAS_ENTRIES: Readonly<Record<ExtrasTab, readonly ExtrasEntry[]>> = {
   stories: storyEntriesOf(),
@@ -1148,7 +1203,9 @@ export const EXTRAS_ENTRIES: Readonly<Record<ExtrasTab, readonly ExtrasEntry[]>>
   books: bookEntriesOf(),
   heroes: heroEntriesOf(),
   villains: villainEntriesOf(),
-  art: artEntriesOf(),
+  get art(): readonly ExtrasEntry[] {
+    return [...OWN_ART, ...packArtEntriesOf()];
+  },
   // Read on each use, like the music: a downloaded promo pack changes where each face's picture comes from.
   get promos(): readonly ExtrasEntry[] {
     return promoEntriesOf();

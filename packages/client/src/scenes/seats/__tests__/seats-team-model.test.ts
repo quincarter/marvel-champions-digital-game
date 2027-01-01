@@ -56,6 +56,15 @@ describe("team bubble model", () => {
     ]);
   });
 
+  it("names the asked seat's deck shut or picking, and not editing a seat, unasked or with none to name (#1827)", () => {
+    const seats = [hero(0, "Hulk", { deck: "Smash" }), hero(1, "Iron Man"), seat(2, { frame: "activeEmpty" })];
+    expect(teamModelOf(seats, false, 0).deck).toBe("Hulk · Smash");
+    expect(teamModelOf(seats, true, 0).deck).toBe("Hulk · Smash");
+    expect(teamModelOf([hero(0, "Hulk", { deck: "Smash", frame: "activeFilled" })], true, 0).deck).toBeNull();
+    expect(teamModelOf(seats, false).deck).toBeNull();
+    expect(teamModelOf(seats, false, 1).deck).toBeNull();
+  });
+
   it("keeps the status and the heroes apart, so a long list never costs the status", () => {
     const long = ["Ms. Marvel (Kamala Khan)", "Capitan Marvel (Carol Danvers)", "Spider-Man (Miles Morales)"];
     const seats = [...long.map((name, index) => hero(index, name)), seat(3, { frame: "activeEmpty" })];

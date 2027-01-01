@@ -38,6 +38,7 @@ import {
   WAVE8_ENCOUNTER_SETS,
   WAVE9_ENCOUNTER_SETS,
   WAVE10_ENCOUNTER_SETS,
+  modularSetCountOf,
   modularSetCountRangeOf,
   setAsideModularSetCountFor,
   type AnyCard,
@@ -368,7 +369,7 @@ export function scenarioTakesNemesisSets(scenario: Scenario): boolean {
     scenario.modularSetCountRange === undefined &&
     scenario.setAsideModularSetCount === undefined &&
     scenario.side === undefined &&
-    modularPickCountRange(scenario).max > 0
+    modularSetCountRangeOf(scenario).max > 0
   );
 }
 
@@ -414,7 +415,7 @@ export function chosenModularSetIds(
 ): readonly string[] {
   if (picks === undefined) return scenario.recommendedModularSetIds;
   const label = scenario.name;
-  if (modularPickCountRange(scenario).max === 0 && picks.length > 0)
+  if (modularSetCountRangeOf(scenario).max === 0 && picks.length > 0)
     throw new Error(`${label} uses no modular encounter sets, got ${picks.length}`);
   if (new Set(picks).size !== picks.length) throw new Error(`${label}: a modular set is chosen twice`);
   for (const id of picks) {
@@ -424,28 +425,17 @@ export function chosenModularSetIds(
   return picks;
 }
 
-/**
- * How many modular sets the players pick at a scenario without a pool: the record's range when it has one (a Civil War
- * leader's three or four, MC56 p. 4, through `modularSetCountRangeOf`), otherwise exactly `modularSetCount` (the
- * recommendation's length when unset).
- */
-export function modularPickCountRange(scenario: Scenario): { readonly min: number; readonly max: number } {
-  if (scenario.modularSetCountRange) return modularSetCountRangeOf(scenario);
-  const count = scenario.modularSetCount ?? scenario.recommendedModularSetIds.length;
-  return { min: count, max: count };
-}
-
 /** Why `count` modular picks is not a number this scenario takes, or null when it is (or the scenario draws from a pool). */
 export function modularPickCountProblem(scenario: Scenario, count: number): string | null {
   if (scenario.modularSetPool) return null;
-  const { min, max } = modularPickCountRange(scenario);
+  const { min, max } = modularSetCountRangeOf(scenario);
   if (count >= min && count <= max) return null;
   return min === max
     ? `${scenario.name} uses ${min} modular set(s), got ${count}`
     : `${scenario.name} uses ${min} to ${max} modular sets, got ${count}`;
 }
 
-/** A scenario without a modular pool wants a number of picks in its range (`modularPickCountRange`). */
+/** A scenario without a modular pool wants a number of picks in its range (`modularSetCountRangeOf`). */
 export function checkModularPickCount(
   scenario: Scenario,
   picks: readonly string[] | undefined,
@@ -490,7 +480,7 @@ export function chooseModularSets(
   let modularSetIds: readonly string[];
   if (!pool) modularSetIds = chosenModularSetIds(scenario, options.modularSetIds, encounterSets);
   else {
-    const count = scenario.modularSetCount ?? 1;
+    const count = modularSetCountOf(scenario);
     if (options.modularSetIds) {
       if (options.modularSetIds.length !== count)
         throw new Error(`${label} uses ${count} modular set(s), got ${options.modularSetIds.length}`);
