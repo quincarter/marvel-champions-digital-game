@@ -135,12 +135,8 @@ function warm(scene: Phaser.Scene): void {
   const clip = (Object.keys(CLIPS) as PowerClip[]).find((each) => powerReady(scene, each));
   if (!clip) return;
   const at = { x: 0, y: 0, scale: 0.01, rotation: 0, flip: false };
-  const quad = quadOf(scene, sheetsOf(clip)[0]!, at, { frames: framesAt(0), alpha: 0 });
-  scene.events.once("render", () => {
-    // Gone already if the table was drawn again before this frame.
-    if (quad?.scene) warmed.add(renderer);
-    quad?.destroy();
-  });
+  const quad = quadOf(scene, sheetsOf(clip)[0]!, at, { frames: framesAt(0), alpha: 0 }, () => warmed.add(renderer));
+  scene.events.once("render", () => quad?.destroy());
 }
 
 /** Lets go of them all, as the table closes. */
@@ -268,7 +264,13 @@ const cellOf = (frame: number): [number, number] => [
   ROWS - 1 - Math.floor(frame / SHEET.columns),
 ];
 
-function quadOf(scene: Phaser.Scene, sheet: ClipSheet, at: ClipPlace, shown: Shown): Phaser.GameObjects.Shader | null {
+function quadOf(
+  scene: Phaser.Scene,
+  sheet: ClipSheet,
+  at: ClipPlace,
+  shown: Shown,
+  onDrawn: () => void = () => undefined,
+): Phaser.GameObjects.Shader | null {
   const { share } = sheet;
   const key = keptSheet(sheet)?.key;
   if (key === undefined || !scene.textures.exists(key)) return null;
@@ -283,6 +285,7 @@ function quadOf(scene: Phaser.Scene, sheet: ClipSheet, at: ClipPlace, shown: Sho
     set("uNext", cellOf(frames.next));
     set("uMix", frames.mix);
     set("uAlpha", shown.alpha);
+    onDrawn();
   };
   return scene.add
     .shader(

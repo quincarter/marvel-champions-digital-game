@@ -48,23 +48,63 @@ A('fist','05001a','513 255 530 247 550 250 560 258 580 248 600 250 614 262 620 2
 A('iron','01029a','180 350 157 275 135 240 128 200 130 165 150 135 200 133 250 150 258 135 275 118 290 112 395 112 415 130 427 160 427 192 465 205 490 196 520 195 545 208 580 210 610 220 624 232 624 345 600 358 570 372 530 372 505 362 478 400 455 440 430 470 410 480 385 475 340 478 335 540 192 540 184 440',[('b',535,120),('r',626,16),('t',112,6)])
 KEY={'gam':lambda r,g,b:r>175 and g<85 and b<85,'groot':lambda r,g,b:b>r+18,'gambit':lambda r,g,b:b>r+22}
 
-meta={}
-for n,c in C.items():
-    a=Image.open(files[c['id']]).convert('RGB');P=c['poly'];P=P+[q for m in c.get('more',[]) for q in m];x0=max(0,min(p[0] for p in P)-4);y0=max(0,min(p[1] for p in P)-4);x1=min(a.width,max(p[0] for p in P)+4);y1=max(p[1] for p in P)+4
-    w,h=(x1-x0)*K,(y1-y0)*K;a=a.crop((x0,y0,x1,y1)).resize((w,h),Image.LANCZOS).filter(ImageFilter.UnsharpMask(3,60,2))
-    S=2;m=Image.new('L',(w*S,h*S),0);d=ImageDraw.Draw(m);f=lambda q:[((x-x0)*K*S,(y-y0)*K*S) for x,y in q];d.polygon(f(c['poly']),fill=255);[d.polygon(f(q),fill=255) for q in c.get('more',[])]
-    for q in c['holes']:d.polygon(f(q),fill=0)
-    m=m.filter(ImageFilter.GaussianBlur(7)).point(lambda v:max(0,min(255,int((v-150)*3.2)))).resize((w,h),Image.LANCZOS)
-    for side,at,l in c['fade']:
-        g=Image.new('L',(w,h));px=ImageDraw.Draw(g);hor=side in'lr'
-        for i in range(w if hor else h):
-            v=i/K+(x0 if hor else y0);q=(at-v if side in'rb' else v-at)/l;q=max(0,min(1,q));q=q*q*(3-2*q)
-            px.line([(i,0),(i,h)] if hor else [(0,i),(w,i)],fill=int(255*q))
-        m=ImageChops.multiply(m,g)
+
+
+def faded(size, fade, x0, y0):
+    """A mask that lets one side of the figure fade out, from `at` over `length` pixels of the picture."""
+    side, at, length = fade
+    w, h = size
+    mask = Image.new("L", size)
+    draw = ImageDraw.Draw(mask)
+    across = side in "lr"
+    for i in range(w if across else h):
+        v = i / K + (x0 if across else y0)
+        q = (at - v if side in "rb" else v - at) / length
+        q = max(0, min(1, q))
+        q = q * q * (3 - 2 * q)
+        draw.line([(i, 0), (i, h)] if across else [(0, i), (w, i)], fill=int(255 * q))
+    return mask
+
+
+def keyed(name, picture, mask):
+    """The mask without the background color that shows through the figure, its edges left alone."""
+    w, h = picture.size
+    small = picture.resize((w // 3, h // 3), Image.BOX)
+    key = Image.new("L", small.size, 255)
+    key.putdata([0 if KEY[name](*q) else 255 for q in small.getdata()])
+    edge = mask.resize(small.size).filter(ImageFilter.MinFilter(25 if name != "gam" else 61))
+    key = ImageChops.lighter(key, edge).filter(ImageFilter.MedianFilter(5))
+    key = key.resize((w, h), Image.BICUBIC).filter(ImageFilter.GaussianBlur(2))
+    return ImageChops.multiply(mask, key)
+
+
+meta = {}
+for n, c in C.items():
+    a = Image.open(files[c["id"]]).convert("RGB")
+    points = c["poly"] + [q for m in c.get("more", []) for q in m]
+    x0 = max(0, min(p[0] for p in points) - 4)
+    y0 = max(0, min(p[1] for p in points) - 4)
+    x1 = min(a.width, max(p[0] for p in points) + 4)
+    y1 = max(p[1] for p in points) + 4
+    w, h = (x1 - x0) * K, (y1 - y0) * K
+    a = a.crop((x0, y0, x1, y1)).resize((w, h), Image.LANCZOS).filter(ImageFilter.UnsharpMask(3, 60, 2))
+    S = 2
+    m = Image.new("L", (w * S, h * S), 0)
+    d = ImageDraw.Draw(m)
+    placed = lambda outline: [((x - x0) * K * S, (y - y0) * K * S) for x, y in outline]
+    for outline in [c["poly"], *c.get("more", [])]:
+        d.polygon(placed(outline), fill=255)
+    for outline in c["holes"]:
+        d.polygon(placed(outline), fill=0)
+    m = m.filter(ImageFilter.GaussianBlur(7)).point(lambda v: max(0, min(255, int((v - 150) * 3.2))))
+    m = m.resize((w, h), Image.LANCZOS)
+    for fade in c["fade"]:
+        m = ImageChops.multiply(m, faded((w, h), fade, x0, y0))
     if n in KEY:
-        sm=a.resize((w//3,h//3),Image.BOX);kk=Image.new('L',sm.size,255);kk.putdata([0 if KEY[n](*q) else 255 for q in sm.getdata()])
-        edge=m.resize(sm.size).filter(ImageFilter.MinFilter(25 if n!='gam' else 61));kk=ImageChops.lighter(kk,edge).filter(ImageFilter.MedianFilter(5)).resize((w,h),Image.BICUBIC).filter(ImageFilter.GaussianBlur(2));m=ImageChops.multiply(m,kk)
+        m = keyed(n, a, m)
     a.putalpha(m)
-    if c['flip']:a=a.transpose(Image.FLIP_LEFT_RIGHT)
-    a.save(f'{OUT}/{n}.png');meta[n]=dict(x0=x0,y0=y0,w=w,h=h,k=K,flip=c['flip'],W=x1-x0)
-json.dump(meta,open(f'{OUT}/meta.json','w'))
+    if c["flip"]:
+        a = a.transpose(Image.FLIP_LEFT_RIGHT)
+    a.save(f"{OUT}/{n}.png")
+    meta[n] = dict(x0=x0, y0=y0, w=w, h=h, k=K, flip=c["flip"], W=x1 - x0)
+json.dump(meta, open(f"{OUT}/meta.json", "w"))

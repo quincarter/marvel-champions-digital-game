@@ -19,8 +19,9 @@ export function inTurn<T>(slot: Size, bake: () => Promise<T>, busy: () => void =
   const mine = before.then(async () => {
     let left = MOST_BUSY;
     const beat = setInterval(() => {
-      if (left-- > 0) busy();
-      else done();
+      if (left-- > 0) return busy();
+      clearInterval(beat);
+      done();
     }, BUSY_EVERY_MS);
     try {
       return await bake();

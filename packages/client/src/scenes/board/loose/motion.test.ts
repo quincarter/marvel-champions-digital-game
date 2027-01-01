@@ -1,5 +1,5 @@
 import type { GameEvent, GameState, InstanceId } from "@mc/engine";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { BoardModel } from "../../../view/board-model.js";
 import type { BoardFrame } from "../context.js";
 import { frameSignature } from "../../../ui/idle-render.js";
@@ -97,6 +97,11 @@ function play(clock: { now: number }, motion: LooseMotion, ms: number): void {
   clock.now = ms;
   motion.tick();
 }
+
+afterEach(() => {
+  powers.powerReady.mockReset().mockReturnValue(false);
+  powers.playPower.mockReset().mockReturnValue(null);
+});
 
 describe("loose card motion on the scene's clock", () => {
   let clock: { now: number };
@@ -705,13 +710,12 @@ describe("a second deck's card in flight", () => {
         expect([reached, near], sheet).toEqual(sheet === "ready" ? [false, true] : [true, false]);
         motion.finish();
       }
-      powers.powerReady.mockReturnValue(false);
-      powers.playPower.mockReturnValue(null);
     });
 
     it("keeps its power on the place it set out for, though the blow costs the villain their side of the table", () => {
       powers.playPower.mockClear();
       powers.readyPowers.mockClear();
+      powers.powerReady.mockReturnValue(true);
       powers.playPower.mockReturnValue({ quads: [], place: () => undefined });
       const { motion } = table();
       const frame = { ...attacking(art()), sideShapes: new Map([["minion", []]]) } as unknown as BoardFrame;
@@ -740,7 +744,6 @@ describe("a second deck's card in flight", () => {
       // And its sheet is held until it is over.
       motion.preload({ ...hawkeye, players: [] }, "p1" as never);
       expect(powers.readyPowers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "p1", ["hawkeye"]);
-      powers.playPower.mockReturnValue(null);
     });
 
     it("carries a card on to the scheme it thwarts while its power goes for the enemy it also hurts", () => {
@@ -765,22 +768,25 @@ describe("a second deck's card in flight", () => {
       play(clock, motion, strike.kind === "throw" ? strike.hit : 0);
       // The threat's number bursts there too.
       expect(made.some((each) => Math.abs(each.state.x - 150) < 40 && each.state.depth !== 998)).toBe(true);
-      powers.powerReady.mockReturnValue(false);
-      powers.playPower.mockReturnValue(null);
     });
 
     it.each([
-      [true, "spider-man-kick"],
-      [false, "spider-man"],
-    ])("plays a card's own look if its sheet is in (%s), and else its hero's usual one", (ready, clip) => {
-      powers.powerReady.mockReturnValue(ready);
-      const { motion } = table();
-      motion.land(kick, spidey, { frame: attacking(art()), model: before, game: spidey });
-      expect(motion.lastPlan!.acts.find((act) => act.kind === "power")).toMatchObject({ clip });
-      powers.powerReady.mockReturnValue(false);
-    });
+      [["spider-man-kick", "spider-man"], "spider-man-kick"],
+      [["spider-man"], "spider-man"],
+      [[], undefined],
+    ])(
+      "plays a card's own look if its sheet is in (%j), else its hero's usual one, and waits for neither",
+      (ready, clip) => {
+        (powers.powerReady as Mock).mockImplementation((_, each: string) => ready.some((name) => name === each));
+        const { motion } = table();
+        motion.land(kick, spidey, { frame: attacking(art()), model: before, game: spidey });
+        const power = motion.lastPlan!.acts.find((act) => act.kind === "power");
+        expect(power?.kind === "power" ? power.clip : undefined).toBe(clip);
+      },
+    );
 
     it("marks every enemy it hit, each until they lift off in defeat", () => {
+      powers.powerReady.mockReturnValue(true);
       powers.playPower.mockClear();
       const other = { instanceId: "other", cardId: spidey.instances["minion" as InstanceId]!.cardId };
       const two = { ...spidey, instances: { ...spidey.instances, other } } as unknown as GameState;
@@ -811,6 +817,7 @@ describe("a second deck's card in flight", () => {
     });
 
     it("sends its power from where the card is when it sets out", () => {
+      powers.powerReady.mockReturnValue(true);
       powers.playPower.mockClear();
       const { motion } = table();
       const out = { x: 40, y: 500, width: 100, height: 140 };
@@ -823,7 +830,7 @@ describe("a second deck's card in flight", () => {
       expect(powers.playPower).toHaveBeenCalledWith(expect.anything(), "hawkeye", { x: 90, y: 570 }, deckBox, [
         { rect: deckBox, until: null },
       ]);
-      // Still loading as it began: not tried again halfway through, nor does its sheet push out one that is ready.
+      // It could not be drawn as it began: not tried again halfway through, nor does its sheet push out one that is ready.
       motion.preload({ ...hawkeye, players: [] }, "p1" as never);
       expect(powers.readyPowers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "p1", []);
       motion.render(frame);

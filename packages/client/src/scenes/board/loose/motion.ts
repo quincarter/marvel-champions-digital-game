@@ -445,8 +445,9 @@ export class LooseMotion {
         const card = cardOf(game, id);
         const signature = !!card && "aspect" in card && card.aspect === `hero:${identityId}`;
         const clip = powerClip({ role, cardId: getInstance(game, id)?.cardId ?? null, identityId, signature });
-        // A card's own look may be left out where memory is short: then it has the hero's.
-        return clip === null || powerReady(this.#scene, clip) ? clip : usualClip(clip);
+        // A card's own look may be left out where memory is short: then it has the hero's. With neither in, there is no
+        // power, and nothing waits for one.
+        return [clip, clip && usualClip(clip)].find((each) => each && powerReady(this.#scene, each)) ?? null;
       },
       onSide: (id) => landing.frame.sideShapes.has(id),
       seat: landing.model?.perspectiveId ?? null,

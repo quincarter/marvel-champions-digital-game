@@ -28,7 +28,7 @@ const source = (more: Partial<PowerSource>): PowerSource => ({
 });
 
 describe("the clip of a power", () => {
-  it("names only real identities, allies of the same name, and cards of their own", () => {
+  it("names only real identities, allies who are the same person, and cards of their own", () => {
     for (const { identity, allies = [], cards = {} } of CHARACTERS) {
       const hero = CARDS_BY_ID.get(identity as never);
       expect(hero?.type, identity).toMatch(/identity/);
@@ -36,6 +36,9 @@ describe("the clip of a power", () => {
         const ally = CARDS_BY_ID.get(id as never);
         expect(ally?.type, id).toBe("ally");
         expect(JSON.stringify(hero), id).toContain(`"${ally?.name}"`);
+        const person = (ally as { subtitle?: string } | undefined)?.subtitle;
+        // The Venom on the hero's own card is an alien that more than one person has worn.
+        if (person && identity !== "20001a") expect(JSON.stringify(hero), id).toContain(`"${person}"`);
       }
       for (const id of Object.keys(cards))
         expect(CARDS_BY_ID.get(id as never), id).toMatchObject({ aspect: `hero:${identity}` });

@@ -31,6 +31,7 @@ it("says each second that a big picture is being decoded, until it is done or mu
   void inTurn(big, () => new Promise<void>(() => undefined), busy);
   await vi.advanceTimersByTimeAsync(60_000);
   expect(busy).toHaveBeenCalledTimes(35);
+  expect(vi.getTimerCount()).toBe(0);
   // And the next one is not held up for good.
   await expect(inTurn(big, async () => "next")).resolves.toBe("next");
 });
