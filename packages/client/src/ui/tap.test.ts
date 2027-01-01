@@ -185,7 +185,12 @@ describe("a press that stops a gliding row", () => {
       gliding = false;
       return stopped;
     };
-    bindDragSurface(scene, ground as unknown as Phaser.GameObjects.Zone, { onDrag() {}, onDragEnd() {}, onPress });
+    bindDragSurface(
+      scene,
+      ground as unknown as Phaser.GameObjects.Zone,
+      { onDrag() {}, onDragEnd() {}, onPress },
+      true,
+    );
     // One pointer object for the whole press, as Phaser keeps it.
     const tap = (downTime: number): void => {
       const pointer = { id: 1, x: 20, y: 20, downTime, upTime: downTime + 50, wasTouch: true, wasCanceled: false };

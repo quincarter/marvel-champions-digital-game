@@ -233,7 +233,8 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
       if (card.caption)
         drawCaption(scene, { ...whole, y: whole.y + whole.height + 2, height: words - 2 }, card.caption);
       ctx.makeTapTarget(
-        withWords(rect),
+        // Down to the foot of the words, which stand under the whole slot, a sideways card's too.
+        { ...rect, height: whole.y + whole.height + words - rect.y },
         card.instanceId,
         undefined,
         row ? scroll.drag : undefined,

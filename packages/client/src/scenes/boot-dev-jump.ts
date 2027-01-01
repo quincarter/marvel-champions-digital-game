@@ -1663,6 +1663,16 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     await startDeckPickDevGame(DECK_PICKS.find((pick) => pick === params.get("pick")) ?? "few");
     return { key: SCENES.board, data: {} };
   }
+  // `&fixture=villain-pay` (#1829): a payment asked in the villain phase (`store/dev-villain-pay-game.ts`).
+  if (screen === "board" && params.get("fixture") === "villain-pay") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startVillainPayGame } = await import("../store/dev-villain-pay-game.js");
+      // The walkthrough only collects beats while Board is mounted.
+      onceBoardIsUp(await startVillainPayGame(store));
+    }
+    return { key: SCENES.board, data: {} };
+  }
   // `&fixture=flyout&pick=patrol|target|target-many|apartment` (#1829): cards that come out over the table to be picked (`store/dev-flyout-game.ts`).
   if (screen === "board" && params.get("fixture") === "flyout") {
     const { FLYOUTS, startFlyoutDevGame } = await import("../store/dev-flyout-game.js");

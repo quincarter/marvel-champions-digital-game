@@ -12,6 +12,8 @@ const table = vi.hoisted(() => ({
   game: null as unknown,
   scan: true,
   missing: new Set<string>(),
+  /** Cards picked and discarded, which the table's own motion shows (`table-change-motion.ts`). */
+  chosen: new Set<string>(),
 }));
 
 vi.mock("phaser", () => ({ default: { Input: { Events: { POINTER_DOWN: "pointerdown" } } } }));
@@ -30,7 +32,7 @@ vi.mock("./loss-callout.js", () => ({
 }));
 vi.mock("./table-change-motion.js", () => ({
   TableChangeMotion: class {
-    readonly chosen = new Set();
+    readonly chosen = table.chosen;
     land(): void {}
     reset(): void {}
   },
@@ -347,7 +349,7 @@ describe("a move of the villain phase and the held table", () => {
 });
 
 describe("cards found in a pile, off the table again", () => {
-  const [hand, , deck] = zones;
+  const [hand, , deck, discard] = zones;
   const lay = { x: 700, y: 300, width: 100, height: 140 };
   const found = (pile: ZoneId): FoundCard => ({
     instanceId: card,
@@ -412,6 +414,16 @@ describe("cards found in a pile, off the table again", () => {
     expect(draws).toEqual([[750]]);
     motion.foundRise([found(deck!)]);
     expect(draw()).toEqual([]);
+  });
+
+  it("forgets where one lay once its discard was shown another way", () => {
+    table.chosen.add(card);
+    const { motion, draw, draws } = left(discard!, [[deck!, discard!]]);
+    expect(draws).toEqual([[]]);
+    table.chosen.clear();
+    const back = { type: "cardMoved", instanceId: card, from: discard, to: hand } as unknown as GameEvent;
+    motion.land([back], table.game as GameState, null);
+    expect(draw()).not.toContain(750);
   });
 
   it("flies one the answer moved from where it lay", () => {

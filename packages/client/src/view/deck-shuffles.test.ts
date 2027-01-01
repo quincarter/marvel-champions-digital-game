@@ -34,6 +34,8 @@ test("a searched deck is shown shuffled when its search ends, and never for a st
   expect(shufflesShownOf(both, both, game, seat, null), "another player's deck is not on this table").toEqual([
     { zone: deck(me), back: CARD_BACKS.player },
   ]);
+  const theirs = event({ kind: "encounterDeck", deckId: "other" } as unknown as ZoneId, me!.deck);
+  expect(shufflesShownOf([theirs], [theirs], game, seat, null), "an encounter deck not on this table").toEqual([]);
   const activates = { type: "enemyActivated" } as unknown as GameEvent;
   expect(shufflesShownOf([activates, mine], null, game, seat, [deck(me)]), "a later step's").toEqual([]);
   expect(shufflesShownOf([mine, activates], null, game, seat, [deck(me)])).toHaveLength(1);

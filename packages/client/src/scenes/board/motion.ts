@@ -1635,13 +1635,14 @@ export class BoardMotion {
   ): void {
     // While the old table is still shown, what moved has nowhere new to land yet.
     if ((this.#pendingMoves.length === 0 && this.#waiting.length === 0) || this.loose.holding) return;
+    const due = this.#movesDue(behind);
     // A card picked and discarded has a longer way of its own on a table of loose cards.
-    const events = this.#movesDue(behind).filter(
+    const events = due.filter(
       (event) => !(layout.looseCards && event.type === "cardMoved" && this.#tables.chosen.has(event.instanceId)),
     );
     const foundAt = this.#foundAt;
     // A move that still waits for the table leaves from there once it is due.
-    const gone = new Set(events.flatMap((event) => (event.type === "cardMoved" ? [event.instanceId] : [])));
+    const gone = new Set(due.flatMap((event) => (event.type === "cardMoved" ? [event.instanceId] : [])));
     this.#foundAt = new Map([...foundAt].filter(([id]) => !gone.has(id)));
     if (events.length === 0) return;
 

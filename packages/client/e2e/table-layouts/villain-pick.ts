@@ -66,7 +66,11 @@ export async function swipeOnto(page: Page, target: Rect, from = 160): Promise<v
 }
 
 /** Reaches `fixture`'s decision, past the phase's Start, its boost card and its notice. */
-export async function reach(page: Page, fixture: string): Promise<void> {
+export async function reach(
+  page: Page,
+  fixture: string,
+  onTable: (page: Page) => Promise<Rect | null | undefined> = async (at) => (await offeredCards(at))[0],
+): Promise<void> {
   // Merged over what `keepLayoutIn` stored, so the layout under test is the one played.
   await page.addInitScript(() => {
     const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
@@ -81,7 +85,7 @@ export async function reach(page: Page, fixture: string): Promise<void> {
   expect(layout, "a layout was asked for").toBeTruthy();
   await waitFor(
     async () => {
-      const asked = (await villainDebugRect(page, "decisionDockRect")) ?? (await offeredCards(page))[0];
+      const asked = (await villainDebugRect(page, "decisionDockRect")) ?? (await onTable(page));
       if (asked && (await openChoice(page))) return true;
       // Start and the notices, where the layout stops on them; else the spotlight over the phase is tapped away.
       const stop = (await villainDebugRect(page, "startRect")) ?? (await villainDebugRect(page, "answerRect"));
@@ -126,7 +130,7 @@ const presentation = (page: Page): Promise<string | null> =>
 
 export function villainPickSpec(layout: string, sizes: readonly { width: number; height: number }[] = SIZES): void {
   for (const size of sizes) {
-    test.describe(`a pick of cards in the villain phase at ${size.width}x${size.height}`, () => {
+    test.describe(`a question about cards in the villain phase at ${size.width}x${size.height}`, () => {
       test.use({ viewport: size, hasTouch: true });
 
       test("is made on the cards, with the phase off the table until it is answered", async ({ page }, info) => {
@@ -171,6 +175,31 @@ export function villainPickSpec(layout: string, sizes: readonly { width: number;
           offered.filter((id) => !left.includes(id)),
           "one of them discarded",
         ).toHaveLength(1);
+        await waitFor(async () => ((await presentation(page)) === "hidden" ? null : true), "the phase back", 15_000);
+        expect(errors).toEqual([]);
+      });
+
+      test("is paid for on the table when it is a payment, with the phase off it", async ({ page }, info) => {
+        test.setTimeout(150_000);
+        const errors = trackErrors(page);
+        await keepLayoutIn(page, layout);
+        const payers = async (at: Page) => (await tileRects(at)).filter(([key]) => key.startsWith("option:hand:"));
+        await reach(page, "villain-pay", async (at) => (await payers(at))[0]?.[1]);
+        expect(await villainDebugRect(page, "decisionDockRect"), "nothing docked").toBeNull();
+        expect(await presentation(page)).toBe("hidden");
+        if (process.env.SHOT_DIR)
+          await page.screenshot({ path: `${process.env.SHOT_DIR}/${layout}-villain-pay-${size.width}.png` });
+        const press = (rect: Rect) =>
+          info.project.name === "phone"
+            ? tap(page, rect)
+            : page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        const asked = await openChoice(page);
+        await page.waitForTimeout(600);
+        await press((await payers(page))[0]![1]);
+        await settle(page);
+        expect(await picked(page), "the card is put towards it").toHaveLength(1);
+        await press((await tileRects(page)).find(([key]) => key === "confirm")![1]);
+        await waitFor(async () => ((await openChoice(page)) !== asked ? true : null), "paid", 15_000);
         await waitFor(async () => ((await presentation(page)) === "hidden" ? null : true), "the phase back", 15_000);
         expect(errors).toEqual([]);
       });

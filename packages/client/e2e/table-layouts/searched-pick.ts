@@ -3,7 +3,7 @@ import { activeScenes, focusRect, handInstanceFor, settle, trackPageErrors, wait
 import { PAD, installPad, padTap, padWake } from "../pad-e2e-helpers.js";
 import { openApp } from "../wave6-helpers-b.js";
 import { installWave6Helpers } from "../wave6-helpers-a.js";
-import { tileRects } from "./collapsed-choice.js";
+import { tileRects } from "./villain-pick.js";
 import { shot } from "./held-pick.js";
 import { focusedKey, walkTo } from "./layout-helpers.js";
 

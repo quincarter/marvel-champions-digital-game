@@ -63,11 +63,10 @@ const FACEDOWN: ReadonlySet<ZoneId["kind"]> = new Set([
   "dealtEncounter",
 ]);
 
-/**
- * The questions whose answer is one card or more, or cards in an order. `rearrange` swaps cards between places and
- * `pairCards` puts them on characters, which only the sheet explains; a payment has its own question.
- */
-const PROMPTS: ReadonlySet<PendingChoice["prompt"]["kind"]> = new Set([
+type PromptKind = PendingChoice["prompt"]["kind"];
+
+/** The questions whose answer is one card or more, or cards in an order. */
+const PROMPTS = [
   "chooseCards",
   "chooseCostCards",
   "lookAt",
@@ -76,13 +75,55 @@ const PROMPTS: ReadonlySet<PendingChoice["prompt"]["kind"]> = new Set([
   "chooseTarget",
   "chooseAttachmentTarget",
   "chooseRankedTie",
+  "chooseBasicPower",
   "chooseBasicPowerTarget",
   "chooseMinionToActivate",
   "orderEnemies",
   "discardOverAllyLimit",
   "discardOverPlayerSideSchemeLimit",
   "discardRestricted",
-]);
+] as const satisfies readonly PromptKind[];
+
+/** The others. A new kind of question fails the check below until it is put in one of the two. */
+const ELSEWHERE = [
+  // The hand, and a payment, have questions of their own.
+  "discardDownToHandSize",
+  "mulligan",
+  "payForCard",
+  "payForAbility",
+  "spendResources",
+  "choosePaidResources",
+  "declareWildTypes",
+  // Made on cards the sheet lays out with more than which card: the attack, two places at once, a collection's pages.
+  "declareDefender",
+  "rearrange",
+  "pairCards",
+  "searchCollection",
+  "takeStartingCard",
+  // Answered with words, numbers, abilities or players.
+  "accuse",
+  "assignIndirectDamage",
+  "chooseCostCounters",
+  "chooseCounters",
+  "chooseFromList",
+  "chooseNumber",
+  "chooseOption",
+  "choosePlayer",
+  "chooseTriggers",
+  "divide",
+  "divideEvenlyRemainder",
+  "orderKeywords",
+  "orderLoopKeywords",
+  "orderPlayers",
+  "orderSpecials",
+  "orderTriggers",
+  "orderWhenRevealed",
+  "reportFact",
+] as const satisfies readonly PromptKind[];
+type Placed = (typeof PROMPTS)[number] | (typeof ELSEWHERE)[number];
+const unplaced: [Exclude<PromptKind, Placed>] extends [never] ? null : Exclude<PromptKind, Placed> = null;
+void unplaced;
+const ASKS_FOR_CARDS: ReadonlySet<PromptKind> = new Set(PROMPTS);
 
 /** The card on the table that stands for the place of one that is not drawn: its player's, or the one it is attached to. */
 export function nearOf(state: GameState, id: InstanceId): InstanceId | null {
@@ -102,7 +143,7 @@ function asksOwnHand(state: GameState, choice: PendingChoice): boolean {
 
 /** Each card `choice` offers, by the option it stands for; null for a question that is not answered by choosing cards. */
 function cardsAskedOf(state: GameState, choice: PendingChoice): ReadonlyMap<InstanceId, string> | null {
-  if (!PROMPTS.has(choice.prompt.kind) || choice.options.length === 0 || isSpendChoice(choice)) return null;
+  if (!ASKS_FOR_CARDS.has(choice.prompt.kind) || choice.options.length === 0 || isSpendChoice(choice)) return null;
   const optionIds = new Map<InstanceId, string>();
   for (const { optionId, ref, picksMany } of choice.options) {
     if (ref.kind !== "card" || picksMany || optionIds.has(ref.instanceId)) return null;
@@ -112,10 +153,7 @@ function cardsAskedOf(state: GameState, choice: PendingChoice): ReadonlyMap<Inst
   return choice.onBehalfOf !== undefined || choice.authority === "enemyTeam" ? null : optionIds;
 }
 
-/**
- * Whether a table of loose cards asks `choice` itself, on its cards: lit up where they lie, from the hand held large, or
- * out over the table.
- */
+/** Whether `choice` is about cards a table can show: lit up where they lie, from the hand held large, or out over it. */
 export function asksForCards(state: GameState, choice: PendingChoice): boolean {
   return (
     cardsAskedOf(state, choice) !== null ||

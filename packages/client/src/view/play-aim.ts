@@ -9,6 +9,7 @@
 
 import { abilityId } from "@mc/content";
 import { listAnd, t } from "../i18n/translate.js";
+import { cardName as cardNameShown } from "./names-shown.js";
 import {
   additionalPlayCostOf,
   cardOf,
@@ -286,7 +287,9 @@ export function searchedDecisionOf(
   const reasons = [...new Set(barred.map((option) => option.unavailable))];
   const note = reasons
     .map((reason) => {
-      const names = barred.filter((option) => option.unavailable === reason).map((option) => option.name);
+      const names = barred
+        .filter((option) => option.unavailable === reason)
+        .map((option) => cardNameShown(state, option.instanceId));
       return `${reason}: ${listAnd([...new Set(names)])}`;
     })
     .join(". ");

@@ -4,6 +4,7 @@
  */
 import {
   playerCardOwnerOf,
+  villainOf,
   type GameEvent,
   type GameState,
   type InstanceId,
@@ -49,6 +50,13 @@ export function shufflesShownOf(
   return shuffledPilesOf(ends === -1 ? events : events.slice(0, ends), state, seat, searched);
 }
 
+/** The encounter deck on the table: the active villain's, and with two teams the one `seat`'s own side faces. */
+function encounterDeckShown(state: GameState, seat: PlayerId | null): string | undefined {
+  const team = state.teams?.find(({ playerIds }) => seat !== null && playerIds.includes(seat));
+  const leader = state.gameAreas.find(({ areaId }) => areaId === team?.areaId)?.activeVillainId;
+  return villainOf(state, leader ?? state.activeVillainId)?.encounterDeckId;
+}
+
 /** Each pile `events` shuffled, once. A player's own deck is on the table only for the `seat` looking at it. */
 function shuffledPilesOf(
   events: readonly GameEvent[],
@@ -64,6 +72,7 @@ function shuffledPilesOf(
     if (event.type !== "deckShuffled" || event.order.length < 2) continue;
     const { zone } = event;
     if ("playerId" in zone && zone.playerId !== seat) continue;
+    if (zone.kind === "encounterDeck" && zone.deckId !== encounterDeckShown(state, seat)) continue;
     if (kept && !kept.has(zoneKey(zone))) continue;
     piles.set(zoneKey(zone), { zone, back: backOf(state, event.order[0]!) });
   }

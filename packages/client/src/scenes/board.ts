@@ -356,7 +356,7 @@ import { villainPictureScenario } from "../view/villain-picture.js";
 import { prefersLessMotion } from "../components/campaign/shared/entrance.controller.js";
 import { TableSwap } from "./board/table-swap.js";
 import { layoutPicksLanded } from "./table-view/layout-pick.js";
-import type { BoxAsk } from "../view/ask-surface.js";
+import { tableCanAsk, type BoxAsk } from "../view/ask-surface.js";
 import { rectContains } from "../view/card-hover.js";
 import type { ChoiceOverlay } from "./choice.js";
 import { museumGallery } from "./board/scenery/museum-mount.js";
@@ -379,7 +379,7 @@ import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, drawPulledCard, HandScroll, shortReason } from "./board/hand.js";
 import { shufflesShownOf } from "../view/deck-shuffles.js";
-import { asksForCards, foundStaysOf, type FoundCard } from "../view/found-cards.js";
+import { foundStaysOf, type FoundCard } from "../view/found-cards.js";
 import { drawGapMs, drawHeldHand, type HeldCard, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
 import { StackState, pressHeading, hostOfGroup, villainPlaceOf } from "../view/stack-state.js";
@@ -3518,7 +3518,7 @@ export class BoardScene extends Phaser.Scene {
     // The phase's room is still partly taken while the table widens again.
     // An open log or mission card takes the side at once, and is never laid out for a panel on its way out.
     const room = dock ?? (this.#sidePanelOpen() ? null : (this.#dockSlide?.leaving ?? null));
-    if (!this.#controller.paymentView()) forgetPayerPage(this);
+    if (!this.#controller.paymentView() && !this.#tableAsk?.hand?.payment) forgetPayerPage(this);
     this.#stacks.asks(this.#askedCards(), model.perspectiveId);
     const openGroup = openGroupOf(this.#groupedModel(model, previous), this.#stacks.opened);
     // The villain phase's log stands there too, while its dock is along the foot (#1803).
@@ -3981,13 +3981,24 @@ export class BoardScene extends Phaser.Scene {
     // The yellow box in its corner asks about cards out of a pile, and leaves the hand where it is.
     const cornered = lifts && this.#foundCorner(layout) !== undefined;
     const handLifted = lifts && !cornered;
-    const handModel = handLifted ? { ...model, hand: [] } : model;
+    // One of its own that is out with them is not in it meanwhile.
+    const out = new Set(lifts ? this.#tableAsk?.hand?.found?.map((card) => card.instanceId) : []);
+    const handModel = handLifted
+      ? { ...model, hand: [] }
+      : out.size > 0
+        ? { ...model, hand: model.hand.filter((card) => !out.has(card.instanceId)) }
+        : model;
     // Put down again (answered, peeked past, backed out), the hand glides home from where it was held.
     if (!lifts && this.#lift && !this.#foundUp) {
       for (const { instanceId } of model.hand) {
         const rect = previous.hitRects.get(instanceId);
         if (rect) this.#frame.handReturns.set(instanceId, rect);
       }
+    }
+    if (!lifts && this.#foundUp) {
+      const lay = this.#foundUp.lay();
+      for (const { instanceId } of model.hand)
+        if (lay.has(instanceId)) this.#frame.handReturns.set(instanceId, lay.get(instanceId)!);
     }
     // Its caption and row would only peek out from under the cards. The piles it draws where the table has none stay.
     if (handLifted && ctx.myPiles) this.#hand.release();
@@ -4123,12 +4134,15 @@ export class BoardScene extends Phaser.Scene {
       const lay = found.lay();
       // One the next question asks about again waits where it lies (discard one, then order the rest).
       const { game } = appSession().store.state;
-      const next = game?.pendingChoice;
+      // Another player's own device asks theirs: here the cards go home.
+      const next = this.#question(appSession().store.state);
       const stays =
         game && next && choiceSheetKey(next) !== found.key ? foundStaysOf(game, next, found.cards, gameDeps()) : [];
       const waiting = new Map(stays.map((card) => [card.instanceId, lay.get(card.instanceId)!]));
       this.#foundStay = next ? { key: choiceSheetKey(next), lay: waiting } : null;
-      const leaves = found.cards.filter((card) => !stays.includes(card));
+      const leaves = found.cards.filter(
+        (card) => !stays.includes(card) && !this.#frame.handReturns.has(card.instanceId),
+      );
       this.#motion.foundLeave(leaves, lay, layout, this.#frame, found.row);
     }
     this.#motion.startTravels(previous, this.#frame, layout, {
@@ -4554,7 +4568,9 @@ export class BoardScene extends Phaser.Scene {
       this.#foundStay = null;
       const from = lifts.flatMap(({ instanceId }, index) => {
         const rect = found
-          ? (lying?.get(instanceId) ?? this.#motion.homeOf(found[index]!, layout, this.#frame))
+          ? (lying?.get(instanceId) ??
+            (model.hand.some((card) => card.instanceId === instanceId) ? previous.hitRects.get(instanceId) : null) ??
+            this.#motion.homeOf(found[index]!, layout, this.#frame))
           : previous.hitRects.get(instanceId);
         return rect ? [[instanceId, rect] as const] : [];
       });
@@ -6685,7 +6701,7 @@ export class BoardScene extends Phaser.Scene {
     const { game } = appSession().store.state;
     const question = this.#question(appSession().store.state);
     if (!game || !question || !this.looseCardsShown()) return false;
-    return !this.#guided() && asksForCards(game, question);
+    return !this.#guided() && tableCanAsk(game, question, gameDeps());
   }
 
   #guided(): boolean {

@@ -57,6 +57,11 @@ describe("the questions whose cards come out over the table, in real games", () 
         foundQuestionOf(game, asks, [], gameDeps())!.cards.find(({ instanceId }) => instanceId === theirs.instanceId)!
           .place?.caption;
       expect(captionIn(basic)).toEqual([expect.stringMatching(/^\d+ HP$/), expect.stringMatching(/She-Hulk/)]);
+      const power = {
+        ...choice,
+        prompt: { kind: "chooseBasicPower", powers: ["attack"], sourceInstanceId: null },
+      } as typeof choice;
+      expect(foundQuestionOf(game, power, [], gameDeps()), "choose who attacks").not.toBeNull();
       expect(captionIn(order)).toEqual([expect.stringMatching(/She-Hulk/)]);
     },
     120_000,

@@ -158,8 +158,8 @@ export function bindHoldTarget(scene: Phaser.Scene, zone: Phaser.GameObjects.Zon
  * A drag-only surface under a scrollable row's controls: a sideways drag that starts anywhere on it (a gap between
  * cards, the band above or below them, the caption) scrolls the row, and a press on it is never a tap. Drawn before
  * the row's controls, so a press on a card or an arrow still goes to that control. The press is recorded like any
- * card's, so a drag that ends over a card is that drag's, never the card's tap, and one that stopped the gliding row
- * releases as no press (`releaseIsVoid`), so a tap zone sharing the surface does not answer it.
+ * card's, so a drag that ends over a card is that drag's, never the card's tap, and with `voidsCaught` one that
+ * stopped the gliding row releases as no press (`releaseIsVoid`), so a tap zone sharing the surface does not answer it.
  */
 export function bindDragSurface(
   scene: Phaser.Scene,

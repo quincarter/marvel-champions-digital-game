@@ -4,10 +4,14 @@
  * falls back to the sheet. Pure.
  */
 
-import type { GameState, InstanceId, PendingChoice } from "@mc/engine";
+import type { EngineDeps, GameState, InstanceId, PendingChoice } from "@mc/engine";
 import { answersInBox } from "./asked-box.js";
+import { choiceInstructionOf, choiceSourceOf } from "./choice-source.js";
+import { asksForCards } from "./found-cards.js";
 import { asksWhichForm } from "./form-panels.js";
 import type { Rect } from "./layout.js";
+import { isSpendChoice, shownSpendChoice } from "./spend-choice.js";
+import { spendQuestionOf } from "./spend-question.js";
 
 export type AskSurface = "box" | "table" | "hand" | "sheet";
 
@@ -52,6 +56,18 @@ export interface AskFacts {
   readonly wideRoom: boolean;
   /** It is paid for with cards, of the hand and in play. */
   readonly payment: boolean;
+}
+
+/**
+ * Whether a table of loose cards has a way of its own to ask `choice`, on its cards or with the cards that pay for it: a
+ * villain phase steps off the table for it (`askSurfaceOf` then says where it goes). What this leaves out is asked on
+ * the sheet, docked beside that phase.
+ */
+export function tableCanAsk(state: GameState, choice: PendingChoice, deps: EngineDeps): boolean {
+  if (choiceSourceOf(state, choice) === null && choiceInstructionOf(state, choice) !== null) return false;
+  return isSpendChoice(choice)
+    ? spendQuestionOf(state, choice, shownSpendChoice(choice), [], "", deps) !== null
+    : asksForCards(state, choice);
 }
 
 export function askSurfaceOf(facts: AskFacts): AskSurface {

@@ -1,4 +1,4 @@
-import { villainPickSpec } from "../collapsed-choice.js";
+import { villainPickSpec } from "../villain-pick.js";
 
 villainPickSpec("playmat", [
   { width: 1440, height: 900 },

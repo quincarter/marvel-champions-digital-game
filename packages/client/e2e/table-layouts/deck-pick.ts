@@ -5,6 +5,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import { clickText, hasText, isSceneUp, rectsOverlap, settle, trackPageErrors, waitFor } from "../helpers.js";
+import { installPad, PAD, padTap, padWake } from "../pad-e2e-helpers.js";
 import { gameFacts, openApp } from "../wave6-helpers-b.js";
 import {
   discardOf,
@@ -307,6 +308,34 @@ export function deckPickTests(layout: Layout): void {
   lookAt(layout, { width: 1440, height: 900 });
   coveredAt(layout, { width: 1440, height: 900 });
   peekAt(layout, { width: 1024, height: 768 });
+
+  test("facedown cards are turned over, and one far along the row picked, with a controller", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await installPad(page);
+    await open(page, layout, "covered-many");
+    await padWake(page);
+    await ready(page);
+    for (let i = 0; i < 4 && (await focusedOf(page)) !== "reveal"; i++) await padTap(page, PAD.right);
+    expect(await focusedOf(page)).toBe("reveal");
+    await padTap(page, PAD.a);
+    const offered = await offeredOf(page);
+    await waitFor(async () => (await stop(page, `option:${offered[0]}`)) !== null, "the cards turned over");
+    await ready(page);
+    const last = offered.at(-1)!;
+    for (let i = 0; i < 24 && (await focusedOf(page)) !== `option:${last}`; i++) await padTap(page, PAD.right);
+    expect(await focusedOf(page), "the ring walks to the last card").toBe(`option:${last}`);
+    await settle(page);
+    expectOnScreen(page, await cardRect(page, last), "the row scrolled to it");
+    await padTap(page, PAD.a);
+    await ready(page);
+    expect(await picked(page)).toEqual([last]);
+    const asked = await pending(page);
+    // Start sends the answer, as it does every decision's.
+    await padTap(page, PAD.start);
+    await waitFor(async () => (await pending(page)) !== asked, "the pick answered");
+    expect(errors).toEqual([]);
+  });
 
   test("facedown cards are turned over, and one picked, with the keys", async ({ page }) => {
     test.setTimeout(150_000);
