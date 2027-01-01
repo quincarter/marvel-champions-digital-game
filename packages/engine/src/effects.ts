@@ -3133,7 +3133,8 @@ export function expireNextVillainPhaseEffects(ctx: Ctx, keep: readonly string[] 
  * `characterId` is using basic power `power`, whose event frames are `frameIds` (`resolve`s last-to-first, so the last
  * is the one that finishes last): every lasting effect waiting on that character's next basic power of that kind
  * (`LastingDuration nextBasicPower`, docs/phase7-wave6.md §3.39) is retimed to `endOfEvent` on it, so it applies to this
- * use and ends with it. The first such power ends the whole grant: both of Psychic Kicker's bonuses (§4.1 Q23).
+ * use and ends with it. The first such power ends the whole grant: both of Psychic Kicker's bonuses (§4.1 Q23). A stat
+ * bonus is for that power alone, not another one made before it ends (`statModifier.thisUseOnly`).
  */
 export function startNextBasicPowerEffects(
   ctx: Ctx,
@@ -3148,9 +3149,11 @@ export function startNextBasicPowerEffects(
     if (waiting.kind !== "nextBasicPower") continue;
     if (!waiting.characterIds.includes(characterId) || !waiting.powers.includes(power)) continue;
     const duration: LastingDuration = { kind: "endOfEvent", frameId };
+    const started: LastingEffect =
+      effect.kind === "statModifier" ? { ...effect, duration, thisUseOnly: true } : { ...effect, duration };
     ctx.state = {
       ...ctx.state,
-      lastingEffects: ctx.state.lastingEffects.map((e) => (e.id === effect.id ? { ...e, duration } : e)),
+      lastingEffects: ctx.state.lastingEffects.map((e) => (e.id === effect.id ? started : e)),
     };
     emit(ctx, { type: "lastingEffectRetimed", id: effect.id, duration });
   }

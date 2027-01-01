@@ -194,6 +194,14 @@ const SUPPORTS = {
       { kind: "dealDamage", target: FOE, amount: { kind: "stat", of: { kind: "eventSource" }, stat: "atk" } },
     ),
   ),
+  /** As the side scheme is thwarted: the villain takes damage equal to the thwarter's THW. */
+  echoOnSide: support(
+    "echo-on-side",
+    forced(
+      { on: "thwart", targetIs: { categories: ["sideScheme"] } },
+      { kind: "dealDamage", target: FOE, amount: { kind: "stat", of: { kind: "eventSource" }, stat: "thw" } },
+    ),
+  ),
   /** Unlabeled: no attack of its own, so the attack it answers is still "this use". */
   sting: support("sting", once("response", yourAttack, { kind: "dealDamage", target: FOE, amount: YOUR_ATK })),
   plusOne: support("plus-one", {
@@ -243,6 +251,14 @@ const SUPPORTS = {
 
 const WEAKEN = action("weaken", give(YOU, "weakened"));
 const EMPOWER = action("empower", give(YOU, "empowered"));
+/** "Your ally gets +1 THW for its next basic thwart." */
+const KICK = action("kick", {
+  kind: "modifyStatUntil",
+  stat: "thw",
+  amount: n(1),
+  target: { kind: "each", query: { categories: ["ally"] } },
+  until: { kind: "nextBasicPower", powers: ["thwart"] },
+});
 const PROVOKE = action("provoke", { kind: "enemyAttack", enemies: FOE });
 const FLOOR_IT = action("floor-it", { kind: "dealDamage", target: FOE, amount: n(20) });
 const PUNCH_ABILITY = ability("punch.action", {
@@ -251,7 +267,7 @@ const PUNCH_ABILITY = ability("punch.action", {
   effects: [{ kind: "attack", target: FOE, amount: n(3) }],
 });
 const PUNCH = stubEvent({ id: "punch", cost: 0, abilities: [PUNCH_ABILITY.ref] });
-const EVENTS = [WEAKEN, EMPOWER, PROVOKE, FLOOR_IT, PUNCH];
+const EVENTS = [KICK, WEAKEN, EMPOWER, PROVOKE, FLOOR_IT, PUNCH];
 
 const SPLIT = ability(
   "splitter.split",
@@ -637,6 +653,20 @@ describe("the change is for its own activation, never one nested in it", () => {
   it("an unlabeled response to the attack still reads it", () => {
     const t = table(["sting"]);
     expect(damage(run(holding(t.state, t.hero, { empowered: 1 }), [attack(t)]).state, t.villain)).toBe(6);
+  });
+
+  it("a divided thwart's shares are one use: its bonus counts through each of them", () => {
+    const t = table(["echoOnSide"]);
+    const side = encounterCardInVillainArea(t.state, SIDE.id, 6);
+    const kicked = playFree(side.state, deps, KICK.id);
+    const divide = [
+      { targetInstanceId: side.id, amount: 1 },
+      { targetInstanceId: t.state.mainScheme.instanceId, amount: 2 },
+    ];
+    const thwarted = run(kicked.state, [
+      { type: "basicThwart", playerId: P1, thwarterInstanceId: t.ally, schemeInstanceId: side.id, divide },
+    ]);
+    expect(damage(thwarted.state, t.villain)).toBe(3);
   });
 
   it("nor does '+1 to that power for this use' (modifyBasicPower) reach a nested attack", () => {
