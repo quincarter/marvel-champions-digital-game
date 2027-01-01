@@ -56,6 +56,7 @@ import {
   eventTarget,
   interrupt,
   engage,
+  titled,
 } from "../../dsl/index.js";
 import { MSM_PACK_CARDS } from "../../wave1/msm/pack-cards.js";
 import { PSYLOCKE_SUPPORT_UPGRADES_ALLIES } from "../psylocke/support-upgrades-allies.js";
@@ -72,7 +73,9 @@ const HALF = not(valueAtLeast(scaled(remainingHpOf(host), { times: 2 }), printed
  * - **X-23's Claws (43002)**: Permanent is data. The cost is exhausting the card and taking 2 damage (RRG "Cost", p. 14:
  *   not paid unless all of it is taken), so Living Weapon answers the damage as a cost.
  * - **Honey Badger (43003)**: she is gone by the time her own response would trigger when the damage defeated her
- *   (RRG "Damage" step 8 before step 9; FAQ p. 64), so `taken: true` offers it only when she survives.
+ *   (RRG "Damage" step 8 before step 9; FAQ p. 64), so `taken: true` offers it only when she survives. "X-23" is the
+ *   card with that title, not her controller's identity: brought by Cameo (58031) she readies the X-23 ally (45012), or
+ *   nothing when no X-23 is in play (RRG 1.8 "Referential Ability", p. 36; ruling June 2, 2026 (1); issue #1827).
  * - **Sisterhood (43008)**: the discarded card may be Honey Badger herself, who is then found in the discard pile.
  *   Finding her is optional (a search); the deck is shuffled either way.
  * - **Adamantium Lacing (43009)**: "X-23 gains retaliate 1" is the hero face's (`isHero`).
@@ -92,7 +95,7 @@ export const X23_SUPPORT_UPGRADES_ALLIES: AbilityRegistry = defineAbilities({
     modifyStat("atk", 2, yourIdentity, "endOfRound"),
   ),
 
-  "43003.honey-badger-response": heroResponse(on.damage("self", { taken: true }), ready(yourIdentity)),
+  "43003.honey-badger-response": heroResponse(on.damage("self", { taken: true }), ready(each(titled("X-23")))),
 
   "43008.sisterhood-action": action(
     { cost: [exhaustThis, discardFromHandCost(1, 1, undefined, { identitySetOf: you })] },

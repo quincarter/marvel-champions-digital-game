@@ -34,6 +34,9 @@ import {
   yourIdentity,
   YOUR_IDENTITY,
   zone,
+  chooseTarget,
+  exists,
+  titled,
 } from "../../dsl/index.js";
 import { cardName } from "../names.js";
 import { ASGARD, dealDamageIgnoringTough } from "./local.js";
@@ -41,6 +44,7 @@ import { ASGARD, dealDamageIgnoringTough } from "./local.js";
 const MJOLNIR_NAME = cardName("06009");
 /** Mjolnir, as an in-play cost pick or a search filter. The engine limits cost candidates to cards the payer controls. */
 const MJOLNIR = query("upgrade", { name: MJOLNIR_NAME });
+const THOR_IDENTITY = query("identity", { titled: { names: ["Thor", "Odinson"] } });
 
 /**
  * Thor / Odinson (06001a/b) and his signature hero kit (06002–06010, printed `aspect: "hero:06001a"`). The rest of
@@ -66,8 +70,18 @@ export const THOR_KIT = defineAbilities({
     shuffleDeck(),
   ),
 
-  // Lady Sif — Response: After Lady Sif enters play, ready Thor or Odinson (your identity, whichever form it's in).
-  "06002.lady-sif-response": response(after.entersPlay("self"), ready(yourIdentity)),
+  // Lady Sif — Response: After Lady Sif enters play, ready Thor or Odinson. The card with that title, not her
+  // controller's identity: the Thor identity when one is in play (whichever side it shows), otherwise a Thor ally, as when
+  // Cameo (58031) brings her (RRG 1.8 "Referential Ability", p. 36: cards of the same identity come before other player
+  // cards; ruling June 2, 2026 (1)). Two Thor allies in play: her controller readies one. No source settles that; the
+  // text is singular and the resolving player chooses (RRG 1.8 "Choose", p. 12; issue #1827).
+  "06002.lady-sif-response": response(
+    after.entersPlay("self"),
+    ifThen(exists(THOR_IDENTITY), ready(each(THOR_IDENTITY)), [
+      chooseTarget("thor", titled("Thor", "Odinson")),
+      ready(chosen("thor")),
+    ]),
+  ),
 
   // Defender of the Nine Realms — Hero Action (thwart): Discard cards from the top of the encounter deck until you
   // discard a minion. Put that minion into play engaged with you → remove 3 threat from a scheme. Not a true

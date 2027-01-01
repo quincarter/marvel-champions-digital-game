@@ -35,6 +35,7 @@ import {
   you,
   yourIdentity,
   zone,
+  ofIdentitySetTitled,
 } from "../../dsl/index.js";
 
 const WEB_WARRIOR = trait("WEB-WARRIOR");
@@ -61,9 +62,9 @@ const A_WEB_WARRIOR_CARD: TargetQuery = {
  * toon counter on your identity and shuffle 1 Spider-Ham card from your discard pile into your deck." "Give someone
  * a high five" is a purely social/narrative instruction with no game-state effect — the same "unscripted flavor
  * direction" reasoning `events.ts`'s own docblock already gives for this exact clause (30004/30005). "1 Spider-Ham
- * card" reads as this player's own identity-specific set (`identitySetOf: you`, RRG 1.8 "Identity-Specific Card",
- * p. 23) rather than a literal name match: no other card in this box is printed with the bare name "Spider-Ham"
- * (only the identity's hero face carries that title; every ally here has its own name), the Quicksilver/Nova
+ * card" reads as Spider-Ham's identity-specific set (`ofIdentitySetTitled`, RRG 1.8 "Identity-Specific Card", p. 23;
+ * not "your" set, so brought by Cameo 58031 he shuffles in no card of his controller's hero, issue #1827) rather than a
+ * literal name match: no other card in this box is printed with the bare name "Spider-Ham" (only the identity's hero face carries that title; every ally here has its own name), the Quicksilver/Nova
  * "shuffle N [Hero] cards from your discard pile into your deck" precedent (`wave2/qsv/kit.ts` 14007, `wave5/nova/
  * support-upgrades-allies.ts` 28008) for exactly this shape, the same set-not-title reading Miles Morales's own
  * alter-ego response takes (`wave5/sm/spider-man-morales/identity.ts` 27030b, issue #640).
@@ -124,7 +125,7 @@ export const SPIDERHAM_ALLIES = defineAbilities({
   "30002.captain-americat-response": response(
     after.entersPlay("self"),
     addCounters("toon", 1, yourIdentity),
-    chooseCards("found", zone("discard", you, { filter: { identitySetOf: you } }), { min: 0, max: 1 }),
+    chooseCards("found", zone("discard", you, { filter: ofIdentitySetTitled("Spider-Ham") }), { min: 0, max: 1 }),
     moveCards(cards(chosen("found")), "deckShuffle"),
   ),
 
