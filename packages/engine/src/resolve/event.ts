@@ -3113,7 +3113,15 @@ function applyRemoveThreat(ctx: Ctx, event: Extract<TriggerEvent, { kind: "remov
     return;
   }
   const removed = Math.min(event.amount, scheme.threat);
-  if (removed <= 0) return;
+  if (removed <= 0) {
+    if (thwart)
+      emit(ctx, {
+        type: "thwartRemovedNothing",
+        thwarterInstanceId: thwart.thwarterInstanceId,
+        schemeInstanceId: event.schemeInstanceId,
+      });
+    return;
+  }
   // What this removal attempted beyond the threat that was there: 0 when it took exactly the last threat. A defeat
   // reports it (`schemeDefeated.excessThreat`) for "exactly defeat" (MC60 p. 4: "defeated by a thwart that did not
   // attempt to remove more threat than was necessary"; docs/phase7-wave11.md §3.7). Each removal instruction is its own
