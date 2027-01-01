@@ -475,7 +475,8 @@ export class SetupDealScene extends Phaser.Scene {
     }
     const state = appSession().store.state;
     const choice = state.game?.pendingChoice ?? null;
-    if (choice && this.#heldChoice(choice) !== this.#drawnHeld) this.#onState(state);
+    // (Not while a new hand is read: no decision is on screen, and the one behind it is read at Continue.)
+    if (!this.#review && choice && this.#heldChoice(choice) !== this.#drawnHeld) this.#onState(state);
   }
 
   /** Hands the table to the Board, which owns whatever is open over it from here. */
@@ -641,11 +642,12 @@ export class SetupDealScene extends Phaser.Scene {
     }
   }
 
-  /** The setup log and the view of the table, from this state. */
+  /**
+   * The setup log and the view of the table, from this state. Also once the phase has moved on, while the last
+   * mulligan's new hand is read: its discards are this log's, and the Board starts its own.
+   */
   #readState(state: SessionState, game: GameState): void {
-    if (game.step.phase === "setup") {
-      this.#tracker = trackSetupWalkthrough(this.#tracker, state, game, state.perspectiveId, gameDeps());
-    }
+    this.#tracker = trackSetupWalkthrough(this.#tracker, state, game, state.perspectiveId, gameDeps());
     this.#view = setupWalkthroughViewOf(game, this.#tracker.log, gameDeps(), gameCardsById(), (playerId) =>
       handVisibleTo({ room: seatContext()?.room ?? null, watching: false, handsHidden: false }, playerId),
     );
@@ -659,7 +661,10 @@ export class SetupDealScene extends Phaser.Scene {
    */
   #holdForReview(state: SessionState, game: GameState): boolean {
     // Undone: there is no new hand any more.
-    if (this.#review && state.version < this.#review.version) this.#review = null;
+    if (this.#review && state.version < this.#review.version) {
+      this.#review = null;
+      this.#focusContinue = false;
+    }
     let justDrawn = false;
     const answered = this.#answered;
     if (answered && game.pendingChoice?.choiceId !== answered.choiceId) {
@@ -1608,7 +1613,9 @@ export class SetupDealScene extends Phaser.Scene {
       return;
     }
     // (A held key has finished what it was going to: it must not pass the wait too.)
-    if (intent === "activate" && this.#review && (this.#focus === null || this.#focus === "continue")) {
+    // (Only while Continue is there to be pressed: the open setup log lies over it, and the route says so.)
+    const passable = this.#review !== null && this.#route.includes("continue");
+    if (intent === "activate" && passable && (this.#focus === null || this.#focus === "continue")) {
       if (!this.#keyHeld) this.#continue();
       return;
     }

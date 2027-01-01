@@ -1391,12 +1391,17 @@ export class BoardController {
     return powerSources(game, powerEntries(legal?.actions, power), power, gameDeps());
   }
 
-  /** Who the engine lists a basic attack or thwart for on this seat's own turn; empty otherwise. */
+  /**
+   * Who the engine lists a basic attack or thwart for on this seat's own turn; empty otherwise. Read off the list as it
+   * stands, not `powerEntries`: that holds a whole kind back while one of its targets is still being worked out, and
+   * the block would jump to the identity or the next ally after each command. Who may act is already settled.
+   */
   basicActors(): ReadonlySet<InstanceId> {
     const actions = this.#turnActions();
+    if (actions?.kind !== "turn") return new Set();
     return new Set(
-      (["attack", "thwart"] as const).flatMap((power) =>
-        powerEntries(actions, power).flatMap(({ action }) => ("instanceId" in action ? [action.instanceId] : [])),
+      actions.legal.flatMap(({ action }) =>
+        action.kind === "basicAttack" || action.kind === "basicThwart" ? [action.instanceId] : [],
       ),
     );
   }

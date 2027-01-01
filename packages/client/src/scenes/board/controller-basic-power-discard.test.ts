@@ -123,3 +123,17 @@ describe("the basic powers named for an ally (#1827)", () => {
     expect(pressed((only) => only)).not.toBe("choosingSource");
   });
 });
+
+describe("who the ally block may be named for (#1827)", () => {
+  test("a character still counts while a target of its kind of power is being worked out", () => {
+    const attack = (id: string, targetsPending?: true) => ({
+      action: { kind: "basicAttack", instanceId: id },
+      ...(targetsPending ? { targetsPending } : {}),
+    });
+    const legal = {
+      actions: { kind: "turn", legal: [attack("first", true), attack("second")], illegal: [] },
+    };
+    (appSession() as unknown as { store: unknown }).store = { state: { peekSeat: null, legal } };
+    expect([...new BoardController(host()).basicActors()]).toEqual(["first", "second"]);
+  });
+});

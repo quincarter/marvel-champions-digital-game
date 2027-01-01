@@ -1,0 +1,391 @@
+/**
+ * The wait after a mulligan (#1827), on the setup screen itself: what it holds back, what ends it, and what it leaves
+ * alone. The game and its store updates are real; everything that draws is stood in for, and a button is pressed by the
+ * `onClick` it was made with.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CORE_DEPS, coreScenario } from "@mc/cards";
+import { applyCommand, createGame, type Command, type GameEvent, type GameState } from "@mc/engine";
+import type { GamepadIntent } from "../view/gamepad.js";
+import { shownLine } from "../view/log-words.js";
+
+const env = vi.hoisted(() => ({
+  /** "screen" is the setup screen; "table" a layout's own table of loose cards. */
+  mode: "screen" as "screen" | "table",
+  detailsOpen: false,
+  buttons: new Set<{ label: string; onClick: () => void }>(),
+  /** Whole redraws, counted by the screen clearing itself. */
+  draws: 0,
+  launched: [] as string[],
+  goneTo: [] as string[],
+  intent: null as unknown as (intent: string) => void,
+  room: null as unknown as (room: unknown) => void,
+  /** Another device's seat, when a room is on. */
+  heldSeat: null as null | string,
+  session: null as unknown,
+}));
+
+/** Anything drawn: every read or call answers with another of the same. */
+const drawn = vi.hoisted(() => {
+  const make = (): unknown =>
+    new Proxy(function () {}, {
+      get: (_t, key) =>
+        key === "then"
+          ? undefined
+          : key === Symbol.toPrimitive
+            ? () => 10
+            : key === "list"
+              ? []
+              : key === "width" || key === "height" || key === "displayWidth"
+                ? 10
+                : make(),
+      apply: () => make(),
+    });
+  return make;
+});
+
+vi.mock("phaser", () => {
+  class Scene {
+    constructor() {
+      Object.assign(this, {
+        add: drawn(),
+        make: drawn(),
+        cameras: drawn(),
+        children: { list: [], bringToTop() {} },
+        scale: { gameSize: { width: 1440, height: 900 }, on() {}, off() {} },
+        input: { on() {}, off() {}, keyboard: null, gamepad: null },
+        events: {
+          once: (event: string, run: () => void) => void (event === "create" && queueMicrotask(run)),
+          on() {},
+          off() {},
+        },
+        sys: { isActive: () => true },
+        scene: {
+          launch: (key: string) => env.launched.push(key),
+          stop() {},
+          isActive: () => false,
+          isSleeping: () => false,
+          get: () => null,
+        },
+      });
+    }
+  }
+  return { default: { Scene, Scenes: { Events: { SHUTDOWN: "shutdown", CREATE: "create" } } } };
+});
+vi.mock("../ui/widgets.js", () => ({
+  McButton: class {
+    constructor(_scene: unknown, options: { label: string; onClick: () => void }) {
+      env.buttons.add(options);
+      this.destroy = () => void env.buttons.delete(options);
+    }
+    destroy: () => void;
+  },
+  McSelectionRing: class {
+    show(): void {}
+    destroy(): void {}
+  },
+  fitText() {},
+  label: () => drawn(),
+  paintDotGrid() {},
+  paintPanel() {},
+}));
+vi.mock("../ui/destroy-children.js", () => ({ destroyChildren: () => void env.draws++ }));
+vi.mock("../ui/glyph-hints.js", () => ({
+  GlyphHints: class {
+    button(): void {}
+    legend(): void {}
+    refresh(): void {}
+    reset(): void {}
+    dispose(): void {}
+  },
+}));
+vi.mock("../ui/card-hover-preview.js", () => ({
+  HoverPreview: class {
+    onDraw(): void {}
+    destroy(): void {}
+  },
+  hoverCardsOf: () => new Map(),
+  isMousePointer: () => false,
+  noteHoverCard() {},
+  resetHoverCards() {},
+}));
+vi.mock("../ui/theme.js", () => ({ cssOf: () => "#000", textStyle: () => ({}) }));
+vi.mock("../ui/rex.js", () => ({ setMask() {} }));
+vi.mock("../ui/chrome-state.js", () => ({ clearChromeBar() {} }));
+vi.mock("../ui/scroll-region.js", () => ({ McScrollRegion: class {} }));
+vi.mock("../ui/card-frame.js", () => ({ paintCardPanel() {} }));
+vi.mock("../ui/transitions.js", () => ({
+  fadeScreenIn() {},
+  goToScreen: (_scene: unknown, key: string) => env.goneTo.push(key),
+}));
+vi.mock("../art/card-art.js", () => ({
+  cardArt: () => ({ onArrived: () => () => {}, request: () => null }),
+  drawArt: () => false,
+}));
+vi.mock("../session.js", () => ({ appSession: () => env.session, holdGameArt() {} }));
+vi.mock("../language-change.js", () => ({ onArtChange: () => () => {}, onLanguageChange: () => () => {} }));
+vi.mock("../platform/room.js", () => ({
+  onRoomState: (listener: (room: unknown) => void) => {
+    env.room = listener;
+    return () => {};
+  },
+  roomState: () => ({}),
+  talkedAnswer: () => null,
+}));
+vi.mock("../platform/seat-play.js", () => ({ activeSeat: () => null }));
+vi.mock("../view/seat-move-model.js", () => ({ boardMustFollowSeat: () => false }));
+vi.mock("../view/seat-context.js", () => ({
+  seatContext: () => (env.heldSeat ? { room: {}, seatGame: null } : null),
+}));
+vi.mock("../view/seat-gate.js", () => ({
+  heldElsewhere: (_room: unknown, playerId: string) => playerId === env.heldSeat,
+}));
+vi.mock("../view/whose-turn.js", () => ({ inRoomGame: () => false, whoseTurnOf: () => null }));
+vi.mock("../view/table-answer.js", () => ({
+  TableAnswerer: class {
+    answer = () => "manual";
+    rewoundTo(): void {}
+    clear(): void {}
+  },
+}));
+vi.mock("./setup-table/setup-table.js", () => ({
+  SetupTable: class {
+    readonly host: { reviewing(): unknown; drawContinue(rect: unknown): void };
+    constructor(host: never) {
+      this.host = host;
+    }
+    mode = () => env.mode;
+    draw(route: readonly string[]): readonly string[] {
+      if (this.host.reviewing()) this.host.drawContinue({ x: 0, y: 0, width: 300, height: 48 });
+      // The setup log lies over the box: its own stops are all there are.
+      return env.detailsOpen ? ["log"] : route;
+    }
+    get detailsOpen() {
+      return env.detailsOpen;
+    }
+    busy = false;
+    observe(): void {}
+    close = () => false;
+    release(): void {}
+    finish(): void {}
+    destroy(): void {}
+    update(): void {}
+    toggleDetails(): void {}
+  },
+}));
+vi.mock("./setup-table/held-card.js", () => ({ drawHandCard() {}, drawHeldCard() {} }));
+vi.mock("./setup-panels.js", () => ({
+  drawBacks() {},
+  drawChecklist() {},
+  drawOtherSeatCard() {},
+  drawRevealedCard() {},
+  drawSetupLog() {},
+}));
+vi.mock("./yellow-box.js", () => ({ YELLOW_TINT: {} }));
+vi.mock("./board/input.js", () => ({
+  bindKeyboard: (_scene: unknown, binding: { onIntent: (intent: string) => void }) => {
+    env.intent = binding.onIntent;
+  },
+  bindGamepad() {},
+}));
+vi.mock("./board/tap-target.js", () => ({ addTapTarget() {} }));
+vi.mock("./mission-guide/running-game.js", () => ({ missionGuideNow: () => null }));
+vi.mock("./seat-notice.js", () => ({ showSeatNotices() {} }));
+vi.mock("./show-outcome.js", () => ({ showOutcome() {} }));
+vi.mock("./cameo-game-plans.js", () => ({ cameoPlansOf() {}, forgetCameoPlans() {} }));
+
+const { SetupDealScene } = await import("./setup-deal.js");
+const { SCENES } = await import("./keys.js");
+
+interface Update {
+  readonly game: GameState;
+  readonly version: number;
+  readonly lastEvents: readonly GameEvent[];
+  readonly resumedHistory: readonly GameEvent[];
+  readonly commandTrail: readonly { readonly events: readonly GameEvent[] }[];
+  readonly creationEvents: readonly GameEvent[];
+  readonly config: null;
+  readonly perspectiveId: null;
+  readonly peekSeat: null;
+}
+
+let clock = 0;
+let first: Update;
+let now: Update;
+let tell: (state: Update) => void;
+let session: { gameLog: { lines: readonly never[] } };
+
+function push(next: Update): void {
+  now = next;
+  tell(next);
+}
+
+beforeEach(() => {
+  clock = 1000;
+  vi.spyOn(performance, "now").mockImplementation(() => clock);
+  vi.stubGlobal("__MC_TEST_HOOKS__", false);
+  env.mode = "screen";
+  env.detailsOpen = false;
+  env.heldSeat = null;
+  env.draws = 0;
+  env.buttons.clear();
+  env.launched.length = 0;
+  env.goneTo.length = 0;
+  const created = createGame(
+    coreScenario("rhino", { players: [{ starterDeckId: "core-spider-man-justice" }], seed: 7 }),
+    CORE_DEPS,
+  );
+  if (!created.ok) throw new Error(created.error.message);
+  first = {
+    game: created.state,
+    version: 0,
+    lastEvents: created.events,
+    resumedHistory: [],
+    commandTrail: [],
+    creationEvents: created.events,
+    config: null,
+    perspectiveId: null,
+    peekSeat: null,
+  };
+  now = first;
+  const store = {
+    get state() {
+      return now;
+    },
+    subscribe(listener: (state: Update) => void) {
+      tell = listener;
+      listener(now);
+      return () => {};
+    },
+    async resolveChoice(selected: readonly string[]) {
+      const choice = now.game.pendingChoice!;
+      const command: Command = {
+        type: "resolveChoice",
+        playerId: choice.playerId,
+        choiceId: choice.choiceId,
+        selectedOptionIds: [...selected] as never,
+      };
+      const result = applyCommand(now.game, command, CORE_DEPS);
+      if (!result.ok) throw new Error(result.error.message);
+      push({
+        ...now,
+        game: result.state,
+        version: now.version + 1,
+        lastEvents: result.events,
+        commandTrail: [...now.commandTrail, { events: result.events }],
+      });
+      return true;
+    },
+  };
+  session = { gameLog: { lines: [] } };
+  env.session = Object.assign(session, { store, settings: { cardSize: "fit", cardHoverScale: "off" }, music: null });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const labels = (): string[] => [...env.buttons].map((button) => button.label);
+const press = (label: string): void => {
+  const button = [...env.buttons].find((each) => each.label.startsWith(label));
+  if (!button) throw new Error(`no ${label} among ${labels().join(", ")}`);
+  button.onClick();
+};
+
+/** The screen up, one card marked for mulligan and the answer sent: the new hand is on screen. */
+async function mulligan(): Promise<InstanceType<typeof SetupDealScene>> {
+  const scene = new SetupDealScene();
+  scene.create();
+  // By keyboard: a card takes the ring and is picked, then the ring goes to Mulligan.
+  const keys: GamepadIntent[] = ["next", "activate"];
+  for (const key of keys) env.intent(key);
+  await Promise.resolve();
+  press("Mulligan");
+  await vi.waitFor(() => expect(labels()).toContain("Continue"));
+  return scene;
+}
+
+const wentToBoard = (): boolean => env.goneTo.includes(SCENES.board);
+/** Past the time a fresh Continue does not count a press. */
+const later = (): void => void (clock += 1000);
+
+describe("the wait after a mulligan, on the setup screen (#1827)", () => {
+  it("the last seat's answer waits for Continue before the Board takes over", async () => {
+    await mulligan();
+    expect(now.game.step.phase).not.toBe("setup");
+    expect(wentToBoard()).toBe(false);
+    later();
+    press("Continue");
+    expect(wentToBoard()).toBe(true);
+  });
+
+  it("the last mulligan is in the setup log while its new hand is read, and once", async () => {
+    await mulligan();
+    const lines = (): string[] =>
+      session.gameLog.lines.map((line) => shownLine(line).text).filter((text) => text.includes("in the mulligan"));
+    expect(lines()).toHaveLength(1);
+    // The same update again, and a second store notification: nothing is logged twice.
+    push({ ...now });
+    expect(lines()).toHaveLength(1);
+  });
+
+  it("an Undo during the wait asks the mulligan again", async () => {
+    await mulligan();
+    push(first);
+    expect(labels()).not.toContain("Continue");
+    expect(labels().some((label) => label.startsWith("Keep all"))).toBe(true);
+    expect(wentToBoard()).toBe(false);
+  });
+
+  it("a setup question arriving during the wait is asked at Continue", async () => {
+    await mulligan();
+    const asked = {
+      choiceId: "forced-1",
+      playerId: first.game.pendingChoice!.playerId,
+      prompt: { kind: "forced" },
+      options: [],
+      minSelections: 1,
+      maxSelections: 1,
+    };
+    push({
+      ...now,
+      game: { ...now.game, step: first.game.step, pendingChoice: asked as never },
+      version: now.version,
+    });
+    expect(env.launched).not.toContain(SCENES.choice);
+    expect(labels()).toContain("Continue");
+    later();
+    press("Continue");
+    expect(env.launched).toContain(SCENES.choice);
+    expect(wentToBoard()).toBe(false);
+  });
+
+  it("Enter behind the open setup log does not pass the wait", async () => {
+    await mulligan();
+    // The same screen as a table of loose cards with its setup log opened over the box.
+    env.mode = "table";
+    env.detailsOpen = true;
+    push({ ...now });
+    later();
+    env.intent("activate");
+    expect(wentToBoard()).toBe(false);
+    // Closed again, Enter takes Continue.
+    env.detailsOpen = false;
+    push({ ...now });
+    later();
+    env.intent("activate");
+    expect(wentToBoard()).toBe(true);
+  });
+
+  it("another seat's news from the room does not redraw the screen while a new hand is read", async () => {
+    await mulligan();
+    const asked = { choiceId: "forced-2", playerId: "p2", prompt: { kind: "forced" }, options: [] };
+    now = { ...now, game: { ...now.game, pendingChoice: asked as never } };
+    env.heldSeat = "p2";
+    const before = env.draws;
+    env.room({ role: "host" });
+    env.room({ role: "host" });
+    expect(env.draws).toBe(before);
+  });
+});

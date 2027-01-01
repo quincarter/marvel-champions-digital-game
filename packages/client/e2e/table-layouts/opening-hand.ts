@@ -45,6 +45,14 @@ async function open(page: Page, layout: string): Promise<void> {
   await settle(page);
 }
 
+/** The wait after a mulligan that drew (#1827): Continue stands in the box, and the Board is not up before it. */
+async function newHandWaits(page: Page): Promise<void> {
+  await waitFor(async () => ((await rects(page)).has("continue") ? true : null), "Continue is up", 30_000);
+  // Past the time a press does not count yet, and past any hand-over that had been started.
+  await page.waitForTimeout(700);
+  expect(await isSceneUp(page, "Board")).toBe(false);
+}
+
 const centre = (rect: Rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
 
 const press = async (page: Page, key: string, touch: boolean): Promise<void> => {
@@ -107,6 +115,8 @@ export async function mulliganByPress(page: Page, layout: string, touch: boolean
   expect(await selected(page)).toEqual(thrown);
   await waitForText(page, "Mulligan 2", { sceneKey: "SetupDeal" });
   await press(page, "confirm", touch);
+  await newHandWaits(page);
+  await press(page, "continue", touch);
   await firstTurn(page);
   const after = await hand(page);
   expect(after).toHaveLength(cards.length);
@@ -153,6 +163,9 @@ export async function mulliganByPad(page: Page, layout: string): Promise<void> {
   expect(await focused(page)).toBe("guide");
   await padTap(page, PAD.down);
   expect(await focused(page)).toBe("confirm");
+  await padTap(page, PAD.a);
+  await newHandWaits(page);
+  expect(await focused(page), "the ring is left on Continue").toBe("continue");
   await padTap(page, PAD.a);
   await firstTurn(page);
   const after = await hand(page);

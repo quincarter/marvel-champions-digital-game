@@ -18,6 +18,7 @@ import { cardName } from "../../view/names-shown.js";
 import { rectsOverlap, type Rect, type TableSide } from "../../view/layout.js";
 import { sideNoteRoom } from "../../view/side-panel-layout.js";
 import type { BoardDrawContext } from "./context.js";
+import { addTapTarget } from "./tap-target.js";
 import { skewPath } from "./loose/comic-bar.js";
 import { statIconsHere } from "./printed-stats.js";
 import { drawBasicButton, uprightHandheld, type BasicFace } from "./basic-button.js";
@@ -74,8 +75,12 @@ export function drawBasicPowers(
     ctx.frame.powerArt.push({ rect, objects: scene.children.list.slice(under) });
   };
 
-  if (ally && plate)
+  if (ally && plate) {
     piece(plate, () => drawNamePlate(scene, plate, game ? cardName(game, ally.instanceId) : ally.name));
+    // The name opens that ally's card. Its own zone, outside the piece: a change of form does not move it.
+    const open = (): void => ctx.inspect(ally.instanceId);
+    addTapTarget(scene, plate, { onTap: open, onInspect: open });
+  }
   for (const cell of cells) piece(cell.rect, () => drawCell(cell));
   if (live)
     piece(flip, () =>
