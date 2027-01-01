@@ -254,7 +254,7 @@ for (const [width, height] of [
     await expect(language).toBeVisible({ timeout: 30_000 });
     await fingerTap(page, "next");
     await expect(table).toBeVisible();
-    // The row drawn under the finger may take the tap's focus; that is no look, so the picked table's game stays up.
+    // The tap focuses no row drawn under the finger (`touch-echo-guard.ts`), so the picked table's game stays up.
     expect(await shownRow(page), "the tap on Next shows no other table").toBe(await pickedRow(page));
     await fingerTap(page, "back");
     await expect(language, "Back leaves the table question").toBeVisible();

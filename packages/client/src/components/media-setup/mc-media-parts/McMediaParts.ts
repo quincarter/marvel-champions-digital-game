@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { BaseStyles, type ControlGlyph, tapped } from "@mc/ui";
 import { withGlyph } from "../media-glyph.js";
 import { MediaStepStyles } from "../media-setup.styles.js";
@@ -136,7 +137,13 @@ export class McMediaParts extends LitElement {
       <div class="content">
         <h1>${this.heading}</h1>
         <p>${this.body}</p>
-        <div class="rows">${this.rows.map((row) => this.#row(row))}</div>
+        <div class="rows">
+          ${repeat(
+            this.rows,
+            ({ id }) => id,
+            (row) => this.#row(row),
+          )}
+        </div>
         <div class="total">
           <div class="line"><span class="label">${this.totalLabel}</span><span class="amount">${this.total}</span></div>
           <div class="space"><div class="add"></div></div>

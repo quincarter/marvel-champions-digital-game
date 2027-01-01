@@ -15,8 +15,8 @@ import { TABLE_CHOICE_EVENT, type TableChoiceDetail } from "./mc-table-choice.ty
  *
  * **Shown is not picked.** A press on a row (click, Enter, Space, pad A) picks it. Keys or a controller landing on a row
  * only shows its sample game, and when they leave the rows the picked one is shown again. So walking over the other rows
- * on the way to the button changes nothing, and the button always names the pick. A pointer going down on a row shows
- * nothing by itself, so the rows never move under a press.
+ * on the way to the button changes nothing, and the button always names the pick. A mouse button going down on a
+ * row shows nothing by itself, so the rows never move under a press.
  *
  * A row presses on its own tap (`tapped`) or on a click with no pointer behind it (Enter, Space, the focus route),
  * never on the click a finger's lift sends, so a swipe's lift over a row does nothing. The picked row carries

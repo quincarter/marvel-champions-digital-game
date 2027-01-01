@@ -1,4 +1,5 @@
 import { html, LitElement, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { BaseStyles, type ControlGlyph, tapped } from "@mc/ui";
 import { withGlyph } from "../media-glyph.js";
 import { MediaStepStyles } from "../media-setup.styles.js";
@@ -66,7 +67,9 @@ export class McMediaLanguage extends LitElement {
         <h1>${this.heading}</h1>
         <p>${this.body}</p>
         <div class="options" role="radiogroup" aria-label=${this.heading}>
-          ${this.options.map(
+          ${repeat(
+            this.options,
+            ({ id }) => id,
             (option) =>
               html`<button
                 class="option"
