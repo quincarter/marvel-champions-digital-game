@@ -7797,6 +7797,11 @@ export class BoardScene extends Phaser.Scene {
     return this.#controller.targetChoice();
   }
 
+  /** Who is aiming that action, if a character is. */
+  targetingSource(): InstanceId | null {
+    return this.#controller.targetingSource();
+  }
+
   /**
    * A read-only snapshot of what the last draw put on screen, for `view/guide-anchor.ts` to resolve a lesson
    * step's anchor against (guided mode G4c) — the same maps `BoardDrawContext.frame` hands every zone module

@@ -25,7 +25,7 @@ describe("howToPlayProgressOf", () => {
 });
 
 describe("howToPlayModules", () => {
-  it("lists all five tutorial lessons, none done and lesson 1 recommended, from fresh prefs", () => {
+  it("lists every tutorial lesson, none done and lesson 1 recommended, from fresh prefs", () => {
     const modules = howToPlayModules(defaultGuidePrefs);
     expect(modules.lessons).toHaveLength(TUTORIAL_LESSONS.length);
     expect(modules.lessons.every((l) => !l.done)).toBe(true);

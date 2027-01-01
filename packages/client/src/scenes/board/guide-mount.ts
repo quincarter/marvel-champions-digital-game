@@ -145,7 +145,7 @@ function resourceLegendExtraRowsOf(
  * (both `true`, so every pre-existing `new BoardGuideMount(scene, options, observation)` call keeps its old
  * behavior unchanged): a short one-lesson aspect run has no round-boundary debrief content worth showing
  * (`docs/guided-mode.md` §4 G10d: "no debrief, no Log lock"), and never locks the Log tab — the tutorial's own
- * "Lesson 5" unlock story doesn't apply to a run that never reaches a lesson 5.
+ * unlock after its thwarting lesson doesn't apply to a run without one.
  */
 export interface BoardGuideMountOptions {
   readonly lockLog?: boolean;
@@ -1191,9 +1191,11 @@ export class BoardGuideMount {
     );
   }
 
-  /** The target the current step suggests (`LessonStepCopy.pickTarget`), or null. */
+  /** The target the current step suggests (`LessonStepCopy.pickTarget`), or null: it is for the character it names only. */
   pickTargetId(): InstanceId | null {
-    return this.#idOfPick(this.#controller.step?.copy.pickTarget);
+    const { pickSource, pickTarget } = this.#controller.step?.copy ?? {};
+    if (pickSource && this.#scene.targetingSource() !== this.#idOfPick(pickSource)) return null;
+    return this.#idOfPick(pickTarget);
   }
 
   #idOfPick(pick: { readonly code: CardId } | undefined): InstanceId | null {

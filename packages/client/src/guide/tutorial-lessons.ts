@@ -500,8 +500,8 @@ const EVENTS: Lesson = {
       copy: {
         title: "One more thing to play",
         body:
-          "An exhausted hero can't attack, but he can still play cards. Swinging Web Kick is an event: it does its thing " +
-          "once, then goes to your discard pile. 8 damage for 3 [[resource|resources]] is the best deal in your hand.",
+          "An exhausted hero can't use his own attack, but he can still play cards, even one that attacks. Swinging Web " +
+          "Kick is an event: it does its thing once, then goes to your discard pile. 8 damage for 3 [[resource|resources]] is the best deal in your hand.",
         tip: "Events don't exhaust your hero. Your own attack, thwart and defense do.",
         doThis: "Tap Swinging Web Kick to play it",
         doThisSmallScreen: "Tap Swinging Web Kick, then Play",
@@ -801,7 +801,8 @@ const BACK_TO_PETER: Lesson = {
       },
       mode: "await",
       applies: formIs("alterEgo"),
-      completes: anyOf(not(cardInHand(WEB_SHOOTER)), turnOver),
+      // Played, or gone: he can hold both copies, and Scientist pays for one.
+      completes: anyOf(cardPlayed(WEB_SHOOTER), not(cardInHand(WEB_SHOOTER)), turnOver),
     },
     {
       id: "turn-in-short",

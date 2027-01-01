@@ -195,12 +195,33 @@ async function playThrough(ways: Ways): Promise<{ readonly seen: readonly string
   if (outcome && !ways.mayLose)
     throw new Error(`${told()}: the game ended (${JSON.stringify(outcome)}) under the guide`);
   if (!complete && !outcome) throw new Error(`${told()}: the tutorial never finished`);
+  if (ways.endsAt && !ended) throw new Error(`the turn was never ended at ${ways.endsAt}`);
   return { seen, round: game().round };
 }
 
 const defends = (pick: string) => (choice: PendingChoice) => (choice.prompt.kind === "declareDefender" ? [pick] : null);
 const hero = (choice: PendingChoice, game: GameState) =>
   choice.prompt.kind === "declareDefender" ? [game.players[0]!.identity.instanceId as string] : null;
+
+const hurt: Ways = { answers: (c) => (c.prompt.kind === "chooseTriggers" ? [] : defends("decline")(c)) };
+
+/** How a player comes to each detour. */
+const WAY_TO: Readonly<Record<string, Ways>> = {
+  // Two rounds as Peter is enough for his plan to finish.
+  "flip-first": { skips: (step) => step === "flip", mayLose: true },
+  "defend-yourself": { skips: (step) => step === "play-black-cat" },
+  "encounter-choice-hurt": hurt,
+  "stay-spider-man": { skips: (step) => step === "thwart" || step === "attack-bomber" },
+};
+
+/** The steps the turn can't be ended at: the game is asking something, or it is his turn. */
+const QUESTIONS = [
+  "keep-your-cards",
+  "villain-phase-order",
+  ...BOARD_LESSONS.flatMap(({ steps }) =>
+    steps.filter((step) => step.anchor?.kind === "choice").map((step) => step.id),
+  ),
+];
 
 describe("the tutorial, for a player who doesn't follow along", () => {
   test("following along takes three rounds and shows every step but the detours", async () => {
@@ -210,14 +231,16 @@ describe("the tutorial, for a player who doesn't follow along", () => {
   });
 
   test.each(STEPS)("skipping %s", async (id) => {
-    const { seen } = await playThrough({ skips: (step) => step === id });
+    const way = WAY_TO[id];
+    const { seen } = await playThrough({ ...way, skips: (step) => step === id || way?.skips?.(step) === true });
+    expect(seen).toContain(id);
     // Skipping the end of a turn doesn't skip the lesson on what comes after it.
     if (id === "end-turn") expect(seen).toContain("spider-sense");
     if (id === "end-turn-again") expect(seen).toContain("play-backflip");
   });
 
-  test.each(STEPS)("ending the turn at %s", async (id) => {
-    await playThrough({ endsAt: id });
+  test.each(STEPS.filter((id) => !QUESTIONS.includes(id)))("ending the turn at %s", async (id) => {
+    await playThrough({ ...WAY_TO[id], endsAt: id });
   });
 
   // Two rounds as Peter is enough for his plan to finish. The guide keeps up, and asks again for the flip.
@@ -260,15 +283,13 @@ describe("the tutorial, for a player who doesn't follow along", () => {
   });
 
   test("badly hurt, Spider-Man weighs the encounter card's choice himself", async () => {
-    const { seen } = await playThrough({
-      answers: (c) => (c.prompt.kind === "chooseTriggers" ? [] : defends("decline")(c)),
-    });
+    const { seen } = await playThrough(hurt);
     expect(seen).toContain("encounter-choice-hurt");
     expect(seen).not.toContain("encounter-choice");
   });
 
   test("with the plan nearly done, the guide doesn't send him back to Peter", async () => {
-    const { seen } = await playThrough({ skips: (step) => step === "thwart" || step === "attack-bomber" });
+    const { seen } = await playThrough(WAY_TO["stay-spider-man"]!);
     expect(seen).toContain("stay-spider-man");
     expect(seen).not.toContain("flip-back");
   });

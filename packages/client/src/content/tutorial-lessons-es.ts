@@ -232,7 +232,7 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
       "play-web-kick": {
         title: "Una carta más que jugar",
         body:
-          "Un héroe agotado no puede atacar, pero sí jugar cartas. Balanceo con patada es un evento: hace lo suyo " +
+          "Un héroe agotado no puede usar su propio ataque, pero sí jugar cartas, incluso una que ataque. Balanceo con patada es un evento: hace lo suyo " +
           "una vez y va a tu pila de descartes. 8 de daño por 3 [[resource|recursos]] es lo mejor que tienes en la mano.",
         tip: "Los eventos no agotan a tu héroe. Atacar, intervenir y defender, sí.",
         doThis: "Toca Balanceo con patada para jugarla",

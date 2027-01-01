@@ -31,8 +31,8 @@
  *    anchor and no gate (nothing to spotlight or gate for "nothing's happening yet"), and a body naming the next
  *    not-done lesson and what starts it (`Lesson.waitingCopy`, built by `waitingPanelContent`).
  *  - **Complete** (every lesson is done): a short "Tutorial complete" panel with a `Close` primary action
- *    (`dismiss()`), also with no anchor/gate. The transition into this state is also where `markTutorialFinished`
- *    is recorded (`#apply`), once, the same moment `doneLessonIds` first reaches every lesson.
+ *    (`dismiss()`), also with no anchor/gate. The transition into this state is also where `onComplete` is
+ *    called (`#apply`), once, the same moment `doneLessonIds` first reaches every lesson.
  *  - **Hidden**: `stop()` (§3.10) or `dismiss()` closing the finished panel — `view()` reports `active: false`
  *    either way, via the shared `hidden` getter, so the board mount's `railOptionFor` reflows to full width
  *    without having to know which of the two ended the run.
@@ -165,7 +165,7 @@ export interface GuideControllerView {
  * source card to tap, then Pay), driven by live payment-bar state the lesson data can't see (it isn't part of
  * `LessonObservation` — a payment is client-side UI state, not engine `GameState`). The adapter (`scenes/board/
  * guide-mount.ts`) computes this from the live payment bar and calls `setOverride` before reading `view()`, the
- * same "the mount owns the tutorial-specific card code" shape `#syncChoicePick`'s own `BLACK_CAT` already uses —
+ * same "the mount owns the tutorial-specific card code" shape `#syncChoicePick` uses —
  * this stays a data override rather than a scattered conditional in the Phaser draw code itself.
  */
 export interface GuideStepOverride {
@@ -427,8 +427,8 @@ export class GuideController {
   }
 
   /**
-   * Applies a reducer's result, records every lesson it finished, and — the moment `doneLessonIds` first covers
-   * every lesson in this run — records `markTutorialFinished` too (this module's own header's "Complete"). Checked
+   * Applies a reducer's result, calls `onLessonDone` for every lesson it finished, and — the moment `doneLessonIds`
+   * first covers every lesson in this run — `onComplete` too (this module's own header's "Complete"). Checked
    * before/after rather than "did `lessonDone` include the last lesson", because `skipStep`/`acknowledge` are the
    * only reducers that ever add to `doneLessonIds` one at a time; comparing the whole set is simpler than trusting
    * every call site to fold the last id correctly, and it's cheap (a run has a handful of lessons).

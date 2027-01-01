@@ -437,7 +437,7 @@ export class BoardMotion {
    * inside `BoardScene#draw`. A caller polling this every frame to notice the band clearing on its own timer
    * (`BoardGuideMount.pollBanner`) would otherwise deadlock: nothing re-triggers a redraw once the band visually
    * finishes, so `#phaseTransition` would sit stale forever and `isTransitioning()` would never flip back to
-   * `false` on its own. Found in browser verification: lesson 5's spotlight never appeared after round 2 began,
+   * `false` on its own. Found in browser verification: the thwarting lesson's spotlight never appeared after round 2 began,
    * because the round-2 band's own `#phaseTransition` never got cleared without some *other*, unrelated redraw.
    */
   isTransitioning(): boolean {
