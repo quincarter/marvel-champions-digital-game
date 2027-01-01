@@ -6,7 +6,9 @@
  * asked when that defeat is possible, not only when it is certain: a boost card not turned up yet counts as the most
  * icons it could have (`mostBoostIcons`). What is not looked at: "Boost" abilities, interrupts, responses to the damage
  * itself ("after this minion takes damage"), what else a defeat would change, so any possible one counts, and who gets
- * the credit for it. An amount that depends on hit points is: it is read again as the damage would leave it.
+ * the credit for it; nor a retaliate of 0 that the attack waiting beside it would turn on (Ronin 60053's "while you do
+ * not control any allies"): it would not initiate at this moment, so there is nothing to order yet (an engine reading of
+ * RRG 1.8 "Forced", p. 20). An amount that depends on hit points is: it is read again as the damage would leave it.
  */
 
 import type { Ctx } from "../ctx.js";
@@ -52,8 +54,8 @@ interface MinionStep {
  *   sets something off; or a retaliate against that minion whose damage changes its ATK or SCH;
  * - two retaliates against different attackers, when one of the two attackers could be defeated or lose its stage: what
  *   that sets off (a When Defeated, the game's end) can change what the other does;
- * - two against one attacker, of different amounts, when a tough status card or its next stage would take one of them
- *   (`unevenRetaliatesMatter`);
+ * - two against one attacker, when a villain's stage could end between them, or a tough status card would take one of two
+ *   different amounts (`sameAttackerMatters`);
  * - a quickstrike or teamwork attack and a retaliate by a character that attack could defeat, or whose retaliate its
  *   damage changes ("while your hero's remaining hit points are …", Dauntless 16016; `attackChangesRetaliate`);
  * - the revealed minion's toughness and its quickstrike or teamwork, when the hero it is engaged with has retaliate: that
@@ -63,12 +65,14 @@ interface MinionStep {
 export function orderMatters(ctx: Ctx, live: readonly ForcedStep[], a: ForcedStep, b: ForcedStep): boolean {
   if (a.kind === "retaliate") {
     if (b.kind !== "retaliate") return retaliateMatters(ctx, live, a, b);
-    if (a.attacker === b.attacker) return unevenRetaliatesMatter(ctx, live, a, b);
+    if (a.attacker === b.attacker) return sameAttackerMatters(ctx, live, a, b);
     return couldBeDefeated(ctx, live, a.attacker) || couldBeDefeated(ctx, live, b.attacker);
   }
   if (b.kind === "retaliate") return retaliateMatters(ctx, live, b, a);
   if (a.kind === b.kind) return a.kind === "minion";
   if (a.character !== b.character) return false;
+  // Stunned, the minion loses the status card instead of its first attack (RRG 1.8 "Stun, Stunned", p. 41).
+  if (waitingAttacks(ctx, live, a.character) <= 0) return false;
   const player = engagedHero(ctx, a.character);
   return player !== undefined && keywordTotal(ctx.state, player.identity.instanceId, "retaliate", ctx.deps) > 0;
 }
@@ -79,7 +83,7 @@ function retaliateMatters(
   retaliate: HeldRetaliateStep,
   other: Exclude<ForcedStep, HeldRetaliateStep>,
 ): boolean {
-  if (other.kind !== "minion") return retaliate.attacker === other.character;
+  if (other.kind !== "minion") return retaliate.attacker === other.character && retaliateTaken(ctx, retaliate) > 0;
   if (couldBeDefeated(ctx, live, retaliate.attacker)) return true;
   if (retaliate.attacker === other.character) {
     const damage = sum(retaliatesLanding(ctx, live, other.character));
@@ -89,6 +93,10 @@ function retaliateMatters(
   }
   return attackChangesRetaliate(ctx, live, other.character, retaliate.character);
 }
+
+/** How many attacks the minion's waiting quickstrike and teamwork make: a stunned status card is removed instead of one. */
+const waitingAttacks = (ctx: Ctx, live: readonly ForcedStep[], minion: InstanceId): number =>
+  live.filter((step) => step.kind === "minion").length - (statusActive(ctx.state, minion, "stunned", ctx.deps) ? 1 : 0);
 
 /** The player `minion` is engaged with, when in hero form: its quickstrike or teamwork attacks them. */
 const engagedHero = (ctx: Ctx, minion: InstanceId) => {
@@ -140,24 +148,26 @@ function retaliateTaken(ctx: Ctx, { attacker, character, amount }: HeldRetaliate
 }
 
 /**
- * Two retaliates against one attacker. Equal amounts come to the same either way. Different ones do not when a tough
- * status card takes whichever comes first (RRG 1.8 "Tough", p. 44), unless the attacker is defeated even by the smallest
- * that are left; nor when one could end a villain's stage with the other still to come: excess damage does not carry over
- * to the next stage (RRG 1.8 "Villain Defeat", p. 47), so what it has taken depends on which landed after. A minion, or a
- * villain's last stage, is defeated in either order.
+ * Two retaliates against one attacker. When one could end a villain's stage with the other still to come, the order
+ * counts for different amounts, since excess damage does not carry over to the next stage (RRG 1.8 "Villain Defeat",
+ * p. 47), and for two characters, since what the new stage sets off can defeat the one still waiting. Otherwise equal
+ * amounts come to the same either way, and different ones only count when a tough status card takes whichever comes first
+ * (RRG 1.8 "Tough", p. 44), unless the attacker is defeated even by the smallest that are left. A minion, or a villain's
+ * last stage, is defeated in either order.
  */
-function unevenRetaliatesMatter(
+function sameAttackerMatters(
   ctx: Ctx,
   live: readonly ForcedStep[],
   a: HeldRetaliateStep,
   b: HeldRetaliateStep,
 ): boolean {
-  if (retaliateTaken(ctx, a) === retaliateTaken(ctx, b)) return false;
+  const equal = retaliateTaken(ctx, a) === retaliateTaken(ctx, b);
   const taken = retaliatesTaken(ctx, live, a.attacker);
   const remaining = remainingHitPoints(ctx.state, a.attacker, ctx.deps) ?? 0;
   const landing = taken.length - toughOn(ctx, a.attacker);
   if (landing <= 0) return false;
-  if (landing < taken.length && sum(taken.slice(-landing)) < remaining) return true;
+  if (!equal && landing < taken.length && sum(taken.slice(-landing)) < remaining) return true;
+  if (equal && a.character === b.character) return false;
   return hasNextStage(ctx, a.attacker) && sum(taken.slice(0, landing - 1)) >= remaining;
 }
 
@@ -189,12 +199,8 @@ function attackChangesRetaliate(
     legalDefenders(state, player.playerId, deps, minion).includes(character);
   if (!inReach) return false;
   const keywords = attackKeywordsOf(state, deps, { attackerInstanceId: minion, targetInstanceId: character });
-  // A stunned status card is removed instead of an attack (RRG 1.8 "Stun, Stunned", p. 41), and a tough one takes one
-  // attack's damage, unless the attack is piercing (RRG 1.8 "Piercing", p. 32).
-  const attacks =
-    live.filter((step) => step.kind === "minion").length -
-    (statusActive(state, minion, "stunned", deps) ? 1 : 0) -
-    (keywords.includes("piercing") ? 0 : toughOn(ctx, character));
+  // A tough status card takes one attack's damage, unless the attack is piercing (RRG 1.8 "Piercing", p. 32).
+  const attacks = waitingAttacks(ctx, live, minion) - (keywords.includes("piercing") ? 0 : toughOn(ctx, character));
   if (attacks <= 0) return false;
   const taken = mostAttackDamage(ctx, minion, character, player.playerId, {
     attackerInstanceId: minion,

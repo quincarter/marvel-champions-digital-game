@@ -541,7 +541,7 @@ function worn(state: GameState, id: InstanceId, damage: number, tough = 0): Game
 }
 const offered = (asked: readonly PendingChoice[]) => asked.map((c) => c.options.map((o) => o.optionId));
 
-describe("two characters' retaliate against one attacker is ordered only when the amounts come out differently", () => {
+describe("two characters' retaliate against one attacker is ordered only when that can change something", () => {
   /** The hero (retaliate `hero`) and then an ally (retaliate 1) are attacked by the villain. */
   const sweep = (hero: number, damage: number, tough: number, first?: string, villain = VILLAIN) => {
     const start = playerCardIntoPlay(table(villain), QUILL.id, P1).state;
@@ -563,6 +563,11 @@ describe("two characters' retaliate against one attacker is ordered only when th
     expect([heroFirst.state.villains[0]!.stageIndex, damageOf(heroFirst)]).toEqual([1, 1]);
     const allyFirst = sweep(2, 8, 0, "retaliate:1", STAGED_VILLAIN);
     expect([allyFirst.state.villains[0]!.stageIndex, damageOf(allyFirst)]).toEqual([1, 0]);
+  });
+
+  it("equal amounts from two characters, when the first ends the villain's stage: the new stage may defeat the other", () => {
+    expect(offered(sweep(1, 9, 0, undefined, STAGED_VILLAIN).asked)).toEqual([["retaliate:0", "retaliate:1"]]);
+    expect(sweep(1, 9, 0).asked).toEqual([]);
   });
 
   it.each([
