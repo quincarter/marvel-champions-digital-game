@@ -345,3 +345,55 @@ test("a swipe over a setup step's list that lifts on a row presses nothing (#183
   await expect(parts, "and the step stays").toBeVisible();
   expect(await mediaShell(page).then((shell) => shell.installs), "nothing downloads").toEqual([]);
 });
+
+/** A finger held down `ms` before it lifts, as a real tap is (`touchscreen.tap` lifts at once). */
+async function heldTap(page: Page, stop: string, ms = 90): Promise<void> {
+  const control = page.locator(`mc-media-setup-route [data-stop="${stop}"]`);
+  await expect(control).toBeVisible();
+  await control.scrollIntoViewIfNeeded();
+  const box = (await control.boundingBox())!;
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 };
+  const clicked = page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const end = (): void => void setTimeout(done, 50);
+        document.addEventListener("click", end, { once: true, capture: true });
+        setTimeout(end, 1000);
+      }),
+  );
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+  await page.waitForTimeout(ms);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+  await clicked;
+}
+
+// After a held tap on Use, the focus the phone gives the tap landed on the download step's Back, under the finger, and
+// the next Enter or A went back to the table question.
+for (const [width, height] of [
+  [375, 667],
+  [412, 924],
+  [860, 360],
+] as const) {
+  test(`a key after a held tap on Use goes on, not back, at ${width}x${height} (#1831)`, async ({ page }, info) => {
+    test.skip(info.project.name !== "phone", "a finger's tap");
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width, height });
+    await installMediaShell(page, []);
+    await page.addInitScript(() => localStorage.clear());
+    await page.goto(`/?tableChoice=ask&load=${++loads}`);
+    await expect(page.locator("mc-media-language")).toBeVisible({ timeout: 30_000 });
+    await heldTap(page, "next");
+    const table = page.locator("mc-table-choice");
+    await expect(table).toBeVisible();
+    await heldTap(page, "next");
+    const parts = page.locator("mc-media-parts");
+    await expect(parts).toBeVisible();
+    expect(await focusedStop(page), "the tap leaves the focus off Back").not.toBe("back");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    await expect(table, "Enter does not go back to the table question").toBeHidden();
+    await expect(parts).toBeVisible();
+  });
+}

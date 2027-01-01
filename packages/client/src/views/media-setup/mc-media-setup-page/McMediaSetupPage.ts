@@ -22,6 +22,7 @@ import type {
 import { en } from "../../../i18n/en.js";
 import { t, type MessageKey } from "../../../i18n/translate.js";
 import { touchInUse } from "../../../platform/input-device.js";
+import { PressSpan } from "../../../dom/press-span.js";
 import type { MediaDownloadStore } from "../../../shared/stores/media-download.store.js";
 import {
   duePacks,
@@ -148,11 +149,15 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
 
   override connectedCallback(): void {
     super.connectedCallback();
+    this.#unbindPress = this.#press.bind(this);
     void this.store?.refresh();
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.#unbindPress?.();
+    this.#unbindPress = null;
+    this.#focusOwed = false;
     this.#announced = [];
   }
 
@@ -221,8 +226,22 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   #focusFirst(): void {
     if (this.#shownStep === this.step) return;
     this.#shownStep = this.step;
+    // A step drawn on a finger's lift: the focus the phone gives that tap is still to come, on whatever now lies under
+    // the finger (the next step's Back, after Use). The first control is focused after it, so Enter or A goes on.
+    if (this.#press.on) this.#focusOwed = true;
+    else this.#firstControl()?.focus({ preventScroll: true });
+  }
+
+  /** A press is over: focus the step drawn during it, if it was not focused yet. */
+  #pressEnded(): void {
+    if (!this.#focusOwed || !this.isConnected) return;
+    this.#focusOwed = false;
     this.#firstControl()?.focus({ preventScroll: true });
   }
+
+  readonly #press = new PressSpan(() => this.#pressEnded());
+  #unbindPress: (() => void) | null = null;
+  #focusOwed = false;
 
   #firstControl(): HTMLElement | null {
     const step = this.renderRoot.firstElementChild as HTMLElement | null;
