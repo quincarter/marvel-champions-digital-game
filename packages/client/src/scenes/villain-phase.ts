@@ -151,7 +151,7 @@ import { McButton, fitText, fitWrapped, label, paintPanel } from "../ui/widgets.
 import { flipPeekEdge, peekBannerLayout, peekEdge, peekMoveLabel } from "../view/peek-banner.js";
 import { inspectModel } from "../view/inspect-model.js";
 import type { FormFactor, Rect } from "../view/layout.js";
-import { formFactorFor, isSmallScreen } from "../view/layout.js";
+import { formFactorFor, isSmallScreen, sheetFormFactorFor } from "../view/layout.js";
 import { drawGuideStrip, GUIDE_STRIP_HEIGHT } from "../ui/guide-strip.js";
 import { abilityFaceOf } from "../view/board-model.js";
 import { inPlayCounterNote, tileCounterNote } from "../view/choice-tile-notes.js";
@@ -2698,7 +2698,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     destroyChildren(this);
 
     const { width, height } = this.scale.gameSize;
-    const formFactor = formFactorFor(width, height);
+    const guidedSmall = isSmallScreen(formFactorFor(width, height)) && this.#boardScene()?.guideStripContent() != null;
+    // A lesson's strip takes the height an upright phone's stack needs on a small phone held sideways.
+    const formFactor = (guidedSmall ? sheetFormFactorFor : formFactorFor)(width, height);
     const phone = formFactor === "phone";
     const reveal = revealOf(this.#walkthrough, this.#revealed);
     const boostCount = reveal.current?.activation?.boosts.length ?? 0;
@@ -3209,6 +3211,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         continueRect: () => (finished ? layout.footer : null),
         skipRect: () => layout.skip,
         flipRect: () => stops.get("flip")?.rect ?? null,
+        focusKey: () => this.#route?.focused ?? null,
       };
     }
 

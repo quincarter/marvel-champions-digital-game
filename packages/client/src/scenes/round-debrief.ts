@@ -264,7 +264,12 @@ export class RoundDebriefScene extends Phaser.Scene {
   /** The words under a box's heading, smaller where the box has too few lines for them. */
   #drawBoxText(rect: Rect, words: string): void {
     const text = this.add.text(rect.x + 12, rect.y + 28, words, textStyle(BODY_TYPE, surface.ink.hex));
-    fitWrapped(text, rect.width - 24, Math.max(1, Math.floor((rect.height - 28) / 16)), BODY_TYPE.size);
+    fitWrapped(
+      text,
+      rect.width - 24,
+      Math.max(1, Math.floor((rect.height - 28) / Math.ceil(BODY_TYPE.size * 1.2))),
+      BODY_TYPE.size,
+    );
   }
 
   /** The three-cell "Guide level" segmented row, styled like `scenes/settings.ts`'s own but on paper, not ink. */

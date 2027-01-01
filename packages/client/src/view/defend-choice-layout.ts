@@ -17,7 +17,7 @@
  */
 
 import { hit, minType, typeRole } from "../tokens.js";
-import { formFactorFor, type FormFactor, type Rect } from "./layout.js";
+import { sheetFormFactorFor, type FormFactor, type Rect } from "./layout.js";
 
 /**
  * What a full option card's text stack needs, top to bottom: its pads, the title, the cost line, the damage figure and
@@ -134,7 +134,7 @@ export function defendChoiceLayout(
   /** The most note lines any option carries (`defendSheetNoteLines`): a compact card holds them (#1449). */
   noteLines = 0,
 ): DefendChoiceLayout {
-  const formFactor = formFactorFor(viewport.width, viewport.height);
+  const formFactor = sheetFormFactorFor(viewport.width, viewport.height);
   const wide = isWide(formFactor);
   const margin = wide && formFactor !== "phoneLandscape" ? SHEET_MARGIN_WIDE : SHEET_MARGIN_NARROW;
 
@@ -330,8 +330,8 @@ const TABLET_GRID_ROW = 170;
 const OPTION_MIN_MAIN_AXIS = 220;
 /** A full card on a phone held sideways is drawn down to this narrower width (three options across at 844px). */
 const OPTION_MIN_MAIN_AXIS_SHORT = 190;
-/** A compact card's least width, about what the two-column grid gives it on a 360px phone. */
-const COMPACT_MIN_WIDTH = 160;
+/** A compact card's least width: three across beside the rail on a 667px phone held sideways. */
+const COMPACT_MIN_WIDTH = 144;
 
 /**
  * One rect per option, cut from the layout's `options` by its `columns`. One column on a narrow sheet is rows sharing the

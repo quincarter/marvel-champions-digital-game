@@ -8,7 +8,7 @@ import {
   trackPageErrors,
   waitFor,
 } from "./helpers.js";
-import { hook } from "./wave6-helpers-b.js";
+import { gameFacts, hook } from "./wave6-helpers-b.js";
 
 /**
  * The tutorial's held gate names the taught action, not the characters that action then asks about, so a keyboard or
@@ -72,18 +72,34 @@ test("the keys alone answer Spider-Sense and choose a defender in the villain ph
   await playScript(page, 1, 9);
   await waitFor(async () => (await guideStepId(page)) === "villain-phase-order" || null, "his turn", 30000);
 
-  for (const next of ["spider-sense", "declare-defender", "spotlight-scheme"]) {
+  // Enter only on what has the focus: a press too many would answer the next question unseen.
+  const press = async (hooks: string, key: string): Promise<void> => {
     await settle(page);
     await waitFor(
       async () => {
-        if ((await guideStepId(page)) === next) return true;
+        if ((await hook<string>(page, hooks, "focusKey"))?.startsWith(key)) return true;
         await page.keyboard.press("Tab");
-        await page.keyboard.press("Enter");
         return null;
       },
-      `the keys reach ${next}`,
-      30000,
+      `Tab reaches ${key}`,
+      15000,
     );
-  }
+    await page.keyboard.press("Enter");
+  };
+  const reaches = (step: string): Promise<unknown> =>
+    waitFor(async () => (await guideStepId(page)) === step || null, step, 30000);
+
+  await press("__mcVillainPhaseDebug", "guide-primary");
+  await reaches("spider-sense");
+  await press("__mcVillainPhaseDebug", "interrupt:");
+  await reaches("declare-defender");
+  await press("__mcChoiceDebug", "option:i4");
+  await press("__mcChoiceDebug", "confirm");
+  // Black Cat takes the whole hit and is defeated.
+  await waitFor(
+    async () => (await gameFacts<boolean>(page, `(s) => s.game.players[0].discard.includes("i4")`)) || null,
+    "Black Cat defends",
+    30000,
+  );
   expect(errors).toEqual([]);
 });

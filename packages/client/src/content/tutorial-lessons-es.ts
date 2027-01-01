@@ -245,8 +245,8 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
         title: "¿Y por qué no pagar con Voltereta?",
         body:
           "Podrías: casi todas las cartas pueden pagar. Pero Voltereta hacia atrás evita todo el daño de un ataque, y " +
-          "Rino está a punto de atacar. El poder de la justicia paga el doble para las cartas amarillas de Justicia, así que " +
-          "valdrá más el próximo turno. Antes de pagar, piensa qué cartas echarás de menos.",
+          "Rino está a punto de atacar. El poder de la justicia paga el doble para las cartas amarillas de Justicia, " +
+          "así que valdrá más el próximo turno. Antes de pagar, piensa qué cartas echarás de menos.",
       },
       "end-turn-again": {
         title: "Guárdate algo para su turno",
