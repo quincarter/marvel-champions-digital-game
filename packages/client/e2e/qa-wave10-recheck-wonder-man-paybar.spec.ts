@@ -39,7 +39,7 @@ async function expectBarFits(page: Page, size: { width: number; height: number }
   const bar = (await visibleTexts(page)).filter(
     (t) =>
       t.scene === "Board" &&
-      /^(pay|cancel|paying \d+ \/ \d+|play without overpaying|overpaid by \d+|x \d+|extra|overpay only)$/i.test(
+      /^(pay|cancel|paying \d+ \/ \d+|play without overpaying|overpaid by \d+|✓ overpaid by \d+: .*|x \d+|extra|overpay only)$/i.test(
         t.text.trim(),
       ),
   );

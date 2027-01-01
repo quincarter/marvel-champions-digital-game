@@ -131,6 +131,7 @@ export function spendQuestionOf(
     payLabel: sheet.confirmLabel,
     orderNote: null,
     overpaidNote: null,
+    overpayHint: null,
     helperLines: [],
     counterNotes: [],
     command: null,
