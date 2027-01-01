@@ -17,6 +17,22 @@ import { hook } from "./wave6-helpers-b.js";
 
 const focused = (page: Page): Promise<string | null> => hook<string>(page, "__mcBoardDebug", "focusedKey");
 
+/** Sends `TUTORIAL_SCRIPT[from..to - 1]` through the store the guide watches. */
+const playScript = (page: Page, from: number, to: number): Promise<void> =>
+  page.evaluate(
+    async ([start, end]) => {
+      const [{ appSession }, { TUTORIAL_SCRIPT }] = (await Promise.all([
+        import("/src/session.ts"),
+        import("/src/guide/tutorial-config.ts"),
+      ])) as unknown as [
+        { appSession: () => { store: { dispatch(command: unknown): Promise<unknown> } } },
+        { TUTORIAL_SCRIPT: readonly unknown[] },
+      ];
+      for (const command of TUTORIAL_SCRIPT.slice(start, end)) await appSession().store.dispatch(command);
+    },
+    [from, to] as const,
+  );
+
 test("Tab and Enter pick Black Cat on the table for the tutorial's attack step", async ({ page }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
@@ -26,16 +42,7 @@ test("Tab and Enter pick Black Cat on the table for the tutorial's attack step",
   await waitFor(async () => (await guideStepId(page)) === "play-aunt-may" || null, "the first play");
 
   // Lesson 2's plays and the flip (`TUTORIAL_SCRIPT[1..4]`), through the store the guide watches.
-  await page.evaluate(async () => {
-    const [{ appSession }, { TUTORIAL_SCRIPT }] = (await Promise.all([
-      import("/src/session.ts"),
-      import("/src/guide/tutorial-config.ts"),
-    ])) as unknown as [
-      { appSession: () => { store: { dispatch(command: unknown): Promise<unknown> } } },
-      { TUTORIAL_SCRIPT: readonly unknown[] },
-    ];
-    for (const command of TUTORIAL_SCRIPT.slice(1, 5)) await appSession().store.dispatch(command);
-  });
+  await playScript(page, 1, 5);
   await waitFor(async () => (await guideStepId(page)) === "attack-with-black-cat" || null, "the attack step");
   await settle(page);
 
@@ -52,5 +59,31 @@ test("Tab and Enter pick Black Cat on the table for the tutorial's attack step",
   );
   await page.keyboard.press("Enter");
   await waitFor(async () => (await guideStepId(page)) === "attack-with-spidey" || null, "Black Cat attacks", 15000);
+  expect(errors).toEqual([]);
+});
+
+test("the keys alone answer Spider-Sense and choose a defender in the villain phase", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  await installPageHelpers(page);
+  await page.goto("/");
+  await startTutorialAtFirstPlay(page);
+  await waitFor(async () => (await guideStepId(page)) === "play-aunt-may" || null, "the first play");
+  await playScript(page, 1, 9);
+  await waitFor(async () => (await guideStepId(page)) === "villain-phase-order" || null, "his turn", 30000);
+
+  for (const next of ["spider-sense", "declare-defender", "spotlight-scheme"]) {
+    await settle(page);
+    await waitFor(
+      async () => {
+        if ((await guideStepId(page)) === next) return true;
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Enter");
+        return null;
+      },
+      `the keys reach ${next}`,
+      30000,
+    );
+  }
   expect(errors).toEqual([]);
 });

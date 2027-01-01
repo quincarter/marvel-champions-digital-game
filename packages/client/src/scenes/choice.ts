@@ -4539,7 +4539,11 @@ export class ChoiceOverlay extends Phaser.Scene {
    */
   #drawGuidePick(option: Rect, inside: boolean): Phaser.GameObjects.GameObject[] {
     const from = this.children.list.length;
-    const on = inside ? { ...option, y: option.y + guideTag.height / 2 } : option;
+    // Inside, it keeps to the right end: over the middle it would cover the option's words.
+    const room = Math.min(option.width, 160);
+    const on = inside
+      ? { ...option, x: option.x + option.width - room, width: room, y: option.y + guideTag.height / 2 }
+      : option;
     this.#guideStamp.draw(this, "guidePick", on, this.#boardScene()?.guideHighlightRect() ?? null);
     return this.children.list.slice(from);
   }
