@@ -1,22 +1,43 @@
-import { expect, test, vi } from "vitest";
-import { loadCardNames } from "../view/card-names.js";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { StatsRequest, StatsResponse } from "../view/player-stats-client.js";
 
-vi.mock("../view/card-names.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../view/card-names.js")>();
-  return { ...actual, loadCardNames: vi.fn(async () => true) };
+const names = vi.hoisted(() => ({ load: vi.fn<(lang: string) => Promise<boolean>>() }));
+vi.mock("../view/card-names.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../view/card-names.js")>()),
+  loadCardNames: names.load,
+}));
+
+const answers: StatsResponse[] = [];
+const self = {
+  onmessage: null as ((event: { data: StatsRequest }) => Promise<void>) | null,
+  postMessage: (message: StatsResponse) => answers.push(message),
+};
+
+beforeAll(async () => {
+  vi.stubGlobal("self", self);
+  // The worker pulls in the whole card pool, which is slow to load under a full run.
+  await import("./player-stats.worker.js");
+}, 60_000);
+afterAll(() => vi.unstubAllGlobals());
+beforeEach(() => {
+  answers.length = 0;
 });
 
-test("the worker brings in the screen language's card names before it words the deck rows (#1827)", async () => {
-  const answers: StatsResponse[] = [];
-  const self = {
-    onmessage: null as ((event: { data: StatsRequest }) => Promise<void>) | null,
-    postMessage: (message: StatsResponse) => answers.push(message),
-  };
-  vi.stubGlobal("self", self);
-  await import("./player-stats.worker.js");
-  await self.onmessage!({ data: { saves: [], lang: "es" } });
-  expect(loadCardNames).toHaveBeenCalledWith("es");
+test("the worker words nothing until the screen language's card names are in (#1827)", async () => {
+  let arrive: (loaded: boolean) => void = () => {};
+  names.load.mockImplementationOnce(() => new Promise((resolve) => (arrive = resolve)));
+  const done = self.onmessage!({ data: { saves: [], lang: "es" } });
+  await Promise.resolve();
+  expect(names.load).toHaveBeenCalledWith("es");
+  expect(answers).toEqual([]);
+  arrive(true);
+  await done;
   expect(answers).toHaveLength(1);
-  vi.unstubAllGlobals();
+  expect(answers[0]).toHaveProperty("stats");
+});
+
+test("a fold that throws is answered as failed, so the client can work it out itself", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  await expect(self.onmessage!({ data: { saves: null as never } })).resolves.toBeUndefined();
+  expect(answers).toEqual([{ failed: true }]);
 });

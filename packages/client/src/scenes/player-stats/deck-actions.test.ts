@@ -98,6 +98,12 @@ describe("a deck row's buttons (#1827)", () => {
       ["custom:tempo", "tempo · Justice"],
       ["starter:spidey-justice", "Spider-Man (Justice) (precon) · Justice"],
     ]);
+    // A name that already says so is not told twice.
+    const named = { ...precon, name: "Spider-Man (Justice) — Core Set starter deck" } as Deck;
+    const told = Object.assign(new Map([...decks, ["starter:spidey-justice", named]]), { saved });
+    const again = assignModelOf({ from: row().id, to: null }, stats, told, "en", {})!;
+    expect(again.choices.at(-1)!.label).toBe("Spider-Man (Justice) — Core Set starter deck · Justice");
+    expect(picking.choices.map((c) => c.deckKey)).toEqual(["custom:brawl", "custom:tempo", "starter:spidey-justice"]);
     const asked = assignModelOf({ from: row().id, to: "starter:spidey-justice" }, stats, withPrecon, "en", {})!;
     expect(asked.confirm!.text).toContain("Count 5 games in Spider-Man (Justice)'s record?");
     // With no saved deck of the hero, the precon is still offered.

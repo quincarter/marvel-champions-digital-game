@@ -1,4 +1,5 @@
 /** The assignments as they stand on this device: the stored choices, resolved against the saved decks there are now. */
+import { liveDecksOf } from "./live-decks.js";
 import type { AssignedDeckNames } from "./past-games-model.js";
 import { readDeckAssignments, resolveDeckAssignments, type AssignedKeys } from "../platform/deck-assignments.js";
 
@@ -8,9 +9,12 @@ export function assignedDecksNow(): Promise<AssignedKeys> | null {
   if (!Object.values(stored).some((entry) => entry.to !== null)) return null;
   return (async () => {
     try {
-      const { deckStorage } = await import("../session.js");
-      const live = new Set((await deckStorage().list()).map((deck) => `custom:${deck.id as string}`));
-      return resolveDeckAssignments(stored, (key) => live.has(key));
+      const [{ deckStorage }, { currentStarterDecks }] = await Promise.all([
+        import("../session.js"),
+        import("../content/pool.js"),
+      ]);
+      const precons = currentStarterDecks().map((deck) => deck.id as string);
+      return resolveDeckAssignments(stored, liveDecksOf(await deckStorage().list(), precons));
     } catch {
       return {};
     }

@@ -333,6 +333,8 @@ interface SeatFacts {
   readonly deckName: string | null;
   /** The key the seat was recorded under, when its games were moved to `deckKey` (#1827). */
   readonly movedFrom?: string;
+  /** The deck name a moved seat recorded, for its Undo button. */
+  readonly movedName?: string | null;
   /** The seat's full card list, one entry per copy, and its identity printing: null for a precon seat. */
   readonly list: { readonly cards: readonly string[]; readonly identityPrinting?: string } | null;
 }
@@ -1697,7 +1699,8 @@ function decksOf(
   /** What a record a deck's games came from is called: as its own row was. */
   const recordName = (entries: readonly { game: GameFacts; seat: SeatFacts }[]): string => {
     const newest = [...entries].sort((a, b) => b.game.at - a.game.at);
-    const recorded = newest.map((e) => e.seat.deckName).find((name): name is string => name !== null);
+    // A moved seat keeps the name it was recorded under for this alone (`movedName`).
+    const recorded = newest.map((e) => e.seat.movedName).find((name): name is string => !!name);
     const aspects = newest[0]!.seat.aspects.filter((a) => ASPECTS.has(a)).map((a) => aspectName(a, lang));
     return recorded ?? [rowHero(newest[0]!.seat.identityCardId), ...aspects].join(" · ");
   };
@@ -2271,7 +2274,9 @@ export function playerStatsOf(
     // The recorded name goes with the record it left: the deck it counts in has its own.
     seats: game.seats.map((seat) => {
       const to = assigned[seat.deckKey];
-      return to === undefined ? seat : { ...seat, deckKey: to, deckName: null, movedFrom: seat.deckKey };
+      return to === undefined
+        ? seat
+        : { ...seat, deckKey: to, deckName: null, movedFrom: seat.deckKey, movedName: seat.deckName };
     }),
   }));
   const filterOptions: StatsFilterOptions = {

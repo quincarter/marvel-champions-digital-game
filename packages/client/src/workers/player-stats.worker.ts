@@ -18,13 +18,19 @@ interface WorkerGlobal {
 const worker = self as unknown as WorkerGlobal;
 
 worker.onmessage = async (event: MessageEvent<StatsRequest>) => {
-  const { saves, kind, filter, designers, lang, assigned } = event.data;
-  // The deck rows name their hero in this language.
-  if (lang) await loadCardNames(lang);
-  const names = statsNamesForSaves(saves, undefined, designers);
-  worker.postMessage(
-    kind === "insights"
-      ? { insights: deckInsightsOf(saves, names, assigned) }
-      : { stats: playerStatsOf(saves, names, filter, lang, assigned) },
-  );
+  // A throw in an async handler never reaches the client's `onerror`, so it is answered: the client then folds itself.
+  try {
+    const { saves, kind, filter, designers, lang, assigned } = event.data;
+    // The deck rows name their hero in this language.
+    if (lang) await loadCardNames(lang);
+    const names = statsNamesForSaves(saves, undefined, designers);
+    worker.postMessage(
+      kind === "insights"
+        ? { insights: deckInsightsOf(saves, names, assigned) }
+        : { stats: playerStatsOf(saves, names, filter, lang, assigned) },
+    );
+  } catch (cause) {
+    console.warn("Stats worker failed", cause);
+    worker.postMessage({ failed: true });
+  }
 };

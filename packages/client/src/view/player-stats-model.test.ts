@@ -1246,6 +1246,20 @@ describe("games moved to a deck (#1827)", () => {
     resetCardNamesForTest();
   });
 
+  test("each Undo names the deck its games were recorded under", () => {
+    const from = (deckId: string, deckName: string): SaveMeta => ({
+      ...own(),
+      summary: summary({ seats: [seat({ deckId, deckName })] }),
+    });
+    const saves = [from("gone-a", "Tempo"), from("gone-b", "Brawl"), own()];
+    const [deck] = playerStatsOf(saves, NAMES, {}, "en", {
+      "custom:gone-a": "custom:d1",
+      "custom:gone-b": "custom:d1",
+    }).decks;
+    expect(deck!.assigned.map((moved) => moved.name)).toEqual(["Tempo", "Brawl"]);
+    expect(deck!.name).toBe("Mine");
+  });
+
   test("the number moved is every game, whatever the filter shows", () => {
     const saves = [campaign({ config: { ...campaign().config, difficulty: "expert" } }), campaign()];
     const stats = playerStatsOf(saves, NAMES, { difficulty: "expert" });

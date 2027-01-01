@@ -4,6 +4,7 @@ import "../mc-decks-page/mc-decks-page.js";
 import type { McDecksPage } from "../mc-decks-page/McDecksPage.js";
 import type { DecksEvent } from "../../../components/decks/decks.types.js";
 import { currentStarterDecks } from "../../../content/pool.js";
+import { liveDecksOf } from "../../../view/live-decks.js";
 import { poolSourceOf, poolSpecOf } from "../../../content/pool-spec.js";
 import { artLanguageNow } from "../../../art/art-source.js";
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
@@ -248,8 +249,8 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     const foldHistory = (): void => {
       if (!saves) return;
       const precons = new Set(currentStarterDecks().map((deck) => deck.id as string));
-      const live = new Set((st.savedDecks ?? []).map((deck) => `custom:${deck.id as string}`));
-      const assigned = resolveDeckAssignments(readDeckAssignments(), (key) => live.has(key));
+      const isLive = liveDecksOf(st.savedDecks ?? [], [...precons]);
+      const assigned = resolveDeckAssignments(readDeckAssignments(), isLive);
       st.history = resultsHistoryOf(saves, (id) => precons.has(id), assigned);
     };
     visit.add(

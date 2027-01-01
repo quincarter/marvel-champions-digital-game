@@ -13,6 +13,7 @@ import type { CardLanguage } from "../../art/card-language.js";
 import { keysMovedBy, readDeckAssignments, type DeckAssignments } from "../../platform/deck-assignments.js";
 import { aspectName } from "../../view/aspect-stamp.js";
 import { deckKeyOf } from "../../view/deck-attribution.js";
+import { liveDecksOf } from "../../view/live-decks.js";
 import { deckKeyToString } from "../../view/results-history.js";
 import type { DeckView, PlayerStats } from "../../view/player-stats-model.js";
 import type { StatsDecks } from "./deck-showcase.js";
@@ -25,10 +26,11 @@ export const dayOf = (at: number, lang: CardLanguage): string =>
 export const isLoose = (view: DeckView, decks: StatsDecks): boolean =>
   decks.saved !== undefined && !view.id.startsWith("starter:") && !decks.has(view.id);
 
-const savedIn =
-  (decks: StatsDecks) =>
-  (key: string): boolean =>
-    (decks.saved ?? []).some((deck) => `custom:${deck.id as string}` === key);
+const liveIn = (decks: StatsDecks): ((key: string) => boolean) =>
+  liveDecksOf(
+    decks.saved ?? [],
+    [...decks.values()].flatMap((deck) => (deck.source.kind === "precon" ? [deck.source.starterDeckId as string] : [])),
+  );
 
 /**
  * The deck a loose row's newest game recorded, for its Showcase: null with no list, or when a card of it is not in the
@@ -107,7 +109,7 @@ export function deckActionsOf(
   const stored = view.assigned.length > 0 ? (options.stored ?? readDeckAssignments()) : {};
   for (const moved of view.assigned) {
     // Games chained through this key leave with it.
-    const leaving = new Set([moved.from, ...keysMovedBy(stored, savedIn(decks), moved.from, null)]);
+    const leaving = new Set([moved.from, ...keysMovedBy(stored, liveIn(decks), moved.from, null)]);
     const games = view.assigned.reduce((sum, other) => sum + (leaving.has(other.from) ? other.games : 0), 0);
     const label = tPlural("stats.unassign", games, { name: moved.name }, lang);
     actions.push({
@@ -158,13 +160,15 @@ export function assignModelOf(
   // Every game that would then count in the deck: this row's, and those of keys already moved to it. The number is the
   // same for each saved deck, so the picking step can say it too.
   const to = picked ?? targets[0]!;
-  const joining = new Set([view.id, ...keysMovedBy(stored, savedIn(decks), view.id, keyOf(to))]);
+  const joining = new Set([view.id, ...keysMovedBy(stored, liveIn(decks), view.id, keyOf(to))]);
   const games = [...joining].reduce(
     (sum, key) => sum + (key === view.id ? view.allGames : (stats.recordGames[key] ?? 0)),
     0,
   );
   const labelOf = (deck: Deck): string => {
-    const name = deck.source.kind === "precon" ? t("stats.assign.precon", { name: deck.name }, lang) : deck.name;
+    // A precon is marked as one, unless its own name says it is a starter deck.
+    const untold = deck.source.kind === "precon" && !/starter deck/i.test(deck.name);
+    const name = untold ? t("stats.assign.precon", { name: deck.name }, lang) : deck.name;
     return [name, aspectsText(deck.aspects, lang)].filter((part) => part !== "").join(" · ");
   };
   const aspectsDiffer = picked !== null && [...view.aspects].sort().join() !== [...picked.aspects].sort().join();

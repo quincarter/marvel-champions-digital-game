@@ -156,12 +156,12 @@ export function mergeDeckAssignments(local: unknown, remote: unknown): string {
 export function resolveDeckAssignments(stored: DeckAssignments, isLive: (key: string) => boolean): AssignedKeys {
   const out: Record<string, string> = {};
   for (const from of Object.keys(stored)) {
-    if (isLive(from)) continue;
+    // A precon's own games can always be moved on (an edited copy taking its record, #1827 §1.3).
+    if (!from.startsWith("starter:") && isLive(from)) continue;
     const seen = new Set([from]);
     for (let at = stored[from]?.to; at && !seen.has(at); at = stored[at]?.to) {
       seen.add(at);
-      // A precon is always there to count in; as a `from` it is never live, so its own games can still be moved on.
-      if (!at.startsWith("starter:") && !isLive(at)) continue;
+      if (!isLive(at)) continue;
       out[from] = at;
       break;
     }

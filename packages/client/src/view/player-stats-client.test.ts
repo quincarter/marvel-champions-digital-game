@@ -22,15 +22,16 @@ const ANSWER: PlayerStats = {
   filterOptions: { heroes: [], villains: [], difficulties: [] },
 };
 
-function fakeWorker(reply: "answer" | "error"): StatsWorkerLike & { terminated: boolean } {
+function fakeWorker(reply: "answer" | "error" | "failed"): StatsWorkerLike & { terminated: boolean } {
   const worker = {
     terminated: false,
     onmessage: null as StatsWorkerLike["onmessage"],
     onerror: null as StatsWorkerLike["onerror"],
     postMessage() {
-      queueMicrotask(() =>
-        reply === "answer" ? worker.onmessage?.({ data: { stats: ANSWER } }) : worker.onerror?.({}),
-      );
+      queueMicrotask(() => {
+        if (reply === "error") return worker.onerror?.({});
+        worker.onmessage?.({ data: reply === "answer" ? { stats: ANSWER } : { failed: true } });
+      });
     },
     terminate() {
       worker.terminated = true;
@@ -48,6 +49,13 @@ describe("loadPlayerStats", () => {
 
   test("a failed worker is ended and the stats are worked out here instead", async () => {
     const worker = fakeWorker("error");
+    const stats = await loadPlayerStats([], () => worker);
+    expect(worker.terminated).toBe(true);
+    expect(stats.header.rate).toBe("No games yet");
+  });
+
+  test("a worker that answers it failed is ended and the stats are worked out here", async () => {
+    const worker = fakeWorker("failed");
     const stats = await loadPlayerStats([], () => worker);
     expect(worker.terminated).toBe(true);
     expect(stats.header.rate).toBe("No games yet");

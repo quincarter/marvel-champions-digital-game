@@ -29,7 +29,11 @@ export interface StatsRequest {
   readonly assigned?: AssignedKeys;
 }
 
-export type StatsResponse = { readonly stats: PlayerStats } | { readonly insights: DeckInsights };
+export type StatsResponse =
+  | { readonly stats: PlayerStats }
+  | { readonly insights: DeckInsights }
+  /** The fold threw: `ask` finds neither answer and works it out on this thread. */
+  | { readonly failed: true };
 
 /** The part of `Worker` used, so a test can stand in for it. */
 export interface StatsWorkerLike {
