@@ -180,12 +180,14 @@ describe("CardArt residency budget", () => {
     holdPowerBytes(150 * MB);
     const { art, raw, scene, decoder } = setup({ screenHeight: 5000 / 0.34 });
     for (const key of ["listed", "gone"]) huge(decoder, key);
-    raw.textures.drawn = ["listed"];
-    for (const key of ["listed", "gone"]) art.request(scene, source(key));
+    for (const key of ["gone", "listed"]) art.request(scene, source(key));
     art.tableDrawing();
     await settle();
-    // Not as it lands, when nothing has had a chance to draw it.
+    // Not before the screens are told of it, when nothing has had a chance to draw it.
+    art.makeRoom(scene.textures);
     expect(raw.textures.removed).toEqual([]);
+    raw.textures.drawn = ["listed"];
+    vi.advanceTimersByTime(1000);
     art.makeRoom(scene.textures);
     expect(raw.textures.removed).toEqual(["gone"]);
     // Nor one that the table hears of first, before the list has drawn it.

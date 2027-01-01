@@ -173,6 +173,8 @@ export class CardArt {
   #tick = 0;
   /** The tick as the table last began to draw: whatever it shows has been asked for since. */
   #tableDrawnAt = 0;
+  /** What has landed since the screens were last told: none of them has had a chance to draw it. */
+  readonly #untold = new Set<string>();
   /** When each picture last made room for the powers. */
   readonly #gaveWay = new Map<string, number>();
   /** True while the screens are told of an arrival, and the textures to make room in once all of them were. */
@@ -445,7 +447,8 @@ export class CardArt {
     const image = textures.get(key).getSourceImage() as { width?: number; height?: number };
     const bytes = (image.width ?? 0) * (image.height ?? 0) * 4;
     this.#resident.set(key, bytes);
-    this.#evict(textures, key);
+    this.#untold.add(key);
+    this.#evict(textures);
   }
 
   /**
@@ -454,7 +457,7 @@ export class CardArt {
    * again (the ordinary thing to happen the next time it's drawn) reloads it
    * rather than silently returning null forever.
    */
-  #evict(textures: Phaser.Textures.TextureManager, landed?: string): void {
+  #evict(textures: Phaser.Textures.TextureManager): void {
     const budget = this.#budget - cardArtGives();
     if (this.residentBytes() <= budget) return;
     const coldestFirst = [...this.#resident.keys()].sort(
@@ -470,7 +473,7 @@ export class CardArt {
         // about to, as it has only just landed, and none twice in a minute: one wanted again would load again, and push
         // out the next, without end.
         if (
-          key === landed ||
+          this.#untold.has(key) ||
           (this.#lastUsed.get(key) ?? 0) > this.#tableDrawnAt ||
           now - (this.#gaveWay.get(key) ?? -Infinity) < GIVES_WAY_EVERY_MS
         )
@@ -543,6 +546,7 @@ export class CardArt {
       why === "arrival" && !this.#landedOther && this.#landedFull.size > 0 ? new Set(this.#landedFull) : null;
     this.#landedFull.clear();
     this.#landedOther = false;
+    this.#untold.clear();
     this.#telling = true;
     try {
       for (const listener of [...this.#listeners]) listener(why, onlyFull);
