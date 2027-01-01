@@ -1,5 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { padSignature, signature, type PadState, type SignedObject, type SignedScene } from "./idle-render.js";
+import {
+  padSignature,
+  RenderCheck,
+  signature,
+  type PadState,
+  type SignedObject,
+  type SignedScene,
+} from "./idle-render.js";
 
 const camera = { x: 0, y: 0, width: 360, height: 788, scrollX: 0, scrollY: 0, zoom: 1, rotation: 0, alpha: 1 };
 
@@ -95,5 +102,51 @@ describe("padSignature", () => {
     expect(padSignature([pad([], [0.8, 0, 0, 0])])).not.toBe(padSignature([pad()]));
     expect(padSignature([null])).not.toBe(padSignature([pad()]));
     expect(padSignature([])).toBe(padSignature([]));
+  });
+});
+
+describe("RenderCheck", () => {
+  /** Runs frames whose pictures are given; returns the frames drawn and the picture last drawn, and counts the checks. */
+  function run(pictures: readonly number[]) {
+    const check = new RenderCheck();
+    let taken = 0;
+    let shown = -1;
+    const stale: number[] = [];
+    const drawn = pictures.map((picture, frame) => {
+      const same = check.unchanged(() => {
+        taken++;
+        return picture;
+      });
+      if (!same) shown = picture;
+      if (shown !== picture) stale.push(frame);
+      return !same;
+    });
+    return { drawn, taken, stale };
+  }
+  const moving = (frames: number, from = 100) => Array.from({ length: frames }, (_, i) => from + i);
+  const still = (frames: number, picture = 7) => Array.from({ length: frames }, () => picture);
+
+  test("a still table is checked every frame and drawn once", () => {
+    const { drawn, taken } = run(still(30));
+    expect(drawn.filter(Boolean)).toHaveLength(1);
+    expect(taken).toBe(30);
+  });
+
+  test("a movement is drawn every frame, and mostly unchecked", () => {
+    const { drawn, taken } = run(moving(80));
+    expect(drawn.every(Boolean)).toBe(true);
+    expect(taken).toBeLessThan(25);
+  });
+
+  test("the picture on screen is never an old one, whenever a movement starts, stops or jumps once", () => {
+    for (let length = 1; length < 24; length++)
+      expect(run([...still(5), ...moving(length), ...still(20), 9, ...still(20, 9)]).stale).toEqual([]);
+  });
+
+  test("drawing stops soon after the movement does", () => {
+    for (let length = 1; length < 24; length++) {
+      const { drawn } = run([...still(5), ...moving(length), ...still(30)]);
+      expect(drawn.slice(5 + length + 8).some(Boolean)).toBe(false);
+    }
   });
 });

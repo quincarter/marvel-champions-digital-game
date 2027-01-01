@@ -28,8 +28,8 @@ const DIRTY_FRAMES = 2;
 let hash = 0;
 
 function mix(value: number): void {
-  // 1/64 px is finer than any drawn difference; NaN and undefined count as 0.
-  hash = Math.imul(hash ^ (Number.isFinite(value) ? Math.round(value * 64) | 0 : 0), 0x01000193);
+  // 1/64 px is finer than any drawn difference; `| 0` makes 0 of NaN and undefined.
+  hash = Math.imul(hash ^ ((value * 64) | 0), 0x01000193);
 }
 
 /**
@@ -296,6 +296,43 @@ export function holdRenderCheck(): () => void {
   };
 }
 
+/** Changed signatures in a row that count as something moving. */
+const MOVING_AFTER = 2;
+/** Frames then drawn without taking one. */
+const FRAMES_UNCHECKED = 6;
+
+/**
+ * Which frames take a signature at all. While something moves every signature says "changed" and the frame is drawn
+ * anyway, so the walk over every object was for nothing: with a full Playmat table in a 3840x2160 window it was 40% of
+ * the script's time. Once two in a row have changed, the next few frames are drawn unasked. Then it takes two again, one
+ * to compare with and one to compare, and so sees the end of a movement at most that many frames late.
+ */
+export class RenderCheck {
+  #last: number | null = null;
+  #changes = 0;
+  #unchecked = 0;
+
+  /** Whether the frame is the one already drawn. `take` is this frame's signature, null when it has to draw. */
+  unchanged(take: () => number | null): boolean {
+    if (this.#unchecked > 0) {
+      this.#unchecked--;
+      this.#last = null;
+      return false;
+    }
+    const now = take();
+    const before = this.#last;
+    this.#last = now;
+    if (now === null || before === null) return false;
+    if (now === before) {
+      this.#changes = 0;
+      return true;
+    }
+    this.#changes++;
+    if (this.#changes >= MOVING_AFTER) this.#unchecked = FRAMES_UNCHECKED;
+    return false;
+  }
+}
+
 /** The signature of this frame, or null when it draws whatever it would say; `scenes` is only walked for the former. */
 export function frameSignature(scenes: () => readonly SignedScene[], dirty: boolean = dirtyFrames > 0): number | null {
   return moving > 0 || dirty ? null : signature(scenes());
@@ -367,7 +404,7 @@ export function installIdleRender(target: Phaser.Game, phaser: typeof Phaser, se
   if (target.isBooted) listen();
   else target.events.once(phaser.Core.Events.READY, listen);
 
-  let last: number | null = null;
+  const check = new RenderCheck();
   let lastPads = 0;
   let lastDrawn = Number.NEGATIVE_INFINITY;
   game.step = (time: number, delta: number): void => {
@@ -389,9 +426,9 @@ export function installIdleRender(target: Phaser.Game, phaser: typeof Phaser, se
       }
       // A frame that is drawn anyway needs no signature, and taking one is a real cost on a list scrolling on a tablet
       // (#631): the first frame after these takes it again.
-      const now = frameSignature(() => scenesOf(game));
+      const same = check.unchanged(() => frameSignature(() => scenesOf(game)));
       const snapshotWanted = Boolean(renderer.snapshotState?.callback);
-      const unchanged = now !== null && now === last && dirtyFrames === 0 && !snapshotWanted;
+      const unchanged = same && dirtyFrames === 0 && !snapshotWanted;
       if (unchanged && time - lastDrawn < MAX_IDLE_MS) {
         // `SceneManager#update` raises `isProcessing` and only its `render` lowers it; left up, every `scene.add`
         // between frames would wait in the manager's queue.
@@ -399,7 +436,6 @@ export function installIdleRender(target: Phaser.Game, phaser: typeof Phaser, se
         return;
       }
       if (dirtyFrames > 0) dirtyFrames--;
-      last = now;
       lastDrawn = time;
     }
 
