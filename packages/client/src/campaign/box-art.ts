@@ -1,8 +1,8 @@
 /**
  * A campaign's pictures, by one rule for the base game's boxes and a pack's (Mod Store) campaign, so a pack campaign is
  * never blank on a screen that only asked for the base game's art. The box's own is the one every campaign screen
- * shows: whole on the Cover and the Saga, faded behind the Briefing, Roster, Dossier, Market and Aftermath. An issue's villain
- * is the other.
+ * shows: whole on the Cover and the Saga, faded behind the Briefing, Roster, Dossier, Market and Aftermath. An issue's
+ * villain is the other.
  */
 import type { ArtSource } from "../art/art-source.js";
 import { shownPicture } from "../art/art-url.js";

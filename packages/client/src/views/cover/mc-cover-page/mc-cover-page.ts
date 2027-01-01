@@ -13,11 +13,12 @@ const TOGGLE_ROOM = 215;
 
 /**
  * # Campaign Cover (page)
- * The box's own cover page as one element that only composes, each part once and placed by the page's grid: the picture (the box's key
- * art, or a pack campaign's first letter where it has none), Back, the yellow tagline tag (slotted into the title, so a phone stacks it over the title), the box chip, the huge title, the
- * blurb and the foot of buttons (`mc-cover-actions`). A phone's chip gives way to the box code alone where the whole would reach under the
- * dark mode toggle. The scene mounts it in a `DomRegion`, sets `model`, and listens for `mc-cover` (a `CoverEvent`); every control is a
- * `data-stop`.
+ * The box's own cover page as one element that only composes, each part once and placed by the page's grid: the picture
+ * (the box's key art, or a pack campaign's first letter where it has none), Back, the yellow tagline tag (slotted into
+ * the title, so a phone stacks it over the title), the box chip, the huge title, the blurb and the foot of buttons
+ * (`mc-cover-actions`). A phone's chip gives way to the box code alone where the whole would reach under the dark mode
+ * toggle. The scene mounts it in a `DomRegion`, sets `model`, and listens for `mc-cover` (a `CoverEvent`); every
+ * control is a `data-stop`.
  *
  * @element mc-cover-page
  * @prop model - `CoverPageModel`.
