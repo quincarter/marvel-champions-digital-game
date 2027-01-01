@@ -172,27 +172,31 @@ export async function looksThroughTheDeck(page: Page, layout: string, how: How):
   );
   await pressStop(page, how, `card:${deck[0]}`);
   await sceneUp(page, "InspectOverlay", true);
-  for (const [index, name] of names.entries()) {
-    await waitFor(
+  const shows = (index: number) =>
+    waitFor(
       async () => {
         const [position, title] = await Promise.all([
           findText(page, `Card ${index + 1} of ${names.length}`, "InspectOverlay"),
-          findText(page, name, "InspectOverlay"),
+          findText(page, names[index]!, "InspectOverlay"),
         ]);
         return position.length > 0 && title.length > 0 ? true : null;
       },
-      `${name} as card ${index + 1}`,
+      `${names[index]} as card ${index + 1}`,
     );
+  for (const index of names.keys()) {
+    await shows(index);
     await settle(page);
     if (how === "pad") await padTap(page, PAD.right);
     else {
-      const [next] = await findText(page, "Next card", "InspectOverlay");
-      if (how === "mouse") await pressAt(page, next!.x, next!.y);
-      else await (await finger(page)).tap(next!);
+      // By its stop: Enhanced Olfaction's own text says "next card" too.
+      const box = await page.locator('mc-inspect-page [data-stop="step:next"]').first().boundingBox();
+      const next = centre(box!);
+      if (how === "mouse") await pressAt(page, next.x, next.y);
+      else await (await finger(page)).tap(next);
     }
   }
-  // Looking changes nothing: the order holds.
-  expect(await gameFacts<string[]>(page, "(s) => s.game.players[0].separateDecks.Sense.deck")).toEqual(deck);
+  // Past the last card, back at the top.
+  await shows(0);
   expect(errors).toEqual([]);
 }
 

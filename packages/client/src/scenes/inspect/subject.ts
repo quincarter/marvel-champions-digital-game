@@ -3,7 +3,7 @@
  * content alone (the Title screen's pickers), or for a scenario's printed rules card; the side toggle; and which card
  * "Your play" is about. Nothing here draws: the scene asks and the page model words the answer.
  */
-import { cardOf, frontHiddenInPlay, getInstance, otherFaceVisible, type InstanceId } from "@mc/engine";
+import { cardOf, frontHiddenInPlay, getInstance, otherFaceVisible, type GameState, type InstanceId } from "@mc/engine";
 import type { CardId } from "@mc/content";
 import type { AnyCard } from "@mc/content";
 import type { CardFace } from "../../art/art-source.js";
@@ -25,6 +25,7 @@ import { artLanguageNow } from "../../art/art-source.js";
 import {
   cardInspectModel,
   inspectModel,
+  inspectViewOf,
   referenceInspectModel,
   type InspectModel,
   type InspectPayment,
@@ -32,6 +33,7 @@ import {
 import { paymentShortBy, sourceCardsOf, type PaymentView } from "../../view/payment-model.js";
 import { tableGame } from "../../view/table-game.js";
 import { handVisibleHere } from "../hand-privacy-here.js";
+import type { ViewOf } from "./opening.js";
 import type { ArtSource } from "../../art/art-source.js";
 import { settledActions } from "../../view/pending-targets.js";
 
@@ -93,7 +95,7 @@ function rawSideToggleOf(subject: Subject): CardSideToggle | null {
   if (!game || !subject.instanceId || !otherFaceVisible(game, subject.instanceId)) return null;
   return cardSideToggle(
     cardOf(game, subject.instanceId),
-    faceOf(game, subject.instanceId),
+    shownFaceOf(game, subject.instanceId),
     subject.sideStep,
     poolOf(game),
   );
@@ -146,8 +148,16 @@ export function showsPrintedSide(subject: Subject): boolean {
   const game = tableGame(appSession().store.state.game);
   if (!game) return false;
   const card = cardOf(game, subject.instanceId);
-  return printedSideOf(card, faceOf(game, subject.instanceId), rawSideToggleOf(subject), poolOf(game)) !== null;
+  return printedSideOf(card, shownFaceOf(game, subject.instanceId), rawSideToggleOf(subject), poolOf(game)) !== null;
 }
+
+/** Whose eyes this sheet reads a card in the game through, for its words, its face and its links alike. */
+export const viewOf: ViewOf = (game, id) => {
+  const { perspectiveId } = appSession().store.state;
+  return perspectiveId ? inspectViewOf(game, id, perspectiveId, gameDeps(), handVisibleHere) : undefined;
+};
+
+const shownFaceOf = (game: GameState, id: InstanceId): CardFace => faceOf(game, id, viewOf(game, id));
 
 /** A game's own cards by id (the pool it was built from), then the installed packs'. */
 const poolOf =
@@ -201,7 +211,7 @@ export function modelOf(subject: Subject, board: BoardReads | null): InspectMode
   const toggle = subject.sideStep > 0 ? rawSideToggleOf(subject) : null;
   const printedSide = printedSideOf(
     cardOf(game, subject.instanceId),
-    faceOf(game, subject.instanceId),
+    shownFaceOf(game, subject.instanceId),
     toggle,
     poolOf(game),
   );
@@ -236,7 +246,7 @@ export function readableCardOf(
   const game = tableGame(appSession().store.state.game);
   if (!game || !subject.instanceId) return null;
   const card = (toggle?.cardId !== undefined ? poolOf(game)(toggle.cardId) : null) ?? cardOf(game, subject.instanceId);
-  return card ? { card, face: toggle?.face ?? faceOf(game, subject.instanceId), allSides } : null;
+  return card ? { card, face: toggle?.face ?? shownFaceOf(game, subject.instanceId), allSides } : null;
 }
 
 /** The card and hero "Your play" is about: a player card, with its owner's hero in a game. Null for anything else. */

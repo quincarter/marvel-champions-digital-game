@@ -43,6 +43,21 @@ describe("the Sense deck's top card offers Superhuman Senses", () => {
     expect(model.status.playable).toBe(true);
   });
 
+  test("the deck's only card, back in an emptied deck, is read and played the same (#1834)", () => {
+    const top = senseDeck(game)[0]!;
+    const seat = game.players[0]!;
+    const one: GameState = {
+      ...game,
+      players: [
+        { ...seat, separateDecks: { ...seat.separateDecks, Sense: { ...seat.separateDecks["Sense"]!, deck: [top] } } },
+        ...game.players.slice(1),
+      ],
+    };
+    const model = inspectModel(one, top, legal, me, POOL_DEPS);
+    expect(model.hidden).toBe(false);
+    expect(model.abilities[0]?.label).toMatch(/^Play it \(/);
+  });
+
   test("only the top card: the second card of the deck offers nothing", () => {
     const second = senseDeck(game)[1]!;
     expect(inspectModel(game, second, legal, me, POOL_DEPS).abilities).toEqual([]);
@@ -148,8 +163,17 @@ describe("the Sense deck is looked through in Inspect", () => {
   test("the list follows the deck when a card returns to it under the sheet", () => {
     const deck = senseDeck(game);
     const before = deck.slice(0, 3);
-    const now = rowNow("deck", before, () => null, game);
+    const now = rowNow("deck", before, () => null, game, mine);
     expect(steppedListOf(before, now, before[0]!)).toEqual(deck);
-    expect(rowNow(null, before, () => null, game)).toBeNull();
+    expect(rowNow(null, before, () => null, game, mine)).toBeNull();
+    // The card that stood first has left the deck (played off the top): the others still say which deck it is.
+    const played = game.players[0]!.hand[0]!;
+    expect(rowNow("deck", [played, ...before], () => null, game, mine)).toEqual(deck);
+  });
+
+  test("the list closes when this device may no longer look", () => {
+    const deck = senseDeck(game);
+    const now = rowNow("deck", deck, () => null, game, theirs);
+    expect(steppedListOf(deck, now, deck[1]!)).toEqual([deck[1]]);
   });
 });

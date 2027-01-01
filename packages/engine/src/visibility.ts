@@ -46,8 +46,8 @@
  * does not send a card the viewer may not see). The zone rules above are already written per-zone, so adding a viewer
  * is a change to two `case` arms, not a redesign.
  *
- * The one per-player permission that exists today is passed in as a `ViewerContext`: a card that only one player may
- * look at (RRG 1.8 "Look, Looked-At", p. 27: "only the player who is resolving the ability can look at those cards")
+ * The per-player permissions are passed in as a `ViewerContext`. There are two: a deck its owner may look through at any
+ * time (`mayLookThroughSeparateDeck`), and a card that only one player may look at (RRG 1.8 "Look, Looked-At", p. 27: "only the player who is resolving the ability can look at those cards")
  * has no table-wide answer, so it is face-visible only when a viewer is named and the permission is that viewer's.
  * Without a viewer (the log's card names, `preview()`'s truncation) the card stays hidden.
  *

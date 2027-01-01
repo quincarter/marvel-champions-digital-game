@@ -24,18 +24,22 @@ export function steppedFrom(
   return { siblings: tuckedSiblings(state, id), follows: null };
 }
 
-/** The followed row as it is now, or null when nothing is followed (or the deck has none of these cards left). */
+/**
+ * The followed row as it is now, or null when nothing is followed (or the deck has none of these cards left). Empty once
+ * this device may no longer look through the deck (its owner hid their hand again).
+ */
 export function rowNow(
   follows: FollowedRow,
   had: readonly InstanceId[],
   handRow: () => readonly InstanceId[] | null,
   state: GameState | null,
+  seesAs: SeesAs,
 ): readonly InstanceId[] | null {
   if (follows === "hand") return handRow();
   if (follows !== "deck" || !state) return null;
   for (const id of had) {
     const deck = lookThroughDeckOf(state, id);
-    if (deck) return deck.cards;
+    if (deck) return seesAs(deck.owner) ? deck.cards : [];
   }
   return null;
 }

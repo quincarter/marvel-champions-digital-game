@@ -81,6 +81,7 @@ import {
   showsPrintedSide,
   sideStepShowing,
   sideToggleOf,
+  viewOf,
   type NamedSide,
   type Subject,
 } from "./inspect/subject.js";
@@ -419,7 +420,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       return;
     }
     const game = tableGame(appSession().store.state.game);
-    if (this.#returnTo((visit) => stillShows(visit, card.id as string, game))) {
+    if (this.#returnTo((visit) => stillShows(visit, card.id as string, game, viewOf))) {
       this.#turnTo(card.id as string, side);
       return;
     }
@@ -640,7 +641,8 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       spendableTucked,
       playListed,
       strike: !printedSide && instanceId !== null ? (this.#boardScene()?.strikeAt(instanceId) ?? null) : null,
-      yourPlay: this.#yourPlay,
+      // A card turned away under the sheet (a deck its owner no longer shares) names itself nowhere.
+      yourPlay: model.hidden ? null : this.#yourPlay,
       about: this.#about,
       linked: this.#linked,
       named: namedChipsOf(this.#subject, model, this.#namesArrived),
@@ -682,6 +684,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
         this.#siblings,
         () => this.#boardScene()?.handRowIds() ?? null,
         tableGame(appSession().store.state.game),
+        handVisibleHere,
       ),
       this.#subject.instanceId,
     );
