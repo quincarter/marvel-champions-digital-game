@@ -383,8 +383,8 @@ export const focusKey = (target: FocusTarget): string =>
                                 ? "theme"
                                 : target.kind === "discard"
                                   ? "discard"
-                                  : target.kind === "victoryDisplay"
-                                    ? "victoryDisplay"
+                                  : target.kind === "victoryDisplay" || target.kind === "encounterDeck"
+                                    ? target.kind
                                     : target.kind === "strip"
                                       ? `strip:${target.key}`
                                       : target.kind === "scenarioArea"
