@@ -1803,8 +1803,6 @@ function nestedLists(effect: EffectSpec): (readonly EffectSpec[])[] {
     case "repeatWhile":
     case "repeatTimes":
     case "forEachCard":
-    case "forEachCardPass":
-    case "then":
       return [effect.effects];
     case "enemyScheme":
       return effect.wouldPlaceThreat ? [effect.wouldPlaceThreat] : [];
@@ -1814,6 +1812,22 @@ function nestedLists(effect: EffectSpec): (readonly EffectSpec[])[] {
       return [];
   }
 }
+
+/**
+ * `allEffects` with the lists `nestedLists` does not open, post-"then" text and a pass over several cards. Read by the
+ * checks of moves of damage alone: the older checks reading them would refuse packs that load today.
+ */
+function effectsWithMoves(effects: readonly EffectSpec[]): EffectSpec[] {
+  return effects.flatMap((effect) => [
+    effect,
+    ...effectsWithMoves(
+      effect.kind === "then" || effect.kind === "forEachCardPass" ? effect.effects : nestedLists(effect).flat(),
+    ),
+  ]);
+}
+
+const movesDamage = (effect: EffectSpec): boolean =>
+  effect.kind === "moveDamage" || (effect.kind === "attack" && effect.moveDamageFrom !== undefined);
 
 const FRIENDLY_CHARACTERS: readonly string[] = ["identity", "hero", "alterEgo", "ally"];
 
@@ -1845,10 +1859,14 @@ const choosesSeveral = ({ count = 1, min, max }: SlotChoice): boolean => {
  * one other, so an end that names several (`each(...)`, a choice of more than one) would silently move to or from the
  * first. An "(attack)" ability's damage to an enemy is its attack's (RRG 1.8 "Attack (Player Ability Type)", p. 10), so
  * a move to one is `attack.moveDamageFrom`, which a cancelled attack leaves unmade: `moveDamage` would heal its source
- * all the same.
+ * all the same. A cost is paid in full or not at all (RRG 1.8 "Cost", p. 13), which the engine does not judge for a
+ * move, and no official card pays with one.
  */
 function checkDamageMoves(definition: AbilityDefinition, problems: string[]): void {
-  const effects = allEffects(definition.effects);
+  const effects = effectsWithMoves(definition.effects);
+  const lists = [definition, ...effects.flatMap((effect) => (effect.kind === "chooseOne" ? effect.options : []))];
+  if (lists.some((list) => effectsWithMoves(list.effects.slice(0, list.costEffects ?? 0)).some(movesDamage)))
+    problems.push("costEffects: a move of damage cannot be a cost; write it as part of the effect");
   /** The choices that fill a slot; null when something else fills it, or nothing this reads does. */
   const choicesOf = (slot: string): readonly SlotChoice[] | null => {
     const fills = effects.filter((effect) => "slot" in effect && effect.slot === slot);
@@ -1872,7 +1890,7 @@ function checkDamageMoves(definition: AbilityDefinition, problems: string[]): vo
     (ref.kind === "identityOf" && namesSeveralPlayers(ref.player)) ||
     (ref.kind === "slot" && (choicesOf(ref.slot)?.some(choosesSeveral) ?? false));
   for (const effect of effects) {
-    if (effect.kind !== "moveDamage" && (effect.kind !== "attack" || effect.moveDamageFrom === undefined)) continue;
+    if (effect.kind !== "moveDamage" && (effect.kind !== "attack" || !movesDamage(effect))) continue;
     const [from, to] = [effect.moveDamageFrom!, effect.target];
     if (several(from) || several(to))
       problems.push(

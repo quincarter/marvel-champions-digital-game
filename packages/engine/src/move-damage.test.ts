@@ -223,24 +223,34 @@ const GRIM = (() => {
   });
   return { use, card: stubSupport({ id: "grim", cost: 0, abilities: [use.ref] }) };
 })();
-/** "Move 2 damage from your identity to the villain → draw 1 card", and the same as one option of two. */
-const PAID_BY_MOVE = costed("paidbymove", { costEffects: 1 }, [move(HERO, VILLAIN, 2), draw]);
-const MOVE_OR_DRAW = card("moveordraw", [
-  {
-    kind: "chooseOne",
-    chooser: you,
-    options: [
-      { label: "Move", costEffects: 1, effects: [move(HERO, VILLAIN, 2), draw] },
-      { label: "Draw", effects: [draw] },
-    ],
-  },
-]);
 /** "Exhaust an ally → move 1 damage from that ally to the villain." */
 const exhaustAlly = {
   cost: { exhaustCards: { slot: "a", query: { categories: ["ally"], controller: "you" }, min: 1, max: 1 } },
 } as const;
 const EXHAUST_ALLY = costed("exhaustally", exhaustAlly, [move(slot("a"), VILLAIN, 1)]);
 const EXHAUST_AND_DRAW = costed("exhaustanddraw", exhaustAlly, [move(slot("a"), VILLAIN, 1), draw]);
+/** "Exhaust an ally → choose one: move 1 damage from that ally to the villain, or draw 1 card." */
+const EXHAUST_OR_DRAW = costed("exhaustordraw", exhaustAlly, [
+  {
+    kind: "chooseOne",
+    chooser: you,
+    options: [
+      { label: "Move", effects: [move(slot("a"), VILLAIN, 1)] },
+      { label: "Draw", effects: [draw] },
+    ],
+  },
+]);
+/** "Response: After your identity is healed, exhaust an ally → move 1 damage from that ally to your identity." */
+const healed = {
+  trigger: { kind: "response", forced: false, on: { on: "healDamage", playerIs: "controller" } },
+} as const;
+const EVENT_TARGET: TargetRef = { kind: "eventTarget" };
+const EXHAUST_AFTER = costed("exhaustafter", { ...exhaustAlly, ...healed }, [move(slot("a"), EVENT_TARGET, 1)]);
+/** The same, with "If your identity was healed, draw 1 card" after it. */
+const EXHAUST_AFTER_IF = costed("exhaustafterif", { ...exhaustAlly, ...healed }, [
+  move(slot("a"), EVENT_TARGET, 1),
+  { kind: "if", condition: { kind: "eventKindIs", event: "healDamage" }, then: [draw] },
+]);
 /** "Move 2 damage from your identity to the villain", twice, then what the second one reports. */
 const GIVE_TWICE = card("givetwice", [
   move(HERO, VILLAIN, 2),
@@ -318,11 +328,12 @@ const SUPPORTS = [
   COSTS_ONE,
   COSTS_NOTHING,
   GRIM,
-  PAID_BY_MOVE,
-  MOVE_OR_DRAW,
   DRAIN,
   EXHAUST_ALLY,
   EXHAUST_AND_DRAW,
+  EXHAUST_OR_DRAW,
+  EXHAUST_AFTER,
+  EXHAUST_AFTER_IF,
   GIVE_TWICE,
   GIVE_TWICE_ONLY,
   PLAY_FIRST,
@@ -631,21 +642,6 @@ describe("moveDamage with no valid source or destination is not made", () => {
     expect([playable(COSTS_ONE), playable(COSTS_NOTHING)]).toEqual([true, false]);
   });
 
-  it("a move written as the cost must be one that can be made in full (RRG 1.8 'Cost', p. 13)", () => {
-    for (const held of [0, 1]) {
-      const { state, ids } = table(held, PAID_BY_MOVE.card);
-      refused(state, ids[0]!, PAID_BY_MOVE.use);
-      const choice = table(held, MOVE_OR_DRAW.card);
-      const { events } = run(choice.state, choice.ids[0]!, MOVE_OR_DRAW.use);
-      expect(events).toContainEqual(expect.objectContaining({ type: "optionChosen", label: "Draw" }));
-    }
-    const { state, ids } = table(2, PAID_BY_MOVE.card);
-    const hand = mustPlayer(state, P1).hand.length;
-    const after = run(state, ids[0]!, PAID_BY_MOVE.use).state;
-    expect([damage(after, hero(after)), damage(after, villain(after))]).toEqual([0, 2]);
-    expect(mustPlayer(after, P1).hand).toHaveLength(hand + 1);
-  });
-
   it("a cost's pick takes only who can pay it, and of those only who the move can be made from", () => {
     const { state, ids } = table(2, EXHAUST_ALLY.card, BUDDY, PARTNER);
     const spent = change(state, ids[1]!, { damage: 1, exhausted: true });
@@ -655,9 +651,33 @@ describe("moveDamage with no valid source or destination is not made", () => {
       ({ ...using(ids[0]!, EXHAUST_ALLY.use), costChoices: { a: [ally] } }) as Command;
     expect(applyCommand(ready, picking(ids[2]!), deps).ok).toBe(false);
     expect(applyCommand(ready, picking(ids[1]!), deps).ok).toBe(true);
-    // With a part of its own, the ability can be paid for with an ally the damage cannot leave.
-    const other = table(2, EXHAUST_AND_DRAW.card, BUDDY, PARTNER);
-    expect(offered(change(other.state, other.ids[1]!, { damage: 1, exhausted: true }), other.ids[0]!)).toBe(true);
+    // With something else it can do, the ability can be paid for with an ally the damage cannot leave.
+    for (const shape of [EXHAUST_AND_DRAW, EXHAUST_OR_DRAW]) {
+      const other = table(2, shape.card, BUDDY, PARTNER);
+      const paying = { ...using(other.ids[0]!, shape.use), costChoices: { a: [other.ids[2]!] } } as Command;
+      expect(applyCommand(change(other.state, other.ids[1]!, { damage: 1 }), paying, deps).ok).toBe(true);
+      expect(offered(change(other.state, other.ids[1]!, { damage: 1, exhausted: true }), other.ids[0]!)).toBe(true);
+    }
+  });
+
+  it("a response's cost leaves out an ally the damage cannot leave, its other end being read from the event", () => {
+    const paying = (shape: typeof EXHAUST_AFTER) => {
+      const { state, ids } = table(2, GIVE.card, shape.card, BUDDY, PARTNER);
+      const allies = ids.slice(2);
+      let asked: readonly InstanceId[] = [];
+      const pick = (at: GameState) => {
+        const { prompt, options } = at.pendingChoice!;
+        const all = options.map((option) => option.optionId);
+        if (prompt.kind === "chooseCostCards") asked = allies.filter((id) => all.some((option) => option.includes(id)));
+        return prompt.kind === "chooseTriggers" ? all : defaultPick(at);
+      };
+      const hurt = change(state, allies[0]!, { damage: 1 });
+      const after = runCommandsPicking(hurt, deps, pick, using(ids[0]!, GIVE.use)).state;
+      return { asked: asked.length, exhausted: allies.map((id) => mustInstance(after, id).exhausted) };
+    };
+    // One ally can pay, so nobody is asked which.
+    expect(paying(EXHAUST_AFTER)).toEqual({ asked: 0, exhausted: [true, false] });
+    expect(paying(EXHAUST_AFTER_IF).asked).toBe(2);
   });
 
   it("a source picked as the cost is judged by who can be picked", () => {

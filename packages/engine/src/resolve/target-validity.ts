@@ -793,8 +793,6 @@ function damageMoveCanBeMade(
   before: readonly EffectSpec[] | null,
   context: EffectContext,
   chosen: { readonly from?: InstanceId; readonly to?: InstanceId } = {},
-  /** The least damage its source must hold. */
-  atLeast = 1,
 ): boolean {
   const still = (effect: EffectSpec, index: number): boolean =>
     STILL_EFFECTS.has(effect.kind) ||
@@ -803,10 +801,7 @@ function damageMoveCanBeMade(
   const attacks = move.kind === "attack";
   const sources = (
     chosen.from !== undefined ? [chosen.from] : moveEndCandidates(state, move.moveDamageFrom, before, context)
-  )?.filter(
-    (id) =>
-      canMoveDamageFrom(state, deps, id, context.selfInstanceId) && (getInstance(state, id)?.damage ?? 0) >= atLeast,
-  );
+  )?.filter((id) => canMoveDamageFrom(state, deps, id, context.selfInstanceId));
   const toward = attacks ? { ...context, choosingAttackTarget: true as const } : context;
   const targets = (
     chosen.to !== undefined ? [chosen.to] : moveEndCandidates(state, move.target, before, toward)
@@ -818,29 +813,10 @@ function damageMoveCanBeMade(
 }
 
 /**
- * Whether a cost written as the ability's leading effects makes a move of damage that can be told now not to be made in
- * full: RRG 1.8 "Cost" (p. 13), a cost is paid in full or not at all, so the ability (or option) cannot be used.
- */
-const costMoveCannotBePaid = (
-  state: GameState,
-  deps: EngineDeps,
-  paid: readonly EffectSpec[],
-  context: EffectContext,
-): boolean =>
-  paid.some((effect, index) => {
-    if (!isDamageMove(effect)) return false;
-    const { amount } = effect;
-    const asked =
-      amount === undefined || readsBindings(amount) || readsPayment(amount)
-        ? 1
-        : resolveValue(state, amount, context, deps);
-    return !damageMoveCanBeMade(state, deps, effect, paid.slice(0, index), context, {}, asked);
-  });
-
-/**
  * The effects after which a later move of damage can still be judged as the game stands now: they change no damage, no
  * healing, who is in play or who can take damage. Kept short on purpose: an effect missing here only means the move is
- * decided as it resolves.
+ * decided as it resolves. Left out on purpose, here and in `STILL_COSTS`: a card in play that answers one of these with
+ * damage ("Forced Response: After your hero exhausts, take 1 damage"). The move is judged without it.
  */
 const STILL_EFFECTS: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"]>([
   "chooseTarget",
@@ -903,9 +879,9 @@ function costPicksOf(
 
 /**
  * Of the cards that match a pick of `sourceId`'s ability cost, those to offer where the ability moves damage from or to
- * the card picked ("exhaust an ally → move 1 damage from that ally to the villain"): the ones the move can be made with,
- * as for a choice the effect makes (`slotTargetValid`). All of them when none that `canPay` is one: the ability is then
- * refused for it, or does something else too.
+ * the card picked ("exhaust an ally → move 1 damage from that ally to the villain"): the ones the ability has a target
+ * with (`effectsTargetFault`), so every one of them when it can also do something else. All of them too when none that
+ * `canPay` is one: the ability is then refused for it. The triggering event is not known here (`notKnownYet`).
  */
 export function pickedToMoveDamage(
   state: GameState,
@@ -931,7 +907,10 @@ export function pickedToMoveDamage(
   if (!flattenEffects(effects).some((effect) => isDamageMove(effect) && refersToSlot(effect, pick.slot)))
     return matching;
   const context = contextBeforePicks(state, deps, definition, sourceId, playerId, null);
-  const serving = matching.filter((id) => slotTargetValid(state, deps, effects, pick.slot, id, context));
+  const serving = matching.filter((id) => {
+    const picked = { ...context, bindings: { ...context.bindings, [pick.slot]: [id] } };
+    return effectsTargetFault(state, deps, effects, picked, playerId, definition.costEffects ?? 0) === null;
+  });
   return serving.some(canPay) ? serving : matching;
 }
 
@@ -946,7 +925,7 @@ function moveEndCandidates(
   before: readonly EffectSpec[],
   context: EffectContext,
 ): readonly InstanceId[] | null {
-  if (end.kind !== "slot") return readsBindings(end) ? null : inPlayFirst(state, end, context);
+  if (end.kind !== "slot") return notKnownYet(end, context) ? null : inPlayFirst(state, end, context);
   const choice = before.filter((effect) => "slot" in effect && effect.slot === end.slot).at(-1);
   if (choice === undefined) {
     const picks = context.costPicks?.[end.slot];
@@ -955,7 +934,20 @@ function moveEndCandidates(
   if (choice.kind !== "chooseTarget") return null;
   // "Another character" leaves out the first one, which the caller does too (`damageMoveCanBeMade`).
   const { excludeSlots: _narrows, ...query } = choice.query;
-  return readsBindings(query) ? null : selectTargets(state, query, context);
+  return notKnownYet(query, context) ? null : selectTargets(state, query, context);
+}
+
+/** Whether `value` reads what is not bound yet, or a triggering event this judgement was not given. */
+const notKnownYet = (value: unknown, context: EffectContext): boolean =>
+  readsBindings(value) || (!context.event && readsEvent(value));
+
+/** Whether `value` reads the triggering event ("the attacking enemy", "if that attack dealt damage"). */
+function readsEvent(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(readsEvent);
+  if (value === null || typeof value !== "object") return false;
+  const { kind } = value as { readonly kind?: unknown };
+  if (typeof kind === "string" && /^(event|defeatExcess|defeatingPlayer$|grantedTo$)/.test(kind)) return true;
+  return Object.values(value).some(readsEvent);
 }
 
 /** The character an end of a move of damage names in play: of several, the move takes the first (spec.ts). */
@@ -1273,7 +1265,7 @@ function branchesThatCouldRun(
   effect: Branching,
 ): { readonly known: boolean; readonly branches: readonly (readonly EffectSpec[])[] } {
   const otherwise = effect.otherwise ?? [];
-  if (readsBindings(effect.condition) || readsPayment(effect.condition))
+  if (notKnownYet(effect.condition, judging.context) || readsPayment(effect.condition))
     return { known: false, branches: [effect.then, otherwise] };
   const holds = evaluate(judging.state, effect.condition, judging.context);
   return { known: true, branches: [holds ? effect.then : otherwise] };
@@ -1417,7 +1409,7 @@ function noOptionAvailable(judging: Judging, effect: Extract<EffectSpec, { kind:
   let targetless = false;
   for (const option of effect.options) {
     const condition = option.condition;
-    if (condition && !readsBindings(condition) && !readsPayment(condition)) {
+    if (condition && !notKnownYet(condition, judging.context) && !readsPayment(condition)) {
       if (!evaluate(judging.state, condition, judging.context)) continue;
     }
     if (!optionLacksValidTarget(judging.state, judging.deps, option, judging.context)) return false;
@@ -1936,7 +1928,6 @@ function inlinedTargetFault(
     flat.some(isDamageMove) ||
     targetsCanBeInvalid(state, deps, playerId);
   const paid = effects.slice(0, costEffects);
-  if (costMoveCannotBePaid(state, deps, paid, context)) return "target";
   const still = paid.every(({ kind }) => STILL_EFFECTS.has(kind));
   const judging: Judging = { state, deps, context: still ? context : { ...context, costMayChangeMoves: true }, judge };
   // What follows the printed cost is the effect (RRG 1.8 "Cost", p. 13: "An ability's cost cannot be paid if that

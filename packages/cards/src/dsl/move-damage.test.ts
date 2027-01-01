@@ -3,7 +3,7 @@
 import type { EffectSpec } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import { exhaustCardsCost, heroAction } from "./abilities.js";
-import { andThen, attack, chooseTarget, dealDamage, draw, ifThen, moveDamage } from "./effects.js";
+import { andThen, attack, chooseOne, chooseTarget, dealDamage, draw, ifThen, moveDamage, option } from "./effects.js";
 import { validateDefinition } from "./validate.js";
 import {
   chosen,
@@ -45,6 +45,23 @@ describe("moveDamage", () => {
     expect(validateDefinition(heroAction(draw(1), andThen(moveDamage(self, self, { amount: 1 }))))).toEqual([
       "moveDamage: the damage is moved from a character to that same character",
     ]);
+  });
+
+  it("refuses a move written as the cost, an option's and an attack's included", () => {
+    const problem = "costEffects: a move of damage cannot be a cost; write it as part of the effect";
+    const moving = moveDamage(yourIdentity, theVillain, { amount: 2 });
+    expect(validateDefinition(heroAction({ costEffects: 1 }, moving, draw(1)))).toEqual([problem]);
+    expect(validateDefinition(heroAction({ costEffects: 1 }, draw(1), moving))).toEqual([]);
+    const attacking = attack(2, theVillain, { moveDamageFrom: yourIdentity });
+    expect(validateDefinition(heroAction({ label: "attack", costEffects: 1 }, attacking, draw(1)))).toEqual([problem]);
+    const choosing = (...effects: EffectSpec[]) =>
+      validateDefinition(heroAction(chooseOne(option("Move", effects, { costEffects: 1 }), option("Draw", [draw(1)]))));
+    expect(choosing(moving, draw(1))).toEqual([problem]);
+    expect(choosing(draw(1), moving)).toEqual([]);
+  });
+
+  it("leaves the older checks as they were: an installed pack's attack after a 'then' still loads", () => {
+    expect(validateDefinition(heroAction(draw(1), andThen(attack(2, theVillain))))).toEqual([]);
   });
 
   it("refuses a move to an enemy in an (attack) ability, whose attack moves it; one to a friendly character is fine", () => {
