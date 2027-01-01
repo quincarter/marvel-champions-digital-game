@@ -4902,7 +4902,12 @@ export class BoardScene extends Phaser.Scene {
         const held = focus?.kind === "card" && targets.includes(focus.instanceId) && seen(focus.instanceId);
         // A pad always starts on a target. A mouse counts as the keyboard's side, so with nothing focused there is no
         // ring until the first key.
-        if (!held && (mode === "pad" || focus !== null)) this.#focus = { kind: "card", instanceId: first };
+        if (!held && (mode === "pad" || focus !== null)) {
+          this.#focus = { kind: "card", instanceId: first };
+          // An enemy takes the second of two quick presses, as it always has; who attacks is a question of its own.
+          if (this.#controller.selection.kind !== "targeting")
+            this.#focusMoved = { target: this.#focus, at: Date.now() };
+        }
       }
     }
     const focused = !this.#tableAsk && this.#focus?.kind === "card" ? this.#focus.instanceId : null;
@@ -5212,7 +5217,7 @@ export class BoardScene extends Phaser.Scene {
         // A replay's discard pile opens to read, as its click does; the read-only controller holds every other stop back.
         else if (this.#replay && this.#focus?.kind === "discard" && !this.#logFocused) this.#openMyDiscard();
         else if (this.#focus && !this.#logFocused) {
-          if (!this.#news.swallows(this.#focus, this.time.now) && !this.#focusJustMoved())
+          if (!this.#news.swallows(this.#focus, this.time.now) && !(source !== "key" && this.#focusJustMoved()))
             this.#controller.activate(this.#focus);
         } else if (this.#focus === null && !this.#logFocused) this.#focusPrimary();
         // The log has no stop of its own: with its ring up, the press takes the "newer" chip when it is showing, else
@@ -7526,7 +7531,10 @@ export class BoardScene extends Phaser.Scene {
     return target;
   }
 
-  /** The A that raised a question or played a card, doubled, is not for what the ring has moved to since. */
+  /**
+   * The A that raised a question or played a card, doubled, is not for what the ring has moved to since. A pad's alone:
+   * a turn played by keys runs faster than this.
+   */
   #focusJustMoved(): boolean {
     const moved = this.#focusMoved;
     return moved !== null && sameTarget(this.#focus, moved.target) && Date.now() - moved.at < INLINE_ARM_MS;
