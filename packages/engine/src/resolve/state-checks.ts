@@ -346,9 +346,10 @@ function applyKeptStatuses(ctx: Ctx): void {
 
 /** Which opposed status each character is being kept with (`GameState.keptOpposedStatuses`), absent when none is. */
 function recordKept(ctx: Ctx, kept: Readonly<Record<InstanceId, StatusName>>): void {
-  const { keptOpposedStatuses: before, ...rest } = ctx.state;
+  const before = ctx.state.keptOpposedStatuses;
   const ids = Object.keys(kept) as InstanceId[];
   if (ids.length === Object.keys(before ?? {}).length && ids.every((id) => before?.[id] === kept[id])) return;
+  const { keptOpposedStatuses: _before, ...rest } = ctx.state;
   ctx.state = ids.length > 0 ? { ...rest, keptOpposedStatuses: kept } : rest;
 }
 

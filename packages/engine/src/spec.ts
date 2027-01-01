@@ -3658,6 +3658,12 @@ export type EffectSpec =
          */
         readonly tag?: string;
         readonly condition?: Predicate;
+        /**
+         * While `condition` is false the option is not listed among the unavailable ones either
+         * (`ChoicePrompt.unavailable`): one the card does not print by name, such as a status card type that only some
+         * games have for "discard a status card".
+         */
+        readonly unlisted?: true;
         readonly effects: readonly EffectSpec[];
         /**
          * How many of the leading `effects` are the option's printed cost ("Remove 1 power counter from Phoenix Force →

@@ -3745,7 +3745,7 @@ function executeChooseOne(
   const available = judged.filter(({ reason }) => reason === null);
   // The options on the card that are not offered and why, so the player is told (#412). Absent when none is barred.
   const barred = judged.flatMap(({ option, index, reason }) => {
-    if (reason === null) return [];
+    if (reason === null || (reason === "condition" && option.unlisted)) return [];
     const missing = reason === "noTarget" ? missingTargetOf(ctx, optionEffectsAfterCost(option), context) : null;
     return [{ index, label: option.label, reason, ...(missing ? { missing } : {}) }];
   });

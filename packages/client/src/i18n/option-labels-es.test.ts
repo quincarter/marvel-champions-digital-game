@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { CAMPAIGNS } from "@mc/cards";
+import { CAMPAIGNS, giveBuff, giveDebuff, self } from "@mc/cards";
 import { POOL_DEPS } from "../content/pool.js";
 import { hasSpanishOptionLabel, placeholdersOf } from "../view/option-label-text.js";
 import {
@@ -24,7 +24,8 @@ const ENGINE_SRC = join(PACKAGES, "engine/src");
 
 /**
  * Every `chooseOne` option label in the card scripts, from the compiled ability definitions, and in the campaigns'
- * instructions (their setup and between-scenario offers).
+ * instructions (their setup and between-scenario offers). "Give it a Buff / a Debuff" is for packs alone, so no script in
+ * the pool holds the options it makes.
  */
 function scriptLabels(): Set<string> {
   const labels = new Set<string>();
@@ -43,6 +44,7 @@ function scriptLabels(): Set<string> {
   };
   walk(Object.values(POOL_DEPS.abilities));
   walk(CAMPAIGNS);
+  walk([giveBuff(self), giveDebuff(self)]);
   return labels;
 }
 

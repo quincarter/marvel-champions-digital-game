@@ -514,7 +514,8 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
         executeEventFrame(ctx, rechosen);
         return;
       }
-      // A weakened or empowered card of the activating character no window applied: none opened. The frame is run again from the stack with the bonus on it.
+      // A weakened or empowered card of the activating character no window applied: none opened. The frame is run again
+      // from the stack with the bonus on it.
       if (applyActivationStatuses(ctx, frame.frameId)) return;
       if (declareFriendlyDefender(ctx, frame)) return;
       // A divided basic attack's first share: its division is settled from the ATK it deals now (issue #1012 §5).

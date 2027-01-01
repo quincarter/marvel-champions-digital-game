@@ -781,14 +781,18 @@ What this means in practice:
     `hasStatus`, `canTakeStatus`, `statusCount`, `cannotHaveStatus`, `youAre`, `giveStatusCost`, `on.statusPlaced`,
     `on.statusDiscarded` (whose `cause` is `"activated"` when spent and `"opposed"` when the opposite card was given).
   - **"+1 ATK for this attack for each different Debuff status on the target"** (Black Widow, preview) is
-    `heroInterrupt(on.attacks(YOUR_HERO, { basic: true }), setVar("debuffs", statusTraitCount("debuff", eventTarget)),
-    modifyStat("atk", varOf("debuffs"), yourIdentity, "endOfAttack"))`. The count goes through `setVar` because a lasting
-    bonus is read after the ability has resolved, when it has no `eventTarget` and would count 0. Two Stunned cards
-    count once; `statusTraitCount("debuff", eventTarget, { cards: true })` counts every card.
+    `heroInterrupt(on.attacks(YOUR_HERO, { basic: true }), bindTargets("foe", eventTarget),
+    modifyStat("atk", statusTraitCount("debuff", chosen("foe")), yourIdentity, "endOfAttack"))`. A lasting bonus is
+    worked out again whenever it is read (RRG 1.8 "Lasting Effects", p. 26), so a Debuff the target gains or loses during
+    the attack still counts. By then there is no event left: `bindTargets` keeps the target for it, and `mc-pack`
+    refuses `eventTarget`, `eventAmount()` and the like inside a `modifyStat` or `modifyBasicPower` amount. Two Stunned
+    cards count once; `statusTraitCount("debuff", chosen("foe"), { cards: true })` counts every card.
   - **Other trait builders:** `discardBuff(target)` and `discardDebuff(target)` discard one, picked by the ability's
     controller when there are several kinds (`{ each: true }` discards them all, `bind` counts them); `giveBuff(target)` and
     `giveDebuff(target)` offer the cards the character has room for; `query("enemy", withStatusTrait("debuff"))` is "an
     enemy with a Debuff".
+  - **Official cards that say "a status card"** (White Queen, Vapors of Valtorr, The Night Nurse…) work on a Weakened or
+    Empowered card too. One that gives a status card of your choice offers only the three printed ones.
   - **A pack's own status**, kept as counters, can have a trait: Sentinel's Exposed is
     `constant(statusCounter("exposed", "debuff"))`, put on both faces of the identity that brings it so it holds in either
     form. Each counter is then one Exposed card to everything above. `giveDebuff` does not offer it: write a `chooseOne`

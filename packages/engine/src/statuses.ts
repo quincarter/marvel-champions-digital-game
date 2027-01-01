@@ -16,7 +16,18 @@
  *
  * Engine readings, each changeable here or where it says:
  * - What "activates" covers: `ACTIVATING_POWERS` for a hero, alter-ego or ally; an enemy's attack and scheme, made by the
- *   villain phase or by a card (RRG 1.8 "Activation", p. 6). When it applies and is discarded: `resolve/activation-statuses.ts`.
+ *   villain phase or by a card (RRG 1.8 "Activation", p. 6). The same attack resolved against another character
+ *   (`additionalResolution`) is not another one, and an attack on another enemy (`enemyAttacksEnemy`) is none
+ *   (docs/phase7-wave3.md §3.23).
+ * - When it applies. The text is a plain "when", not a "would": in the activation's interrupt window, after its "would"
+ *   interrupts ("'Would'", p. 48) and ahead of every triggered ability ("Status Cards", p. 41). So an activation that a
+ *   stunned or confused card, "cannot activate", a printed "—" or a "would" interrupt replaces never began, and the card
+ *   stays ("Confuse, Confused", p. 13; "Stun, Stunned", p. 41); one cancelled later did begin, and the card is spent
+ *   ("Ability", p. 5, step 2a). By analogy with stunned and confused.
+ * - What it changes: that activation and no other, one nested in it included. It is a modifier, summed with the others
+ *   and the total stopped at 0 ("Modifiers", p. 29); a "—" is never changed ("Dash (Value)", p. 15).
+ * - A divided basic power is one activation (RRG 1.8 FAQ "Wasp (#1C)", p. 61), so it spends one card.
+ * - How it is carried out: `resolve/activation-statuses.ts`.
  * - Steady and stalwart name only stunned and confused (RRG 1.8 pp. 40, 41), so `steadyStalwart` is false for the
  *   others: one weakened and one empowered card per character ("Status Cards", p. 41), active with one.
  * - A weakened and an empowered card meet as their text says: the one held is discarded and the other is not placed

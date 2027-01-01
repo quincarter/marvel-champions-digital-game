@@ -6,12 +6,19 @@
  */
 import { type Ctx, setFrame } from "../ctx.js";
 import { type EffectContext, resolveRef, traitStatusesOn, type TraitStatus } from "../select.js";
-import type { EffectSpec, TargetRef } from "../spec.js";
+import type { EffectSpec, StatusName, TargetRef } from "../spec.js";
 import { addFrameVars, type Frame } from "./frames.js";
 
+const STATUS_LABELS: Readonly<Record<StatusName, string>> = {
+  confused: "Confused",
+  stunned: "Stunned",
+  tough: "Tough",
+  weakened: "Weakened",
+  empowered: "Empowered",
+};
+
 /** What a choice among statuses calls this one. */
-const labelOf = (held: TraitStatus): string =>
-  held.kind === "counter" ? held.name : held.status.charAt(0).toUpperCase() + held.status.slice(1);
+const labelOf = (held: TraitStatus): string => (held.kind === "counter" ? held.name : STATUS_LABELS[held.status]);
 
 export function executeRemoveStatusWithTrait(
   ctx: Ctx,

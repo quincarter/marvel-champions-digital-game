@@ -22,6 +22,7 @@ import {
   modifyStat,
   on,
   option,
+  discardPreviewStatusOptions,
   playTuckedCard,
   query,
   removeStatus,
@@ -108,6 +109,7 @@ export const WONDER_MAN_BASIC: AbilityRegistry = defineAbilities({
           removeStatus(THAT_IDENTITY, status, { count: 1 }),
         ),
       ),
+      ...discardPreviewStatusOptions(THAT_IDENTITY, (status) => `Discard the ${status} status card from that identity`),
     ),
   ),
 

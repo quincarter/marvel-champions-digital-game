@@ -1,5 +1,5 @@
 import type { AbilityId, CardId } from "@mc/content";
-import type { AbilitySource } from "./abilities.js";
+import type { AbilityRegistry, AbilitySource } from "./abilities.js";
 import type { CostChoices } from "./commands.js";
 import type { EncounterDeckId, FrameId, InstanceId, PlayerId } from "./ids.js";
 import type { LastingEffect } from "./lasting.js";
@@ -395,7 +395,9 @@ export type StackFrame =
       /**
        * On an activation's own event: a weakened or empowered card was given to its character once the "would" tier had
        * passed, so the cards it holds now wait for its next activation (`GIVEN_UNDER_WAY_WAITS`, `statuses.ts`; recorded
-       * by `giveStatus`). Any card it held before that was spent by then. Absent in a game with neither status.
+       * by `giveStatus`). Any card it held before that was spent by then. A divided basic attack's shares are one
+       * activation, so its first share records that its turn has come whether or not a card was held
+       * (`applyActivationStatuses`), and hands it on if it is cancelled (`passFirstShareOn`).
        */
       readonly activationStatusWaits?: true;
       /**
@@ -1742,6 +1744,43 @@ export function basicPowerUseFrameId(
     (f) => f.kind === "event" && f.event.kind === "basicRecovery" && f.event.characterInstanceId === characterId,
   );
   return recovery?.frameId ?? null;
+}
+
+/** The events that are a use of a basic power or another activation: each has stats of its own "for this use". */
+const USE_EVENTS: ReadonlySet<string> = new Set([
+  "attack",
+  "thwart",
+  "basicRecovery",
+  "enemyAttack",
+  "enemyScheme",
+  "enemyAttacksEnemy",
+]);
+/** The effects that make an attack or thwart, reading its amount before its event is on the stack. */
+const USE_EFFECTS: ReadonlySet<string> = new Set(["attack", "thwart"]);
+
+/**
+ * Whether the use of a basic power the event frame `useFrameId` is (`basicPowerUseFrameId`) is the innermost attack,
+ * thwart, defense or recovery resolving: what "+N to that power for this use" counts for. False while another one
+ * resolves inside it: another basic power, an enemy's attack, or an "(attack)" or "(thwart)" ability, which "is
+ * considered to be an attack made by that player's identity" (RRG 1.8 "Labeled Ability", p. 26) of its own, whether its
+ * event is yet to be made, resolving or waiting for the ability. The shares of a divided basic attack are one use.
+ */
+export function useIsInnermost(stack: readonly StackFrame[], useFrameId: FrameId, abilities: AbilityRegistry): boolean {
+  for (const frame of stack) {
+    if (frame.frameId === useFrameId) return true;
+    if (frame.kind === "effects") {
+      const label = frame.abilityId === undefined ? undefined : abilities[frame.abilityId]?.label;
+      if (label?.includes("attack") || label?.includes("thwart")) return false;
+      // The effect being carried out: the cursor has moved past it by then.
+      if (USE_EFFECTS.has(frame.effects[frame.cursor - 1]?.kind ?? "")) return false;
+    }
+    if (frame.kind !== "event" || !USE_EVENTS.has(frame.event.kind) || awaitingAbility(frame)) continue;
+    if (frame.dividedAttackLeader === undefined) return false;
+    return stack.some(
+      (f) => f.kind === "event" && f.frameId === useFrameId && f.dividedAttackLeader === frame.dividedAttackLeader,
+    );
+  }
+  return true;
 }
 
 /**

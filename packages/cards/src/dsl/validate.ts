@@ -176,6 +176,41 @@ export function playedEventCostProblems(definition: AbilityDefinition): readonly
 }
 
 /**
+ * A lasting stat amount (`modifyStat`, `modifyBasicPower`) that names the event: it is worked out again whenever the
+ * stat is read (RRG 1.8 "Lasting Effects", p. 26), with no event left (engine `lastingContext`), so `eventTarget`,
+ * `eventAmount()` and the like find nothing and it counts 0.
+ *
+ * Apart from `validateDefinition`, which also checks a pack as an app loads it: a published pack never changes, and one
+ * written before this check must still load. Called where an ability is written or a pack is built or checked.
+ */
+export function lastingAmountProblems(definition: AbilityDefinition): readonly string[] {
+  const problems: string[] = [];
+  const event = (value: unknown): string | undefined => {
+    if (value === null || typeof value !== "object") return undefined;
+    const { kind } = value as { readonly kind?: unknown };
+    if (typeof kind === "string" && /^event[A-Z]/.test(kind)) return kind;
+    return Object.values(value)
+      .map(event)
+      .find((found) => found !== undefined);
+  };
+  const walk = (value: unknown): void => {
+    if (value === null || typeof value !== "object") return;
+    const { kind, amount } = value as { readonly kind?: unknown; readonly amount?: unknown };
+    if (kind === "modifyStatUntil" || kind === "modifyBasicPower") {
+      const named = event(amount);
+      if (named !== undefined)
+        problems.push(
+          `${kind} amount: "${named}" finds nothing, since a lasting amount is read again later, with no event; bind ` +
+            'the card first, bindTargets("foe", eventTarget), and read chosen("foe") (a number of the event: setVar, varOf)',
+        );
+    }
+    Object.values(value).forEach(walk);
+  };
+  walk(definition);
+  return problems;
+}
+
+/**
  * `RuleSpec costsPayableByAnyPlayer` (docs/phase7-wave10-hero-packs.md H3.19): the rule names the cards whose
  * abilities' costs any player may help pay. A query with no clause matches every card in play, which would open every cost on
  * the table to every player; no card prints that, so the slip (`costsPayableByAnyPlayer({})`) is rejected.
@@ -2467,7 +2502,8 @@ export function defineAbilities<const T extends Readonly<Record<string, AbilityD
   const problems: string[] = [];
   for (const [id, definition] of Object.entries(definitions)) {
     if (!ABILITY_ID.test(id)) problems.push(`${id}: not a <cardCode>.<slug> ability id`);
-    for (const problem of validateDefinition(definition)) problems.push(`${id}: ${problem}`);
+    for (const problem of [...validateDefinition(definition), ...lastingAmountProblems(definition)])
+      problems.push(`${id}: ${problem}`);
   }
   if (problems.length > 0) throw new Error(`invalid ability definitions:\n  ${problems.join("\n  ")}`);
   return definitions;

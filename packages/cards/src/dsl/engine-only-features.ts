@@ -95,7 +95,7 @@ import {
   useActionAbility,
   zone,
 } from "./effects.js";
-import { validateDefinition } from "./validate.js";
+import { lastingAmountProblems, validateDefinition } from "./validate.js";
 // Costs with a chosen or variable size (#1172).
 import {
   alterEgoInterrupt,
@@ -191,7 +191,7 @@ import { alterEgoResponse } from "./abilities.js";
 import { eventPaidAmount } from "./values.js";
 // #1827.
 import { statusCounter } from "./abilities.js";
-import { discardDebuff, empower, giveDebuff, removeStatusWithTrait, setVar, weaken } from "./effects.js";
+import { bindTargets, discardDebuff, empower, giveDebuff, removeStatusWithTrait, weaken } from "./effects.js";
 import { statusTraitCount, withStatusTrait } from "./values.js";
 
 /**
@@ -915,8 +915,8 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   ),
   "engine-only.status-trait-count": heroInterrupt(
     on.attacks(YOUR_IDENTITY, { basic: true }),
-    setVar("debuffs", statusTraitCount("debuff", eventTarget)),
-    modifyStat("atk", varOf("debuffs"), yourIdentity, "endOfAttack"),
+    bindTargets("foe", eventTarget),
+    modifyStat("atk", statusTraitCount("debuff", chosen("foe")), yourIdentity, "endOfAttack"),
     dealDamage(statusTraitCount("debuff", eventTarget, { cards: true }), eventTarget),
   ),
   "engine-only.remove-status-with-trait": action(
@@ -928,5 +928,5 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
 /** Every example is a valid definition (checked by the DSL's own validator, as `defineAbilities` would). */
 export const engineOnlyDslProblems = (): readonly string[] =>
   Object.entries(ENGINE_ONLY_DSL_EXAMPLES).flatMap(([id, definition]) =>
-    validateDefinition(definition).map((problem) => `${id}: ${problem}`),
+    [...validateDefinition(definition), ...lastingAmountProblems(definition)].map((problem) => `${id}: ${problem}`),
   );

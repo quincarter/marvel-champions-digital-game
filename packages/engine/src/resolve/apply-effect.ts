@@ -1722,6 +1722,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         {
           kind: "statModifier",
           stat,
+          thisUseOnly: true,
           amount: effect.amount,
           targets: [user],
           affects: null,

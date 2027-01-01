@@ -28,7 +28,7 @@ import type {
   TargetQuery,
   TargetRef,
 } from "@mc/engine";
-import { statusesWithTrait } from "@mc/engine";
+import { STATUS_NAMES, STATUS_RULES, statusesWithTrait } from "@mc/engine";
 import {
   abilityId,
   type EvidenceCombination,
@@ -618,6 +618,7 @@ export interface ChoiceOption {
   /** The option's name as other cards refer to it (engine `EffectSpec chooseOne` option `tag`); never shown. */
   readonly tag?: string;
   readonly condition?: Predicate;
+  readonly unlisted?: true;
   readonly effects: readonly EffectSpec[];
 }
 /**
@@ -627,6 +628,8 @@ export interface ChoiceOption {
 export interface OptionSettings {
   readonly when?: Predicate;
   readonly tag?: string;
+  /** While `when` is false, not shown among the unavailable options either (engine `chooseOne` option `unlisted`). */
+  readonly unlisted?: true;
   /** How many of the option's leading effects are its printed cost ("Remove 1 power counter → ready Phoenix": 1). */
   readonly costEffects?: number;
   /** The card the option is about, shown beside it (engine `chooseOne` option `shows`); display only. */
@@ -655,6 +658,7 @@ export const option = (label: string, ...rest: readonly (EffectArg | OptionSetti
     label,
     ...(settings?.tag !== undefined ? { tag: settings.tag } : {}),
     ...(settings?.when ? { condition: settings.when } : {}),
+    ...(settings?.unlisted ? { unlisted: true as const } : {}),
     ...(settings?.costEffects !== undefined ? { costEffects: settings.costEffects } : {}),
     ...(settings?.shows ? { shows: settings.shows } : {}),
     // Not a "spend X" (`spendXResources`): its X is the player's to set, 0 included, as it resolves.
@@ -663,6 +667,29 @@ export const option = (label: string, ...rest: readonly (EffectArg | OptionSetti
     ),
   };
 };
+/**
+ * The options an official "a status card" card adds for the preview status cards (weakened and empowered,
+ * `STATUS_RULES.preview`), after the options for the three it was written for: one for each, offered while `when` holds
+ * and otherwise left out without a word (`unlisted`), so a game with neither shows and saves what it always did.
+ */
+export const previewStatusOptions = (
+  label: (status: StatusName) => string,
+  when: (status: StatusName) => Predicate,
+  effects: (status: StatusName) => readonly EffectSpec[],
+): readonly ChoiceOption[] =>
+  STATUS_NAMES.filter((status) => STATUS_RULES[status].preview).map((status) =>
+    option(label(status), { when: when(status), unlisted: true }, ...effects(status)),
+  );
+/** `previewStatusOptions` for "discard a status card from X": one "Discard the … status" for each that X holds. */
+export const discardPreviewStatusOptions = (
+  of: TargetRef,
+  label: (status: StatusName) => string = (status) => `Discard the ${status} status`,
+): readonly ChoiceOption[] =>
+  previewStatusOptions(
+    label,
+    (status) => ({ kind: "hasStatus", of, status }),
+    (status) => [removeStatus(of, status, { count: 1 })],
+  );
 /** "Choose one: …" / "Choose to either … or …" (made by you). */
 export const chooseOne = (...options: readonly ChoiceOption[]): EffectSpec => chooseOneBy(you, ...options);
 export const chooseOneBy = (chooser: PlayerRef, ...options: readonly ChoiceOption[]): EffectSpec => ({

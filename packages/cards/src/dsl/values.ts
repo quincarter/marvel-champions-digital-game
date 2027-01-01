@@ -844,9 +844,10 @@ export const statusCount = (status: StatusName, of: TargetRef = yourIdentity): V
 });
 /**
  * PREVIEW (Buff and Debuff, #1827). "For each different Debuff status on the target" (Black Widow, Core 2 preview):
- * `setVar("debuffs", statusTraitCount("debuff", eventTarget))` then `modifyStat("atk", varOf("debuffs"), …)` (a lasting
- * bonus is read after the ability, when there is no `eventTarget` left to count), two stunned cards counting once. `cards: true`: "for each Debuff", every
- * status card. A pack's own status counts by its `statusCounter`.
+ * `bindTargets("foe", eventTarget)` then `modifyStat("atk", statusTraitCount("debuff", chosen("foe")), …)`, two stunned
+ * cards counting once. The bonus is counted again whenever it is read (RRG 1.8 "Lasting Effects", p. 26), with no
+ * event left to name its target, so the target is bound first (`lastingAmountProblems`). `cards: true`: "for each
+ * Debuff", every status card. A pack's own status counts by its `statusCounter`.
  */
 export const statusTraitCount = (
   trait: StatusTrait,

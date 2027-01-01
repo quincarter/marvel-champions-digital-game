@@ -24,7 +24,7 @@ import type { GameEvent } from "./events.js";
 import type { InstanceId } from "./ids.js";
 import { canTakeStatus, statusActive } from "./keywords.js";
 import { mustInstance, mustPlayer } from "./query.js";
-import type { EffectSpec, StatName, StatusName, TargetRef } from "./spec.js";
+import type { EffectSpec, StatName, StatusName, TargetRef, ValueSpec } from "./spec.js";
 import { type GameState, NO_STATUSES, type StatusCounts } from "./state.js";
 import { ACTIVATING_POWERS, STATUS_NAMES, statusesHeld } from "./statuses.js";
 import { depsOf, stubAbility, type StubAbility } from "./testing/abilities.js";
@@ -78,6 +78,15 @@ const action = (id: string, ...effects: readonly EffectSpec[]) =>
 const yourAttack: EventPattern = { on: "attack", playerIs: "controller" };
 const itsAttack: EventPattern = { on: "enemyAttack" };
 const cancel: EffectSpec = { kind: "cancelTriggeringEvent" };
+const YOUR_ATK: ValueSpec = { kind: "stat", of: YOU, stat: "atk" };
+const READY_YOU: EffectSpec = { kind: "ready", target: YOU };
+const ATTACK_AGAIN: EffectSpec = { kind: "basicPowerBy", player: { kind: "controller" }, powers: ["attack"] };
+const EMPOWER_ALLIES: EffectSpec = give({ kind: "each", query: { categories: ["ally"] } }, "empowered");
+const once = (
+  kind: "interrupt" | "response",
+  on: EventPattern,
+  ...effects: readonly EffectSpec[]
+): AbilityDefinition => ({ trigger: { kind, forced: true, on }, limit: { count: 1, period: "round" }, effects });
 
 const SUPPORTS = {
   cancelYours: support("cancel-yours", forced(yourAttack, cancel)),
@@ -161,6 +170,62 @@ const SUPPORTS = {
     "keeps-strong",
     rule({ kind: "keepsGivingStatus", status: "empowered", target: { categories: ["identity"] } }),
   ),
+  // Once each: "… , ready your identity and make another basic attack with it", and so on.
+  againAfter: support("again-after", once("response", yourAttack, READY_YOU, ATTACK_AGAIN)),
+  againBefore: support("again-before", once("interrupt", yourAttack, READY_YOU, ATTACK_AGAIN)),
+  provokeAfter: support(
+    "provoke-after",
+    once("response", itsAttack, READY_YOU, { kind: "enemyAttack", enemies: { kind: "villain" } }),
+  ),
+  punchBack: support("punch-back", {
+    ...once("response", yourAttack, { kind: "attack", target: FOE, amount: YOUR_ATK }),
+    label: ["attack"],
+  }),
+  burn: support("burn", {
+    ...once("response", yourAttack, { kind: "dealDamage", target: FOE, amount: YOUR_ATK }),
+    label: ["attack"],
+  }),
+  attackBack: support("attack-back", once("response", yourAttack, { kind: "attack", target: FOE, amount: YOUR_ATK })),
+  /** As the attack on the minion is made: the villain takes damage equal to the attacker's ATK. */
+  echoOnMinion: support(
+    "echo-on-minion",
+    forced(
+      { on: "attack", targetIs: { categories: ["minion"] } },
+      { kind: "dealDamage", target: FOE, amount: { kind: "stat", of: { kind: "eventSource" }, stat: "atk" } },
+    ),
+  ),
+  /** Unlabeled: no attack of its own, so the attack it answers is still "this use". */
+  sting: support("sting", once("response", yourAttack, { kind: "dealDamage", target: FOE, amount: YOUR_ATK })),
+  plusOne: support("plus-one", {
+    ...once("interrupt", { on: "basicPowerUsing", playerIs: "controller" }, { kind: "modifyBasicPower", amount: n(1) }),
+  }),
+  // "When a friendly character attacks the villain", with a minion the other share's target.
+  cancelOnVillain: support(
+    "cancel-on-villain",
+    forced({ on: "attack", targetIs: { categories: ["villain"] } }, EMPOWER_ALLIES, cancel),
+  ),
+  cancelOnVillainOnly: support(
+    "cancel-on-villain-only",
+    forced({ on: "attack", targetIs: { categories: ["villain"] } }, cancel),
+  ),
+  empowerWouldOnMinion: support("empower-would-on-minion", {
+    trigger: {
+      kind: "interrupt",
+      forced: true,
+      would: true,
+      on: { on: "attack", targetIs: { categories: ["minion"] } },
+    },
+    effects: [EMPOWER_ALLIES],
+  }),
+  replaceOnVillain: support("replace-on-villain", {
+    trigger: {
+      kind: "interrupt",
+      forced: true,
+      would: true,
+      on: { on: "attack", targetIs: { categories: ["villain"] } },
+    },
+    effects: [{ kind: "replaceTriggeringEvent", with: [] }],
+  }),
   costly: support("costly", {
     trigger: { kind: "action" },
     cost: { giveStatus: { status: "weakened", to: YOU } },
@@ -544,7 +609,88 @@ describe("the change is a modifier to the activation", () => {
   });
 });
 
+describe("the change is for its own activation, never one nested in it", () => {
+  it.each(["againAfter", "againBefore"] as const)("another basic attack made during it (%s)", (name) => {
+    const t = table([name]);
+    expect(damage(run(t.state, [attack(t)]).state, t.villain)).toBe(4);
+    expect(damage(run(holding(t.state, t.hero, { empowered: 1 }), [attack(t)]).state, t.villain)).toBe(5);
+    expect(damage(run(holding(t.state, t.hero, { weakened: 1 }), [attack(t)]).state, t.villain)).toBe(3);
+  });
+
+  it("another defense, of an attack made in response to the first", () => {
+    const t = table(["provokeAfter"]);
+    const taken = (statuses: Partial<StatusCounts>) =>
+      damage(run(holding(t.state, t.hero, statuses), [endTurn], t.hero).state, t.hero);
+    // ATK 2 against DEF 2 twice; weakened, DEF 1 then 2.
+    expect(taken({})).toBe(0);
+    expect(taken({ weakened: 1 })).toBe(1);
+  });
+
+  it.each(["punchBack", "attackBack", "burn"] as const)(
+    "an attack by an ability dealing damage equal to ATK (%s)",
+    (name) => {
+      const t = table([name]);
+      expect(damage(run(holding(t.state, t.hero, { empowered: 1 }), [attack(t)]).state, t.villain)).toBe(5);
+    },
+  );
+
+  it("an unlabeled response to the attack still reads it", () => {
+    const t = table(["sting"]);
+    expect(damage(run(holding(t.state, t.hero, { empowered: 1 }), [attack(t)]).state, t.villain)).toBe(6);
+  });
+
+  it("nor does '+1 to that power for this use' (modifyBasicPower) reach a nested attack", () => {
+    for (const name of ["againAfter", "againBefore"] as const) {
+      const t = table(["plusOne", name]);
+      expect(damage(run(t.state, [attack(t)]).state, t.villain), name).toBe(5);
+    }
+  });
+});
+
 describe("a divided basic power is one activation", () => {
+  const split = (t: Table, minion: InstanceId): Command => ({
+    type: "basicAttack",
+    playerId: P1,
+    attackerInstanceId: t.ally,
+    targetInstanceId: t.villain,
+    divide: [
+      { targetInstanceId: t.villain, amount: 1 },
+      { targetInstanceId: minion, amount: 1 },
+    ],
+  });
+  const dealt = (supports: readonly SupportName[], statuses: Partial<StatusCounts>) => {
+    const t = table(supports);
+    const thug = minionEngagedWith(t.state, THUG.id);
+    const after = run(holding(thug.state, t.ally, statuses), [split(t, thug.id)]).state;
+    return { damage: [damage(after, t.villain), damage(after, thug.id)], held: held(after, t.ally) };
+  };
+
+  it("an attack's change counts through its later shares", () => {
+    // ATK 3 divided, and 3 more as the second share is made.
+    const { damage: taken } = dealt(["echoOnMinion"], { empowered: 1 });
+    expect(taken[0]! + taken[1]!).toBe(6);
+  });
+
+  it("an attack whose first share is cancelled spends no card given since", () => {
+    expect(dealt(["cancelOnVillain"], {})).toEqual({ damage: [0, 1], held: { weakened: 0, empowered: 1 } });
+    // Given before the second share's own "would" interrupts are done: still the same activation.
+    expect(dealt(["cancelOnVillainOnly", "empowerWouldOnMinion"], {})).toEqual({
+      damage: [0, 1],
+      held: { weakened: 0, empowered: 1 },
+    });
+  });
+
+  it("nor a second card, once it spent one on the cancelled share", () => {
+    expect(dealt(["cancelOnVillain"], { empowered: 1 })).toEqual({
+      damage: [0, 1],
+      held: { weakened: 0, empowered: 1 },
+    });
+  });
+
+  it("but begins with the second share when a 'would' interrupt replaced the first", () => {
+    expect(dealt(["replaceOnVillain"], { empowered: 1 }).held).toEqual(NONE);
+  });
+
   it("the change is on the thwart's share that resolves first", () => {
     const t = table();
     const side = encounterCardInVillainArea(t.state, SIDE.id, 6);

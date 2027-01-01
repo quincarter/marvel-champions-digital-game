@@ -21,6 +21,7 @@ import {
   ruleKindMayApply,
 } from "./select.js";
 import type { SchemeValueName, StatName, ValueSpec } from "./spec.js";
+import { useIsInnermost } from "./stack.js";
 import type { GameState } from "./state.js";
 import { stateMemo } from "./state-memo.js";
 
@@ -193,6 +194,13 @@ function readModifiersFor(
   for (const effect of state.lastingEffects) {
     if (effect.kind !== "statModifier" || !wanted(effect.stat)) continue;
     if (!lastingReaches(state, effect, targetId, deps)) continue;
+    // "For this use": not for another activation nested in it.
+    if (
+      effect.thisUseOnly &&
+      effect.duration.kind === "endOfEvent" &&
+      !useIsInnermost(state.stack, effect.duration.frameId, deps.abilities)
+    )
+      continue;
     // The card being read is bound (`AFFECTED_SLOT`): "they get +2 ATK" read per character (docs/phase7-wave6.md §3.43).
     const context = lastingContext(effect.scope, deps);
     const reading = { ...context, bindings: { ...context.bindings, [AFFECTED_SLOT]: [targetId] } };

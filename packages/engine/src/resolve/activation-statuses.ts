@@ -1,32 +1,15 @@
 /**
- * Weakened and empowered as their character activates (`statuses.ts`; PREVIEW TEXT, to check against the printed cards):
- * "When this character activates, it gets −1 [+1] to that activation, then discard this card."
+ * Weakened and empowered as their character activates: "When this character activates, it gets −1 [+1] to that
+ * activation, then discard this card." The preview text and every reading of it, with its source, are in `statuses.ts`;
+ * this is how they are carried out.
  *
- * When. The text is a plain "when", not a "would", so the card resolves in the activation's own interrupt window, ahead
- * of every triggered ability in it ("Status card abilities have timing priority over all conflicting triggered
- * abilities", RRG 1.8 "Status Cards", p. 41), once the "would" interrupts are done ("'Would'", p. 48):
- * - an activation a stunned or confused card, a "cannot activate" rule, a printed "—" or a "would" interrupt replaces
- *   never began, so the card stays: a character whose confused or stunned card was discarded instead "is not considered
- *   to have" thwarted or attacked ("Confuse, Confused", p. 13; "Stun, Stunned", p. 41);
- * - one cancelled later in that window did begin, so the card is spent: status cards are the first of the interrupts
- *   that follow the "would" ones ("Ability", p. 5, step 2a), and only a "would" interrupt that changes what is about to
- *   happen keeps the other interrupts to it from being triggered ("'Would'", p. 48);
- * - a card given once that has passed waits for the next activation (`GIVEN_UNDER_WAY_WAITS`, `statuses.ts`).
- * Engine readings by analogy with stunned and confused; no official source covers the preview cards.
- *
- * What it changes. An enemy's ATK or SCH for that attack or scheme (`atkBonus` / `schBonus` on its event frame, as "+1
- * ATK for this attack" does); the stat powering a hero's, alter-ego's or ally's basic power, for that use (`statModifier`
- * until the use ends, as `EffectSpec modifyBasicPower` does). Either way it is a modifier: counted with every other one
- * and the total stopped at 0 (RRG 1.8 "Modifiers", p. 29), and a "—" is never changed ("Dash (Value)", p. 15). The card
- * names the activation, not a stat, so the modifier is on the stat powering the use: the one a card's "uses their THW
- * instead of their ATK" moves it to (`retargetActivationStatuses`) or that stands in for it (`RuleSpec statInPlaceOf`).
- *
- * A divided basic power is one activation, changed on the share that resolves first: a divided attack's division is then
- * settled from the changed ATK (`divided-basic-attack.ts`), a divided thwart's first share takes the change itself. A
- * card given while the later shares resolve waits for the next activation.
- *
- * The same attack resolved against another character (`additionalResolution`) is not another activation, and an attack
- * on another enemy (`enemyAttacksEnemy`) is none (docs/phase7-wave3.md §3.23): neither spends a card.
+ * - **When:** as the activation's own interrupt window passes its "would" tier (`resolve/window.ts`), or at its apply
+ *   step when it opened none (`resolve/event.ts`); a basic defense, as it is declared.
+ * - **An enemy's** ±1 is on its event frame (`atkBonus` / `schBonus`), as "+1 ATK for this attack" is.
+ * - **A hero's, alter-ego's or ally's** is a `statModifier` for that use alone (`thisUseOnly`), on the stat powering it:
+ *   the one a card moves the use to (`retargetActivationStatuses`) or that stands in for it (`RuleSpec statInPlaceOf`).
+ * - **A divided basic power** is changed on the share that resolves first: a divided attack is then settled from the
+ *   changed ATK (`divided-basic-attack.ts`), and a divided thwart's first share takes the change itself.
  */
 import type { EngineDeps } from "../abilities.js";
 import { type Ctx, findFrame, updateFrame } from "../ctx.js";
@@ -94,6 +77,7 @@ function applyStatusesToBasicPower(
         kind: "statModifier",
         stat: poweringStat(ctx.state, ctx.deps, characterId, stat),
         activationStatus: power,
+        thisUseOnly: true,
         amount: { kind: "const", value: amount },
         targets: [characterId],
         affects: null,
@@ -154,8 +138,8 @@ function laterShare(event: Extract<TriggerEvent, { kind: "attack" | "thwart" }>)
 /**
  * Applies the activating character's weakened or empowered card to the activation the event frame `frameId` is (file
  * header); nothing for any other event, or with no such card held. Called as the event's interrupt window passes its
- * "would" tier, and at its apply step for one that opened none. True when a card was spent: the event's frame changed, and the discard may
- * have been announced above it, so the caller runs its own frame again.
+ * "would" tier, and at its apply step for one that opened none. True when a card was spent: the event's frame changed,
+ * and the discard may have been announced above it, so the caller runs its own frame again.
  */
 export function applyActivationStatuses(ctx: Ctx, frameId: FrameId): boolean {
   const frame = findFrame(ctx.state, frameId);
@@ -187,6 +171,9 @@ export function applyActivationStatuses(ctx: Ctx, frameId: FrameId): boolean {
   }
   // A "(attack)" or "(thwart)" ability's event is not `basic`: no activation (`ACTIVATING_POWERS`).
   if (event.kind === "attack" && event.basic && !event.additionalResolution && !laterShare(event)) {
+    // The whole divided attack's turn has come, for the share that takes this one's place if it is cancelled.
+    if (GIVEN_UNDER_WAY_WAITS && frame.dividedAttackLeader !== undefined)
+      updateFrame(ctx, frameId, (f) => (f.kind === "event" ? { ...f, activationStatusWaits: true as const } : f));
     const stat = (frame.vars.useThw ?? 0) > 0 ? "thw" : "atk";
     return applyStatusesToBasicPower(ctx, event.attackerInstanceId, "attack", stat, event.playerId, frameId);
   }

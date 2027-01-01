@@ -33,6 +33,7 @@ import {
   moveCards,
   not,
   option,
+  discardPreviewStatusOptions,
   preventDamage,
   query,
   ready,
@@ -158,6 +159,7 @@ export const DRS_PACK_CARDS = defineAbilities({
         { when: hasStatus(chosen("hero"), "tough") },
         removeStatusOf(chosen("hero"), "tough"),
       ),
+      ...discardPreviewStatusOptions(chosen("hero")),
     ),
   ),
 

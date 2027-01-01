@@ -1851,7 +1851,8 @@ export function explainQuery(
   if (query.hasStatusTrait && traitStatusesOn(state, context, id, query.hasStatusTrait, statuses).length === 0)
     return "missingStatus";
   // "A status card in play": a character carrying at least one of any type (RRG 1.8 "Status Cards", p. 42 lists
-  // three; the preview ones of `statuses.ts` count too). Counts the cards present, so a steady character's second stunned card still reads as "has one".
+  // three; the preview ones of `statuses.ts` count too). Counts the cards present, so a steady character's second
+  // stunned card still reads as "has one".
   if (query.hasAnyStatus !== undefined) {
     const any = STATUS_NAMES.some((status) => statusesHeld(statuses, status) > 0);
     if (any !== query.hasAnyStatus) return query.hasAnyStatus ? "missingStatus" : "hasStatus";
