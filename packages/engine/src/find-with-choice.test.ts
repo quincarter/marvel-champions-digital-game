@@ -284,7 +284,7 @@ describe("H3.4 a find that chooses: the pick", () => {
     expect(shuffled(events)).toEqual([encounterDeckZone(state)]);
   });
 
-  it("a candidate in the encounter deck is offered with its deck, and is face-visible while the pick is open, as a searched card is", () => {
+  it("a candidate in the encounter deck is offered with its deck, and is open to the player picking alone, as a searched card is", () => {
     const start = removed(game(), LYNX, TROLL);
     const ogre = the(start, OGRE);
     const at = engagedWith(start, the(start, RUNT), p1);
@@ -299,8 +299,9 @@ describe("H3.4 a find that chooses: the pick", () => {
     ]);
     expect(faceVisible(two, ogre, { viewer: p1, deps })).toBe(false);
     expect(faceVisible(result.state, ogre, { viewer: p1, deps })).toBe(true);
-    // A search is not a look (RRG 1.8 "Look, Looked-At", p. 27): what it offers is shown to the table.
-    expect(faceVisible(result.state, ogre, { viewer: p2, deps })).toBe(true);
+    // A find is a search (RRG 1.8, p. 19), which lets "the player ... look at each of the cards in the searched area"
+    // (p. 39), and only the player resolving the ability may look at hidden cards (p. 27 "Look, Looked-At").
+    expect(faceVisible(result.state, ogre, { viewer: p2, deps })).toBe(false);
     // Chosen from the deck: out of it, revealed, and the deck shuffled without it.
     const { state, events } = runCommandsPicking(two, deps, picking(ogre), use(two, FIND_BIG));
     expect(mustInstance(state, ogre).engagedWith).toBe(p1);
