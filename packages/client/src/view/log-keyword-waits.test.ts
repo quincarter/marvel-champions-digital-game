@@ -48,6 +48,8 @@ interface Table {
   /** The card he is dealt, Gang-Up unless said. */
   dealt?: string;
   colossus?: boolean;
+  /** Two Hydra Mercenaries engaged rather than one. */
+  minions?: 2;
 }
 
 async function table(options: Table = {}): Promise<GameState> {
