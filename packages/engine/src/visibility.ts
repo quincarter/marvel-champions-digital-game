@@ -13,7 +13,8 @@
  *    the top card of a player deck kept faceup by a card ("Play with the top card of your deck faceup",
  *    `RuleSpec topOfDeckFaceup`, docs/phase7-wave8.md §3.48), which every player sees while that rule holds, as they
  *    do the top card of the encounter deck under the same rule ("Play with the top card of the encounter deck
- *    faceup", `deck: "encounter"`, docs/phase7-wave9.md §3.42);
+ *    faceup", `deck: "encounter"`, docs/phase7-wave9.md §3.42); and for a separate deck its owner may look through
+ *    at any time (Daredevil's Sense deck, MC60 p. 26), whose every card that player alone may read;
  *  - a card being played or resolving from out of play (a player's `resolving` area: an event while it resolves, RRG
  *    1.8 "Event", p. 19; a card played off the top of a deck; an Invocation whose Special is resolving) is on the table
  *    for every player to read, though nothing sets its `faceup` flag;
@@ -45,9 +46,10 @@
  * does not send a card the viewer may not see). The zone rules above are already written per-zone, so adding a viewer
  * is a change to two `case` arms, not a redesign.
  *
- * The one per-player permission that exists today is passed in as a `ViewerContext`: a card that only one player may
- * look at (RRG 1.8 "Look, Looked-At", p. 27: "only the player who is resolving the ability can look at those cards")
- * has no table-wide answer, so it is face-visible only when a viewer is named and the permission is that viewer's.
+ * The per-player permissions are passed in as a `ViewerContext`. There are two: a deck its owner may look through at
+ * any time (`mayLookThroughSeparateDeck`), and a card that only one player may look at (RRG 1.8 "Look, Looked-At",
+ * p. 27: "only the player who is resolving the ability can look at those cards"). Neither has a table-wide answer, so
+ * such a card is face-visible only when a viewer is named and the permission is that viewer's.
  * Without a viewer (the log's card names, `preview()`'s truncation) the card stays hidden.
  *
  * A card a decision offers out of a set-aside area follows the same shape: with a viewer named it is visible to the
@@ -86,6 +88,7 @@ import {
   getInstance,
   getPlayer,
   locateCard,
+  mayLookThroughSeparateDeck,
   playerCardOwnerOf,
 } from "./query.js";
 import type { EncounterDeckId, InstanceId, PlayerId } from "./ids.js";
@@ -168,6 +171,17 @@ const viewerMayLookAtEncounterTop = (
 };
 
 /**
+ * "You can look through it at any time" (MC60 p. 26, Daredevil's Sense deck; `mayLookThroughSeparateDeck`): every card
+ * of the deck is open to its owner and to no other player. With no viewer named it stays closed.
+ */
+const viewerMayLookThrough = (
+  state: GameState,
+  ownerId: PlayerId,
+  name: string,
+  view: ViewerContext | TableContext | undefined,
+): boolean => view !== undefined && "viewer" in view && mayLookThroughSeparateDeck(state, view.viewer, ownerId, name);
+
+/**
  * "Play with the top card of your deck faceup" (`RuleSpec topOfDeckFaceup`, docs/phase7-wave8.md §3.48): the card is
  * the one that rule shows on top of its player's deck. Derived from the deck's order and the rule on each call
  * (`shownDeckTop`); the card's own `faceup` stays false. The same for every viewer, so `view` is only read for its deps.
@@ -243,8 +257,13 @@ export function faceVisible(state: GameState, id: InstanceId, view?: ViewerConte
     case "deck":
       return instance.faceup || offeredFromDeck(state, id, view) || shownOnTopOfDeck(state, id, zone.playerId, view);
     case "separateDeck":
+      // Its top card can be faceup by its own rules (the Invocation deck), which `faceup` already says.
+      return (
+        instance.faceup ||
+        offeredFromDeck(state, id, view) ||
+        viewerMayLookThrough(state, zone.playerId, zone.name, view)
+      );
     case "scenarioDeck":
-      // A separate deck's top card can be faceup by its own rules (the Invocation deck), which `faceup` already says.
       // A scenario deck's card is seen only while a look offers it ("look at the top card of the show deck", Erratic
       // Teleportation, `mojo` 39019; docs/phase7-wave6.md §3.66).
       return instance.faceup || offeredFromDeck(state, id, view);

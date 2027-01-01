@@ -4,7 +4,8 @@
  * arrows step and the deck's copies. The open decision's button and note are about the card the sheet opened on alone,
  * so they stand only while that one is shown.
  */
-import { faceVisible, type GameState, type InstanceId } from "@mc/engine";
+import { faceVisible, type GameState, type InstanceId, type TableContext, type ViewerContext } from "@mc/engine";
+import type { FollowedRow } from "./siblings.js";
 import type { Subject } from "./subject.js";
 
 export interface Opening {
@@ -12,7 +13,7 @@ export interface Opening {
   /** The card's id, to know it again when a chip names it by card id. */
   readonly cardId: string | null;
   readonly siblings: readonly InstanceId[];
-  readonly handRow: boolean;
+  readonly follows: FollowedRow;
   readonly deckCopies: number | null;
 }
 
@@ -45,16 +46,19 @@ export function behind(trail: Trail, shown: Subject): Trail {
   return end === trail.length ? trail : trail.slice(0, end);
 }
 
+/** Whose eyes the sheet reads a card in the game through (`viewOf` in `subject.ts`); undefined for the table's. */
+export type ViewOf = (game: GameState, id: InstanceId) => ViewerContext | TableContext | undefined;
+
 /**
  * Whether going back to `visit` still shows the card `cardId`: a printed card always does, a card in the game only
  * while it is that card with its face up. A chip naming one that has since been turned facedown must not lead to it,
  * which would tie the hidden card to the name.
  */
-export function stillShows(visit: Opening, cardId: string, game: GameState | null): boolean {
+export function stillShows(visit: Opening, cardId: string, game: GameState | null, viewOf: ViewOf): boolean {
   if (visit.cardId !== cardId) return false;
   const id = visit.subject.instanceId;
   if (!id) return true;
-  return game !== null && game.instances[id]?.cardId === cardId && faceVisible(game, id);
+  return game !== null && game.instances[id]?.cardId === cardId && faceVisible(game, id, viewOf(game, id));
 }
 
 /** The latest visit that matches, with the trail as it was before it; null when the sheet has not been there. */

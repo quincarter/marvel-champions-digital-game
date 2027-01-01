@@ -9,7 +9,7 @@
  * Raccoon (#29A)", p. 61, as `discardFromPlayDestination` reads it; ruling August 3, 2026 R1).
  */
 
-import { type Ctx, emit, findFrame, setFrame, updateInstance } from "../ctx.js";
+import { type Ctx, emit, findFrame, setFrame, syncSeparateDeckTop } from "../ctx.js";
 import { leavePlay, leavePlayAtOnce, permanentStopsLeaving } from "../effects.js";
 import type { FrameId, InstanceId } from "../ids.js";
 import { hasKeyword } from "../keywords.js";
@@ -90,11 +90,15 @@ export function separateDeckWithHost(state: GameState, id: InstanceId): Separate
   return undefined;
 }
 
-/** After the move: the card is a facedown card of the deck (as setup leaves them) and the log says why it is there. */
+/**
+ * After the move: the deck shows what its own rules say, and the log says why the card is there. A card that lands in
+ * an empty `topCardFaceup` deck is its top card and shows (MC60 p. 26; issue #1834). The move keeps that already, except
+ * for a card that was facedown in play, which leaving turns faceup after it (`leaveNow`).
+ */
 export function landedInSeparateDeck(ctx: Ctx, id: InstanceId, placement: SeparateDeckPlacement): void {
   const where = locateCard(ctx.state, id);
   if (where?.kind !== "separateDeck" || where.playerId !== placement.playerId || where.name !== placement.name) return;
-  updateInstance(ctx, id, (i) => ({ ...i, faceup: false }));
+  syncSeparateDeckTop(ctx, placement.playerId, placement.name);
   emit(ctx, {
     type: "returnedToSeparateDeck",
     instanceId: id,

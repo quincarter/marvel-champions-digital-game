@@ -46,7 +46,7 @@ describe("a Sense upgrade that goes back into the Sense deck is named in the log
   test("the return line names it, not 'a facedown card'", () => {
     const name = cardOf(game, bottom)!.name;
     expect(logLine(returned(), game, me, POOL_DEPS)?.text).toBe(
-      `${name} goes back into Your Sense deck, facedown, instead of leaving it.`,
+      `${name} goes back into Your Sense deck instead of leaving it.`,
     );
   });
 
