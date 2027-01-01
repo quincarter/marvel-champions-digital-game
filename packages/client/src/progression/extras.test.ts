@@ -38,6 +38,26 @@ const entry = (id: string): ExtrasEntry =>
     .find((candidate) => candidate.id === id)!;
 const open = (progress: Partial<ExtrasProgress>) => new Extras({ ...NO_EXTRAS_PROGRESS, ...progress });
 
+describe("a mod campaign's wins", () => {
+  const mod = (status: string, resolved: Record<string, string>, extra: object = {}) => ({
+    ...run("my-pack-crisis", status, null, resolved),
+    pack: { id: "my-pack" },
+    ...extra,
+  });
+
+  it("count for that campaign's own pictures and for nothing of the game's", () => {
+    const progress = extrasProgressOf([], [mod("won", { one: "completed", two: "failed" })]);
+    expect(progress.packIssuesWon).toEqual(["my-pack/my-pack-crisis/one"]);
+    expect(progress.packCampaignsWon).toEqual(["my-pack/my-pack-crisis"]);
+    expect({ ...progress, packIssuesWon: [], packCampaignsWon: [] }).toEqual(NO_EXTRAS_PROGRESS);
+  });
+
+  it("count for nothing once the run is adjusted", () => {
+    const adjusted = mod("won", { one: "completed" }, { adjusted: true });
+    expect(extrasProgressOf([], [adjusted])).toEqual(NO_EXTRAS_PROGRESS);
+  });
+});
+
 describe("extras progress", () => {
   it("counts a hero and a scenario once a game with them has ended, whatever the result", () => {
     const progress = extrasProgressOf(

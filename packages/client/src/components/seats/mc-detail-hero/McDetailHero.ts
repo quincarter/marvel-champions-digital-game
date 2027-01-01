@@ -4,8 +4,8 @@ import { McDetailHeroStyles } from "./mc-detail-hero.styles.js";
 
 /**
  * # Hero facts
- * The hero detail panel's facts for the active seat: the name in the display face, the deck credit, the stat line, a
- * rule, then the obligation and the nemesis as two `mc-fact`s. Words only; it takes the panel's colours.
+ * The hero detail panel's facts for the active seat: the name in the display face, the deck's name, its credit, the stat
+ * line, a rule, then the obligation and the nemesis as two `mc-fact`s. Words only; it takes the panel's colours.
  *
  * @element mc-detail-hero
  * @prop model - The hero (`HeroDetailModel`); null draws nothing.
@@ -26,6 +26,7 @@ export class McDetailHero extends LitElement {
     const hero = this.model;
     if (!hero) return nothing;
     return html`<h3 class="name">${hero.name}</h3>
+      ${hero.deck ? html`<p class="deck">${hero.deck}</p>` : nothing}
       ${hero.credit ? html`<p class="credit">${hero.credit}</p>` : nothing}
       <p class="stats">${hero.stats}</p>
       <hr class="rule" />

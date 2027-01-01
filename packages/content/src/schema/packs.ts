@@ -209,6 +209,21 @@ export interface PackCampaignStoryTranslation {
 }
 
 /**
+ * A picture a pack campaign gives away: it joins Extras ▸ Artwork locked, and opens once a run of the campaign has won
+ * issue N (`after`) or the whole campaign (`end`).
+ */
+export interface PackCampaignExtra {
+  /** Pack-relative path of a `.webp` picture (often one of the story's comic pages); listed once among the extras. */
+  readonly file: string;
+  readonly title: string;
+  /** A credit line shown beside the picture ("Fantastic Four #1 · Alex Ross"). */
+  readonly credit?: string;
+  readonly at: { readonly after: number } | { readonly end: true };
+  /** The title in other languages, by language code (`es`); English where a language is left out. */
+  readonly translations?: { readonly [language: string]: { readonly title: string } };
+}
+
+/**
  * One entry of a pack's `campaigns/*.json` (§11.10). `Definition` is the engine's `CampaignDefinition` (plain JSON);
  * `@mc/content` cannot import the engine, so the mod SDK's `PackCampaign` fills it in.
  */
@@ -224,7 +239,7 @@ export interface PackCampaignOf<Definition = unknown> {
   readonly record: PackCampaignContent;
   readonly story?: PackCampaignStory;
   /** Pack-relative paths of the campaign's art (the pack's own, never a base-game file). */
-  readonly art?: { readonly cover?: string };
+  readonly art?: { readonly cover?: string; readonly extras?: readonly PackCampaignExtra[] };
 }
 
 /**
