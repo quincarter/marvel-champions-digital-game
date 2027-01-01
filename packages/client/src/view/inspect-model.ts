@@ -56,7 +56,9 @@ import {
   type PlayerId,
   type ResourceGeneration,
   type ResourcePool,
+  type TableContext,
   type TargetQuery,
+  type ViewerContext,
 } from "@mc/engine";
 import { artFor, artLanguageNow, type ArtSource, type CardFace } from "../art/art-source.js";
 import { balancedTextOf } from "../art/balanced-art.js";
@@ -89,10 +91,12 @@ import { inactiveKeywordNote } from "./keyword-tags.js";
 import {
   attachedLinks,
   hitPointFloorNote,
+  lookThroughDeckOf,
   placementNotes,
   resourceIconNote,
   scenarioAreaNotes,
   type AttachedLinks,
+  type SeesAs,
 } from "./inspect-notes.js";
 import {
   damageNote,
@@ -375,6 +379,28 @@ export interface InspectModel {
   readonly teamUpNotice: TeamUpNotice | null;
 }
 
+/**
+ * Whose eyes the sheet reads a card through. A card only one player may look at (the encounter deck's top card under a
+ * "you may look at the top card of the encounter deck" rule, docs/phase7-wave5.md §3.28) shows its face to the seat
+ * that is up and nowhere else. A card the open decision offers is read by the player it belongs to (the engine's rule),
+ * whoever's seat is up. A deck its owner may look through at any time is read as its owner, where this device sees
+ * their cards, and as no one elsewhere: the seat that must act may be another player's, here or in a room (#1834).
+ */
+export function inspectViewOf(
+  state: GameState,
+  instanceId: InstanceId,
+  perspectiveId: PlayerId,
+  deps: EngineDeps,
+  seesAs: SeesAs = (playerId) => playerId === perspectiveId,
+): ViewerContext | TableContext {
+  if (offeredByOpenChoice(state, instanceId)) {
+    return { viewer: state.pendingChoice?.playerId ?? perspectiveId, deps };
+  }
+  const deck = lookThroughDeckOf(state, instanceId);
+  if (!deck) return { viewer: perspectiveId, deps };
+  return seesAs(deck.owner) ? { viewer: deck.owner, deps } : { deps };
+}
+
 export function inspectModel(
   state: GameState,
   instanceId: InstanceId,
@@ -388,19 +414,15 @@ export function inspectModel(
     readonly face?: CardFace;
     /** Opened from a table of loose cards (`deckTopPlaysOf`'s `paid`). */
     readonly looseCards?: boolean;
+    /** Whose own cards this device reads; without it, `perspectiveId`'s alone. */
+    readonly seesAs?: SeesAs;
   } = {},
 ): InspectModel {
   const history = opts.history ?? emptyCardHistoryLog();
   const payment = opts.payment ?? null;
   const instance = getInstance(state, instanceId);
   const card = cardOf(state, instanceId);
-  // Seen through this seat's eyes: a card only this player may look at (the encounter deck's top card under a "you may
-  // look at the top card of the encounter deck" rule, docs/phase7-wave5.md §3.28) shows its face here and nowhere else.
-  // A card the open decision offers is read by the player it belongs to (the engine's rule), whoever's seat is up.
-  const view = {
-    viewer: offeredByOpenChoice(state, instanceId) ? (state.pendingChoice?.playerId ?? perspectiveId) : perspectiveId,
-    deps,
-  };
+  const view = inspectViewOf(state, instanceId, perspectiveId, deps, opts.seesAs);
   const hidden = !faceVisible(state, instanceId, view);
 
   if (!instance || !card || hidden) {

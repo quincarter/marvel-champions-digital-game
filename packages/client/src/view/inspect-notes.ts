@@ -11,6 +11,8 @@ import {
   getInstance,
   cardsInPlay,
   hitPointFloor,
+  locateCard,
+  mayLookThroughSeparateDeck,
   resourceIconsInPlay,
   scenarioPlayAreaOf,
   textBoxBlankFor,
@@ -18,6 +20,7 @@ import {
   type EngineDeps,
   type GameState,
   type InstanceId,
+  type PlayerId,
   type ResourcePool,
   type ResourceType,
 } from "@mc/engine";
@@ -171,4 +174,30 @@ export function tuckedSiblings(state: GameState, id: InstanceId): readonly Insta
     return [owner.instanceId, ...owner.tucked, ...attachmentsOf(state, owner.instanceId).map((card) => card.id)];
   }
   return [];
+}
+
+/**
+ * Whether this device reads the cards `playerId` alone may read: their hand, a deck they may look through. In the app
+ * it is `handVisibleHere`, so a player who shows their hand to the table, or a room whose hands are open, shows such a
+ * deck with it: a choice of this app (those settings are for teaching a game), not a rule (phase7-wave11.md §1.1).
+ */
+export type SeesAs = (playerId: PlayerId) => boolean;
+
+/** A separate deck its owner may look through at any time, whole and from the top, with that owner. */
+export interface LookThroughDeck {
+  readonly owner: PlayerId;
+  readonly name: string;
+  readonly cards: readonly InstanceId[];
+}
+
+/**
+ * The deck `id` lies in when its owner may look through it at any time (Daredevil's Sense deck, MC60 p. 26; issue
+ * #1834), else null. "At any time" is whoever's turn it is, so whether it is open here goes by `SeesAs` and never by
+ * the seat that must act.
+ */
+export function lookThroughDeckOf(state: GameState, id: InstanceId): LookThroughDeck | null {
+  const at = locateCard(state, id);
+  if (at?.kind !== "separateDeck" || !mayLookThroughSeparateDeck(state, at.playerId, at.playerId, at.name)) return null;
+  const owner = state.players.find((seat) => seat.playerId === at.playerId);
+  return { owner: at.playerId, name: at.name, cards: owner?.separateDecks[at.name]?.deck ?? [] };
 }
