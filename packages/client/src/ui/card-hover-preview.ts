@@ -240,6 +240,9 @@ export interface PinnedHover {
   readonly at?: { readonly x: number; readonly y: number };
 }
 
+type Finger = NonNullable<PinnedHover["at"]>;
+const samePoint = (a: Finger | null, b: Finger | null): boolean => a?.x === b?.x && a?.y === b?.y;
+
 export class HoverPreview {
   /** The held-Inspect zoom (decision 8): while set, the popover shows this card beside its table rect and the pointer does nothing. */
   #pinned: (() => PinnedHover | null) | null = null;
@@ -292,7 +295,7 @@ export class HoverPreview {
   /** The finger a long-press Peek is sized around (`peekCardSize`) while its popover is being built, else null. */
   #peekAt: { readonly x: number; readonly y: number } | null = null;
   /** The finger the shown Peek was sized around, else null. */
-  #shownAt: PinnedHover["at"] | null = null;
+  #shownAt: Finger | null = null;
   /** A card pressed or scrolled over stays quiet until the pointer moves to another one. */
   #suppressed: string | null = null;
   #destroyed = false;
@@ -432,7 +435,7 @@ export class HoverPreview {
       return;
     }
     // A Peek is sized around its finger: one that moved has its card built again.
-    if (this.#visual && this.#shownId === target.id && this.#shownAt === (target.at ?? null)) {
+    if (this.#visual && this.#shownId === target.id && samePoint(this.#shownAt, target.at ?? null)) {
       this.#visual.setPosition(...this.#pinnedAt(target));
       this.#coverDom();
       return;

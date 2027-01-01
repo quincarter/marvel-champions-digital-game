@@ -6716,9 +6716,13 @@ export class BoardScene extends Phaser.Scene {
       const slot = this.#handSlot(id);
       return slot ? [{ id, x: slot.x, width: slot.width }] : [];
     });
-    const id = cardAlong(cards, pointer.x, shown.id);
+    // Past the sides of a row that scrolls lie cards that are cut off: the finger is at its end there.
+    const along = row?.area ? Phaser.Math.Clamp(pointer.x, row.area.x, row.area.x + row.area.width) : pointer.x;
+    const id = cardAlong(cards, along, shown.id);
     const reached = hover.shownRect !== null && fingerReaches(pointer, hover.shownRect);
-    if (id === shown.id && !reached) return;
+    // With no room to read a card clear of the finger it is put away, and comes back as the finger finds some.
+    const back = hover.shownKey === null && (pointer.x !== shown.at.x || pointer.y !== shown.at.y);
+    if (id === shown.id && !reached && !back) return;
     shown.id = id;
     shown.at = { x: pointer.x, y: pointer.y };
     hover.repin();
