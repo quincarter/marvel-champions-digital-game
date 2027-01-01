@@ -5,6 +5,7 @@ const fold = vi.fn();
 const save = vi.fn();
 const resume = vi.fn();
 const listSaves = vi.fn();
+const refreshUnlocks = vi.fn();
 const storeState: { game: unknown; config: unknown; adjusted: boolean } = {
   game: { outcome: { result: "loss" } },
   config: {},
@@ -14,6 +15,7 @@ vi.mock("../../../session.js", () => ({
   campaignService: () => ({ load, fold }),
   appSession: () => ({ store: { state: storeState, save, resume, listSaves } }),
 }));
+vi.mock("../../../progression/progression.js", () => ({ refreshUnlocks: () => refreshUnlocks() }));
 vi.mock("./recap.js", () => ({ aftermathRecapOf: () => [] }));
 vi.mock("../../../campaign/unfolded-game.js", () => ({
   isAttemptGame: () => true,
@@ -60,7 +62,8 @@ function setup(
 const lostRecord = { id: "r", attempt: { nodeId: "n1" }, seats: [], history: [{ nodeId: "n1" }], status: "active" };
 
 beforeEach(() => {
-  for (const fn of [load, fold, save, resume, listSaves]) fn.mockReset();
+  for (const fn of [load, fold, save, resume, listSaves, refreshUnlocks]) fn.mockReset();
+  refreshUnlocks.mockResolvedValue(true);
   load.mockResolvedValue(lostRecord);
   save.mockResolvedValue({ id: "saved" });
   listSaves.mockResolvedValue([]);
@@ -169,6 +172,20 @@ describe("Aftermath room seam", () => {
     flow.finishBetween();
     expect(views.at(-1)).toEqual(["done", null]);
     storeState.game = { outcome: { result: "loss" } };
+  });
+
+  it("reads what the win opened once the issue is folded, not while a reward is still being picked", async () => {
+    storeState.game = { outcome: { result: "win" } };
+    load.mockResolvedValue(wonRecord);
+    fold.mockResolvedValueOnce({ kind: "pending", choice: question });
+    const { state, flow } = setup(vi.fn().mockResolvedValue(true));
+    await flow.load();
+    expect(state.phase).toBe("group");
+    expect(refreshUnlocks).not.toHaveBeenCalled();
+    fold.mockResolvedValueOnce({ kind: "done", record: { ...wonRecord, attempt: null } });
+    await flow.load();
+    expect(state.phase).toBe("summary");
+    expect(refreshUnlocks).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a room answer when the fold fails, keeps the question open and takes the same answer on a retry", async () => {

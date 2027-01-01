@@ -33,7 +33,7 @@ import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import type { ViewerEventDetail } from "../components/viewer/shared/viewer-events.types.js";
 import type { ViewerPageModel } from "../views/extras-viewer/mc-extras-viewer-page/mc-extras-viewer-page.types.js";
 import { t } from "../i18n/translate.js";
-import { onLanguageChange } from "../language-change.js";
+import { onArtChange, onLanguageChange } from "../language-change.js";
 import { PROMO_CHANGED } from "./extras.js";
 import { bindExtraInput } from "./extra-input.js";
 import { FocusRoute } from "./focus-route.js";
@@ -81,6 +81,8 @@ export class ExtrasViewerScene extends Phaser.Scene {
     };
     this.scale.on("resize", onResize, this);
     const offLanguage = onLanguageChange(() => this.#compose());
+    // A mod campaign's picture may be read only now.
+    const offArt = onArtChange(() => this.#compose());
     this.#route = new FocusRoute(this, {
       ring: domFocusRing,
       onCancel: () => this.#close(),
@@ -107,6 +109,7 @@ export class ExtrasViewerScene extends Phaser.Scene {
       this.#alive = false;
       this.scale.off("resize", onResize, this);
       offLanguage();
+      offArt();
       this.input.keyboard?.off("keydown", onArrow);
       this.#unbind?.();
       this.#unbind = null;
