@@ -31,6 +31,12 @@ const BUDGET = 256 * MB;
 class FakeTextures {
   readonly #existing = new Map<string, Size>();
   readonly removed: string[] = [];
+  /** What the screens draw, by texture. */
+  drawn: string[] = [];
+  get game(): object {
+    const list = this.drawn.map((key) => ({ list: [{ texture: { key } }] }));
+    return { scene: { scenes: [{ children: { list } }] } };
+  }
   exists(key: string): boolean {
     return this.#existing.has(key);
   }
@@ -133,8 +139,12 @@ describe("CardArt residency budget", () => {
     const { art, raw, scene, decoder } = setup({ screenHeight: 5000 / 0.34 });
     const shown = ["a", "b"];
     for (const key of shown) huge(decoder, key);
-    const draw = (): void => shown.forEach((key) => art.request(scene, source(key)));
-    art.onArrived(draw);
+    const draw = (): void => {
+      art.tableDrawing();
+      shown.forEach((key) => art.request(scene, source(key)));
+    };
+    // A table that puts its redraws off, as it does while cards move.
+    art.onArrived(() => undefined);
     draw();
     // 200 MB is over what is left of the 256, but both are on the screen: nothing is loaded over and over.
     for (let i = 0; i < 5; i += 1) {
@@ -145,10 +155,47 @@ describe("CardArt residency budget", () => {
     expect(decoder.asked).toHaveLength(2);
     // Once one is no longer shown, it goes.
     shown.shift();
-    art.redrawAll();
-    vi.advanceTimersByTime(1000);
+    draw();
     art.makeRoom(scene.textures);
     expect(raw.textures.removed).toEqual(["a"]);
+    // Were the table to ask for some of it too late each time, each goes once at most, not over and over.
+    shown.push("a");
+    for (let i = 0; i < 5; i += 1) {
+      draw();
+      art.tableDrawing();
+      art.makeRoom(scene.textures);
+      await settle();
+    }
+    expect(raw.textures.removed).toEqual(["a", "b"]);
+    // In a long game they make room again, the one asked for longest ago first.
+    vi.advanceTimersByTime(60_000);
+    art.makeRoom(scene.textures);
+    expect(raw.textures.removed).toEqual(["a", "b", "b"]);
+    holdPowerBytes(0);
+    vi.unstubAllGlobals();
+  });
+
+  it("never takes for the powers what a list open over the table is drawing", async () => {
+    vi.stubGlobal("navigator", { userAgent: "iPhone", maxTouchPoints: 5 });
+    holdPowerBytes(150 * MB);
+    const { art, raw, scene, decoder } = setup({ screenHeight: 5000 / 0.34 });
+    for (const key of ["listed", "gone"]) huge(decoder, key);
+    raw.textures.drawn = ["listed"];
+    for (const key of ["listed", "gone"]) art.request(scene, source(key));
+    art.tableDrawing();
+    await settle();
+    expect(raw.textures.removed).toEqual(["gone"]);
+    // Nor one that the table hears of first, before the list has drawn it.
+    huge(decoder, "late");
+    art.request(scene, source("late"));
+    art.onArrived(() => {
+      art.tableDrawing();
+      art.makeRoom(scene.textures);
+    });
+    art.onArrived(() => void (raw.textures.drawn = ["listed", "late"]));
+    await settle();
+    vi.advanceTimersByTime(1000);
+    expect(raw.textures.removed).toEqual(["gone"]);
     holdPowerBytes(0);
     vi.unstubAllGlobals();
   });

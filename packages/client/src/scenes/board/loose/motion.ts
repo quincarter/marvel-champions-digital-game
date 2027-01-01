@@ -1059,7 +1059,6 @@ export class LooseMotion {
       const playing =
         this.#plan?.acts.flatMap((act) => (act.kind === "power" && this.#plays(act) ? act.clip : [])) ?? [];
       readyPowers(this.#scene, game, seat, playing);
-      cardArt(this.#scene).makeRoom(this.#scene.textures);
     }
     const player = game.players.find((each) => each.playerId === seat);
     if (!player) return;

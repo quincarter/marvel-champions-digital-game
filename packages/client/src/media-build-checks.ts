@@ -1,5 +1,6 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { CLIPS, FRAME_TIMES, SHEET, sheetsOf, type PowerClip } from "./view/power-clips.js";
 
 /**
  * Build-time checks for the installed app's media (#1486), run from `vite.config.ts` (Node, never in the bundle).
@@ -90,4 +91,34 @@ export function checkMediaChecksums(
   const message = `assets/manifest.json: ${missing.join(", ")} ha${missing.length === 1 ? "s" : "ve"} no sha256 yet (not uploaded). An installer that downloads its media would drop ${missing.length === 1 ? "it" : "them"} silently: run \`pnpm assets:pack <bundle>\` first.`;
   if (strict) throw new Error(message);
   warn(message);
+}
+
+/**
+ * What is wrong with the powers' sheets in `art/powers/` at `root`: one missing, or one not cut up the way the code reads
+ * it. Nothing where the art has not been fetched.
+ */
+export function powerSheetProblems(root: string): string[] {
+  const folder = join(root, "art", "powers");
+  if (!existsSync(folder)) return [];
+  const files = new Set(readdirSync(folder).filter((name) => name.endsWith(".webp")));
+  // Its notes are in the repo, its sheets are not.
+  if (files.size === 0) return [];
+  const sheets = Object.keys(CLIPS).flatMap((clip) => sheetsOf(clip as PowerClip));
+  const rows = Math.ceil(FRAME_TIMES.length / SHEET.columns);
+  return sheets.flatMap(({ name, share }) => {
+    if (!files.has(`${name}.webp`)) return [`${name}.webp is missing`];
+    const file = readFileSync(join(folder, `${name}.webp`));
+    // A WebP with transparency keeps its size less one, in three bytes each, in its first chunk.
+    if (file.length < 30) return [`${name}.webp is cut short`];
+    const size = `${file.readUIntLE(24, 3) + 1}x${file.readUIntLE(27, 3) + 1}`;
+    const wanted = `${SHEET.columns * SHEET.frameWidth * share}x${rows * SHEET.frameHeight * share}`;
+    return size === wanted ? [] : [`${name}.webp is ${size}, not ${wanted}`];
+  });
+}
+
+/** Fails a build whose powers would show the wrong part of a sheet, or nothing. */
+export function checkPowerSheets(root: string): void {
+  const problems = powerSheetProblems(root);
+  if (problems.length > 0)
+    throw new Error(`art/powers: ${problems.join("; ")}. Run \`pnpm assets:fetch\`, or see art/powers/SOURCE.md.`);
 }

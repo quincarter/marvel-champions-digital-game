@@ -14,6 +14,7 @@ import {
 import { POWER_ART } from "../../../art/power-art.js";
 import type { Rect } from "../../../view/layout.js";
 import {
+  CLIPS,
   clipsOf,
   dashLeft,
   FRAME_TIMES,
@@ -40,7 +41,8 @@ const sheetOf = (name: string): Picture | null => shownPicture(POWER_ART.get(nam
 const MARKS_FADE_MS = 150;
 /** A beam already glows on the card just before it bites. */
 const MARKS_FROM_MS = -60;
-const arrived = (): void => undefined;
+/** What is called as a sheet lands, the same function each time a table asks for it. */
+const landed = new WeakMap<Phaser.Scene, () => void>();
 const ROWS = Math.ceil(FRAME_TIMES.length / SHEET.columns);
 
 /** A sheet as this device keeps it. */
@@ -60,13 +62,13 @@ function keptSheet({ name, share }: ClipSheet): Kept | null {
     return {
       key: bakedKeyOf(sheet, slot, false),
       bytes: side * side * 4,
-      load: (scene) => void ensureBakedPictureLoaded(scene, sheet, slot, false, arrived),
+      load: (scene) => void ensureBakedPictureLoaded(scene, sheet, slot, false, landed.get(scene)!),
     };
   }
   return {
     key: sheet.key,
     bytes: SHEET.frameWidth * SHEET.columns * SHEET.frameHeight * ROWS * 4 * share ** 2,
-    load: (scene) => void ensurePictureLoaded(scene, sheet, arrived),
+    load: (scene) => void ensurePictureLoaded(scene, sheet, landed.get(scene)!),
   };
 }
 
@@ -114,22 +116,24 @@ export function readyPowers(
   if (!listening.has(scene)) {
     const missed = new Set<string>();
     failed.set(scene, missed);
+    landed.set(scene, () => warm(scene));
     listening.set(
       scene,
       onPictureLoadFailed((key) => void missed.add(key)),
     );
   }
   for (const sheet of sheets) sheet.load(scene);
-  const ready = clipsOf(ids).find((clip) => powerReady(scene, clip));
-  if (ready) warm(scene, ready);
+  warm(scene);
 }
 
 const warmed = new WeakSet<Phaser.Renderer.WebGL.WebGLRenderer>();
 
 /** Draws a power once where nothing shows of it, so the first real one does not wait for its shader to be compiled. */
-function warm(scene: Phaser.Scene, clip: PowerClip): void {
+function warm(scene: Phaser.Scene): void {
   const renderer = scene.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
   if (warmed.has(renderer)) return;
+  const clip = (Object.keys(CLIPS) as PowerClip[]).find((each) => powerReady(scene, each));
+  if (!clip) return;
   const at = { x: 0, y: 0, scale: 0.01, rotation: 0, flip: false };
   const quad = quadOf(scene, sheetsOf(clip)[0]!, at, { frames: framesAt(0), alpha: 0 });
   scene.events.once("render", () => {

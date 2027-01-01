@@ -281,7 +281,13 @@ describe("the sheets of the powers", () => {
       renderer: { gl: {} },
       events: { once: (_: string, listener: () => void) => onRender.push(listener) },
     } as never;
+    const textures = (table as { textures: { exists: () => boolean } }).textures;
+    const loaded = vi.spyOn(textures, "exists").mockReturnValue(false);
     readyPowers(ready, game("p1"), p1);
+    expect(drawn).toHaveLength(0);
+    // The table need not be drawn again for it.
+    loaded.mockRestore();
+    (pictures.ensurePictureLoaded.mock.lastCall as unknown as [unknown, unknown, () => void])[2]();
     expect(drawn).toHaveLength(1);
     expect(drawn[0]!.uniforms()).toMatchObject({ uAlpha: 0 });
     expect(drawn[0]!.scene).not.toBeNull();

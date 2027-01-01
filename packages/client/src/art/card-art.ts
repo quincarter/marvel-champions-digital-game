@@ -34,6 +34,7 @@ import { CARD_BACKS, type ArtSource } from "./art-source.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
 import { currentPackArt, isPackArtKey, leasePackUrl, releasePackArt, type PackUrlLease } from "./pack-art.js";
 import { artBudgetBytes, cardArtGives } from "./memory-budget.js";
+import { texturesDrawn } from "./pictures.js";
 import { decodedCardScan } from "./picture-bake-client.js";
 import { cardCorners, onCardCornersChange, type CardCorners } from "./card-corners.js";
 import type { Size } from "./grayscale.js";
@@ -52,6 +53,7 @@ const caches = new WeakMap<Phaser.Game, CardArt>();
  * and in the WebKit desktop apps (`memory-budget.ts`, #871).
  */
 const RESIDENT_BUDGET_BYTES = artBudgetBytes();
+const GIVES_WAY_EVERY_MS = 60_000;
 
 /**
  * The three card backs are requested constantly (every hidden card in every
@@ -169,8 +171,13 @@ export class CardArt {
   /** Tick a key was last asked for, by *any* scene. Lower = colder = evicted first. */
   readonly #lastUsed = new Map<string, number>();
   #tick = 0;
-  /** The tick as the screens were last told to redraw: whatever they show has been asked for since. */
-  #redrawnAt = 0;
+  /** The tick as the table last began to draw: whatever it shows has been asked for since. */
+  #tableDrawnAt = 0;
+  /** When each picture last made room for the powers. */
+  readonly #gaveWay = new Map<string, number>();
+  /** True while the screens are told of an arrival, and the textures to make room in once all of them were. */
+  #telling = false;
+  #roomWanted: Phaser.Textures.TextureManager | null = null;
   #notifyTimer: ReturnType<typeof setTimeout> | null = null;
   /** Decodes waiting for a free slot, oldest first. */
   #queue: DecodeJob[] = [];
@@ -453,18 +460,37 @@ export class CardArt {
     const coldestFirst = [...this.#resident.keys()].sort(
       (a, b) => (this.#lastUsed.get(a) ?? 0) - (this.#lastUsed.get(b) ?? 0),
     );
+    let drawn: ReadonlySet<string> | null = null;
+    const now = Date.now();
     for (const key of coldestFirst) {
       const held = this.residentBytes();
       if (held <= budget) break;
-      // What the powers take is never taken from a screen still showing it: it would load again, and push out the next.
-      if (held <= this.#budget && (this.#lastUsed.get(key) ?? 0) > this.#redrawnAt) break;
+      if (held <= this.#budget) {
+        // Only the powers want this room. They never take a picture the table asked for or a screen is drawing, and
+        // none twice in a minute: one wanted again would load again, and push out the next, without end.
+        if (
+          (this.#lastUsed.get(key) ?? 0) > this.#tableDrawnAt ||
+          now - (this.#gaveWay.get(key) ?? -Infinity) < GIVES_WAY_EVERY_MS
+        )
+          continue;
+        drawn ??= texturesDrawn(textures.game.scene.scenes);
+        if (drawn.has(key)) continue;
+        this.#gaveWay.set(key, now);
+      }
       this.#drop(textures, key);
     }
   }
 
+  /** Called as the table begins to draw itself again: what it asks for from here on is what it shows. */
+  tableDrawing(): void {
+    this.#tableDrawnAt = this.#tick;
+  }
+
   /** Lets go of pictures no screen shows, where the powers now need the room (`cardArtGives`). */
   makeRoom(textures: Phaser.Textures.TextureManager): void {
-    this.#evict(textures);
+    // A screen not told yet has still to draw what landed for it.
+    if (this.#telling) this.#roomWanted = textures;
+    else this.#evict(textures);
   }
 
   /** Removes one texture, its decoded copy and what this cache remembers of it; a later ask loads it again. */
@@ -515,8 +541,15 @@ export class CardArt {
       why === "arrival" && !this.#landedOther && this.#landedFull.size > 0 ? new Set(this.#landedFull) : null;
     this.#landedFull.clear();
     this.#landedOther = false;
-    this.#redrawnAt = this.#tick;
-    for (const listener of [...this.#listeners]) listener(why, onlyFull);
+    this.#telling = true;
+    try {
+      for (const listener of [...this.#listeners]) listener(why, onlyFull);
+    } finally {
+      this.#telling = false;
+    }
+    const textures = this.#roomWanted;
+    this.#roomWanted = null;
+    if (textures) this.#evict(textures);
   }
 }
 

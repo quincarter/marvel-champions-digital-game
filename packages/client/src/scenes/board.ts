@@ -3350,6 +3350,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.#villainReplay === null && this.#motion.loose.defer()) return;
     this.#drawnInput = inputSignature(inputDevice());
     this.#fullAsks.clear();
+    this.#art.tableDrawing();
     const stopNoting = this.#art.noteFullAsks(this.#fullAsks);
     this.#schemeScroll.drawn = false;
     this.#leavePromptBox();
@@ -4270,6 +4271,8 @@ export class BoardScene extends Phaser.Scene {
     // The box has the keys and the glyphs: the table's own step aside, the title bar's stay.
     if (this.#askShown === "box") this.#hints.dropFrom(barBottom);
     this.#swap.drawn(this.#frame.hitRects);
+    // Last, so that all the table shows has been asked for.
+    this.#art.makeRoom(this.textures);
     if (askWasShown) unasked?.lost();
   }
 

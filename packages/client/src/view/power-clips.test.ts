@@ -1,8 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CARDS_BY_ID } from "../content/pool.js";
-import { POWER_ART } from "../art/power-art.js";
 import {
   CHARACTERS,
   CLIPS,
@@ -10,7 +7,6 @@ import {
   clipTime,
   dashLeft,
   FRAME_TIMES,
-  MARKS_SHARE,
   framesAt,
   placeClip,
   placeMarks,
@@ -18,7 +14,6 @@ import {
   POWER_LEAD_MS,
   powerClip,
   SHEET,
-  sheetsOf,
   type PowerClip,
   type PowerSource,
   usualClip,
@@ -47,27 +42,8 @@ describe("the clip of a power", () => {
     }
   });
 
-  it("has its sheet wherever the art is installed", () => {
-    if (POWER_ART.size === 0) return;
-    const sheets = Object.keys(CLIPS).flatMap((clip) => sheetsOf(clip as PowerClip).map(({ name }) => name));
-    expect([...POWER_ART.keys()].sort()).toEqual(sheets.sort());
-    // And someone to use it.
+  it("has someone to use it", () => {
     expect([...clipsOf(CHARACTERS.map(({ identity }) => identity))].sort()).toEqual(Object.keys(CLIPS).sort());
-  });
-
-  it("is cut up the way its sheet was made", () => {
-    const folder = fileURLToPath(new URL("../../../../art/powers/", import.meta.url));
-    if (!existsSync(folder)) return;
-    const rows = Math.ceil(FRAME_TIMES.length / SHEET.columns);
-    for (const name of readdirSync(folder).filter((each) => each.endsWith(".webp"))) {
-      const share = name.endsWith("-marks.webp") ? MARKS_SHARE : 1;
-      const file = readFileSync(folder + name);
-      // A WebP with transparency keeps its size less one, in three bytes each, in its first chunk.
-      expect([file.readUIntLE(24, 3) + 1, file.readUIntLE(27, 3) + 1], name).toEqual([
-        SHEET.columns * SHEET.frameWidth * share,
-        rows * SHEET.frameHeight * share,
-      ]);
-    }
   });
 
   it("is the hero's for their attack and events, or a card's own", () => {
