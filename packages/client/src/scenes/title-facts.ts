@@ -18,7 +18,7 @@ import { CLIENT_VERSION } from "../version.js";
 import { appVersionText, buildCommit, channelBadgeOf } from "../view/app-version.js";
 import { cardPoolCoverageOf, cardPoolCoverageText } from "../view/card-pool-coverage.js";
 import { colorScheme } from "../view/color-scheme.js";
-import { CIVIL_WAR_CYCLE_ID, CIVIL_WAR_TITLE_LABEL, civilWarTitleEntryOf } from "../view/civil-war-entry.js";
+import { CIVIL_WAR_TITLE_LABEL, civilWarTitleEntryOf } from "../view/civil-war-entry.js";
 import { continueLabelOf } from "../view/continue-label.js";
 import { GAME_LABEL_NAMES } from "../view/game-label-names.js";
 import { gameRowsOf } from "../view/games-list-model.js";
@@ -75,7 +75,8 @@ export function titleFactsOf(source: TitleFactsSource): TitleFactsResult {
   const { width, height, feeds, glyphs } = source;
   const { phone, pad } = setupMetrics(width, height);
   const mode = phone ? "phone" : "wide";
-  const civilWar = civilWarTitleEntryOf(unlocks().waveLock(CIVIL_WAR_CYCLE_ID), POOL_SCENARIOS);
+  const open = unlocks();
+  const civilWar = civilWarTitleEntryOf((scenario) => open.scenarioLock(scenario), POOL_SCENARIOS);
   const games = gameRowsOf(feeds.listed(), GAME_LABEL_NAMES, Date.now());
   const promo = phone || height < PROMO_MIN_HEIGHT ? "none" : onlineSideFits(width, height, pad, 520) ? "side" : "art";
   const online = { available: onlineAvailable(), liveCount: feeds.liveCount };

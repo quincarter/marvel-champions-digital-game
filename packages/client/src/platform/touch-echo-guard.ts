@@ -9,8 +9,10 @@
  * window, but Safari and Firefox mark nothing. This guard tells an echo apart by where and when it comes, as the
  * browsers that mark them do: a mouse event while a finger is down, or within `ECHO_MS` of a touch ending and within
  * `ECHO_SLOP_PX` of where it ended. An echo is stopped in the window's capture phase, before Phaser or any element hears
- * it; its default (focusing a tapped text field) still happens. `click` is left alone: panel controls press on the
- * pointer's own tap and ignore a pointer's click (`bindActivation`), and Phaser never reads it.
+ * it; its default (focusing a tapped text field) still happens, unless what the finger pressed has left the page by then
+ * (a step of a setup drawn on the lift): the focus would go to whatever was drawn under the finger, which nobody
+ * pressed, and the next Enter or A would press it (#1831). `click` is left alone: panel controls press on the pointer's
+ * own tap and ignore a pointer's click (`bindActivation`), and Phaser never reads it.
  *
  * On a device with both a touch screen and a mouse or trackpad (Safari, Firefox), a real mouse press within `ECHO_MS`
  * and `ECHO_SLOP_PX` of where a finger just lifted is taken for an echo and dropped: the price of telling them apart.
@@ -83,6 +85,8 @@ export function installTouchEchoGuard(target: EchoTarget = window): TouchEchoFil
   const opts: AddEventListenerOptions = { capture: true, passive: true };
   /** The last lift heard, so the one heard on both the element and the window counts once. */
   let heard: Event | null = null;
+  /** What the last finger went down on. */
+  let pressed: EventTarget | undefined;
   const lift = (event: Event): void => {
     if (event === heard) return;
     heard = event;
@@ -96,6 +100,7 @@ export function installTouchEchoGuard(target: EchoTarget = window): TouchEchoFil
       filter.touchStart((event as TouchEvent).touches.length, event.timeStamp);
       // The lift also goes to the touched element itself, which still hears it after a redraw took it off the page.
       const element = event.composedPath?.()[0];
+      pressed = element;
       if (element && element !== target && "addEventListener" in element) {
         for (const type of ["touchend", "touchcancel"])
           element.addEventListener(type, lift, { once: true, passive: true });
@@ -109,7 +114,10 @@ export function installTouchEchoGuard(target: EchoTarget = window): TouchEchoFil
     target.addEventListener(
       type,
       (event) => {
-        if (filter.isEcho(event as MouseEvent)) event.stopImmediatePropagation();
+        if (!filter.isEcho(event as MouseEvent)) return;
+        event.stopImmediatePropagation();
+        if (type === "mousedown" && (pressed as Partial<Node> | undefined)?.isConnected === false)
+          event.preventDefault();
       },
       { capture: true },
     );

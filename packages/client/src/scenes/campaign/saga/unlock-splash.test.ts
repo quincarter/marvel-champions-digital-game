@@ -34,6 +34,12 @@ describe("the Saga's replay of an unseen unlock splash (#1524)", () => {
     expect(unseenSplashFor(unlocked, later, storage)).toBeNull();
   });
 
+  it("plays nothing under Free picks, where a win opens nothing (#1833)", () => {
+    const prefs = { ...DEFAULT_UNLOCK_PREFS, freePicks: true, freePicksSwitches: {} };
+    const unlocked = new Unlocks({ progress: { ...NO_PROGRESS, wonCampaignIds: ["trors"] }, prefs });
+    expect(unseenSplashFor(unlocked, later, memory({ since: 0, seen: [] }))).toBeNull();
+  });
+
   it("plays nothing for a win before the record began, before the baseline, with everything open, or for a box that opens nothing", () => {
     const won = unlocksOf({ wonCampaignIds: ["trors"] });
     expect(unseenSplashFor(won, () => 500, memory({ since: 1000, seen: [] }))).toBeNull();

@@ -23,7 +23,7 @@ import { loadedPacks, onLoadedPacksChange } from "../packs/pack-registry.js";
 import { noteInstalledMods } from "../save-data/synced-mods.js";
 import { modRemovalCount } from "../packs/mod-removals.js";
 import { noteModInstalls, readModInstalls } from "./mod-installs.js";
-import { baselineUnlockSplashSeen } from "../platform/unlock-splash-seen.js";
+import { baselineUnlockSplashSeen, rememberUnlockSplashSeen } from "../platform/unlock-splash-seen.js";
 import { readDeckFeats } from "./deck-feats.js";
 import {
   NO_HISTORY,
@@ -55,6 +55,7 @@ import {
   devUnlockAllFrom,
   parseUnlockPrefs,
   sameProgress,
+  withEarnedSwitches,
   type UnlockPrefs,
   type UnlockProgress,
 } from "./unlocks.js";
@@ -104,6 +105,10 @@ let statusesCache: readonly AchievementStatus[] | null = null;
 /** Refreshes started, and the newest one whose result is in. */
 let refreshesStarted = 0;
 let refreshApplied = 0;
+/** Refreshes up to this one may have read the saves from before others were written over them (`dropUnlockCaches`). */
+let refreshesStale = 0;
+/** `progress` is from a read that missed nothing, of the saves as they are now: what Free picks' switches are made from. */
+let progressWhole = false;
 /** Bumped by every refresh that changed the unlocks, so a refresh can tell whether another one changed them meanwhile. */
 let unlocksVersion = 0;
 /** Ids earned as of the last refresh, in definition order; null until a refresh has read the stores. */
@@ -234,6 +239,7 @@ export async function refreshUnlocks(): Promise<boolean> {
   // A refresh started earlier but finished later (two in flight: Title's and a pack change's) never rolls back a newer one.
   if (refresh < refreshApplied) return unlocksVersion !== versionAtStart;
   refreshApplied = refresh;
+  progressWhole = result.complete && refresh > refreshesStale;
   progressInputs = inputs;
   measured = result.measured;
   statusesCache = null;
@@ -247,18 +253,41 @@ export async function refreshUnlocks(): Promise<boolean> {
   baselineUnlockSplashSeen(Date.now());
   const next = result.progress;
   const nextAchievementPoints = result.achievementPoints;
-  if (sameProgress(next, progress) && nextAchievementPoints === achievementPoints) {
-    applyEarnedItems();
+  const progressed = !sameProgress(next, progress) || nextAchievementPoints !== achievementPoints;
+  if (progressed) {
+    progress = next;
+    achievementPoints = nextAchievementPoints;
+    current = null;
+    currentExtras = null;
+  }
+  const switched = switchEarnedForFreePicks();
+  // A box finished under Free picks opens nothing, so its unlock splash is never news, also not once it is off (#1833).
+  // Nor is an earlier one not seen yet: what it would announce is on a switch the player has had in hand since.
+  if (unlocks().switchesDecide) for (const id of progress.wonCampaignIds) rememberUnlockSplashSeen(id);
+  applyEarnedItems();
+  if (!progressed && !switched) {
     progressRead(false);
     return unlocksVersion !== versionAtStart;
   }
-  progress = next;
-  achievementPoints = nextAchievementPoints;
+  unlocksVersion++;
+  return progressRead(true);
+}
+
+/**
+ * Under Free picks, puts what was earned on its own switch (`withEarnedSwitches`, issue #1833), once: when Free picks is
+ * switched on, or at the first read of a profile that had it on before. Waits for a whole read (`progressWhole`), since
+ * whatever it misses would be closed for good. True when it changed the preferences.
+ */
+function switchEarnedForFreePicks(): boolean {
+  if (!progressWhole) return false;
+  const before = unlocks().prefs;
+  const after = withEarnedSwitches(unlocks());
+  if (after === before) return false;
+  prefs = after;
   current = null;
   currentExtras = null;
-  unlocksVersion++;
-  applyEarnedItems();
-  return progressRead(true);
+  writePrefs(after);
+  return true;
 }
 
 /** The fallback: the same reads and math as the progress worker, on the main thread. */
@@ -275,14 +304,15 @@ async function readsOnMain(saves: ProgressSaves, retained: readonly string[]): P
   const [campaigns, savedDecks] = await Promise.all([
     campaignService()
       .storage.list()
-      .catch(() => []),
+      .catch(() => null),
     deckStorage()
       .list()
       .catch(() => []),
   ]);
   return {
     saves: withRetainedGames(saves, parseRetainedGames(retained)) as ProgressSaves,
-    campaigns: campaigns as unknown as ProgressCampaigns,
+    campaigns: (campaigns ?? []) as unknown as ProgressCampaigns,
+    campaignsFailed: campaigns === null,
     decksBuilt: savedDecks.some((deck) => deck.source.kind === "userBuilt"),
   };
 }
@@ -308,6 +338,8 @@ export async function runProgress(run: RunRef): Promise<RunProgress> {
  * them, so `unlocks()` and the next `setUnlockPrefs` start from what is stored. Call `refreshUnlocks()` after for progress.
  */
 export function dropUnlockCaches(): void {
+  refreshesStale = refreshesStarted;
+  progressWhole = false;
   prefs = null;
   current = null;
   currentExtras = null;
@@ -344,7 +376,7 @@ export function setUnlockPrefs(next: UnlockPrefs): void {
   prefs = next;
   current = null;
   currentExtras = null;
-  writePrefs(next);
+  if (!switchEarnedForFreePicks()) writePrefs(next);
   applyEarnedItems();
   // "Unlock everything" turned on earns its achievement: read again so the popup sees it.
   if (next.unlockAll) void refreshUnlocks().catch(() => false);
