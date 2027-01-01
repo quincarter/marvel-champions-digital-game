@@ -13,9 +13,11 @@ export interface PaymentBoxLine {
   readonly optional?: number;
   /** The line names what is owed, over which the resource icons are drawn. */
   readonly owed?: true;
+  /** The overpaying line once its condition is met, drawn lit. */
+  readonly lit?: true;
 }
 
-const DROP = { instruction: 0, order: 1, counters: 2, helpers: 3 } as const;
+const DROP = { instruction: 0, order: 1, counters: 2, helpers: 3, overpay: 4 } as const;
 
 const sentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
 
@@ -38,7 +40,8 @@ function barred(payment: PaymentView): string | null {
 
 /** The box's lines while it has room: `spend` (the price, the instruction and what is owed as one) and the notes. */
 export function paymentBoxLines(payment: PaymentView, spend: string, smallScreen: boolean): readonly PaymentBoxLine[] {
-  return [{ text: spend, owed: true }, ...notes(payment, smallScreen).map(({ text }) => ({ text }))];
+  const always = notes(payment, smallScreen).map(({ optional: _, ...line }) => line);
+  return [{ text: spend, owed: true }, ...always];
 }
 
 /** The same, one thing a line, for a box that has to close up. */
@@ -54,12 +57,27 @@ export function closedPaymentBoxLines(payment: PaymentView, smallScreen: boolean
   ];
 }
 
+/**
+ * What overpaying does for the card: until met it goes after every word the payment itself needs. Met, it is the line
+ * that says the picks overpay, so it stays.
+ */
+export const overpayLines = (payment: Pick<PaymentView, "overpayHint">): PaymentBoxLine[] =>
+  payment.overpayHint
+    ? [
+        {
+          text: payment.overpayHint.text,
+          ...(payment.overpayHint.met ? { lit: true as const } : { optional: DROP.overpay }),
+        },
+      ]
+    : [];
+
 function notes(payment: PaymentView, smallScreen: boolean): PaymentBoxLine[] {
   const barredBy = barred(payment);
   return [
     ...(payment.overpaidNote ? [{ text: sentence(payment.overpaidNote) }] : []),
     ...(payment.lockedNote ? [{ text: sentence(payment.lockedNote) }] : []),
     ...(barredBy ? [{ text: barredBy }] : []),
+    ...overpayLines(payment),
     ...payment.helperLines.map((line) => ({ text: sentence(line), optional: DROP.helpers })),
     ...(smallScreen && payment.orderNote ? [{ text: payment.orderNote, optional: DROP.order }] : []),
   ];

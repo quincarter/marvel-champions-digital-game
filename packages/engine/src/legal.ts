@@ -76,7 +76,9 @@ import {
   cardsTakenBy,
   paysTwice,
   addTaken,
+  playCard,
 } from "./actions.js";
+import { playPaymentVars } from "./stack.js";
 import { statusCostDemands } from "./given-statuses-cost.js";
 import {
   comboOf,
@@ -143,6 +145,7 @@ import {
   scalePool,
   type ResolvedRequirement,
   type ResourcePool,
+  type ResourceType,
 } from "./resources.js";
 import { basicPowerCostNeeds } from "./basic-power-uses.js";
 import { dealToCostChoices } from "./deal-to-cost.js";
@@ -3505,6 +3508,9 @@ export interface PaymentSource {
   readonly overpayOnly?: true;
 }
 
+/** One `overpaid.*` value a card can read: `overpaid.total`, or the overpaid resources of one type. */
+export type OverpaidKind = "total" | ResourceType;
+
 export interface PaymentQuery {
   /** What the action costs, as the engine computes it (generic plus typed). */
   readonly requirement: ResolvedRequirement;
@@ -3527,6 +3533,12 @@ export interface PaymentQuery {
    * reason the query exists; the cost is 0, so paying nothing is a legal default and anything spent is overpaid.
    */
   readonly overpayMatters?: true;
+  /**
+   * The `overpaid.*` values the played card's printed abilities read (`total`, or a resource type), so the pay step can
+   * say from the start what overpaying is for. Set on any play of such a card, costed or free; absent for every other
+   * payment. What a selection overpays of each is `overpaidBy`.
+   */
+  readonly overpayReads?: readonly OverpaidKind[];
   /**
    * The player's resource abilities that cannot pay for this card only because they generate for another kind of card
    * (`resourcesNotFor`: Finesse's "for an aspect card" while paying for a hero card). Never sources; listed so the pay
@@ -3815,7 +3827,7 @@ function payableFor(
  */
 function overpayMatters(state: GameState, deps: EngineDeps, playerId: PlayerId, action: ActionRef): boolean {
   if (action.kind !== "playCard") return false;
-  if (readsOverpaid(state, deps, action)) return true;
+  if (overpaidReads(state, deps, action).length > 0) return true;
   return paymentOptions(createCtx(state, deps), playerId, action.instanceId, action.instanceId).some(
     (option) => option.ref.kind === "ability" && deps.abilities[option.ref.abilityId]?.overpayOnly === true,
   );
@@ -3838,20 +3850,46 @@ function printsX(state: GameState, action: ActionRef): boolean {
   return !!card && "specialCost" in card && card.specialCost === "X";
 }
 
-/** Whether a played card's printed abilities read an `overpaid.*` value anywhere in their text. */
-function readsOverpaid(state: GameState, deps: EngineDeps, action: ActionRef): boolean {
-  if (action.kind !== "playCard") return false;
+/** The `overpaid.*` values a played card's printed abilities read anywhere in their text, in the order first met. */
+function overpaidReads(state: GameState, deps: EngineDeps, action: ActionRef): readonly OverpaidKind[] {
+  if (action.kind !== "playCard") return [];
   const card = cardOf(state, action.instanceId);
-  return !!card && printedAbilityRefs(card).some((ref) => mentionsOverpaid(deps.abilities[ref.id]));
+  if (!card) return [];
+  const found = new Set<OverpaidKind>();
+  for (const ref of printedAbilityRefs(card)) collectOverpaid(deps.abilities[ref.id], found);
+  return [...found];
 }
 
-function mentionsOverpaid(value: unknown): boolean {
-  if (Array.isArray(value)) return value.some(mentionsOverpaid);
-  if (value === null || typeof value !== "object") return false;
+function collectOverpaid(value: unknown, found: Set<OverpaidKind>): void {
+  if (Array.isArray(value)) return value.forEach((entry) => collectOverpaid(entry, found));
+  if (value === null || typeof value !== "object") return;
   const record = value as Readonly<Record<string, unknown>>;
   const name = record.kind === "var" || record.kind === "varAtLeast" ? record.name : undefined;
-  if (typeof name === "string" && name.startsWith("overpaid.")) return true;
-  return Object.values(record).some(mentionsOverpaid);
+  if (typeof name === "string" && name.startsWith("overpaid.")) found.add(name.slice(9) as OverpaidKind);
+  Object.values(record).forEach((entry) => collectOverpaid(entry, found));
+}
+
+/**
+ * What this play would overpay, as the card will read it (`overpaid.total` and `overpaid.<type>`, a wild counting as the
+ * engine counts it): the play is priced on a copy of the state by `playCard` itself, and nothing resolves. Null for a
+ * command the engine refuses.
+ */
+export function overpaidBy(
+  state: GameState,
+  command: Extract<Command, { readonly type: "playCard" }>,
+  deps: EngineDeps = DEFAULT_DEPS,
+): Readonly<Record<OverpaidKind, number>> | null {
+  const ctx = createCtx(state, deps);
+  if (playCard(ctx, command)) return null;
+  const vars = playPaymentVars(ctx.state.stack, command.cardInstanceId);
+  const of = (kind: OverpaidKind): number => vars[`overpaid.${kind}`] ?? 0;
+  return {
+    total: of("total"),
+    physical: of("physical"),
+    mental: of("mental"),
+    energy: of("energy"),
+    wild: of("wild"),
+  };
 }
 
 /** A pick of cards to exhaust (`cardSetPickOf`) without those the cost paid for already takes. */
@@ -4043,8 +4081,8 @@ export function paymentFor(
     suggested = optionIdsOf(smallestPayment(state, deps, payable.build, wallet));
     break;
   }
-  const overpayMatters =
-    !payable.spendable && (sources.some((source) => source.overpayOnly) || readsOverpaid(state, deps, action));
+  const reads = overpaidReads(state, deps, action);
+  const overpayMatters = !payable.spendable && (sources.some((source) => source.overpayOnly) || reads.length > 0);
   // A card printed with an X cost always has a pay step: the player names the X there, even when the least X costs 0.
   if (!payable.spendable && !overpayMatters && !printsX(state, action)) return null;
   const notFor = payable.payingFor
@@ -4059,6 +4097,7 @@ export function paymentFor(
     suggested,
     ...(notFor.length > 0 ? { notForThisCard: notFor } : {}),
     ...(overpayMatters ? { overpayMatters: true as const } : {}),
+    ...(reads.length > 0 ? { overpayReads: reads } : {}),
     ...(payable.chosenResources ? { chosenResources: payable.chosenResources } : {}),
   };
 }

@@ -11,6 +11,7 @@
 
 import type { AbilityId } from "@mc/content";
 import {
+  overpaidBy,
   tryPayment,
   type Command,
   type CostChoices,
@@ -30,6 +31,11 @@ export interface PaymentVerdict {
   readonly blockedBy: string | null;
   /** The picks that count toward the cost are accepted without the overpay-only ones (Mr. Hollywood). */
   readonly covered: boolean;
+  /**
+   * How many resources the picks overpay (`overpaid.total`), present only once they overpay at least 1 of what the card
+   * reads (`PaymentQuery.overpayReads`).
+   */
+  readonly overpayMetBy?: number;
 }
 
 /** A verdict and the game version (command count) it was judged at: one for an older version is never used. */
@@ -103,7 +109,13 @@ export function judgePayment(
   const overpayOnly = new Set(query.sources.filter((source) => source.overpayOnly).map((source) => source.optionId));
   const counted = picked.filter((id) => !overpayOnly.has(id));
   const covered = counted.length === picked.length ? attempt.ok : attemptWith(counted).ok;
+  // How much of each type is overpaid is the engine's reading of this exact command, never counted here.
+  const over =
+    query.overpayReads && attempt.ok && attempt.command.type === "playCard"
+      ? overpaidBy(state, attempt.command, deps)
+      : null;
   return {
+    ...(over && query.overpayReads!.some((kind) => over[kind] > 0) ? { overpayMetBy: over.total } : {}),
     command: attempt.ok ? attempt.command : null,
     blockedBy: attempt.ok ? null : attempt.message,
     covered,
