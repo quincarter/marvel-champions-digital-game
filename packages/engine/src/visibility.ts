@@ -95,9 +95,12 @@ import type { EncounterDeckId, InstanceId, PlayerId } from "./ids.js";
 import { activeRules, effectEncounterDeckId, rulePlayers, shownDeckTop, shownEncounterTop } from "./select.js";
 import type { GameState, ZoneId } from "./state.js";
 
-/** Whose eyes: the player looking, and the deps that let their per-player permissions (rules on cards) be read. */
+/**
+ * Whose eyes: the player looking, and the deps that let their per-player permissions (rules on cards) be read. Null is
+ * someone who holds none of them: a client that sees no permitted player's cards (another player's look in a room).
+ */
 export interface ViewerContext {
-  readonly viewer: PlayerId;
+  readonly viewer: PlayerId | null;
   readonly deps: EngineDeps;
 }
 
@@ -179,7 +182,10 @@ export function playersWhoMayLookAt(state: GameState, deps: EngineDeps, id: Inst
 
 /** `playersWhoMayLookAt` names the viewer. With no viewer named the card stays closed. */
 const viewerMayLookAt = (state: GameState, id: InstanceId, view: ViewerContext | TableContext | undefined): boolean =>
-  view !== undefined && "viewer" in view && playersWhoMayLookAt(state, view.deps, id).includes(view.viewer);
+  view !== undefined &&
+  "viewer" in view &&
+  view.viewer !== null &&
+  playersWhoMayLookAt(state, view.deps, id).includes(view.viewer);
 
 /**
  * "Play with the top card of your deck faceup" (`RuleSpec topOfDeckFaceup`, docs/phase7-wave8.md §3.48): the card is

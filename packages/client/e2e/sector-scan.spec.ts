@@ -79,6 +79,11 @@ test("Sector Scan: the encounter deck's top card opens on a teammate's turn", as
   expect(teammateActs).toBe(true);
   const rect = await showDeck();
   expect(await isStop(), "the deck is a stop while its top card can be read").toBe(true);
+  const sheetUp = () =>
+    waitFor(
+      async () => ((await findText(page, top, "InspectOverlay")).length > 0 ? true : null),
+      "the top card's sheet",
+    );
   if (phone) await pressAt(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
   else {
     const focused = () => page.evaluate(() => (window as any).__mcBoardDebug.focusedKey() as string | null);
@@ -88,10 +93,16 @@ test("Sector Scan: the encounter deck's top card opens on a teammate's turn", as
     }
     expect(await focused(), "Tab reaches the deck").toBe("encounterDeck");
     await page.keyboard.press("Enter");
+    await sheetUp();
+    await page.keyboard.press("Escape");
+    await waitFor(
+      async () => ((await activeScenes(page)).includes("InspectOverlay") ? null : true),
+      "the sheet closes",
+    );
+    await settle(page, { quietMs: 300, maxMs: 1500 });
+    // The Inspect key reads the focused deck too, as it does any card.
+    await page.keyboard.press("e");
   }
-  await waitFor(
-    async () => ((await findText(page, top, "InspectOverlay")).length > 0 ? true : null),
-    "the top card's sheet",
-  );
+  await sheetUp();
   expect(errors).toEqual([]);
 });

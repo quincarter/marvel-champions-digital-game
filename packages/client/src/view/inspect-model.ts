@@ -57,7 +57,6 @@ import {
   type PlayerId,
   type ResourceGeneration,
   type ResourcePool,
-  type TableContext,
   type TargetQuery,
   type ViewerContext,
 } from "@mc/engine";
@@ -381,25 +380,25 @@ export interface InspectModel {
 
 /**
  * Whose eyes the sheet reads a card through. A card the open decision offers is read by the player it belongs to (the
- * engine's rule), whoever's seat is up. A card only some players may look at at any time (`playersWhoMayLookAt`: the
- * encounter deck's top card under Sector Scan, a deck its owner may look through) is read as one of them, where this
- * device sees their cards, and as no one elsewhere: the seat that must act may be another player's, here or in a room
- * (#1834). Any other card is read by the seat that is up.
+ * engine's rule), and a card only some players may look at at any time (`playersWhoMayLookAt`: the encounter deck's top
+ * card under Sector Scan, a deck its owner may look through) by one of them. Either is so only where this device sees
+ * that player's cards, and elsewhere it is read by no one: the seat that must act may be another player's, here or in a
+ * room (#1834; RRG 1.8 "Look, Looked-At", p. 27). Any other card is read by the seat that is up.
+ *
+ * Without `seesAs` the caller draws the open decision itself, so its player reads the cards it offers.
  */
 export function inspectViewOf(
   state: GameState,
   instanceId: InstanceId,
   perspectiveId: PlayerId,
   deps: EngineDeps,
-  seesAs: SeesAs = () => false,
-): ViewerContext | TableContext {
-  if (offeredByOpenChoice(state, instanceId)) {
-    return { viewer: state.pendingChoice?.playerId ?? perspectiveId, deps };
-  }
+  seesAs?: SeesAs,
+): ViewerContext {
+  const decider = offeredByOpenChoice(state, instanceId) ? (state.pendingChoice?.playerId ?? null) : null;
+  if (decider !== null && (!seesAs || seesAs(decider))) return { viewer: decider, deps };
   const lookers = playersWhoMayLookAt(state, deps, instanceId);
-  if (lookers.length === 0) return { viewer: perspectiveId, deps };
-  const viewer = lookers.find(seesAs);
-  return viewer ? { viewer, deps } : { deps };
+  if (decider === null && lookers.length === 0) return { viewer: perspectiveId, deps };
+  return { viewer: lookers.find((player) => seesAs?.(player)) ?? null, deps };
 }
 
 export function inspectModel(

@@ -451,7 +451,7 @@ import type { TeamUpSplashData } from "./team-up-splash.js";
 import type { TurnBoostSpotlightData, TurnBoostSpotlightOverlay, TurnSpotlight } from "./turn-boost-spotlight.js";
 import { rpsVersusOf } from "../view/rps-versus.js";
 import { gridSpotlightOf } from "../view/tic-tac-toe-placed.js";
-import { handVisibleHere } from "./hand-privacy-here.js";
+import { cardsSeenKey, handVisibleHere } from "./hand-privacy-here.js";
 import { tableScenePlaysHere } from "../view/seat-gate.js";
 import { boostSpotlightShows, followsHost } from "../view/villain-pacing.js";
 import type { TeamUpInfoData } from "./team-up-info.js";
@@ -862,10 +862,7 @@ export class BoardScene extends Phaser.Scene {
     hasDiscardStop: () => this.#frame.focusRects.has(focusKey({ kind: "discard" })),
     openDiscard: () => this.#openMyDiscard(),
     hasEncounterDeckStop: () => this.#frame.focusRects.has(focusKey({ kind: "encounterDeck" })),
-    openEncounterTop: () => {
-      const top = this.#model?.encounterDeckTopInstanceId;
-      if (top) this.#inspect(top);
-    },
+    openEncounterTop: () => this.#inspectFocus(),
     hasVictoryDisplayStop: () => this.#frame.focusRects.has(focusKey({ kind: "victoryDisplay" })),
     openVictoryDisplay: () => {
       if (this.#model) this.#openPile(t("board.pile.victoryDisplay"), this.#model.victoryDisplay);
@@ -5222,9 +5219,7 @@ export class BoardScene extends Phaser.Scene {
         }
         break;
       case "inspect":
-        if (this.#logFocused) this.#logPanel.inspectCued();
-        else if (this.#focus?.kind === "card") this.#inspect(this.#focus.instanceId);
-        else if (this.#focus?.kind === "bar") this.#frame.barStops[this.#focus.index]?.inspect?.();
+        this.#inspectFocus();
         break;
       case "undo":
         // The Undo button's own press (and Z): greyed with a reason, or a no-op, exactly as there.
@@ -6070,7 +6065,7 @@ export class BoardScene extends Phaser.Scene {
     const state = appSession().store.state;
     const shown = state.perspectiveId !== null ? this.#handVisible(shownSeat(state)!, state) : true;
     // Another seat's hand shown to the table opens the cards that seat alone may read (`handVisibleHere`).
-    const seen = state.game?.players.map((player) => (handVisibleHere(player.playerId) ? 1 : 0)).join("") ?? "";
+    const seen = cardsSeenKey(state.game);
     // On the title bar two questions that read the same are still two.
     const bar = this.#onBar
       ? `${this.#news.chatKey(this.time.now)}#${view.prompt ? roomPromptKey(view.prompt.prompt) : ""}#`
@@ -6813,11 +6808,25 @@ export class BoardScene extends Phaser.Scene {
           : undefined;
       const over = stop?.zoom ? this.#hoverArea("zoom") : null;
       if (stop?.zoom && over) return { ...stop.zoom, rect: stop.rect, area: over };
-      const card = zoomCardOf(this.#zoomOn, this.#focusRegion === "board" ? this.#focus : null, this.#logFocused);
+      const card = zoomCardOf(this.#zoomOn, this.#focusRegion === "board" ? this.#readFocus() : null, this.#logFocused);
       const rect = card ? this.#cardRect(card.instanceId) : undefined;
       const area = this.#hoverArea("zoom");
       return card && rect && area ? { id: card.instanceId, rect, area } : null;
     });
+  }
+
+  /** What the focus reads: the encounter deck's stop is its top card, which it is a stop for. */
+  #readFocus(): FocusTarget | null {
+    const top = this.#focus?.kind === "encounterDeck" ? this.#model?.encounterDeckTopInstanceId : null;
+    return top ? { kind: "card", instanceId: top } : this.#focus;
+  }
+
+  /** The Inspect button: reads the card in focus. */
+  #inspectFocus(): void {
+    const focus = this.#readFocus();
+    if (this.#logFocused) this.#logPanel.inspectCued();
+    else if (focus?.kind === "card") this.#inspect(focus.instanceId);
+    else if (focus?.kind === "bar") this.#frame.barStops[focus.index]?.inspect?.();
   }
 
   #setFocus(focus: FocusTarget | null): void {

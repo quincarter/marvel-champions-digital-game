@@ -984,18 +984,19 @@ missing op goes here.
 
 ### 3.28 Looking at the top card of the encounter deck at any time
 
-> **Status: landed (2026-09-26, c04bc25a),** tested in `packages/engine/src/look-at-encounter-top.test.ts` (4 tests:
-> only P1 sees the top card in a 2-player game, the second card stays hidden, replay deep-equal; it lasts through P2's
-> turn and ends with the round; two lookers; two teams), `packages/cards/src/dsl/wave5-3-28.test.ts` and
-> `packages/client/src/view/inspect-encounter-top.test.ts` (2). **What landed:** `RuleSpec mayLookAtTopOfEncounterDeck
-> { player, while? }`; `playersWhoMayLookAt` names the players a rule lets look at a closed deck's card, and
-> `faceVisible` shows it to one of them passed as its `ViewerContext { viewer, deps }` and to no one else (RRG 1.8
-> "Look", p. 27). Callers with no
+> **Status: landed (2026-09-26, c04bc25a; who may look reworked 2027-01-01),** tested in
+> `packages/engine/src/look-at-encounter-top.test.ts` (only the looking player sees the top card, the second card stays
+> hidden, replay deep-equal; it lasts through P2's turn and ends with the round; two lookers; two teams),
+> `packages/cards/src/dsl/wave5-3-28.test.ts`, and in `packages/client`: `src/view/inspect-encounter-top.test.ts`,
+> `src/scenes/board/bind-pile.test.ts` and `e2e/sector-scan.spec.ts`. **What landed:** `RuleSpec
+> mayLookAtTopOfEncounterDeck { player, while? }`; `playersWhoMayLookAt` names the players a rule lets look at a closed
+> deck's card, and `faceVisible` shows it to one of them passed as its `ViewerContext { viewer, deps }` and to no one
+> else (RRG 1.8 "Look", p. 27). With two teams it is the looking player's own side's deck (MC56 p. 16). Callers with no
 > viewer (log names, `preview()`) keep it hidden. **DSL:** `mayLookAtTopOfEncounterDeckUntil(until, player = you)`.
 > **Client:** the card sheet and the hover popover read the card as a player `playersWhoMayLookAt` names, where this
-> device sees that player's own cards (`handVisibleHere`, which a room that shares hands opens), whoever must act. With
-> two teams it is the looking player's own side's deck (MC56 p. 16); the board's pile image still shows the back, and while the card
-> can be read the deck is a keyboard and controller stop (`FocusTarget encounterDeck`).
+> device sees that player's own cards (`handVisibleHere`, which a room that shares hands opens), whoever must act. The
+> board's pile image still shows the back. While the card can be read, the deck is a keyboard and controller stop
+> (`FocusTarget encounterDeck`).
 
 Sector Scan: "Until the end of the round, you may look at the top card of the encounter deck at any time." **Plan:** a
 lasting `RuleSpec mayLookAtTopOfEncounterDeck { player }` read by `visibility.ts` for that player's view; no game state

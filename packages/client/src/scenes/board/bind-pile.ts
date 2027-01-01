@@ -1,25 +1,18 @@
 /** What a villain-side pile answers to, however it is painted: where cards travel to it, its focus stop and its taps. */
 
 import { faceVisible, type InstanceId } from "@mc/engine";
-import { gameDeps } from "../../content/game-deps.js";
 import { t } from "../../i18n/translate.js";
-import { appSession } from "../../session.js";
-import { inspectViewOf } from "../../view/inspect-model.js";
 import type { Rect } from "../../view/layout.js";
 import type { EncounterPile } from "../../view/loose-piles.js";
-import { handVisibleHere } from "../hand-privacy-here.js";
+import { viewOf } from "../table-card-model.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { drawDeckLeftGlyph } from "./piles.js";
 import { focusKey } from "./selection.js";
 import { addTapTarget } from "./tap-target.js";
 
 const readableHere = ({ game }: BoardDrawContext, id: InstanceId): boolean => {
-  const { perspectiveId } = appSession().store.state;
-  return (
-    game !== null &&
-    perspectiveId !== null &&
-    faceVisible(game, id, inspectViewOf(game, id, perspectiveId, gameDeps(), handVisibleHere))
-  );
+  const view = game ? viewOf(game, id) : undefined;
+  return game !== null && view !== undefined && faceVisible(game, id, view);
 };
 
 /** Called after the pile at `box` is painted, with the `foot` its painter gave back and whether it is running out. */
