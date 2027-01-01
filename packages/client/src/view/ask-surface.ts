@@ -59,8 +59,8 @@ export interface AskFacts {
 }
 
 /**
- * Whether a table of loose cards has a way of its own to ask `choice`, on its cards or with the cards that pay for it: a
- * villain phase steps off the table for it (`askSurfaceOf` then says where it goes). What this leaves out is asked on
+ * Whether a table of loose cards has a way of its own to ask `choice`, on its cards or with the cards that pay for it:
+ * a villain phase steps off the table for it (`askSurfaceOf` then says where it goes). What this leaves out is asked on
  * the sheet, docked beside that phase.
  */
 export function tableCanAsk(state: GameState, choice: PendingChoice, deps: EngineDeps): boolean {

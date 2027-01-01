@@ -44,8 +44,8 @@ export interface FoundCard {
   /** Printed sideways, as the schemes are. */
   readonly sideways: boolean;
   /**
-   * For a card in play or in another player's pile: the card that stands for its place where the table does not draw its
-   * own, and what is written under it.
+   * For a card in play or in another player's pile: the card that stands for its place where the table does not draw
+   * its own, and what is written under it.
    */
   readonly place?: { readonly near: InstanceId | null; readonly caption: readonly string[] };
 }
@@ -125,7 +125,9 @@ const unplaced: [Exclude<PromptKind, Placed>] extends [never] ? null : Exclude<P
 void unplaced;
 const ASKS_FOR_CARDS: ReadonlySet<PromptKind> = new Set(PROMPTS);
 
-/** The card on the table that stands for the place of one that is not drawn: its player's, or the one it is attached to. */
+/**
+ * The card on the table that stands for the place of one that is not drawn: its player's, or the one it is attached to.
+ */
 export function nearOf(state: GameState, id: InstanceId): InstanceId | null {
   const zone = locateCard(state, id);
   if (zone?.kind === "playArea") return getPlayer(state, zone.playerId)?.identity.instanceId ?? null;
@@ -141,7 +143,9 @@ function asksOwnHand(state: GameState, choice: PendingChoice): boolean {
   );
 }
 
-/** Each card `choice` offers, by the option it stands for; null for a question that is not answered by choosing cards. */
+/**
+ * Each card `choice` offers, by the option it stands for; null for a question that is not answered by choosing cards.
+ */
 function cardsAskedOf(state: GameState, choice: PendingChoice): ReadonlyMap<InstanceId, string> | null {
   if (!ASKS_FOR_CARDS.has(choice.prompt.kind) || choice.options.length === 0 || isSpendChoice(choice)) return null;
   const optionIds = new Map<InstanceId, string>();
@@ -153,7 +157,9 @@ function cardsAskedOf(state: GameState, choice: PendingChoice): ReadonlyMap<Inst
   return choice.onBehalfOf !== undefined || choice.authority === "enemyTeam" ? null : optionIds;
 }
 
-/** Whether `choice` is about cards a table can show: lit up where they lie, from the hand held large, or out over it. */
+/**
+ * Whether `choice` is about cards a table can show: lit up where they lie, from the hand held large, or out over it.
+ */
 export function asksForCards(state: GameState, choice: PendingChoice): boolean {
   return (
     cardsAskedOf(state, choice) !== null ||
@@ -231,7 +237,9 @@ export function foundQuestionOf(
 /** The place `id` is out of. A villain is in no zone of its own. */
 export const pileOf = (state: GameState, id: InstanceId): ZoneId => locateCard(state, id) ?? { kind: "villainArea" };
 
-/** Those of `cards` that wait where they lie, because the question that comes `next` asks about them in their place too. */
+/**
+ * Those of `cards` that wait where they lie, because the question that comes `next` asks about them in their place too.
+ */
 export function foundStaysOf(
   state: GameState,
   next: PendingChoice | null | undefined,

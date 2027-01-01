@@ -498,7 +498,12 @@ export class ChoiceOverlay extends Phaser.Scene {
    * The title the hand held large gave this decision, for its peek banner; null where the popup asked it, and for the
    * end-of-turn discard, whose panel counts and whose banner names the hand size.
    */
-  #heldTitle: { readonly key: string; readonly title: string | null } | null = null;
+  #heldTitle: {
+    readonly key: string;
+    readonly title: string | null;
+    /** The Board's own question, which names its card itself. */
+    readonly whole: boolean;
+  } | null = null;
   /**
    * The decision whose full sheet can step aside for the table (PEEK AT TABLE's own banner, not the villain phase's),
    * set by the draw: the log's key and the title bar's log line open the log beside the table through it (issue #1514).
@@ -1402,13 +1407,15 @@ export class ChoiceOverlay extends Phaser.Scene {
       boardScene?.boxAsks(null);
       boardScene?.dropTableAsk();
       // The banner keeps the words of the question it stepped aside from, the hand's own where the hand asks it.
-      const lifted = this.#heldTitle?.key === key ? this.#heldTitle.title : null;
-      const question = choiceHeaderOf(
-        state.game,
-        choice,
-        gameDeps(),
-        lifted ?? promptTitleOf(choice.prompt, gameDeps(), choice, state.game),
-      ).title;
+      const held = this.#heldTitle?.key === key ? this.#heldTitle : null;
+      const question = held?.whole
+        ? held.title!
+        : choiceHeaderOf(
+            state.game,
+            choice,
+            gameDeps(),
+            held?.title ?? promptTitleOf(choice.prompt, gameDeps(), choice, state.game),
+          ).title;
       this.#drawPeekBanner(state.game, question, width, height, formFactor);
       return;
     }
@@ -3291,7 +3298,8 @@ export class ChoiceOverlay extends Phaser.Scene {
    * On a phone, and on any table of loose cards, the table itself asks for a card: this scene keeps the picks, the keys
    * and the pad, and draws only its focus ring. Cards in play are lit where they lie, or come out of their places as
    * those of a pile do (`found-cards.ts`); the player's own hand asks for its cards, held large for a pick or a discard
-   * (`TableAsk.hand.lift`, `held-pick.ts`). False when the table cannot, and the sheet is drawn: a card in play is only asked for by another, so there it needs a `source`.
+   * (`TableAsk.hand.lift`, `held-pick.ts`). False when the table cannot, and the sheet is drawn: a card in play is only
+   * asked for by another, so there it needs a `source`.
    */
   #askOnTable(
     board: BoardScene,
@@ -3458,7 +3466,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     this.#onTable = { optionIds, many, held: lift !== null };
     if (lift) {
-      this.#heldTitle = { key, title: ask?.peekTitle ?? null };
+      this.#heldTitle = { key, title: ask?.peekTitle ?? null, whole: found !== null && local !== null };
       // The Peek key and the pad's View press the panel's own button.
       this.#padPeek = () => void (answers() && this.#setPeek(key));
     }

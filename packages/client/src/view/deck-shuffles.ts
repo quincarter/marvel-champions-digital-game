@@ -54,9 +54,9 @@ export const askerAfter = (events: readonly GameEvent[], asker: Asker | null): A
   asker !== null && asker.frameId !== null && endOf(events, asker) === -1 ? asker : null;
 
 /**
- * The piles to show shuffled as a command lands. `own` are its events the table shows itself (`eventsBeforePhase`), null
- * where its cards do not move, as in the villain phase: there what the effect that `asked` over the table still shuffles
- * is part of the answer, and the phase tells the rest.
+ * The piles to show shuffled as a command lands. `own` are its events the table shows itself (`eventsBeforePhase`),
+ * null where its cards do not move, as in the villain phase: there what the effect that `asked` over the table still
+ * shuffles is part of the answer, and the phase tells the rest.
  */
 export function shufflesShownOf(
   events: readonly GameEvent[],

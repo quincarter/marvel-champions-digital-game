@@ -1575,8 +1575,8 @@ export class BoardMotion {
   }
 
   /**
-   * Each shuffled pile, once the cards that were out of it are back; on one the table does not draw, none. `under` cards
-   * about to be held up over the table, they are drawn as the table's own.
+   * Each shuffled pile, once the cards that were out of it are back; on one the table does not draw, none. `under`
+   * cards about to be held up over the table, they are drawn as the table's own.
    */
   renderShuffles(frame: BoardFrame, under = false): void {
     // The old table is still shown: nothing has come back yet.
@@ -1601,7 +1601,10 @@ export class BoardMotion {
     }
   }
 
-  /** Where a card asked about over the table belongs: its pile, or its own place in play, or the card that stands for it. */
+  /**
+   * Where a card asked about over the table belongs: its pile, or its own place in play, or the card that stands for
+   * it.
+   */
   homeOf({ instanceId, pile, place }: FoundCard, layout: BoardLayout, frame: BoardFrame): Rect | null {
     const at = place && (frame.hitRects.get(instanceId) ?? (place.near ? frame.hitRects.get(place.near) : undefined));
     return at ? cardSized(at, layout.zones.hand?.height ?? at.height) : this.pileRect(pile, layout, frame);

@@ -1,7 +1,7 @@
 /**
- * What the large row of cards says for the question it asks, whether its cards are the player's own hand (`held-pick.ts`)
- * or were found in a pile (`found-cards.ts`): the title and count, what each card wears, and the button. The decision
- * scene draws it and adds only what a press does. Pure.
+ * What the large row of cards says for the question it asks, whether its cards are the player's own hand
+ * (`held-pick.ts`) or were found in a pile (`found-cards.ts`): the title and count, what each card wears, and the
+ * button. The decision scene draws it and adds only what a press does. Pure.
  */
 
 import type { GameState, InstanceId, PendingChoice } from "@mc/engine";

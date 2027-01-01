@@ -1,8 +1,8 @@
 /**
  * A pick among cards in play that the table cannot light up where they lie, because one of them is not drawn on it (an
- * enemy engaged with another player) or they have no room: the cards come out over the table, each from its own place or
- * from the seat that has it, as the cards found in a pile do (`found-cards.ts`). What the table says of a card where it
- * lies is written under it: whom it is engaged with, its hit points and statuses, and what the pick comes to. Pure.
+ * enemy engaged with another player) or they have no room: the cards come out over the table, each from its own place
+ * or from the seat that has it, as the cards found in a pile do (`found-cards.ts`). What the table says of a card where
+ * it lies is written under it: whom it is engaged with, its hit points and statuses, and what the pick comes to. Pure.
  */
 
 import { cardOf, type GameState } from "@mc/engine";

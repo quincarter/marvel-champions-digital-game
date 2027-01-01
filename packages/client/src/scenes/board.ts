@@ -963,7 +963,9 @@ export class BoardScene extends Phaser.Scene {
   #liftRow: Rect | null = null;
   /** Where found cards wait for the next question about them, between it and the last. */
   #foundStay: { readonly key: string; readonly lay: ReadonlyMap<InstanceId, Rect> } | null = null;
-  /** The cards the lift holds out of their piles (`TableAsk.hand.found`), and where each lies: they fly back from there. */
+  /**
+   * The cards the lift holds out of their piles (`TableAsk.hand.found`), and where each lies: they fly back from there.
+   */
   #foundUp: {
     readonly key: string;
     readonly asker: Asker | null;
@@ -4780,7 +4782,7 @@ export class BoardScene extends Phaser.Scene {
     // Refused, a new ask goes back to its caller here, never to the one before it.
     this.#askShown = null;
     if (!this.#draw()) {
-      // Drawn as the cards come to rest; a table it does not fit on then hands it back (`lost`).
+      // Asked again once the cards are at rest (`#afterMotion`): until then no popup is to open for it.
       this.#askShown = "table";
       return true;
     }

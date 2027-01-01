@@ -1,6 +1,8 @@
 /**
- * Questions asked while the villain phase is told, whose cards come out over the table (#1829). `?screen=board&fixture=`:
- * - `villain-pay`: Ms. Marvel against Klaw, on the payment for Preemptive Strike, played on his attack's first boost card.
+ * Questions asked while the villain phase is told, whose cards come out over the table (#1829).
+ * `?screen=board&fixture=`:
+ * - `villain-pay`: Ms. Marvel against Klaw, on the payment for Preemptive Strike, played on his attack's first boost
+ *   card.
  * - `villain-search`: Get Nasty (40117) searches the encounter deck for a NASTY BOY minion, then shuffles it.
  * Played forward through the store with `SessionConfig.stack` and the engine's example commands, never a state edit.
  */

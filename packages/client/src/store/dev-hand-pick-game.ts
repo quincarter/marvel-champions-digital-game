@@ -13,18 +13,21 @@
  *   engine's own question for one.
  * - `"research"`: Bruce Banner uses Experimental Research (10001b): draw a card, then choose one to discard.
  * - `"meditate"`: Scarlet Witch plays Spiritual Meditation (15019): draw 2, then discard 1.
+ * - `"meditate-twice"`: the same card doing it twice, in this game alone: the second discard is asked with the first
+ *   card still in the air.
  * - `"bunker"`: Nova uses Champions Mobile Bunker (28020): draw 2, then discard 2.
  */
 import type { EngineDeps, GameState, InstanceId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { DevStateHost } from "../engine/dev-state-host.js";
+import { LocalEngineHost } from "../engine/local-host.js";
 import type { SessionConfig } from "../engine/host.js";
 import { appSession, useDevHost } from "../session.js";
 import { codeOf, ids, nextTurn, type Turn } from "./dev-game-steps.js";
 import { PLAY_AREA_FULL_CONFIG, playAreaFullState, withEnemies } from "./dev-play-area-full-game.js";
-import type { SessionStore } from "./session-store.js";
+import { SessionStore } from "./session-store.js";
 
-export const HAND_PICKS = ["cards", "cost", "cost-two", "research", "meditate", "bunker"] as const;
+export const HAND_PICKS = ["cards", "cost", "cost-two", "research", "meditate", "meditate-twice", "bunker"] as const;
 export type HandPick = (typeof HAND_PICKS)[number];
 
 export const GEORGE_STACY = "27007";
@@ -207,10 +210,26 @@ export function twoCardSuitDeps(): EngineDeps {
   return { ...POOL_DEPS, abilities: { ...POOL_DEPS.abilities, [SUIT_RESPONSE]: { ...suit, cost } } };
 }
 
+const MEDITATION = "15019.spiritual-meditation-action";
+
+/** Scarlet Witch's game on a host whose Spiritual Meditation does its effects twice over. */
+export async function twiceMeditationHost(): Promise<DevStateHost> {
+  const card = POOL_DEPS.abilities[MEDITATION] ?? missing("Spiritual Meditation has no action");
+  const effects = [...card.effects, ...card.effects];
+  const probe = new SessionStore(new LocalEngineHost());
+  await probe.start(MEDITATION_DEV_CONFIG);
+  const abilities = { ...POOL_DEPS.abilities, [MEDITATION]: { ...card, effects } };
+  return new DevStateHost(probe.state.game!, { ...POOL_DEPS, abilities });
+}
+
 export async function startHandPickDevGame(which: HandPick): Promise<void> {
   if (which === "cards") return startGeorgeStacyPick(appSession().store);
   if (which === "research") return startExperimentalResearch(appSession().store);
   if (which === "meditate") return startMeditationDiscard(appSession().store);
+  if (which === "meditate-twice") {
+    useDevHost(await twiceMeditationHost());
+    return startMeditationDiscard(appSession().store);
+  }
   if (which === "bunker") return startBunkerDiscard(appSession().store);
   const deps = which === "cost-two" ? twoCardSuitDeps() : POOL_DEPS;
   useDevHost(new DevStateHost(await advancedSuitState(), deps));

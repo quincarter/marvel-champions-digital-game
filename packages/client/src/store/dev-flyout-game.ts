@@ -52,7 +52,10 @@ const missing = (step: string): never => {
   throw new Error(`flyout dev game: ${step}`);
 };
 
-/** The table before its first turn: Hydra Patrol with 1 threat left, and `count` HYDRA minions engaged with the second player. */
+/**
+ * The table before its first turn: Hydra Patrol with 1 threat left, and `count` HYDRA minions engaged with the second
+ * player.
+ */
 async function patrolState(count: number): Promise<GameState> {
   const probe = new SessionStore(new LocalEngineHost());
   await probe.start(PATROL);
