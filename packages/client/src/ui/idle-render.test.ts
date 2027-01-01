@@ -110,7 +110,7 @@ describe("padSignature", () => {
 });
 
 describe("RenderCheck", () => {
-  /** Runs frames whose pictures are given; returns the frames drawn and the picture last drawn, and counts the checks. */
+  /** Runs frames with these pictures: which were `drawn`, checks `taken`, which left an old one up (`stale`). */
   function run(pictures: readonly (number | null)[]) {
     const check = new RenderCheck();
     let taken = 0;
@@ -150,13 +150,15 @@ describe("RenderCheck", () => {
   test("a caret's blink draws one frame each time, and the ring on a target not many more than its steps", () => {
     const blink = Array.from({ length: 300 }, (_, frame) => Math.floor(frame / 30));
     expect(run(blink).drawn.filter(Boolean)).toHaveLength(10);
-    // `McSelectionRing`: alpha 1 to 0.45 and back, 900 ms each way, as it signs at 60 frames a second.
-    const ring = Array.from({ length: 1080 }, (_, frame) => {
-      const way = (frame / 54) % 2;
-      return Math.round((1 - 0.55 * (way < 1 ? way : 2 - way)) * 64);
-    });
-    const steps = ring.filter((step, frame) => step !== ring[frame - 1]).length;
-    expect(run(ring).drawn.filter(Boolean).length).toBeLessThan(steps * 1.1);
+    // `McSelectionRing`: alpha 1 to 0.45 and back, 900 ms each way.
+    for (const fps of [50, 55, 60, 90, 120]) {
+      const ring = Array.from({ length: fps * 18 }, (_, frame) => {
+        const way = (frame / (fps * 0.9)) % 2;
+        return Math.round((1 - 0.55 * (way < 1 ? way : 2 - way)) * 64);
+      });
+      const steps = ring.filter((step, frame) => step !== ring[frame - 1]).length;
+      expect(run(ring).drawn.filter(Boolean).length, `${fps} fps`).toBeLessThan(steps * 1.05);
+    }
   });
 
   test("a frame that has to draw always does, also right after an unchecked stretch", () => {
@@ -166,11 +168,16 @@ describe("RenderCheck", () => {
     }
   });
 
+  test("changes on either side of a frame that had to draw don't add up to a movement", () => {
+    const { taken } = run([...moving(5), null, ...moving(4, 200), ...still(20)]);
+    expect(taken).toBe(30);
+  });
+
   test("drawing stops soon after the movement does", () => {
     for (let length = 1; length < 24; length++) {
       const { drawn } = run([...still(5), ...moving(length), ...still(30)]);
-      // The change to still, six unchecked frames and the one that is compared with.
-      expect(drawn.slice(5 + length + 8).some(Boolean)).toBe(false);
+      // The change to still, twelve unchecked frames and the one that is compared with.
+      expect(drawn.slice(5 + length + 14).some(Boolean)).toBe(false);
     }
   });
 });

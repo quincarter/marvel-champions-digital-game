@@ -6,15 +6,15 @@
  * to 120 times a second while the player only read a card, and the GPU it shares with Android stayed so busy that
  * scrolling ran a second behind the finger and even the system's own notification shade stuttered.
  *
- * So each frame still runs every update (input, tweens, timers, the scenes' own `update`), and then, unless the table is
- * plainly moving (`RenderCheck`), a signature of what would be drawn is taken: each visible scene's cameras and each visible object's position, scale, rotation,
- * alpha, depth, tint, texture frame, size, a Graphics' or a mask's drawing commands, a Shape's path. When it matches
- * the frame last drawn, the draw is skipped and the canvas keeps the last picture. What a signature can't see marks
- * the next frames dirty instead: a Text re-rendering its texture, a texture added or removed, a DynamicTexture
- * drawing, a resize, the page becoming visible again, the WebGL context coming back. A camera effect, a video,
- * particles, a shader, or a lazy label with text still to paint (`ui/lazy-text.ts` paints as it draws) always draw;
- * a label waiting on the text worker draws again once its bitmap is in. And whatever happens, a frame is drawn at least every `MAX_IDLE_MS`, so anything
- * still missed is late by at most that, never stuck.
+ * So each frame still runs every update (input, tweens, timers, the scenes' own `update`), and then, unless the table
+ * is plainly moving (`RenderCheck`), a signature of what would be drawn is taken: each visible scene's cameras and each
+ * visible object's position, scale, rotation, alpha, depth, tint, texture frame, size, a Graphics' or a mask's drawing
+ * commands, a Shape's path. When it matches the frame last drawn, the draw is skipped and the canvas keeps the last
+ * picture. What a signature can't see marks the next frames dirty instead: a Text re-rendering its texture, a texture
+ * added or removed, a DynamicTexture drawing, a resize, the page becoming visible again, the WebGL context coming back.
+ * A camera effect, a video, particles, a shader, or a lazy label with text still to paint (`ui/lazy-text.ts` paints as
+ * it draws) always draw; a label waiting on the text worker draws again once its bitmap is in. And whatever happens, a
+ * frame is drawn at least every `MAX_IDLE_MS`, so anything still missed is late by at most that, never stuck.
  *
  * `?redraw=always` turns this off.
  */
@@ -298,16 +298,17 @@ export function holdRenderCheck(): () => void {
 }
 
 /** Changed signatures in a row that count as something moving. */
-const MOVING_AFTER = 3;
+const MOVING_AFTER = 5;
 /** Frames then drawn without taking one. */
-const FRAMES_UNCHECKED = 6;
+const FRAMES_UNCHECKED = 12;
 
 /**
  * Which frames take a signature at all. While something moves every signature says "changed" and the frame is drawn
  * anyway, so the walk over every object was for nothing: with a full Playmat table in a 3840x2160 window it was 40% of
- * the script's time. Once three in a row have changed, the next few frames are drawn unasked, and then the count starts
- * again. Three, because a slow pulse (the ring on a target, while the player thinks) changes on two frames of three and
- * must not draw the third as well.
+ * the script's time. Once five in a row have changed, the next frames are drawn unasked, and then the count starts
+ * again. Five, because the ring on a target, up for as long as the player thinks, changes up to four frames in a row
+ * at 50 frames a second and must not draw the ones between as well. A quicker pulse, or a slower device, draws a few
+ * more.
  */
 export class RenderCheck {
   #last: number | null = null;
@@ -324,6 +325,7 @@ export class RenderCheck {
     const now = take();
     const before = this.#last;
     this.#last = now;
+    if (now === null) this.#changes = 0;
     if (now === null || before === null) return false;
     if (now === before) {
       this.#changes = 0;
