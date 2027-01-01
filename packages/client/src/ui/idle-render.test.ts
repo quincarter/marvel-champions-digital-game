@@ -44,6 +44,10 @@ describe("signature", () => {
     expect(signature([scene([card()], { cameras: [{ ...camera, scrollY: 4 }] })])).not.toBe(still);
   });
 
+  test("the last hair of a card's turn back to straight signs differently", () => {
+    expect(signature([scene([card({ rotation: 0.01 })])])).not.toBe(signature([scene([card({ rotation: 0 })])]));
+  });
+
   test("a child moving inside a container, or a Graphics redrawn, signs differently", () => {
     const box = (y: number): SignedObject => ({ type: "Container", x: 0, y: 0, list: [card({ y })] });
     expect(signature([scene([box(20)])])).not.toBe(signature([scene([box(21)])]));
@@ -107,10 +111,10 @@ describe("padSignature", () => {
 
 describe("RenderCheck", () => {
   /** Runs frames whose pictures are given; returns the frames drawn and the picture last drawn, and counts the checks. */
-  function run(pictures: readonly number[]) {
+  function run(pictures: readonly (number | null)[]) {
     const check = new RenderCheck();
     let taken = 0;
-    let shown = -1;
+    let shown: number | null = -1;
     const stale: number[] = [];
     const drawn = pictures.map((picture, frame) => {
       const same = check.unchanged(() => {
@@ -135,7 +139,7 @@ describe("RenderCheck", () => {
   test("a movement is drawn every frame, and mostly unchecked", () => {
     const { drawn, taken } = run(moving(80));
     expect(drawn.every(Boolean)).toBe(true);
-    expect(taken).toBeLessThan(25);
+    expect(taken).toBeLessThan(40);
   });
 
   test("the picture on screen is never an old one, whenever a movement starts, stops or jumps once", () => {
@@ -143,9 +147,29 @@ describe("RenderCheck", () => {
       expect(run([...still(5), ...moving(length), ...still(20), 9, ...still(20, 9)]).stale).toEqual([]);
   });
 
+  test("a caret's blink draws one frame each time, and the ring on a target not many more than its steps", () => {
+    const blink = Array.from({ length: 300 }, (_, frame) => Math.floor(frame / 30));
+    expect(run(blink).drawn.filter(Boolean)).toHaveLength(10);
+    // `McSelectionRing`: alpha 1 to 0.45 and back, 900 ms each way, as it signs at 60 frames a second.
+    const ring = Array.from({ length: 1080 }, (_, frame) => {
+      const way = (frame / 54) % 2;
+      return Math.round((1 - 0.55 * (way < 1 ? way : 2 - way)) * 64);
+    });
+    const steps = ring.filter((step, frame) => step !== ring[frame - 1]).length;
+    expect(run(ring).drawn.filter(Boolean).length).toBeLessThan(steps * 1.1);
+  });
+
+  test("a frame that has to draw always does, also right after an unchecked stretch", () => {
+    for (let length = 1; length < 24; length++) {
+      const { drawn } = run([...moving(length), null, null, null, ...still(3)]);
+      expect(drawn.slice(length, length + 4)).toEqual([true, true, true, true]);
+    }
+  });
+
   test("drawing stops soon after the movement does", () => {
     for (let length = 1; length < 24; length++) {
       const { drawn } = run([...still(5), ...moving(length), ...still(30)]);
+      // The change to still, six unchecked frames and the one that is compared with.
       expect(drawn.slice(5 + length + 8).some(Boolean)).toBe(false);
     }
   });

@@ -6,8 +6,8 @@
  * to 120 times a second while the player only read a card, and the GPU it shares with Android stayed so busy that
  * scrolling ran a second behind the finger and even the system's own notification shade stuttered.
  *
- * So each frame still runs every update (input, tweens, timers, the scenes' own `update`), and then a signature of
- * what would be drawn is taken: each visible scene's cameras and each visible object's position, scale, rotation,
+ * So each frame still runs every update (input, tweens, timers, the scenes' own `update`), and then, unless the table is
+ * plainly moving (`RenderCheck`), a signature of what would be drawn is taken: each visible scene's cameras and each visible object's position, scale, rotation,
  * alpha, depth, tint, texture frame, size, a Graphics' or a mask's drawing commands, a Shape's path. When it matches
  * the frame last drawn, the draw is skipped and the canvas keeps the last picture. What a signature can't see marks
  * the next frames dirty instead: a Text re-rendering its texture, a texture added or removed, a DynamicTexture
@@ -28,8 +28,9 @@ const DIRTY_FRAMES = 2;
 let hash = 0;
 
 function mix(value: number): void {
-  // 1/64 px is finer than any drawn difference; `| 0` makes 0 of NaN and undefined.
-  hash = Math.imul(hash ^ ((value * 64) | 0), 0x01000193);
+  // 1/64 px is finer than any drawn difference; `| 0` makes 0 of NaN and undefined. Rounded, not cut off: cutting off
+  // makes the step around 0 twice as wide, and a turning card comes to rest at 0.
+  hash = Math.imul(hash ^ (Math.floor(value * 64 + 0.5) | 0), 0x01000193);
 }
 
 /**
@@ -297,15 +298,16 @@ export function holdRenderCheck(): () => void {
 }
 
 /** Changed signatures in a row that count as something moving. */
-const MOVING_AFTER = 2;
+const MOVING_AFTER = 3;
 /** Frames then drawn without taking one. */
 const FRAMES_UNCHECKED = 6;
 
 /**
  * Which frames take a signature at all. While something moves every signature says "changed" and the frame is drawn
  * anyway, so the walk over every object was for nothing: with a full Playmat table in a 3840x2160 window it was 40% of
- * the script's time. Once two in a row have changed, the next few frames are drawn unasked. Then it takes two again, one
- * to compare with and one to compare, and so sees the end of a movement at most that many frames late.
+ * the script's time. Once three in a row have changed, the next few frames are drawn unasked, and then the count starts
+ * again. Three, because a slow pulse (the ring on a target, while the player thinks) changes on two frames of three and
+ * must not draw the third as well.
  */
 export class RenderCheck {
   #last: number | null = null;
@@ -328,7 +330,10 @@ export class RenderCheck {
       return true;
     }
     this.#changes++;
-    if (this.#changes >= MOVING_AFTER) this.#unchecked = FRAMES_UNCHECKED;
+    if (this.#changes >= MOVING_AFTER) {
+      this.#changes = 0;
+      this.#unchecked = FRAMES_UNCHECKED;
+    }
     return false;
   }
 }
