@@ -192,7 +192,7 @@ import { applyEncounterCardBeingDealt, resolveSurge } from "./reveal.js";
 import { answeredByNoResponse, candidatesFor, eachTimeEffectsFor, hasCandidates, heard } from "./triggers.js";
 import { openHeldSentenceResponses, sentenceHoldsResponses, sentenceWindowConditions } from "./sentence-hold.js";
 import { noteUnoffered, pushWindow } from "./window.js";
-import { holdingReveal } from "./reveal-hold.js";
+import { countAttackDuringReveal, holdingReveal, holdRetaliateForReveal, retaliateDamage } from "./reveal-hold.js";
 import { markPreThenUnresolved } from "./then.js";
 import { mainSchemePlayAreaOf } from "../per-player-main-schemes.js";
 import {
@@ -2666,8 +2666,14 @@ function playerAttackOverkillRecipient(state: GameState, event: DamageEvent): In
  * RRG "Retaliate X": a forced response after the character is attacked; it must
  * still be in play once the attack resolves. RRG "Ranged": an attack with ranged
  * ignores retaliate entirely.
+ *
+ * An attack made while an encounter card is being revealed (Gang-Up) is answered once the reveal has finished
+ * (`holdRetaliateForReveal`). Whether the attack ignores retaliate is read here either way, as the attack is made; how
+ * much retaliate the character has, and who is still in play, are read as the retaliate resolves. So a character with no
+ * retaliate now is held too: it may have some by then.
  */
 function applyRetaliate(ctx: Ctx, event: Extract<TriggerEvent, { kind: "characterAttacked" }>): void {
+  const attack = countAttackDuringReveal(ctx);
   // Ranged printed on the attacker, or granted to this attack alone ("each of your [Arrow] attacks gain ranged").
   // …unless attacks lose ranged against the attacked character (`attacksLoseKeywords`, docs/phase7-wave10.md §3.18).
   if (
@@ -2692,7 +2698,7 @@ function applyRetaliate(ctx: Ctx, event: Extract<TriggerEvent, { kind: "characte
   const inPlay = cardsInPlay(ctx.state);
   if (!inPlay.includes(event.targetInstanceId) || !inPlay.includes(event.attackerInstanceId)) return;
   const amount = keywordTotal(ctx.state, event.targetInstanceId, "retaliate", ctx.deps);
-  if (amount <= 0) return;
+  if (amount <= 0 && !holdingReveal(ctx.state)) return;
   // "Ignores the retaliate keyword while attacking a non-[AERIAL] character" (`characterIgnores` with `"retaliate"` and
   // `against`, docs/phase7-wave7.md §3.30; RRG 1.8 "Ignore", p. 23: the keyword is treated as not being in effect).
   // Read last, so it is announced only when this retaliate would otherwise have dealt its damage (wave 6 §4.1 Q6).
@@ -2704,17 +2710,10 @@ function applyRetaliate(ctx: Ctx, event: Extract<TriggerEvent, { kind: "characte
       ignored: "retaliate",
       cardInstanceId: event.targetInstanceId,
     };
-    if (heard(ctx.state, ctx.deps, ignored)) pushEvent(ctx, ignored);
+    if (amount > 0 && heard(ctx.state, ctx.deps, ignored)) pushEvent(ctx, ignored);
     return;
   }
-  pushEvent(ctx, {
-    kind: "dealDamage",
-    targetInstanceId: event.attackerInstanceId,
-    amount,
-    sourceInstanceId: event.targetInstanceId,
-    fromAttack: false,
-    retaliate: true,
-  });
+  if (!holdRetaliateForReveal(ctx, event, attack)) pushEvent(ctx, retaliateDamage(event, amount));
 }
 
 /**

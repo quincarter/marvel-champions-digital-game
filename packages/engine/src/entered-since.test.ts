@@ -22,7 +22,13 @@ import type { GameEvent } from "./events.js";
 import { playerId, type InstanceId } from "./ids.js";
 import { activeEncounterDeck, mustInstance } from "./query.js";
 import { cardsInPlay } from "./select.js";
+import { createCtx, type Ctx } from "./ctx.js";
+import { noteEnteredPlay } from "./entered-since.js";
+import { base, eventFrame, type Frame } from "./resolve/frames.js";
+import { revealFrame } from "./resolve/reveal.js";
 import type { EffectSpec, TargetRef } from "./spec.js";
+import type { DeferredEffects, StackFrame } from "./stack.js";
+import type { TriggerEvent } from "./trigger-events.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility, type StubAbility } from "./testing/abilities.js";
 import { runCommandsPicking } from "./testing/drive.js";
@@ -355,6 +361,62 @@ describe("a card put into play around a defeat (answer 43B)", () => {
   });
 });
 
+/** An attack by the villain on P1, as its activation's frame. */
+const attackOf = (state: GameState): Extract<TriggerEvent, { kind: "characterAttacked" }> => ({
+  kind: "characterAttacked",
+  attackerInstanceId: state.villains[0]!.instanceId,
+  targetInstanceId: state.players[0]!.identity.instanceId,
+  playerId: null,
+});
+const attackFrame = (ctx: Ctx): Frame<"event"> => {
+  const { attackerInstanceId, targetInstanceId } = attackOf(ctx.state);
+  const frame = eventFrame(ctx, {
+    kind: "enemyAttack",
+    enemyInstanceId: attackerInstanceId,
+    attackedPlayerId: p1,
+    targetPlayerId: p1,
+    targetInstanceId,
+  });
+  if (frame.kind !== "event") throw new Error("not an event frame");
+  return frame;
+};
+const teamworkLikeFrame = (ctx: Ctx): Frame<"effects"> => ({
+  ...base(ctx),
+  kind: "effects",
+  effects: [],
+  cursor: 0,
+  bindings: {},
+  vars: {},
+  scopedPlayerId: null,
+  selfInstanceId: null,
+  controllerId: null,
+  event: null,
+  eventFrameId: null,
+});
+/** A game whose one frame (`outer`) keeps a reveal off the stack that holds a response and a retaliate to one attack. */
+function suspendedReveal(outer: (deferred: DeferredEffects, ctx: Ctx) => StackFrame) {
+  const ctx = createCtx(newGame(), deps);
+  const id = ctx.state.players[0]!.deck[0]!;
+  const event = attackOf(ctx.state);
+  const reveal = { ...revealFrame(ctx, p1, id), heldResponses: [event], heldRetaliate: [{ event }] };
+  const deferred = {
+    effects: [],
+    selfInstanceId: null,
+    controllerId: null,
+    bindings: {},
+    vars: {},
+    suspended: [reveal],
+  };
+  return { state: { ...ctx.state, stack: [outer(deferred, ctx)] }, id };
+}
+const heldMarks = (deferred: readonly DeferredEffects[]) =>
+  deferred
+    .flatMap((d) => d.suspended ?? [])
+    .flatMap((f) =>
+      f.kind === "reveal" ? [...(f.heldResponses ?? []), ...(f.heldRetaliate ?? []).map((held) => held.event)] : [],
+    )
+    .map((event) => event.enteredPlaySince);
+
 describe("a card's own entering play is its own occurrence (unchanged)", () => {
   it("an ally played from hand answers 'after this enters play' and 'after you play this'", () => {
     const { state } = play(game([]), PAL);
@@ -367,6 +429,24 @@ describe("a card's own entering play is its own occurrence (unchanged)", () => {
     const { state, events } = play(game([HERALDED]), SCOUT);
     expect(counted(state, "own")).toBe(1);
     expect(marked(events, "revealed")).toBeLessThan(marked(events, "own"));
+  });
+
+  it("a reveal suspended behind an activation lists it on what it holds (`DeferredEffects.suspended`)", () => {
+    const { state, id } = suspendedReveal((deferred, ctx) => ({
+      ...attackFrame(ctx),
+      endEffects: [deferred],
+    }));
+    const [frame] = noteEnteredPlay(state, id).stack;
+    expect(frame?.kind === "event" && heldMarks(frame.endEffects)).toEqual([[id], [id]]);
+  });
+
+  it("and one waiting for the ability that initiated that activation (`waitingAbilities`)", () => {
+    const { state, id } = suspendedReveal((deferred, ctx) => ({
+      ...teamworkLikeFrame(ctx),
+      waitingAbilities: [deferred],
+    }));
+    const [frame] = noteEnteredPlay(state, id).stack;
+    expect(frame?.kind === "effects" && heldMarks(frame.waitingAbilities ?? [])).toEqual([[id], [id]]);
   });
 
   it("a card that enters play with nothing pending is listed nowhere: the state carries no trace of the rule", () => {
