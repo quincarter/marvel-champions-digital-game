@@ -25,6 +25,10 @@ vi.mock("../ui/idle-render.js", () => ({ holdRenderCheck: () => () => {} }));
 vi.mock("../ui/render-scale.js", () => ({ realDrawingBufferSize: () => ({ width: 3840, height: 2160 }) }));
 vi.mock("../ui/startup-watchdog.js", () => ({ probeWebgl: () => null }));
 
+const copied = vi.hoisted(() => ({ works: true }));
+vi.mock("../ui/report-export.js", () => ({ copyText: async () => copied.works }));
+
+const { inputOwnedElsewhere } = await import("./board/input.js");
 const { runPerformanceTest } = await import("./performance-test.js");
 
 type Listener = (...args: unknown[]) => void;
@@ -83,13 +87,36 @@ describe("the performance test", () => {
     // A scene's pad poll stands aside while its input is off (`bindGamepad`).
     expect([board.input.enabled, board.input.keyboard!.enabled, over.input.enabled]).toEqual([false, false, false]);
     expect(keyHeard()).toBe(false);
+    // A scene that starts now (a decision in a villain phase going on underneath) takes no pad either.
+    const late = {
+      ...board,
+      input: sceneInput(),
+      scene: { manager: { isActive: () => false } },
+    } as unknown as Phaser.Scene;
+    expect(inputOwnedElsewhere(late)).toBe(true);
     expect(note()).not.toBeNull();
     await vi.advanceTimersByTimeAsync(60_000);
     await run;
     expect([board.input.enabled, board.input.keyboard!.enabled, over.input.enabled]).toEqual([true, true, true]);
     expect(keyHeard()).toBe(true);
     expect(note()).toBeNull();
+    expect(inputOwnedElsewhere(late)).toBe(false);
     expect(launch).toHaveBeenCalledOnce();
+  });
+
+  it("shows the result again, and says so, when it could not be copied", async () => {
+    copied.works = false;
+    const { board, launch } = table();
+    const run = runPerformanceTest(board);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await run;
+    const shown = (call: number) => launch.mock.calls[call]![1] as { sentence: string; onConfirm: () => void };
+    shown(0).onConfirm();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(launch).toHaveBeenCalledTimes(2);
+    expect(shown(1).sentence.endsWith(shown(0).sentence)).toBe(true);
+    expect(shown(1).sentence).not.toBe(shown(0).sentence);
+    copied.works = true;
   });
 
   it("measures the player's own layout first, once more without Couch mode, and puts both back", async () => {

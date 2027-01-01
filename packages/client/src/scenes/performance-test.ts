@@ -20,10 +20,11 @@ import { chooseTableLayout, currentTableLayout, TABLE_LAYOUTS, tableLayoutInUse 
 import { holdRenderCheck } from "../ui/idle-render.js";
 import { realDrawingBufferSize } from "../ui/render-scale.js";
 import { probeWebgl } from "../ui/startup-watchdog.js";
+import { copyText } from "../ui/report-export.js";
 import { frameTimesOf, medianOf } from "../view/frame-times.js";
 import type { EndTurnConfirmData } from "./end-turn-confirm.js";
 import { SCENES } from "./keys.js";
-import { lockInput, releaseInput, silenceInput } from "./overlay/silenced-input.js";
+import { holdAllInput, lockInput, releaseInput, silenceInput } from "./overlay/silenced-input.js";
 
 const SETTLE_MS = 1200;
 const DRAW_MS = 2500;
@@ -140,8 +141,10 @@ export async function runPerformanceTest(board: Phaser.Scene): Promise<void> {
     "position:fixed;inset:0;z-index:20;display:grid;place-items:end center;padding:24px;cursor:progress;" +
     "font:600 18px/1.4 system-ui,sans-serif;color:#fff;text-shadow:0 0 4px #000,0 0 4px #000";
   document.body.append(note);
-  // The pad is polled by each scene, which stands aside while its own input is off.
+  // The pad is polled by each scene. `holdAllInput` stops the ones that start during the test too (a villain phase goes
+  // on under it); the leases keep a button still down at the end from reading as a fresh press.
   const silenced = [...silenceInput(board, { where: () => true }), lockInput(board)];
+  const releaseAll = holdAllInput();
   const releaseKeys = holdKeys();
   const own = tableLayoutInUse();
   const lines: string[] = [];
@@ -168,6 +171,7 @@ export async function runPerformanceTest(board: Phaser.Scene): Promise<void> {
     // What holds the player out goes first: nothing below may keep them from the game.
     note.remove();
     releaseKeys();
+    releaseAll();
     releaseInput(silenced, true);
     board.events.off("shutdown", close);
     running = false;
@@ -175,13 +179,20 @@ export async function runPerformanceTest(board: Phaser.Scene): Promise<void> {
     if (!closed.aborted) rebuild(game);
   }
   if (closed.aborted) return;
-  const result = lines.join("\n");
+  showResult(board, lines.join("\n"));
+}
+
+/** The result with its copy button. A copy that fails (a pad press may not be allowed to) leaves it up to photograph. */
+function showResult(board: Phaser.Scene, result: string, failed = false): void {
   board.scene.launch(SCENES.endTurnConfirm, {
     title: t("perf.title"),
-    sentence: result,
+    sentence: failed ? `${t("perf.copyFailed")}\n${result}` : result,
     cancelLabel: t("trophies.close"),
     confirmLabel: t("perf.copy"),
     from: board.scene.key,
-    onConfirm: () => void navigator.clipboard?.writeText(result).catch(() => {}),
+    onConfirm: () =>
+      void copyText(result).then((copied) => {
+        if (!copied && board.sys.isActive()) showResult(board, result, true);
+      }),
   } satisfies EndTurnConfirmData);
 }

@@ -4448,7 +4448,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.hardwareAcceleration.failed":
     "El juego no pudo dibujar con esto activado, así que volvió al modo seguro. Puedes activarlo para probar otra vez. Se aplica la próxima vez que abras el juego.",
   "settings.hardwareAcceleration.fromEnv":
-    "Una opción WEBKIT en la forma de iniciar el juego decide esto. Quítala para usar el interruptor.",
+    "Una opción WEBKIT con la que se inició el juego decide esto. Si acabas de actualizar, cierra el juego y ábrelo otra vez. Si la pusiste tú, quítala para usar el interruptor.",
   "settings.resolution.title": "Resolución",
   "settings.resolution.detailFullscreen":
     "Pantalla completa cambia tu pantalla a esta resolución. La tuya vuelve al salir de Pantalla completa, cambiar a otra aplicación o salir del juego.",
@@ -4524,6 +4524,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "pause.q.music.detail": "Lo que suena y las canciones que has ganado.",
   "perf.title": "Prueba de rendimiento",
   "perf.detail": "Mide con qué fluidez dibuja la mesa este dispositivo. Tarda alrededor de medio minuto.",
+  "perf.copyFailed": "Aquí no se pudo copiar. Hazle una foto.",
   "perf.run": "Iniciar",
   "perf.running": "Probando {name}. Tu partida no cambia.",
   "perf.withoutCouch": "{name}, sin Modo sofá",

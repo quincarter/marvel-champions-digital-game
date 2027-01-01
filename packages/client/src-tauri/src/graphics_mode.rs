@@ -27,6 +27,9 @@ const SAFE_ENV: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
 /// Another of WebKit's own switches for the same thing: a player who set it has chosen too.
 const SHM_ENV: &str = "WEBKIT_DMABUF_RENDERER_FORCE_SHM";
 const CPU_CANVAS_ENV: &str = "WEBKIT_SKIA_ENABLE_CPU_RENDERING";
+/// Names the variable of WebKit's this app set itself. A game the app starts (after an update, or for a replay file)
+/// inherits both, and must not take the variable for the player's.
+const OURS_ENV: &str = "MC_GRAPHICS_SET";
 /// The app's identifier (tauri.conf.json), the folder Tauri keeps its data in.
 const APP_FOLDER: &str = "com.quincarter.marvelchampions";
 const FILE: &str = "graphics-mode";
@@ -143,18 +146,33 @@ fn turns_on(value: Option<std::ffi::OsString>) -> bool {
   value.is_some_and(|value| value != "0")
 }
 
+/// The variable the game that started this one had set for itself.
+fn inherited(mark: Option<&str>) -> Option<&'static str> {
+  [SAFE_ENV, CPU_CANVAS_ENV].into_iter().find(|name| mark == Some(name))
+}
+
+#[cfg(target_os = "linux")]
+fn set_ours(name: &str) {
+  std::env::set_var(name, "1");
+  std::env::set_var(OURS_ENV, name);
+}
+
 /// Chooses the web view's path. Called first thing in `main`, and only reads: a second launch that hands itself to the
 /// running game comes through here too, and must not count as a try.
 #[cfg(target_os = "linux")]
 pub fn choose() {
+  if let Some(name) = inherited(std::env::var(OURS_ENV).ok().as_deref()) {
+    std::env::remove_var(name);
+  }
+  std::env::remove_var(OURS_ENV);
   let (safe, shm) = (std::env::var_os(SAFE_ENV), std::env::var_os(SHM_ENV));
   let from_env = safe.is_some() || shm.is_some();
   let saved = file().map_or(Saved::Off, |path| read(&path));
   let (active, next) = if from_env { (!turns_on(safe) && !turns_on(shm), saved) } else { saved.launch() };
   if active && !from_env && std::env::var_os(CPU_CANVAS_ENV).is_none() {
-    std::env::set_var(CPU_CANVAS_ENV, "1");
+    set_ours(CPU_CANVAS_ENV);
   } else if !active && !from_env {
-    std::env::set_var(SAFE_ENV, "1");
+    set_ours(SAFE_ENV);
   }
   let _ = LAUNCH.set(Launch { active, from_env, next });
 }
@@ -299,6 +317,14 @@ mod tests {
       settle(launch, path, Saved::drew).unwrap();
       assert_eq!(read(path), Saved::Off);
     });
+  }
+
+  #[test]
+  fn only_a_variable_the_app_set_itself_is_taken_back() {
+    assert_eq!(inherited(None), None);
+    assert_eq!(inherited(Some(SAFE_ENV)), Some(SAFE_ENV));
+    assert_eq!(inherited(Some(CPU_CANVAS_ENV)), Some(CPU_CANVAS_ENV));
+    assert_eq!(inherited(Some("PATH")), None);
   }
 
   #[test]

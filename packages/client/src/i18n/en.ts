@@ -4384,7 +4384,7 @@ export const en = {
   "settings.hardwareAcceleration.failed":
     "The game could not draw with this on, so it went back to the safe way. You can turn it on to try again. Takes effect the next time the game opens.",
   "settings.hardwareAcceleration.fromEnv":
-    "A WEBKIT setting in how you start the game decides this. Remove it to use the switch.",
+    "A WEBKIT setting in how the game was started decides this. If you just updated, close the game and open it again. If you set it yourself, remove it to use the switch.",
   "settings.resolution.title": "Resolution",
   "settings.resolution.detailFullscreen":
     "Fullscreen switches your screen to this resolution. Your own comes back when you leave Fullscreen, switch to another app, or quit.",
@@ -4458,6 +4458,7 @@ export const en = {
   "pause.q.music.detail": "What is playing, and the songs you have earned.",
   "perf.title": "Performance test",
   "perf.detail": "Measures how smoothly this device draws the table. Takes about half a minute.",
+  "perf.copyFailed": "This could not be copied here. Take a photo of it instead.",
   "perf.run": "Run",
   "perf.running": "Testing {name}. Your game is not changed.",
   "perf.withoutCouch": "{name}, Couch mode off",

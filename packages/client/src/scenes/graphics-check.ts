@@ -21,6 +21,8 @@ export async function maybeAskAboutPicture(host: ScreenHost, from: string): Prom
     cancelLabel: t("graphicsCheck.no"),
     confirmLabel: t("graphicsCheck.yes"),
     from,
+    // Start pressed at a blank window must not say that it looks right.
+    startConfirms: false,
     onConfirm: () => void graphicsLookRight(),
     onCancel: () => void saveGraphicsMode(false),
   } satisfies EndTurnConfirmData);

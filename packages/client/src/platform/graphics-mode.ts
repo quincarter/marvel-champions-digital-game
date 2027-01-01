@@ -21,6 +21,9 @@ export interface GraphicsMode {
 
 let known: GraphicsMode | null = null;
 
+/** An app that can't say (no home folder to keep the choice in): the safe way, and no switch to press. */
+const NO_ANSWER: GraphicsMode = { on: false, active: false, failed: false, fromEnv: false, ask: false, unsaved: true };
+
 async function invokeShell<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<T>(command, args);
@@ -29,10 +32,11 @@ async function invokeShell<T>(command: string, args?: Record<string, unknown>): 
 /** The shell's answer once read: null before that, and everywhere but the Linux app. */
 export const knownGraphicsMode = (): GraphicsMode | null => known;
 
-/** Reads the shell's answer. Never rejects: a shell without the command has no switch to show. */
+/** Reads the shell's answer, which also ends an "unsaved" from before. Null everywhere but the Linux app. */
 export async function readGraphicsMode(): Promise<GraphicsMode | null> {
   if (!runningInLinuxDesktopApp()) return null;
   known = await invokeShell<GraphicsMode | null>("graphics_mode").catch(() => null);
+  known ??= NO_ANSWER;
   return known;
 }
 

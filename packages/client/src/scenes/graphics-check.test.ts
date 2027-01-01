@@ -25,6 +25,8 @@ describe("Title's question about the picture", () => {
     expect(await maybeAskAboutPicture(screen, "Title")).toBe(true);
     const data = launch.mock.calls[0]![1] as EndTurnConfirmData;
     expect(shell.said).toEqual([]);
+    // Start, pressed at a window that shows nothing, is no yes.
+    expect(data.startConfirms).toBe(false);
     data.onConfirm();
     await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_looks_right"]));
     data.onCancel!();
