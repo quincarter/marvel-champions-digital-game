@@ -128,16 +128,30 @@ export function questionRingTests(layout: Layout): void {
     expect(await onBoard(page)).toEqual({ at: expect.stringMatching(/^card:/), ring: true });
   });
 
+  tableRingTests(layout);
+}
+
+/** What the table itself asks, on every layout: an attacker to choose, and a card to pay for. */
+export function tableRingTests(layout: Layout): void {
   test("a controller's ring is on an attacker to choose, and B gives it back to Attack", async ({ page }) => {
     test.setTimeout(150_000);
     const errors = trackPageErrors(page);
     await open(page, layout, "attackers");
     await padTo(page, "basic:attack");
+    // A doubled A: the clock is held, so the second comes at once after the first.
+    await page.evaluate(() => {
+      const now = Date.now();
+      Date.now = () => now;
+    });
+    await padTap(page, PAD.a);
     await padTap(page, PAD.a);
     await waitFor(async () => (await selection(page)) === "choosingSource" || null, "the attackers");
     await settle(page);
     expect(await onBoard(page)).toEqual({ at: expect.stringMatching(/^card:/), ring: true });
     await shot(page, layout, "ring-attackers");
+    // From another attacker too, B goes back to Attack.
+    const [other] = await gameFacts<string[]>(page, "(s) => s.game.players[0].playArea");
+    await padTo(page, `card:${other}`);
     await padTap(page, PAD.b);
     await settle(page);
     expect(await selection(page)).toBe("idle");

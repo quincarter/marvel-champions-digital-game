@@ -129,6 +129,21 @@ test("a controller walks and scrolls a full play area row", async ({ page }, inf
   expect(end.scrollX, "the row scrolled to its last card").toBeCloseTo(end.maxScroll, 0);
   await shot(page, "pad-play-area-end");
 
+  // The stick scrolls the ringed card off the row, and goes on scrolling it: the ring does not run off to the hand.
+  await setAxis(page, RIGHT_STICK_X, -1);
+  await page.waitForFunction(
+    () =>
+      (
+        window as unknown as { __mcBoardDebug: { playAreaScroll(): { scrollX: number } } }
+      ).__mcBoardDebug.playAreaScroll().scrollX === 0,
+    null,
+    { timeout: 10_000 },
+  );
+  await setAxis(page, RIGHT_STICK_X, 0);
+  await frames(page, 4);
+  expect((await focusedKey(page)) ?? "card:padp-", "no ring on the hand").toMatch(/^card:padp-/);
+  await stepUntil(page, RIGHT, /^card:padp-12$/, 16);
+
   // And back to the first card, scrolling the row back to its start.
   const left = await stepUntil(page, LEFT, /^card:padp-0$/, 14);
   expect(left.at(-1)).toBe("card:padp-0");

@@ -6369,13 +6369,19 @@ export class ChoiceOverlay extends Phaser.Scene {
    */
   #openFocus(): ChoiceFocusTarget | null {
     this.#focusOpenedAt = null;
-    const pending = this.#sessionState().game?.pendingChoice;
+    const { game } = this.#sessionState();
+    const pending = game?.pendingChoice;
     const onTable = this.#onTable !== null || this.#question.up();
     if (!pending || !onTable || this.#motion.leaving || inputDevice().mode !== "pad") return null;
     const own = this.#route.find((target) => sameChoiceTarget(target, this.#openingStop));
-    const ready = this.#primaryKey() !== null && this.#canCommit(pending);
+    const ready = this.#primaryKey() !== null && this.#canCommit(shownChoiceOf(pending, game));
     const opened = own ?? openingFocus(this.#route, this.#selected, ready);
-    if (opened) this.#focusOpenedAt = Date.now();
+    if (!opened) return null;
+    this.#focusOpenedAt = Date.now();
+    // An answer scrolled out of view is brought in, as a step onto it does, once this draw is done.
+    this.events.once(Phaser.Scenes.Events.UPDATE, () => {
+      if (this.#focusOpenedAt !== null) this.#ringFocus();
+    });
     return opened;
   }
 

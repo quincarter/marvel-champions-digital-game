@@ -372,7 +372,7 @@ export function primaryPressOf(
 }
 
 /**
- * Where a controller's ring goes when the stop it was on is no answer to the question now open: the forward button once
+ * Where the ring goes when the stop it was on is gone, or is no answer to the question now open: the forward button once
  * it can be pressed, else the first card, else the first button that can be pressed, else the first stop. `ringable` is
  * false for a stop the table shows no ring on (not drawn, or scrolled out of its row). Null when none can take it.
  */

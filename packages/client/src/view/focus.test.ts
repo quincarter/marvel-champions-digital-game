@@ -465,6 +465,11 @@ describe("where a controller's ring goes as a question opens", () => {
     expect(questionStartFocus(order, stops(false), scrolled)).toEqual({ kind: "card", instanceId: "b" });
   });
 
+  test("with the last card of the hand played, a card of the table", () => {
+    const idle = focusOrder({ kind: "idle", hand: [], music: true, table: [id("villain")] }, marksWith(["endTurn"]));
+    expect(questionStartFocus(idle, [], all)).toEqual({ kind: "card", instanceId: "villain" });
+  });
+
   test("with buttons alone, the first that can be pressed, and Cancel when none can", () => {
     const buttons = order.slice(2);
     expect(questionStartFocus(buttons, stops(false), all)).toEqual({ kind: "bar", index: 1 });
