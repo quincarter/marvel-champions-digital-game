@@ -198,7 +198,7 @@ describe("McPastGamesRoute", () => {
     expect(h.saves).toHaveLength(2);
   });
 
-  it("reads the moved games' deck names again when the packs change or a sync lands, until the page leaves", async () => {
+  it("reads moved games' deck names again on a pack change or a sync, until the page leaves", async () => {
     const { emitSyncApplied } = await import("../../../../sync/sync-events.js");
     const route = new McPastGamesRoute();
     document.body.append(route);

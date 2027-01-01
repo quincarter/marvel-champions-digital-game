@@ -29,15 +29,19 @@ export async function assignedDeckNamesNow(): Promise<AssignedDeckNames | undefi
   const pending = assignedDecksNow();
   if (!pending) return undefined;
   try {
-    const [assigned, { deckStorage }, { assignedDeckNamesOf }, { currentStarterDecks }] = await Promise.all([
-      pending,
-      import("../session.js"),
-      import("./past-games-model.js"),
-      import("../content/pool.js"),
-    ]);
+    const [assigned, { deckStorage }, { assignedDeckNamesOf }, { currentStarterDecks }, { unnamedDeckTitle }] =
+      await Promise.all([
+        pending,
+        import("../session.js"),
+        import("./past-games-model.js"),
+        import("../content/pool.js"),
+        import("./unnamed-deck-title.js"),
+      ]);
     const names = new Map<string, string>([
       ...currentStarterDecks().map((deck) => [`starter:${deck.id as string}`, deck.name] as const),
-      ...(await deckStorage().list()).map((deck) => [`custom:${deck.id as string}`, deck.name] as const),
+      ...(await deckStorage().list()).map(
+        (deck) => [`custom:${deck.id as string}`, deck.name.trim() || unnamedDeckTitle(deck)] as const,
+      ),
     ]);
     return assignedDeckNamesOf(assigned, (key) => names.get(key));
   } catch {

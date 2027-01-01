@@ -6,6 +6,7 @@
  */
 import type { Deck } from "@mc/content";
 import { POOL_VERSION } from "../../content/pool.js";
+import { startupPacksLoaded, startupPacksPending } from "../../packs/startup-packs.js";
 import { deckStorage } from "../../session.js";
 import { deckKeyToString } from "../../view/results-history.js";
 import type { CardLanguage } from "../../art/card-language.js";
@@ -18,20 +19,28 @@ import { deckKeyOf } from "../../view/deck-attribution.js";
 import { SCENES } from "../keys.js";
 import type { PlayerStatsData } from "../player-stats-state.js";
 
-/** Decks by the key the Decks tab files them under (`DeckView.id`), and which of them are the player's own saved ones. */
-export type StatsDecks = ReadonlyMap<string, Deck> & { readonly saved?: readonly Deck[] };
+/**
+ * Decks by the key the Decks tab files them under (`DeckView.id`), and which of them are the player's own saved ones.
+ */
+export type StatsDecks = ReadonlyMap<string, Deck> & {
+  readonly saved?: readonly Deck[];
+  /** Set while the installed packs are still loading at startup: a pack's precon may not be listed yet. */
+  readonly packsPending?: Promise<void>;
+};
 
 /**
  * The precons, the saved decks and the tested community decks. With storage that can't be read, `saved` is left out:
  * no row can then be told to have lost its deck.
  */
 export async function readStatsDecks(): Promise<StatsDecks> {
+  // Asked before the read: packs that finish during it are then read again.
+  const pending = startupPacksPending() ? { packsPending: startupPacksLoaded() } : {};
   const saved = await deckStorage()
     .list()
     .catch(() => null);
   const seatable = seatableDecksOf(saved ?? [], POOL_VERSION);
   const all = new Map(seatable.map((deck) => [deckKeyToString(deckKeyOf(deck)), deck] as const));
-  return saved ? Object.assign(all, { saved }) : all;
+  return Object.assign(all, pending, saved ? { saved } : {});
 }
 
 /**

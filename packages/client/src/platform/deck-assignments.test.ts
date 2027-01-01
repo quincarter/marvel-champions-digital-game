@@ -5,6 +5,7 @@ import {
   DECK_ASSIGNMENTS_KEY,
   keysMovedBy,
   readDeckAssignments,
+  mergeDeckAssignments,
   resolveDeckAssignments,
   unassignDeckGames,
 } from "./deck-assignments.js";
@@ -96,11 +97,18 @@ describe("deck assignments (#1827)", () => {
     expect(keysMovedBy(stored, precon, "custom:gone", null)).toEqual(["custom:gone", "loose:a:justice"]);
     unassignDeckGames("custom:gone", 3, saved);
     expect(resolveDeckAssignments(readDeckAssignments(saved), precon)).toEqual({});
-    // A precon's own games can still be moved to a deck.
+    // A live precon keeps its own games, whatever was chosen while its pack was gone or not yet loaded.
     assignDeckGames("starter:a-justice", "custom:d2", 4, saved);
-    expect(resolveDeckAssignments(readDeckAssignments(saved), live("starter:a-justice", "custom:d2"))).toMatchObject({
-      "starter:a-justice": "custom:d2",
-    });
+    const moved = readDeckAssignments(saved);
+    expect(resolveDeckAssignments(moved, live("starter:a-justice", "custom:d2"))["starter:a-justice"]).toBeUndefined();
+    expect(resolveDeckAssignments(moved, live("custom:d2"))["starter:a-justice"]).toBe("custom:d2");
+  });
+
+  test("on a tie the newer build's entry wins, with every field it holds, from either side", () => {
+    const old = JSON.stringify({ version: 1, decks: { "loose:a:": { to: "custom:z", at: 10 } } });
+    const newer = JSON.stringify({ version: 2, decks: { "loose:a:": { to: "custom:a", at: 10, note: "kept" } } });
+    for (const merged of [mergeDeckAssignments(old, newer), mergeDeckAssignments(newer, old)])
+      expect(JSON.parse(merged).decks["loose:a:"]).toEqual({ to: "custom:a", at: 10, note: "kept" });
   });
 
   test("sync keeps both devices' choices, and the later one for a key, so an undo holds", () => {

@@ -41,6 +41,25 @@ describe("a deck row's buttons (#1827)", () => {
     expect(stops(row({ id: "starter:mod-precon", played: null }))).toEqual(["assign:starter:mod-precon"]);
   });
 
+  test("a starter row offers no move while the startup packs are still loading", () => {
+    const loading = Object.assign(new Map(decks), { saved, packsPending: new Promise<void>(() => undefined) });
+    expect(deckActionsOf(row({ id: "starter:mod-precon" }), loading, options).map((a) => a.stop)).toEqual([
+      "showcase:starter:mod-precon",
+    ]);
+    expect(deckActionsOf(row(), loading, options).map((a) => a.stop)).toContain("assign:loose:spidey:justice");
+  });
+
+  test("a deck saved with no name is called by its hero and aspect", () => {
+    const blank = { ...deck("blank"), name: "  " } as Deck;
+    const withBlank = Object.assign(new Map([["custom:blank", blank]]), { saved: [blank] });
+    const view = row({ heroName: "Spider-Man" });
+    const stats = { decks: [view], recordGames: { [view.id]: 5 } } as unknown as PlayerStats;
+    const picking = assignModelOf({ from: view.id, to: null }, stats, withBlank, "en", {})!;
+    expect(picking.choices[0]!.label).toBe("Spider-Man · Justice");
+    const asked = assignModelOf({ from: view.id, to: "custom:blank" }, stats, withBlank, "en", {})!;
+    expect(asked.confirm!.text).toContain("in Spider-Man · Justice's record");
+  });
+
   test("no list, no Showcase; no saved deck of the hero, no move; a saved deck's row offers neither move", () => {
     expect(stops(row({ played: null }))).toEqual(["assign:loose:spidey:justice"]);
     expect(stops(row(), { ...options, isCard: () => false })).toEqual(["assign:loose:spidey:justice"]);

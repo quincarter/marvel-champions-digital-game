@@ -15,7 +15,7 @@
  */
 import type { CorePlayer } from "@mc/cards";
 import { isCompetitiveSave, type SaveMeta } from "../engine/game-storage.js";
-import { isMySeatIndex, looseDeckKeyOf, rawDeckKeyOfSeat } from "./deck-attribution.js";
+import { deckAspectsOfSeat, isMySeatIndex, looseDeckKeyOf, rawDeckKeyOfSeat } from "./deck-attribution.js";
 import { isPastGame } from "./past-games-model.js";
 import type { GameSummary, SeatSummary } from "../engine/game-summary.js";
 import type { AssignedKeys } from "../platform/deck-assignments.js";
@@ -201,7 +201,10 @@ export interface HeroCardsView {
  * counts each seat's deck, so the decks of every seat show, not only the first). `cards` is its most played cards.
  */
 export interface DeckView {
-  /** `starter:<id>`, `custom:<id>` (`rawDeckKeyOfSeat`), or `loose:<hero>:<aspects>` for a saved deck from before decks had ids. */
+  /**
+   * `starter:<id>`, `custom:<id>` (`rawDeckKeyOfSeat`), or `loose:<hero>:<aspects>` for a saved deck from before decks
+   * had ids.
+   */
   readonly id: string;
   readonly name: string;
   readonly identityCardId: string;
@@ -344,8 +347,10 @@ interface SeatFacts {
   readonly list: { readonly cards: readonly string[]; readonly identityPrinting?: string } | null;
 }
 
-const chosenAspects = (player: CorePlayer | undefined): Pick<SeatFacts, "deckAspects"> =>
-  player && !("starterDeckId" in player) && player.aspects ? { deckAspects: player.aspects } : {};
+const chosenAspects = (meta: SaveMeta, index: number): Pick<SeatFacts, "deckAspects"> => {
+  const player = meta.config.players[index];
+  return player && !("starterDeckId" in player) ? { deckAspects: deckAspectsOfSeat(meta, index) } : {};
+};
 
 /** The aspects of the deck a seat played. */
 const deckAspectsOf = (seat: SeatFacts): readonly string[] => seat.deckAspects ?? seat.aspects;
@@ -440,7 +445,7 @@ function seatsOf(meta: SaveMeta, names: StatsNames): SeatFacts[] {
             {
               identityCardId: seat.identityCardId,
               aspects: seat.aspects,
-              ...chosenAspects(meta.config.players[index]),
+              ...chosenAspects(meta, index),
               summary: seat,
               list: listOf(meta.config.players[index]),
               ...deckOfSeat(meta, index, seat.identityCardId, seat.aspects, own),
@@ -1711,6 +1716,10 @@ function decksOf(
   /** What a record a deck's games came from is called: as its own row was. */
   const recordName = (entries: readonly { game: GameFacts; seat: SeatFacts }[]): string => {
     const newest = [...entries].sort((a, b) => b.game.at - a.game.at);
+    // A precon's games go by the precon's name, not the hero and aspect they were played with.
+    const from = newest[0]!.seat.movedFrom;
+    const precon = from?.startsWith("starter:") ? names.starterDeckName?.(from.slice("starter:".length)) : undefined;
+    if (precon) return precon;
     // A moved seat keeps the name it was recorded under for this alone (`movedName`).
     const recorded = newest.map((e) => e.seat.movedName).find((name): name is string => !!name);
     const aspects = deckAspectsOf(newest[0]!.seat)

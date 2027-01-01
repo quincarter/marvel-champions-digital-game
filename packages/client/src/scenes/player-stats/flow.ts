@@ -163,6 +163,8 @@ export class PlayerStatsFlow {
     if (!decks || !this.#deps.alive()) return;
     this.#decks = decks;
     this.#changed();
+    // Once the startup packs are in, their precons are decks too.
+    void decks.packsPending?.then(() => this.#loadDecks());
   }
 
   /** The page's model from the saves and the choices, laid out for `size`; settles what a change left out of place. */

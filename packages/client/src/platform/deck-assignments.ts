@@ -1,8 +1,8 @@
 /**
- * "These games belong to a deck" (issue #1827 §1.2): which deck's record the games filed under another key count in. The
- * saved games are never rewritten: this is a small alias from one record key (`loose:<hero>:<aspects>`, or a deleted
- * deck's `custom:<id>`) to a saved deck's (`custom:<id>`), applied each time a record is folded. So it covers games that
- * arrive later from another device, and undoing it puts every game back.
+ * "These games belong to a deck" (issue #1827 §1.2): which deck's record the games filed under another key count in.
+ * The saved games are never rewritten: this is a small alias from one record key (`loose:<hero>:<aspects>`, or a
+ * deleted deck's `custom:<id>`) to a saved deck's (`custom:<id>`), applied each time a record is folded. So it covers
+ * games that arrive later from another device, and undoing it puts every game back.
  *
  * Kept in `localStorage` under one `mc-*` key, so the save-data export and device sync carry it. An undo is kept as an
  * entry with `to: null`, so it wins over an older assignment another device still holds (`mergeDeckAssignments`).
@@ -123,15 +123,17 @@ export const unassignDeckGames = (
 export function mergeDeckAssignments(local: unknown, remote: unknown): string {
   const out: Record<string, DeckAssignment> = { ...parseDeckAssignments(local) };
   const from = new Map<string, unknown>(Object.keys(out).map((key) => [key, local]));
+  const [ours, theirs] = [versionOf(local), versionOf(remote)];
   for (const [key, entry] of Object.entries(parseDeckAssignments(remote))) {
     const had = out[key];
-    // A tie (the same millisecond) settles the same way on both devices.
-    if (!had || entry.at > had.at || (entry.at === had.at && String(entry.to) > String(had.to))) {
+    // A tie (the same millisecond) settles the same way on both devices: the newer build's entry, which may hold more.
+    const wins = theirs === ours ? String(entry.to) > String(had?.to) : theirs > ours;
+    if (!had || entry.at > had.at || (entry.at === had.at && wins)) {
       out[key] = entry;
       from.set(key, remote);
     }
   }
-  const newest = Math.max(versionOf(local), versionOf(remote));
+  const newest = Math.max(ours, theirs);
   if (newest <= VERSION) return textOf(out);
   // A newer build's value: everything it holds is kept, and each chosen entry keeps every field it came with.
   const sides = [local, remote]
@@ -156,8 +158,7 @@ export function mergeDeckAssignments(local: unknown, remote: unknown): string {
 export function resolveDeckAssignments(stored: DeckAssignments, isLive: (key: string) => boolean): AssignedKeys {
   const out: Record<string, string> = {};
   for (const from of Object.keys(stored)) {
-    // A precon's own games can always be moved on (an edited copy taking its record, #1827 §1.3).
-    if (!from.startsWith("starter:") && isLive(from)) continue;
+    if (isLive(from)) continue;
     const seen = new Set([from]);
     for (let at = stored[from]?.to; at && !seen.has(at); at = stored[at]?.to) {
       seen.add(at);

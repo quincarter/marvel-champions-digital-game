@@ -1318,3 +1318,41 @@ describe("playerStatsOf: the Decks tab's aspects (#1827)", () => {
     expect(view!.played!.cards).toEqual(["webs"]);
   });
 });
+
+describe("playerStatsOf: the key of games with no deck (#1827)", () => {
+  const players = (more: object) =>
+    ({ ...CONFIG, players: [{ identityCardId: "spidey", deck: ["webs"], ...more }] }) as never;
+  const keyOf = (config: SessionConfig, filled: boolean): string =>
+    playerStatsOf(
+      [
+        meta({
+          config,
+          ...(filled ? { summary: summary({ seats: [seat({ aspects: ["aggression", "justice"] })] }) } : {}),
+        }),
+      ],
+      NAMES,
+    ).decks[0]!.id;
+
+  test("is made of the chosen aspects, the same before and after the summary is filled in", () => {
+    const config = players({ aspects: ["justice"] });
+    expect(keyOf(config, false)).toBe("loose:spidey:justice");
+    expect(keyOf(config, true)).toBe("loose:spidey:justice");
+  });
+
+  test("and of the cards' where none were recorded, still the same both ways", () => {
+    // 01005 is a Justice-less hero card in the base pool; 01060 is Justice.
+    const config = { ...CONFIG, players: [{ identityCardId: "spidey", deck: ["01005", "01060"] }] } as never;
+    expect(keyOf(config, true)).toBe(keyOf(config, false));
+    expect(keyOf(config, false)).toBe("loose:spidey:justice");
+  });
+
+  test("a removed precon's undo goes by the precon's name", () => {
+    const save = meta({
+      config: players({ aspects: ["justice"], deckId: "spidey-justice" }),
+      summary: summary({ seats: [seat({ deck: ["webs"] })] }),
+    });
+    const names: StatsNames = { ...NAMES, starterDeckName: () => "Spider-Man starter" };
+    const [view] = playerStatsOf([save], names, {}, "en", { "starter:spidey-justice": "custom:d2" }).decks;
+    expect(view!.assigned[0]!.name).toBe("Spider-Man starter");
+  });
+});

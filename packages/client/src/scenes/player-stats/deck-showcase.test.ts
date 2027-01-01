@@ -87,3 +87,15 @@ test("a precon no game has used, holding only moved games, goes by its own name 
   expect(named!.name).toBe(deckDisplayName(precon, "es"));
   expect(named!.name).not.toContain("precon");
 });
+
+test("says the packs are still loading at startup, and not after", async () => {
+  const { setStartupPacksLoad } = await import("../../packs/startup-packs.js");
+  h.list.mockResolvedValue([]);
+  let loaded = (): void => {};
+  setStartupPacksLoad(new Promise<void>((resolve) => (loaded = resolve)));
+  const early = await readStatsDecks();
+  expect(early.packsPending).toBeDefined();
+  loaded();
+  await early.packsPending;
+  expect((await readStatsDecks()).packsPending).toBeUndefined();
+});

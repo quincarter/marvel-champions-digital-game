@@ -632,3 +632,20 @@ describe("PlayerStatsFlow: an undo under a filter (#1827)", () => {
     expect(s.focusKey).toHaveBeenLastCalledWith(wanted);
   });
 });
+
+describe("PlayerStatsFlow: decks read before the startup packs were in (#1827)", () => {
+  it("reads them again once the packs have loaded", async () => {
+    let loaded = (): void => {};
+    const packsPending = new Promise<void>((resolve) => (loaded = resolve));
+    const read = vi.fn(async () =>
+      read.mock.calls.length === 1 ? Object.assign(new Map(), { packsPending }) : new Map(),
+    );
+    const s = setup({}, [], read as never);
+    void s.flow.load();
+    await flush();
+    expect(read).toHaveBeenCalledTimes(1);
+    loaded();
+    await flush();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+});

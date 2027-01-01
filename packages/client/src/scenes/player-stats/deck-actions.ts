@@ -1,8 +1,9 @@
 /**
- * The buttons of the Decks tab's rows and the "These games belong to a deck" question (#1827): what each row offers, from
- * the folded stats and the decks there are. A row is loose when no deck answers for its key (`loose:<hero>:<aspects>`, or
- * a deleted deck's `custom:<id>`, a removed precon's `starter:<id>`): its games can be moved to a saved deck of the same hero, and its Showcase is built
- * from the newest game's card list, labelled with that game's day. A precon of the hero can take them too.
+ * The buttons of the Decks tab's rows and the "These games belong to a deck" question (#1827): what each row offers,
+ * from the folded stats and the decks there are. A row is loose when no deck answers for its key
+ * (`loose:<hero>:<aspects>`, or a deleted deck's `custom:<id>`, a removed precon's `starter:<id>`): its games can be
+ * moved to a saved deck of the same hero, and its Showcase is built from the newest game's card list, labelled with
+ * that game's day. A precon of the hero can take them too.
  */
 import type { CardId, Deck, DeckId } from "@mc/content";
 import type { StatsRowAction } from "../../components/player-stats/mc-stats-list/mc-stats-list.types.js";
@@ -23,7 +24,10 @@ import type { StatsDecks } from "./deck-showcase.js";
 export const dayOf = (at: number, lang: CardLanguage): string =>
   new Intl.DateTimeFormat(lang, { dateStyle: "medium" }).format(at);
 
-/** No deck answers for the row (a removed pack's precon is no longer one). Only sure once the saved decks are read: until then no row offers a loose row's buttons. */
+/**
+ * No deck answers for the row (a removed pack's precon is no longer one). Only sure once the saved decks are read:
+ * until then no row offers a loose row's buttons.
+ */
 export const isLoose = (view: DeckView, decks: StatsDecks): boolean => decks.saved !== undefined && !decks.has(view.id);
 
 const liveIn = (decks: StatsDecks): ((key: string) => boolean) =>
@@ -60,6 +64,8 @@ export function playedDeckOf(view: DeckView, isCard: (cardId: string) => boolean
  */
 export function assignTargetsOf(view: DeckView, decks: StatsDecks, lang: CardLanguage): readonly Deck[] {
   if (!isLoose(view, decks)) return [];
+  // A `starter:` row may only look loose because its pack has not loaded yet.
+  if (decks.packsPending && view.id.startsWith("starter:")) return [];
   const byName = (list: readonly Deck[]): Deck[] =>
     list
       .filter((deck) => (deck.identityCardId as string) === view.identityCardId)
@@ -165,10 +171,15 @@ export function assignModelOf(
     (sum, key) => sum + (key === view.id ? view.allGames : (stats.recordGames[key] ?? 0)),
     0,
   );
+  // A deck saved with no name goes by its hero (the label adds the aspects, the question does here).
+  const titleOf = (deck: Deck): string => deckDisplayName(deck, lang).trim() || view.heroName;
+  const confirmTitleOf = (deck: Deck): string =>
+    deckDisplayName(deck, lang).trim() ||
+    [view.heroName, aspectsText(deck.aspects, lang)].filter((part) => part !== "").join(" · ");
   const labelOf = (deck: Deck): string => {
     // A precon is marked as one, unless its own name says it is a starter deck.
     const untold = deck.source.kind === "precon" && !/starter deck/i.test(deck.name);
-    const shown = deckDisplayName(deck, lang);
+    const shown = titleOf(deck);
     const name = untold ? t("stats.assign.precon", { name: shown }, lang) : shown;
     return [name, aspectsText(deck.aspects, lang)].filter((part) => part !== "").join(" · ");
   };
@@ -188,7 +199,7 @@ export function assignModelOf(
     choices: picked ? [] : targets.map((deck) => ({ deckKey: keyOf(deck), label: labelOf(deck) })),
     confirm: picked
       ? {
-          text: tPlural("stats.assign.confirm", games, { deck: deckDisplayName(picked, lang) }, lang),
+          text: tPlural("stats.assign.confirm", games, { deck: confirmTitleOf(picked) }, lang),
           note,
           label: t("stats.assign.yes", undefined, lang),
           back: t("stats.assign.back", undefined, lang),

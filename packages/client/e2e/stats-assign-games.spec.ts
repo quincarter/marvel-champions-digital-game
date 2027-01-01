@@ -6,8 +6,8 @@ import { LOOSE, LOOSE_ROW, ROW, seedLooseGames } from "./stats-assign-games.fixt
 
 /**
  * Statistics > Decks, games no deck answers for (issue #1827): their row offers a Showcase of the list the newest game
- * recorded and "These games belong to a deck". Moving them counts them in the deck's record, here and after a reload, and
- * Undo puts them back. On a phone a swipe that lifts over either button presses nothing (#227).
+ * recorded and "These games belong to a deck". Moving them counts them in the deck's record, here and after a reload,
+ * and Undo puts them back. On a phone a swipe that lifts over either button presses nothing (#227).
  */
 
 const STATS = "PlayerStats";

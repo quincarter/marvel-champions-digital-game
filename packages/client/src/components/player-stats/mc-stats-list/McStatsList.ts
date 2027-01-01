@@ -29,7 +29,8 @@ export const STATS_MORE_OPEN = "mc-stats-more-open";
  * @element mc-stats-list
  * @prop blocks - The blocks in order (`StatsBlock`).
  * @attr scroll-key - The tab's scroll name.
- * @fires mc-player-stats - A row's, card's or shelf's press, passed up from the element that raised it; a deck's buttons.
+ * @fires mc-player-stats - A row's, card's or shelf's press, passed up from the element that raised it; a deck's
+ * buttons.
  */
 export class McStatsList extends StatsElement implements McStatsListProps {
   static override styles = McStatsListStyles;
