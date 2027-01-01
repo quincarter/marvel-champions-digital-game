@@ -41,7 +41,7 @@ test("Tab and Enter pick Black Cat on the table for the tutorial's attack step",
   await startTutorialAtFirstPlay(page);
   await waitFor(async () => (await guideStepId(page)) === "play-aunt-may" || null, "the first play");
 
-  // Lesson 2's plays and the flip (`TUTORIAL_SCRIPT[1..4]`), through the store the guide watches.
+  // Lesson 3's plays and lesson 4's flip (`TUTORIAL_SCRIPT[1..4]`), through the store the guide watches.
   await playScript(page, 1, 5);
   await waitFor(async () => (await guideStepId(page)) === "attack-with-black-cat" || null, "the attack step");
   await settle(page);

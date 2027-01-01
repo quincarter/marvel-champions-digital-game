@@ -105,7 +105,8 @@ The phase 4 ground rules apply unchanged ([phase4-screen-gaps.md §0](phase4-scr
 12. **Resuming a half-finished tutorial** (owner, 2026-09-29). Continue on a saved guided tutorial game asks "Resume
     the tutorial at lesson N?" Yes fast-forwards a fresh tutorial game to that lesson's start (the hub's start-at-lesson
     path, `startTutorialGame({ startAtLesson })`) with the guide on; No opens the save as a plain game. Finished lessons
-    stay done. Saves record that they were a guided tutorial run and which lesson was current.
+    stay done. Saves record that they were a guided tutorial run; the guide's own record (`TutorialProgress.run`) holds the
+    newest tutorial game, the lessons done in it and whether its guidance has ended. Any older one opens as a plain game.
 13. **A softer "close to losing" warning** (owner, 2026-09-29), in addition to the certain-loss `schemeFinish`. At Hints
     and Full, ending the turn while the main scheme sits within 1–2 threat of its target (visible information only) warns
     "Encounter cards could finish his plan — thwart now?". It's its own silenceable key (`schemeClose`), with its own

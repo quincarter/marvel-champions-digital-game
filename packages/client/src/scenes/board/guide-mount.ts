@@ -213,7 +213,7 @@ export class BoardGuideMount {
   #handRevealStepId: string | null | undefined = undefined;
   /** The step id `#syncPayingOverride` last set (or cleared) an override for — see that method's own doc comment
    * for why this is tracked rather than re-derived from the step (guided mode G10d fix, any
-   * card-play step with a `payWith` can drive this, not only the tutorial's hero lesson). */
+   * card-play step with a `payWith` can drive this, not only the tutorial's). */
   #payingOverrideStepId: string | null = null;
   /** The step id `#syncPickOverride` last set an override for, so it only clears its own. */
   #pickOverrideStepId: string | null = null;
@@ -1127,7 +1127,7 @@ export class BoardGuideMount {
 
   /**
    * Any card-play step whose own data names a single-card `payWith` (`LessonStepCopy.payWith`, guided mode G10d
-   * fix — generalized off the hero lesson's own tutorial-only special case, `docs/guided-mode.md` §4 G5c fix) really
+   * fix — generalized off the tutorial's own special case, `docs/guided-mode.md` §4 G5c fix) really
    * has three targets the player has to hit in sequence — the signature card itself, then its payer, then Pay —
    * driven entirely by the live payment bar, which is client-side UI state `GuideController`'s own
    * `LessonObservation` never carries (it isn't part of engine `GameState`). That's why this method exists at

@@ -8,7 +8,8 @@ import {
   markLessonDone,
   markTipSeen,
   markTutorialFinished,
-  markTutorialSkipped,
+  endTutorialRun,
+  startTutorialRun,
   parseGuidePrefs,
   saveGuidePrefs,
   silenceWarning,
@@ -42,7 +43,7 @@ describe("parseGuidePrefs", () => {
     expect(parsed).toEqual({
       level: "full",
       chooserSeen: false,
-      tutorial: { lessonsDone: ["l1", "l2"], finished: false, finishedFirst: false, skipped: false },
+      tutorial: { lessonsDone: ["l1", "l2"], finished: false, finishedFirst: false, run: null },
       aspectLessonsDone: [],
       silencedWarnings: ["lethal"],
       seenTips: ["tip-a"],
@@ -53,7 +54,7 @@ describe("parseGuidePrefs", () => {
     const prefs: GuidePrefs = {
       level: "hints",
       chooserSeen: true,
-      tutorial: { lessonsDone: ["how-to-win"], finished: false, finishedFirst: false, skipped: false },
+      tutorial: { lessonsDone: ["how-to-win"], finished: false, finishedFirst: false, run: null },
       aspectLessonsDone: ["justice"],
       silencedWarnings: ["schemeFinish", "wastedPay"],
       seenTips: ["minion-engaged"],
@@ -86,7 +87,7 @@ describe("parseGuidePrefs", () => {
     const prefs: GuidePrefs = {
       level: "full",
       chooserSeen: true,
-      tutorial: { lessonsDone: [], finished: false, finishedFirst: false, skipped: false },
+      tutorial: { lessonsDone: [], finished: false, finishedFirst: false, run: null },
       aspectLessonsDone: [],
       silencedWarnings: ["schemeClose"],
       seenTips: [],
@@ -100,7 +101,7 @@ describe("parseGuidePrefs", () => {
         version: 1,
         level: "hints",
         chooserSeen: true,
-        tutorial: { lessonsDone: [], finished: false, finishedFirst: false, skipped: false },
+        tutorial: { lessonsDone: [], finished: false, finishedFirst: false, run: null },
         aspectLessonsDone: [],
         silencedWarnings: ["schemeFinish", "lethal", "flipDanger", "wastedPay"],
         seenTips: [],
@@ -207,19 +208,20 @@ describe("tutorial progress helpers", () => {
     expect(both.tutorial.lessonsDone).toEqual(["how-to-win", "hero-and-alter-ego"]);
   });
 
-  it("markTutorialFinished and markTutorialSkipped set their own flag only", () => {
-    expect(markTutorialFinished(defaultGuidePrefs).tutorial).toEqual({
-      lessonsDone: [],
-      finished: true,
-      finishedFirst: false,
-      skipped: false,
-    });
-    expect(markTutorialSkipped(defaultGuidePrefs).tutorial).toEqual({
-      lessonsDone: [],
-      finished: false,
-      finishedFirst: false,
-      skipped: true,
-    });
+  it("a new game's run counts its own lessons, credited before or not", () => {
+    const before = markLessonDone(markLessonDone(defaultGuidePrefs, "how-to-win"), "villain-phase");
+    const started = startTutorialRun(before, "g1", ["how-to-win"]);
+    expect(started.tutorial.run).toEqual({ gameId: "g1", lessonsDone: ["how-to-win"], over: false });
+    const done = markLessonDone(started, "villain-phase");
+    expect(done.tutorial.run?.lessonsDone).toEqual(["how-to-win", "villain-phase"]);
+    expect(done.tutorial.lessonsDone).toBe(before.tutorial.lessonsDone);
+    expect(parseGuidePrefs(JSON.stringify(done)).tutorial.run).toEqual(done.tutorial.run);
+  });
+
+  it("stopping ends the run only, finishing ends it and marks the tutorial finished", () => {
+    const started = startTutorialRun(defaultGuidePrefs, "g1", []);
+    expect(endTutorialRun(started).tutorial).toMatchObject({ finished: false, run: { over: true } });
+    expect(markTutorialFinished(started).tutorial).toMatchObject({ finished: true, run: { over: true } });
   });
 });
 

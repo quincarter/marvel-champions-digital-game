@@ -2,7 +2,7 @@
  * Drives `GuideController` through `TUTORIAL_CONFIG`/`TUTORIAL_SCRIPT` (`guide/tutorial-config.ts`) via the real
  * session core — the same layer `guide/tutorial-config.test.ts` and `view/lesson-model.test.ts` already drive —
  * asserting the panel content and gate at each lesson point, plus Back, Skip, Stop and Escape (§3.10). Mirrors
- * `guide-store.test.ts`'s own `localStorage` fake so `markLessonDone`/`markTutorialSkipped` land somewhere real
+ * `guide-store.test.ts`'s own `localStorage` fake so `markLessonDone`/`endTutorialRun` land somewhere real
  * rather than throwing in a Vitest DOM-less environment.
  */
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -11,7 +11,8 @@ import { instanceId, playerId } from "@mc/engine";
 import { EngineSessionCore, type Snapshot } from "../engine/session-core.js";
 import { TUTORIAL_CONFIG, TUTORIAL_PLAYER_ID, TUTORIAL_SCRIPT } from "./tutorial-config.js";
 import { TUTORIAL_LESSONS } from "./tutorial-lessons.js";
-import { guidePrefs, resetGuidePrefsCacheForTests } from "./guide-store.js";
+import { startTutorialRun } from "./guide-prefs.js";
+import { guidePrefs, resetGuidePrefsCacheForTests, setGuidePrefs } from "./guide-store.js";
 import { GuideController } from "./guide-controller.js";
 import { currentStep, type LessonObservation } from "../view/lesson-model.js";
 import { waitingNoteKeyOf, waitingNoteVisible } from "../view/guide-waiting-note.js";
@@ -525,11 +526,12 @@ describe("GuideController — Back, Skip, Stop, Escape (§3.10)", () => {
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = newController(observationOf(started.snapshot));
+    setGuidePrefs(startTutorialRun(guidePrefs(), "g1", ["how-to-win"]));
 
     controller.stop();
     expect(controller.stopped).toBe(true);
     expect(controller.view().active).toBe(false);
-    expect(guidePrefs().tutorial.skipped).toBe(true);
+    expect(guidePrefs().tutorial.run?.over).toBe(true);
   });
 
   test("Escape's own release (onGateReleased) advances past only the current step, same as Skip — the tutorial keeps running", async () => {
@@ -731,12 +733,13 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
     expect(view.panel?.lessons).toBeNull();
 
     // "Close" (the complete panel's own primary action, routed by `primary()`) hides the guide surface outright —
-    // unlike `stop()`, this never marks the tutorial skipped in prefs, since it finished normally. `hidden` (not
+    // unlike `stop()`, this changes nothing in prefs, since it finished normally. `hidden` (not
     // the narrower `stopped`, which only reflects "Stop tutorial") is the shared "nothing should show" check.
+    const before = guidePrefs();
     controller.primary();
     expect(controller.view().active).toBe(false);
     expect(controller.hidden).toBe(true);
-    expect(guidePrefs().tutorial.skipped).toBe(false);
+    expect(guidePrefs()).toBe(before);
   });
 
   test("finishing the last lesson records markTutorialFinished in the live guide prefs, once", async () => {

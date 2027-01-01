@@ -16,7 +16,7 @@
  *    (its own `when`/`completes` gates still apply to whatever comes next), never the whole run. `skipLesson`
  *    (which *does* end scripted lessons for the run) is kept only for `stop()`, below.
  *  - `stop()` ("Stop tutorial") calls `skipLesson`, plus marks itself `stopped` (every later `view()` call reports
- *    nothing at all) and records `markTutorialSkipped` in the guide prefs — the game keeps going, only guidance
+ *    nothing at all) and records `endTutorialRun` in the guide prefs — the game keeps going, only guidance
  *    stops. The caller (the adapter) still has to clear the board's own input gate and tear down the panel/
  *    spotlight/tag itself; this module has no Phaser objects to hide.
  *  - Escape's own release (`GuideGate.onGateReleased`) counts the step as skipped, via the same `skip()`.
@@ -68,7 +68,7 @@ import type { GuideGate } from "../scenes/board/guide-gate.js";
 import { guidePrefs, setGuidePrefs } from "./guide-store.js";
 import { t } from "../i18n/translate.js";
 import { lessonWindowStart, LESSON_WINDOW } from "../view/lesson-window.js";
-import { markLessonDone, markTutorialFinished, markTutorialSkipped } from "./guide-prefs.js";
+import { endTutorialRun, markLessonDone, markTutorialFinished } from "./guide-prefs.js";
 
 export interface GuideControllerOptions {
   readonly lessons: readonly Lesson[];
@@ -282,7 +282,7 @@ export class GuideController {
     this.#stopped = true;
     this.#nudged = false;
     this.#apply(skipLesson(this.#state));
-    setGuidePrefs(markTutorialSkipped(guidePrefs()));
+    setGuidePrefs(endTutorialRun(guidePrefs()));
   }
 
   /** Closes the complete state's own panel (its "Close" primary action, routed there by `primary()`) — distinct

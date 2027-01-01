@@ -9,7 +9,7 @@
  * A few fields have no callout equivalent and are folded in rather than dropped:
  *  - `tip` has no callout box (there's no room for one at 390px) — appended to `body` as its own paragraph
  *    (`McTermText` renders a blank line between paragraphs) rather than lost, since a tip line still matters on
- *    phone (the hero lesson's "Energy prints two resources...").
+ *    phone (the Events lesson's "Events don't exhaust your hero...").
  *  - `contextLabel`/`lessons` (the lesson list) have no callout equivalent either and are dropped outright — the
  *    callout's own `stepLabel` ("STEP 2 OF 5") already carries the run's position, and a five-row lesson list
  *    doesn't fit a 390px anchored bubble the way it fits a fixed-height rail.

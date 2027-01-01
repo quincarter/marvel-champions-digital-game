@@ -171,13 +171,14 @@ describe("addSaveData: progress and online copies", () => {
     exportSaveData(await device(rows, entries));
 
   test("joins what achievements read: deck feats, lessons done and Unlock everything having been on", async () => {
+    const run = { gameId: "g1", lessonsDone: ["two"], over: false };
     const file = await fileWith({
       "mc-deck-feats": JSON.stringify({ built: true, edited: false, playedBuilt: true }),
       "mc-unlocked-everything": "1",
       "mc-guide": JSON.stringify({
         level: "off",
         aspectLessonsDone: ["justice"],
-        tutorial: { lessonsDone: ["two"], finished: true },
+        tutorial: { lessonsDone: ["two"], finished: true, run },
       }),
     });
     const here = await device(
@@ -198,7 +199,7 @@ describe("addSaveData: progress and online copies", () => {
     expect(json(here.localStorage, "mc-guide")).toEqual({
       level: "hints",
       aspectLessonsDone: ["leadership", "justice"],
-      tutorial: { lessonsDone: ["one", "two"], finished: false, finishedFirst: false },
+      tutorial: { lessonsDone: ["one", "two"], finished: false, finishedFirst: false, run },
     });
     expect((await addSaveData(file, ADD_ALL, here)).progress).toBe(false);
   });

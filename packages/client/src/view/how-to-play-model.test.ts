@@ -169,7 +169,7 @@ describe("howToPlayProgressOf after the tutorial grew (#1753)", () => {
   const doneWith = (finishedFirst: boolean) =>
     howToPlayProgressOf({
       ...defaultGuidePrefs,
-      tutorial: { lessonsDone: five, finished: true, finishedFirst, skipped: false },
+      tutorial: { lessonsDone: five, finished: true, finishedFirst, run: null },
     }).done;
 
   it("keeps the basics for a player who finished the five-lesson tutorial", () => {

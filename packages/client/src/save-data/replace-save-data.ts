@@ -202,11 +202,12 @@ function replacedLessons(mine: string | null, theirs: string | null): string | n
   if (mine === null && done.length + aspects.length === 0) return null;
   const own = jsonObject(mine) ?? { version: GUIDE_PREFS_VERSION };
   const tutorial = (jsonObject(JSON.stringify(own.tutorial ?? {})) ?? {}) as Json;
+  const { finishedFirst, run } = parseGuidePrefs(theirs).tutorial;
   const next = JSON.stringify({
     ...own,
     aspectLessonsDone: aspects,
     // Said outright: this device's own record may be from either side of the change that `finishedFirst` marks.
-    tutorial: { ...tutorial, lessonsDone: done, finishedFirst: parseGuidePrefs(theirs).tutorial.finishedFirst },
+    tutorial: { ...tutorial, lessonsDone: done, finishedFirst, run },
   });
   return meaningOf(next) === meaningOf(mine) ? mine : next;
 }

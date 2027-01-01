@@ -27,13 +27,23 @@ export const SILENCED_WARNING_KEYS: readonly SilencedWarningKey[] = [
   "wastedPay",
 ];
 
+/** The newest tutorial game. An older one opens as an ordinary game: what was learned in it is in `lessonsDone`. */
+export interface TutorialRun {
+  readonly gameId: string;
+  /** The lessons behind the player in that game, those it was started past included. */
+  readonly lessonsDone: readonly string[];
+  /** The player stopped the tutorial in it, or finished every lesson. */
+  readonly over: boolean;
+}
+
 export interface TutorialProgress {
   /** Ids of the scripted lessons completed this far (docs/guided-mode.md §5.1's lessons). */
   readonly lessonsDone: readonly string[];
   readonly finished: boolean;
   /** Finished the first tutorial, before #1753 added lessons to it: what it covered stays credited. */
   readonly finishedFirst: boolean;
-  readonly skipped: boolean;
+  /** What Continue resumes (`tutorial-resume.ts`). Null before the first game of this tutorial. */
+  readonly run: TutorialRun | null;
 }
 
 export interface GuidePrefs {
@@ -52,7 +62,7 @@ const DEFAULT_TUTORIAL_PROGRESS: TutorialProgress = {
   lessonsDone: [],
   finished: false,
   finishedFirst: false,
-  skipped: false,
+  run: null,
 };
 
 export const defaultGuidePrefs: GuidePrefs = {
@@ -75,6 +85,13 @@ function stringArray(value: unknown): readonly string[] {
 /** The first tutorial's lessons. A save file added or replaced back then brought these over, but never `finished`. */
 const FIRST_LESSONS = ["how-to-win", "paying-for-cards", "hero-and-alter-ego", "villain-phase", "threat-and-thwarting"];
 
+function parseTutorialRun(value: unknown): TutorialRun | null {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.gameId !== "string") return null;
+  return { gameId: record.gameId, lessonsDone: stringArray(record.lessonsDone), over: record.over === true };
+}
+
 function parseTutorialProgress(value: unknown, version: unknown): TutorialProgress {
   if (typeof value !== "object" || value === null) return DEFAULT_TUTORIAL_PROGRESS;
   const record = value as Record<string, unknown>;
@@ -86,9 +103,9 @@ function parseTutorialProgress(value: unknown, version: unknown): TutorialProgre
         ? record.finishedFirst
         : version === 1 && FIRST_LESSONS.every((id) => lessonsDone.includes(id)),
     lessonsDone,
-    // Finishing the first tutorial isn't finishing this one: a game left partway through it can still be resumed.
+    // Finishing the first tutorial isn't finishing this one.
     finished: version !== 1 && record.finished === true,
-    skipped: typeof record.skipped === "boolean" ? record.skipped : DEFAULT_TUTORIAL_PROGRESS.skipped,
+    run: parseTutorialRun(record.run),
   };
 }
 
@@ -157,20 +174,30 @@ export function markChooserSeen(prefs: GuidePrefs): GuidePrefs {
   return prefs.chooserSeen ? prefs : { ...prefs, chooserSeen: true };
 }
 
-/** Adds `lessonId` to the tutorial's completed lessons, if it isn't there already. */
+/** A tutorial game has started, past `lessonsDone`. */
+export function startTutorialRun(prefs: GuidePrefs, gameId: string, lessonsDone: readonly string[]): GuidePrefs {
+  return { ...prefs, tutorial: { ...prefs.tutorial, run: { gameId, lessonsDone, over: false } } };
+}
+
+/** Adds `lessonId` to the tutorial's completed lessons, and to this game's, where it isn't there already. */
 export function markLessonDone(prefs: GuidePrefs, lessonId: string): GuidePrefs {
-  if (prefs.tutorial.lessonsDone.includes(lessonId)) return prefs;
-  return { ...prefs, tutorial: { ...prefs.tutorial, lessonsDone: [...prefs.tutorial.lessonsDone, lessonId] } };
+  const { lessonsDone, run } = prefs.tutorial;
+  const withIt = (done: readonly string[]) => (done.includes(lessonId) ? done : [...done, lessonId]);
+  const next = { lessonsDone: withIt(lessonsDone), run: run && { ...run, lessonsDone: withIt(run.lessonsDone) } };
+  if (next.lessonsDone === lessonsDone && next.run?.lessonsDone === run?.lessonsDone) return prefs;
+  return { ...prefs, tutorial: { ...prefs.tutorial, ...next } };
+}
+
+/** The guidance is over in this tutorial game: "Stop tutorial" (§3.10), or its last lesson done. */
+export function endTutorialRun(prefs: GuidePrefs): GuidePrefs {
+  const { run } = prefs.tutorial;
+  return run ? { ...prefs, tutorial: { ...prefs.tutorial, run: { ...run, over: true } } } : prefs;
 }
 
 /** Marks the scripted tutorial finished (every lesson done). */
 export function markTutorialFinished(prefs: GuidePrefs): GuidePrefs {
-  return { ...prefs, tutorial: { ...prefs.tutorial, finished: true } };
-}
-
-/** Marks the scripted tutorial skipped (§3.10: "Skip lesson" ends scripted lessons for this game). */
-export function markTutorialSkipped(prefs: GuidePrefs): GuidePrefs {
-  return { ...prefs, tutorial: { ...prefs.tutorial, skipped: true } };
+  const ended = endTutorialRun(prefs);
+  return { ...ended, tutorial: { ...ended.tutorial, finished: true } };
 }
 
 /** Adds `aspectId` to the completed aspect lessons, if it isn't there already. */

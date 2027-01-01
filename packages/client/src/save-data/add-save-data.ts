@@ -271,6 +271,8 @@ function addLessons(mine: string | null, theirs: string): string | null {
             lessonsDone: union(tutorial.lessonsDone, done),
             // Said outright: lessons added to a version 1 record are not the first tutorial's.
             finishedFirst: [mine, theirs].some((prefs) => parseGuidePrefs(prefs).tutorial.finishedFirst),
+            // The file's half-played tutorial can be resumed here too, unless this device has one of its own.
+            run: parseGuidePrefs(mine).tutorial.run ?? parseGuidePrefs(theirs).tutorial.run,
           },
         }
       : {}),

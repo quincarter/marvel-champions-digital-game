@@ -6,10 +6,9 @@
  * `startAspectTryItGame`.
  *
  * A tutorial save prompts by lesson: the first of `TUTORIAL_LESSONS` (excluding `"how-to-win"`, which is its own
- * pre-game screen, never a board checkpoint — same exclusion `TutorialLessonId` already makes) not yet in the
- * saved prefs' `tutorial.lessonsDone`. If every lesson is done, or the tutorial was stopped outright
- * (`tutorial.skipped`) or finished (`tutorial.finished`), there's nothing left to resume — the save opens plainly,
- * no prompt. An aspect "Try it" save always prompts (there is only the one lesson, so "resume" and "restart" are
+ * pre-game screen, never a board checkpoint — same exclusion `TutorialLessonId` already makes) not yet done in that
+ * very game (`TutorialProgress.run`), whatever the player did in an earlier one. A tutorial that is over (stopped or
+ * finished), or a game older than the newest one, has nothing left to resume: the save opens plainly, no prompt. An aspect "Try it" save always prompts (there is only the one lesson, so "resume" and "restart" are
  * the same thing); "Include this only if it's trivial" per the brief — it is, so it's included.
  */
 import type { GuidePrefs } from "./guide-prefs.js";
@@ -30,10 +29,10 @@ export type TutorialResumeDecision =
 
 /** The first tutorial lesson (in `TUTORIAL_LESSONS` order, `"how-to-win"` excluded) not in `lessonsDone` — the
  * lesson a resumed tutorial should fast-forward to. Null once every lesson is done. */
-export function firstUnfinishedTutorialLesson(prefs: GuidePrefs): TutorialLessonId | null {
+export function firstUnfinishedTutorialLesson(lessonsDone: readonly string[]): TutorialLessonId | null {
   for (const lesson of TUTORIAL_LESSONS) {
     if (lesson.id === "how-to-win") continue;
-    if (!prefs.tutorial.lessonsDone.includes(lesson.id)) return lesson.id as TutorialLessonId;
+    if (!lessonsDone.includes(lesson.id)) return lesson.id as TutorialLessonId;
   }
   return null;
 }
@@ -50,8 +49,9 @@ export function tutorialResumeDecisionFor(save: SaveMeta, prefs: GuidePrefs): Tu
       ? { kind: "mechanic", mechanic: guided.mechanic as MechanicTryItId }
       : { kind: "plain" };
   }
-  if (prefs.tutorial.skipped || prefs.tutorial.finished) return { kind: "plain" };
-  const lessonId = firstUnfinishedTutorialLesson(prefs);
+  const { run } = prefs.tutorial;
+  if (!run || run.over || run.gameId !== save.id) return { kind: "plain" };
+  const lessonId = firstUnfinishedTutorialLesson(run.lessonsDone);
   if (!lessonId) return { kind: "plain" };
   return { kind: "tutorial", lessonId, title: t(`howToPlay.lesson.${lessonId}` as MessageKey) };
 }
