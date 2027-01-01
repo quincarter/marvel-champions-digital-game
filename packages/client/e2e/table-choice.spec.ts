@@ -339,10 +339,9 @@ test("a swipe over a setup step's list that lifts on a row presses nothing (#183
   const switches = parts.locator("[data-stop^='part:']");
   const on = () => switches.evaluateAll((all) => all.map((row) => row.getAttribute("aria-checked")));
   const switched = await on();
-  if (switched.length >= 2) {
-    await swipeOver(page, switches);
-    expect(await on(), "a swipe over the parts").toEqual(switched);
-  }
+  expect(switched.length).toBeGreaterThanOrEqual(2);
+  await swipeOver(page, switches);
+  expect(await on(), "a swipe over the parts").toEqual(switched);
   await expect(parts, "and the step stays").toBeVisible();
   expect(await mediaShell(page).then((shell) => shell.installs), "nothing downloads").toEqual([]);
 });

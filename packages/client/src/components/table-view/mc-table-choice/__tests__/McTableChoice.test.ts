@@ -6,9 +6,6 @@ import type { LayoutChoice } from "../../../../view/table-view-model.js";
 import "../mc-table-choice.js";
 import type { McTableChoice } from "../McTableChoice.js";
 
-/** A glyph on the main button: keys or a controller are in use, so a focus they move is a look. */
-const KEYS_IN_USE = { specs: [], height: 16, ground: "paper", openness: 1 } as const;
-
 afterEach(() => document.body.replaceChildren());
 
 const choice = (id: string, selected: boolean, pictures = true): LayoutChoice => ({
@@ -62,7 +59,8 @@ describe("mc-table-choice", () => {
 
   it("walks every stop without changing the pick: each row is only shown, and the button keeps the pick", async () => {
     const el = await mount();
-    el.confirmGlyph = KEYS_IN_USE;
+    // Keys or a controller, with no glyph drawn (glyphs can be turned off): no finger is in use.
+    el.touching = () => false;
     const heard = vi.fn();
     el.addEventListener("mc-table-choice", (event) => heard(event.detail));
     const use = all(el, "[data-stop=next]")[0] as HTMLElement & { label: string };
@@ -113,10 +111,15 @@ describe("mc-table-choice", () => {
 
   it("shows nothing for the focus a finger's tap on the step before gives the row drawn under it (#1831)", async () => {
     const el = await mount();
-    // No glyph (a finger is in use) and a focus no key moved: not :focus-visible.
+    el.touching = () => true;
     all(el, "[data-stop='table:one']")[0]!.focus();
     await el.updateComplete;
     expect(shown(el).getAttribute("src")).toBe("two-wide.webp");
+    // A controller's press after the tap: its next focus is a look again, glyph or none.
+    el.touching = () => false;
+    all(el, "[data-stop='table:bare']")[0]!.focus();
+    await el.updateComplete;
+    expect(shown(el).localName).toBe("svg");
   });
 
   it("marks the picked row as the one focus starts on", async () => {

@@ -18,6 +18,7 @@ import { sceneOpen } from "../dom/scene-open.js";
 import { SceneRender } from "../dom/scene-render.js";
 import { languageNow } from "../i18n/translate.js";
 import { onLanguageChange } from "../language-change.js";
+import { touchInUse } from "../platform/input-device.js";
 import { appSession } from "../session.js";
 import { onSyncApplied } from "../sync/sync-events.js";
 import { addPressShield } from "../ui/press-shield.js";
@@ -91,6 +92,7 @@ export class TableChoiceOverlay extends Phaser.Scene {
     element.choices = layoutChoicesOf(appSession().settings);
     // A controller's glyph only: a keyboard's "Esc" would name the key that closes without picking.
     element.confirmGlyph = mediaSetupGlyphsOf(this.#glyphs).confirm;
+    element.touching = touchInUse;
     this.#glyphs.settled();
     this.#render.render(element, () => {
       const page = this.#page;

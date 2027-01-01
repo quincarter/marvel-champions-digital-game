@@ -21,6 +21,7 @@ import type {
 } from "../../../components/media-setup/media-setup.types.js";
 import { en } from "../../../i18n/en.js";
 import { t, type MessageKey } from "../../../i18n/translate.js";
+import { touchInUse } from "../../../platform/input-device.js";
 import type { MediaDownloadStore } from "../../../shared/stores/media-download.store.js";
 import {
   duePacks,
@@ -382,6 +383,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       .backLabel=${this.#t("common.back")}
       .confirmGlyph=${this.confirmGlyph}
       .backGlyph=${this.backGlyph}
+      .touching=${touchInUse}
       ?reduced-motion=${this.reducedMotion}
       @mc-table-choice=${(event: CustomEvent<TableChoiceDetail>) => this.#answerTable(event.detail)}
     ></mc-table-choice>`;
