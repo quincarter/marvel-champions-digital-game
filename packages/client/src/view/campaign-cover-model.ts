@@ -11,6 +11,7 @@ import { t } from "../i18n/translate.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import type { PipState } from "../ui/campaign-chrome.js";
 import { balancedTagOf } from "./campaign-balanced-model.js";
+import { customBadge } from "./custom-content.js";
 import { houseRuleNamesOf, houseRulesTagOf } from "./house-rules.js";
 import { ladderFieldOf, walletFieldsOf } from "./campaign-dossier-model.js";
 import { currentNodeIdOf, issueNumberOfRecord } from "./campaign-issue-pick.js";
@@ -22,8 +23,6 @@ export interface CoverModel {
   readonly name: string;
   readonly blurb: string;
   readonly tagline: string;
-  /** The scenario whose villain art fronts the cover — the box's final scenario (design: Red Skull for MC10). */
-  readonly villainScenarioId: string;
   readonly hasRun: boolean;
   /** "Balanced" for a run signed on the Balanced house rule (issue #609), else null. */
   readonly balancedTag: string | null;
@@ -87,13 +86,6 @@ export function coverModelOf(input: CoverModelInput): CoverModel {
 
   const linearNodes = definition?.graph.kind === "linear" ? definition.graph.nodes : null;
   const total = linearNodes?.length ?? definition?.graph.nodes.length ?? 5;
-  const finalScenarioId =
-    (linearNodes?.at(-1)?.scenario.kind === "fixed"
-      ? (linearNodes!.at(-1)!.scenario as { scenarioId: string }).scenarioId
-      : null) ??
-    story?.issues.at(-1)?.nodeId ??
-    input.campaignId;
-
   const rosterNames = record
     ? record.seats.map((seat: { readonly identityCardId: CardId }) => identityNameOf(seat.identityCardId))
     : [];
@@ -161,7 +153,6 @@ export function coverModelOf(input: CoverModelInput): CoverModel {
     tagline: story
       ? taglineIn(input.campaignId, story.tagline)
       : t("campaign.fallback.tagline", { words: issueWordIn(total) }),
-    villainScenarioId: finalScenarioId,
     hasRun: record !== null,
     balancedTag: balancedTagOf(record?.modes),
     houseRulesTag: record ? houseRulesTagOf(houseRuleNamesOf(record)) : null,
@@ -225,8 +216,15 @@ function coverMarketOf(
 /** Re-exported so a scene can label a fallback issue titled purely from the story, with no definition needed. */
 export type { CampaignStory };
 
+/** What names the box on the chip: its code ("MC10"), or the mod pack badge for a pack campaign, which has no code. */
+export const boxLabelOf = (model: Pick<CoverModel, "boxCode">): string => model.boxCode || customBadge();
+
 /** The box chip: the run's "Balanced" marker (issue #609) and its locked house rules in full (#1135). */
 export const chipOf = (model: CoverModel): string => {
   const tag = [model.balancedTag, model.houseRulesTag].filter((part): part is string => part !== null).join(" · ");
-  return tag ? t("cover.chipBalanced", { box: model.boxCode, tag }) : t("cover.chip", { box: model.boxCode });
+  const box = boxLabelOf(model);
+  return tag ? t("cover.chipBalanced", { box, tag }) : t("cover.chip", { box });
 };
+
+/** The letter that stands in for a pack campaign with no picture, on its Saga card and its Cover. */
+export const campaignInitialOf = (name: string): string => ([...name][0] ?? "").toLocaleUpperCase();
