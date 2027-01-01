@@ -251,6 +251,7 @@ export class SetupDealScene extends Phaser.Scene {
     this.#answered = null;
     this.#review = null;
     this.#continuedAt = null;
+    this.#newMarks = null;
     this.#setupVersion = null;
     this.#version = -1;
     this.#leaving = false;
@@ -489,6 +490,8 @@ export class SetupDealScene extends Phaser.Scene {
     const choice = state.game?.pendingChoice ?? null;
     // (Not while a new hand is read: no decision is on screen, and the one behind it is read at Continue.)
     if (!this.#review && choice && this.#heldChoice(choice) !== this.#drawnHeld) this.#onState(state);
+    // A seat that moved here, or away, can change what Continue says.
+    else if (this.#review && this.#askedWhileReading() !== this.#drawnAsked) this.#draw();
   }
 
   /** The last version read with setup still running: the command after it is the Board's first to log. */
@@ -691,7 +694,11 @@ export class SetupDealScene extends Phaser.Scene {
       // The trail can be a command short (a host's own joins it a beat late): that one is this update's.
       const commands = [...state.commandTrail.slice(answered.version).map(({ events }) => events), state.lastEvents];
       const review = mulliganReviewOf(answered, hand, commands);
-      if (review) {
+      const next = game.pendingChoice;
+      if (review && next?.prompt.kind === "mulligan" && next.playerId === review.playerId) {
+        // An additional mulligan (docs/phase7-wave5.md §3.26) asks about this very hand: it is read there, marked.
+        this.#newMarks = { choiceId: next.choiceId, drawn: review.drawn };
+      } else if (review) {
         justDrawn = true;
         this.#review = { ...review, version: state.version, shownAt: null };
         // Keys and the pad are left on Continue once it is up (`#drawFocusRing`).
@@ -727,6 +734,9 @@ export class SetupDealScene extends Phaser.Scene {
     this.#hand.toStart();
     this.#onState(appSession().store.state);
   }
+
+  /** What `#askedWhileReading` said when Continue was last drawn. */
+  #drawnAsked = false;
 
   /**
    * Online, the others are not held up by this screen's wait, and their cards can need an answer from this seat before
@@ -938,13 +948,14 @@ export class SetupDealScene extends Phaser.Scene {
     const review = this.#review;
     if (!review) return;
     review.shownAt ??= performance.now();
+    this.#drawnAsked = this.#askedWhileReading();
     const width = onTable ? rect.width : Math.min(260, rect.width);
     const at: Rect = { ...rect, x: rect.x + (rect.width - width) / 2, width };
     const button = new McButton(this, {
       ...(onTable
         ? { kind: "secondary" as const, type: typeRole.barTitle, tint: YELLOW_TINT.filled }
         : { kind: "primary" as const, type: typeRole.barTitle }),
-      label: t(this.#askedWhileReading() ? "setupScreen.review.continueAsked" : "setupScreen.review.continue"),
+      label: t(this.#drawnAsked ? "setupScreen.review.continueAsked" : "setupScreen.review.continue"),
       rect: at,
       onClick: () => this.#continue(),
     });
@@ -1284,7 +1295,7 @@ export class SetupDealScene extends Phaser.Scene {
       this.add
         .text(rowRect.x + 4, rowRect.y + rowRect.height / 2, costText, textStyle(typeRole.statSmall, surface.ink.hex))
         .setOrigin(0, 0.5);
-      const drew = isDeciding && this.#review?.drawn.includes(card.instanceId);
+      const drew = isDeciding && this.#isNew(card.instanceId);
       const nameText = this.add
         .text(rowRect.x + 26, rowRect.y + rowRect.height / 2, card.name, textStyle(typeRole.body, surface.ink.hex))
         .setOrigin(0, 0.5)
@@ -1420,7 +1431,7 @@ export class SetupDealScene extends Phaser.Scene {
     if (onTable) {
       drawHandCard(this, this.#art, slot, card, picked ? t("setupScreen.swap") : null);
     } else drawHeldCard(this, this.#art, slot, card, picked ? t("setupScreen.mulliganTag") : null);
-    if (this.#review?.drawn.includes(card.instanceId)) this.#drawNewMark(slot);
+    if (this.#isNew(card.instanceId)) this.#drawNewMark(slot);
 
     addTapTarget(this, slot, {
       onTap: () => this.#toggle(card.instanceId),
@@ -1595,6 +1606,16 @@ export class SetupDealScene extends Phaser.Scene {
   #answered: AnsweredMulligan | null = null;
   /** The new hand being read (#1827); `shownAt` is when Continue first stood there. */
   #review: (MulliganReview & { readonly version: number; shownAt: number | null }) | null = null;
+  /** The new cards of a hand whose next question, an additional mulligan, is already up. */
+  #newMarks: { readonly choiceId: string; readonly drawn: readonly InstanceId[] } | null = null;
+
+  /** Drawn by the mulligan just answered: marked NEW while it is read, or while it is asked about again. */
+  #isNew(instanceId: InstanceId): boolean {
+    if (this.#review) return this.#review.drawn.includes(instanceId);
+    const asked = appSession().store.state.game?.pendingChoice?.choiceId;
+    return this.#newMarks?.choiceId === asked && this.#newMarks?.drawn.includes(instanceId) === true;
+  }
+
   /** When Continue was last pressed (`#confirm`). */
   #continuedAt: number | null = null;
   /** The mulligan was answered by key or pad: the ring goes to Continue. */

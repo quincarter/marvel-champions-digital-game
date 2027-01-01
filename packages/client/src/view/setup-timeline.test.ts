@@ -86,7 +86,7 @@ describe("the times of a table being set", () => {
     expect(openingPlan({ groundMs: 0, held: 0, lands: 0, cards: 0 }).cues).toEqual([]);
   });
 
-  test("a mulligan of two: old cards out, new ones in their gaps in 380 ms, then the hand is the player's to read", () => {
+  test("a mulligan of two: old out, new ones in their gaps in 380 ms, then the hand is the player's to read", () => {
     const plan = swapPlan(2, 2);
     expect(plan.outs.map((span) => span.start)).toEqual([120, 230]);
     expect(plan.ins).toEqual([

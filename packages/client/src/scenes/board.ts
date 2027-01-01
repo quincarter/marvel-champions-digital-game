@@ -438,7 +438,7 @@ import { LogPanel, logCardInspect } from "./board/log.js";
 import { playerPickOnTable, type PlayerPick } from "../view/player-pick.js";
 import { logDockWidthFor, logTickerOf, logTypeFor, openLogRect } from "../view/log-dock.js";
 import { undoLinesOf } from "../view/table-log.js";
-import { commandPoints, handOverOf } from "../view/resumed-log.js";
+import { commandPoints, takeHandOver } from "../view/resumed-log.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../art/team-up-art.js";
 import { evidenceInputOf } from "../view/evidence-model.js";
 import type { PileViewData } from "./pile-view.js";
@@ -2245,19 +2245,19 @@ export class BoardScene extends Phaser.Scene {
       const from = history.length > 0 ? null : this.#logFrom;
       this.#logFrom = null;
       if (from !== null) {
-        const handed = handOverOf({
+        const handed = takeHandOver({
           trail: state.commandTrail,
           from,
           version: state.version,
           log: this.#log,
           cardHistory: this.#cardHistory,
+          logAt: this.#logAt,
           append: (log, events) =>
             appendEvents(log, eventsForBlindLog(events, blind), state.game!, state.perspectiveId!, gameDeps()),
         });
         this.#log = handed.log;
         this.#cardHistory = handed.cardHistory;
         this.#refill = handed.refill;
-        for (const { version, ...records } of handed.kept) this.#logAt.set(version, records);
       }
       if (history.length > 0) {
         const parts = seed
@@ -2305,7 +2305,8 @@ export class BoardScene extends Phaser.Scene {
       const latest = eventsForBlindLog(state.lastEvents, blind);
       logBefore = this.#log;
       this.#log = appendEvents(this.#log, latest, state.game, state.perspectiveId, gameDeps());
-      this.#cardHistory = appendCardHistory(this.#cardHistory, [...history, ...state.lastEvents]);
+      // A resumed game's past stays out of the cards' history: it would stand there as one command.
+      this.#cardHistory = appendCardHistory(this.#cardHistory, state.lastEvents);
       // A game resumed mid-refill has the refill's earlier draws only in its history.
       if (history.length > 0) this.#refill = trackRefill(NO_REFILL, history).tracker;
       const refill = trackRefill(this.#refill, state.lastEvents);

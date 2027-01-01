@@ -56,7 +56,9 @@ function blocksOf(
   return blocks;
 }
 
-/** The cards that keep threat on every scheme a refused basic thwart could have taken it from; null for another cause. */
+/**
+ * The cards that keep threat on every scheme a refused basic thwart could have taken it from; null for another cause.
+ */
 export function thwartRefusedClause(state: GameState, deps: EngineDeps, refused: IllegalAction): string | null {
   const blocks = refused.reason === "no_valid_target" ? blocksOf(state, deps, refused) : null;
   return blocks ? threatBlockedClause(state, blocks) : null;

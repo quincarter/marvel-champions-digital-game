@@ -31,9 +31,9 @@ export function commandPoints(total: number, commands: readonly (readonly GameEv
 
 /**
  * The commands a table handed over by the setup screen never saw (#1827): from the one that ended setup up to, not
- * including, the latest, whose events the update itself carries. The setup screen can hold on a new hand while an online
- * room's other players carry on. `from` is the version after the command that ended setup; null where the table was not
- * handed over. A host's own latest command joins its trail a beat late, which changes nothing here.
+ * including, the latest, whose events the update itself carries. The setup screen can hold on a new hand while
+ * an online room's other players carry on. `from` is the version after the command that ended setup; null where
+ * the table was not handed over. A host's own latest command joins its trail a beat late, which changes nothing here.
  */
 export function commandsMissed(
   trail: readonly { readonly events: readonly GameEvent[] }[],
@@ -44,46 +44,38 @@ export function commandsMissed(
   return trail.slice(from - 1, version - 1).map(({ events }) => events);
 }
 
-/** The table's records as they stood after `version` commands, for an Undo back to there. */
-export interface KeptRecords {
-  readonly version: number;
+/** The table's records as they stand after some number of commands. */
+export interface TableRecords {
   readonly log: LogState;
   readonly cardHistory: CardHistoryLog;
   readonly refill: RefillTracker;
-}
-
-export interface HandOver {
-  /** The records up to, not including, the latest command. */
-  readonly log: LogState;
-  readonly cardHistory: CardHistoryLog;
-  readonly refill: RefillTracker;
-  /** One for each command an Undo can take back, the latest among them. */
-  readonly kept: readonly KeptRecords[];
 }
 
 /**
  * What a table handed over by the setup screen (`from`, `commandsMissed`) folds before the latest command: each command
- * it missed, one at a time as live play would have, keeping the records as they stood before each and before the latest.
+ * it missed, one at a time as live play would have. `logAt` is given the records as they stood before each command an
+ * Undo can take back, the latest among them, by the version Undo goes back to; the records up to, not including, the
+ * latest are returned.
  */
-export function handOverOf(input: {
+export function takeHandOver(input: {
   readonly trail: readonly { readonly events: readonly GameEvent[] }[];
   readonly from: number;
   readonly version: number;
   readonly log: LogState;
   readonly cardHistory: CardHistoryLog;
+  readonly logAt: Map<number, TableRecords>;
   readonly append: (log: LogState, events: readonly GameEvent[]) => LogState;
-}): HandOver {
-  const { trail, from, version, append } = input;
+}): TableRecords {
+  const { trail, from, version, logAt, append } = input;
   let { log, cardHistory } = input;
   let refill = NO_REFILL;
-  const kept: KeptRecords[] = [];
   commandsMissed(trail, from, version).forEach((events, i) => {
-    kept.push({ version: from - 1 + i, log, cardHistory, refill });
+    logAt.set(from - 1 + i, { log, cardHistory, refill });
     log = append(log, events);
     cardHistory = appendCardHistory(cardHistory, events);
     refill = trackRefill(refill, events).tracker;
   });
   // (Not after an Undo past the command that ended setup.)
-  if (from >= 1 && from <= version) kept.push({ version: version - 1, log, cardHistory, refill });
-  return { log, cardHistory, refill, kept };
+  if (from >= 1 && from <= version) logAt.set(version - 1, { log, cardHistory, refill });
+  return { log, cardHistory, refill };
 }

@@ -6,7 +6,7 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import { appendEvents, emptyLog, type LogState } from "./log-lines.js";
 import { appendCardHistory, emptyCardHistoryLog } from "./card-history.js";
-import { commandPoints, commandsMissed, handOverOf } from "./resumed-log.js";
+import { commandPoints, commandsMissed, takeHandOver, type TableRecords } from "./resumed-log.js";
 import { NO_REFILL, trackRefill } from "./villain-end-of-turn.js";
 
 /** Moves tried, on the way through the first villain phase to the second turn. */
@@ -101,7 +101,7 @@ describe("commandsMissed (#1827)", () => {
   });
 });
 
-describe("handOverOf (#1827)", () => {
+describe("takeHandOver (#1827)", () => {
   it("keeps the records as they stood before each command an Undo can take back, the latest among them", async () => {
     const store = new SessionStore(new LocalEngineHost(new MemoryGameStorage()));
     await store.start({
@@ -128,18 +128,22 @@ describe("handOverOf (#1827)", () => {
       logs.push(append(logs.at(-1)!, events));
       histories.push(appendCardHistory(histories.at(-1)!, events));
     }
-    const handOver = (start: number) =>
-      handOverOf({ trail, from: start, version, log: logs[0]!, cardHistory: histories[0]!, append });
+    const handOver = (from: number) => {
+      const logAt = new Map<number, TableRecords>();
+      const input = { trail, from, version, log: logs[0]!, cardHistory: histories[0]!, logAt, append };
+      return { ...takeHandOver(input), logAt };
+    };
 
-    const { kept, log, cardHistory } = handOver(from);
-    expect(kept.map((records) => records.version)).toEqual([from - 1, from, from + 1]);
+    const { logAt, log, cardHistory } = handOver(from);
+    expect([...logAt.keys()]).toEqual([from - 1, from, from + 1]);
+    const kept = [...logAt.values()];
     expect(kept.map((records) => records.log)).toEqual(logs.slice(0, 3));
     expect(kept.map((records) => records.cardHistory)).toEqual(histories.slice(0, 3));
     expect([log, cardHistory]).toEqual([logs[2], histories[2]]);
 
     // Handed over at once, with nothing missed: the latest can still be taken back.
-    expect(handOver(version).kept.map((records) => records.version)).toEqual([version - 1]);
+    expect([...handOver(version).logAt.keys()]).toEqual([version - 1]);
     // Undone past the command that ended setup.
-    expect(handOver(version + 1).kept).toEqual([]);
+    expect([...handOver(version + 1).logAt.keys()]).toEqual([]);
   });
 });

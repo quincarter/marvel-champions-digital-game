@@ -31,11 +31,4 @@ describe("the Board's create", () => {
     expect(subscribe).toBeGreaterThan(-1);
     expect(room).toBeLessThan(subscribe);
   });
-
-  it("logs what it missed while the setup screen held the table (#1827), taken once from its start data", () => {
-    expect(createBody()).toContain("this.#logFrom = handOver?.logFrom ?? null;");
-    expect(createBody()).toContain("delete handOver?.logFrom;");
-    // What it then folds, and keeps for Undo, is `handOverOf`'s (`view/resumed-log.test.ts`).
-    expect(source).toContain("const handed = handOverOf({");
-  });
 });

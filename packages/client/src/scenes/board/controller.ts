@@ -1427,7 +1427,8 @@ export class BoardController {
     );
     const { game } = appSession().store.state;
     if (!refused || !game) return null;
-    // The cause in the cards' names, as the hero's own button words it (`withAttackBarWording`, `withThwartBarWording`).
+    // The cause in the cards' names, as the hero's own button words it
+    // (`withAttackBarWording`, `withThwartBarWording`).
     const plain = basicReasonWording(power, refused.reason, refused.message);
     if (kind === "basicAttack" && refused.message === ATTACK_REFUSED_MESSAGE) {
       return attackRefusalWording(game, gameDeps(), id, refused.message);

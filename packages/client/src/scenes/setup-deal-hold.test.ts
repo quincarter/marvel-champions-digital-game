@@ -18,6 +18,8 @@ const env = vi.hoisted(() => ({
   buttons: new Set<{ label: string; onClick: () => void }>(),
   /** Whole redraws, counted by the screen clearing itself. */
   draws: 0,
+  /** The words drawn since then. */
+  texts: [] as string[],
   launched: [] as string[],
   goneTo: [] as string[],
   goneWith: undefined as unknown,
@@ -59,7 +61,12 @@ vi.mock("phaser", () => {
   class Scene {
     constructor() {
       Object.assign(this, {
-        add: drawn(),
+        add: new Proxy(drawn() as object, {
+          get: (target, key) =>
+            key === "text"
+              ? (_x: number, _y: number, words: string) => (env.texts.push(words), drawn())
+              : Reflect.get(target, key),
+        }),
         make: drawn(),
         cameras: drawn(),
         children: { list: [], bringToTop() {} },
@@ -112,7 +119,12 @@ vi.mock("../ui/widgets.js", () => ({
   paintDotGrid() {},
   paintPanel() {},
 }));
-vi.mock("../ui/destroy-children.js", () => ({ destroyChildren: () => void env.draws++ }));
+vi.mock("../ui/destroy-children.js", () => ({
+  destroyChildren: () => {
+    env.draws++;
+    env.texts.length = 0;
+  },
+}));
 vi.mock("../ui/glyph-hints.js", () => ({
   GlyphHints: class {
     button(): void {}
@@ -520,6 +532,38 @@ describe("the wait after a mulligan, on the setup screen (#1827)", () => {
     expect(labels()).toContain("Continue");
     env.heldSeat = "another device's seat";
     push({ ...waiting });
+    expect(labels()).toContain("Continue to answer");
+  });
+
+  it("an additional mulligan for the same hero is asked at once, the new cards still marked", async () => {
+    // A hero with one to come, as a campaign reward gives (`campaigns/sm.ts`).
+    const players = first.game.players.map((player) => ({ ...player, extraMulligans: 1 }));
+    first = { ...first, game: { ...first.game, players } };
+    now = first;
+    const asked = first.game.pendingChoice!.choiceId;
+    const scene = new SetupDealScene();
+    scene.create();
+    for (const key of ["next", "activate"] as GamepadIntent[]) env.intent(key);
+    await Promise.resolve();
+    press("Mulligan");
+    await vi.waitFor(() => expect(now.game.pendingChoice!.choiceId).not.toBe(asked));
+    expect(now.game.pendingChoice!.prompt.kind).toBe("mulligan");
+    expect(labels()).not.toContain("Continue");
+    expect(labels().some((label) => label.startsWith("Keep all"))).toBe(true);
+    expect(env.texts.filter((words) => words === "NEW")).toHaveLength(1);
+    press("Keep all");
+    await vi.waitFor(() => expect(wentToBoard()).toBe(true));
+  });
+
+  it("Continue changes its words when the seat that is asked moves to this device", async () => {
+    await mulligan();
+    const playerId = first.game.pendingChoice!.playerId;
+    env.heldSeat = playerId;
+    const asked = { choiceId: "forced-4", playerId, prompt: { kind: "forced" }, options: [] };
+    push({ ...now, game: { ...now.game, pendingChoice: asked as never } });
+    expect(labels()).toContain("Continue");
+    env.heldSeat = "another device's seat";
+    env.room({ role: "host" });
     expect(labels()).toContain("Continue to answer");
   });
 });
