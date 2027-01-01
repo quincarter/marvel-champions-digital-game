@@ -831,6 +831,7 @@ export class LooseMotion {
       if (act.kind === "wash") continue;
       const ids = act.kind === "burst" ? [act.target] : [act.card];
       if ((act.kind === "lunge" || act.kind === "throw" || act.kind === "power") && act.target) ids.push(act.target);
+      if (act.kind === "power") ids.push(...act.also);
       if (act.kind === "form" && act.source) ids.push(act.source);
       if (act.kind === "travel") for (const end of [act.from, act.to]) if (end.kind === "card") ids.push(end.id);
       for (const id of ids) {
@@ -1267,7 +1268,7 @@ export class LooseMotion {
     const from = source ?? up;
     const fromScale = Math.max(MIN_CARD_H, from.height) / tall;
     const goal = act.target ? this.#rects.get(act.target) : act.pile ? (this.#pile(act.pile) ?? undefined) : undefined;
-    const sends = this.#sendsPower(act.card);
+    const sends = this.#sendsPower(act.card, act.target);
     const goalScale = sends ? 1 : goal ? Math.max(MIN_CARD_H * 0.8, Math.min(goal.height, tall)) / tall : 1;
     if (act.from === "hand" && act.target && goal) {
       const pile = act.pile === null ? null : this.#pile(act.pile);
@@ -1341,7 +1342,7 @@ export class LooseMotion {
       : null;
     const card = flight ? null : make();
     const tucked = spot !== undefined && spot.mode !== "shown";
-    const sends = this.#sendsPower(act.card);
+    const sends = this.#sendsPower(act.card, act.target);
     const phone = isPhoneBar(this.#formFactor);
     const kind: LungeKind = act.dropped ? "dropped" : act.tone === "threat" ? "thwart" : "attack";
     const times = LUNGE_TIMES[kind];
@@ -1428,21 +1429,28 @@ export class LooseMotion {
     return this.#aimed.has(act) || (!this.#missed.has(act) && powerReady(this.#scene, act.clip));
   }
 
-  /** A power comes out of `card` and does the striking, so the card only leans into it. */
-  #sendsPower(card: InstanceId): boolean {
+  /** The first it hits that the table shows. */
+  #mainTarget(act: Extract<MotionAct, { kind: "power" }>): InstanceId | undefined {
+    return [act.target, ...act.also].find((id) => this.#struck(id));
+  }
+
+  /** A power comes out of `card` and does the striking of `target`, so the card only leans into it. */
+  #sendsPower(card: InstanceId, target: InstanceId | null): boolean {
     return this.#plan!.acts.some(
       (act) =>
         act.kind === "power" &&
         act.card === card &&
+        (act.target === target || act.also.some((each) => each === target)) &&
         !this.#missed.has(act) &&
-        this.#struck(act.target) !== undefined &&
+        this.#mainTarget(act) !== undefined &&
         powerReady(this.#scene, act.clip),
     );
   }
 
   /** From the card that used it, over the moving cards and under the numbers. */
   #power(act: Extract<MotionAct, { kind: "power" }>): void {
-    const target = this.#aimed.get(act) ?? this.#struck(act.target);
+    const main = this.#mainTarget(act);
+    const target = this.#aimed.get(act) ?? (main && this.#struck(main));
     if (!target) return;
     // One that was still loading as the motion began would only appear halfway through.
     if (this.#missed.has(act)) return;
@@ -1452,7 +1460,13 @@ export class LooseMotion {
       thrown?.kind === "throw"
         ? this.#heldUpRect(thrown.from === "hand")
         : (this.#frame?.characterCards.get(act.card)?.out ?? this.#rects.get(act.card));
-    const played = source && playPower(this.#scene, act.clip, centerOf(source), target);
+    // What it leaves on a card goes as that card lifts off in defeat.
+    const marked = [act.target, ...act.also].flatMap((id) => {
+      const rect = id === main ? target : this.#struck(id);
+      const falls = this.#plan!.acts.find((each) => each.kind === "defeat" && each.card === id);
+      return rect ? [{ rect, until: falls?.kind === "defeat" ? falls.lift - act.hit : null }] : [];
+    });
+    const played = source && playPower(this.#scene, act.clip, centerOf(source), target, marked);
     if (!played) {
       this.#missed.add(act);
       return;

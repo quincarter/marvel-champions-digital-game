@@ -67,7 +67,8 @@ if (unpacked.length > 0) {
 const cache = cacheDir();
 const state = await readState(root);
 state.bundles ??= {};
-let stale = 0;
+/** Names of the bundles `--check` finds out of date. */
+const stale = new Set();
 let keptTotal = 0;
 
 // incoming/ (scripts/assets-incoming.mjs): a pull request's new media, laid over the bundles at the end. A file laid
@@ -100,7 +101,7 @@ for (const bundle of bundles) {
   }
   if (check) {
     console.log(`[assets] ${bundle.name}: not current`);
-    stale++;
+    stale.add(bundle.name);
     continue;
   }
   const { dir, files } = await unpackedBundle(bundle);
@@ -143,20 +144,22 @@ for (const bundle of bundles) {
 }
 
 if (check) {
-  const missing = new Set();
+  const unplaced = new Set();
   for (const { rel, bundle } of overlay) {
     const [ours, placed] = await Promise.all(
       [path.join(root, INCOMING_DIR, ...rel.split("/")), path.join(root, ...rel.split("/"))].map((file) =>
         fs.readFile(file).catch(() => null),
       ),
     );
-    if (!placed || !ours?.equals(placed)) missing.add(bundle.name);
+    if (!placed || !ours?.equals(placed)) unplaced.add(bundle.name);
   }
-  for (const name of missing) console.log(`[assets] ${name}: files in incoming/ not placed, or changed since`);
-  stale += missing.size;
+  for (const name of unplaced) {
+    console.log(`[assets] ${name}: files in incoming/ not placed, or changed since`);
+    stale.add(name);
+  }
 }
-if (check && stale > 0) {
-  console.error(`[assets] ${stale} bundle(s) not current: run pnpm assets:fetch`);
+if (check && stale.size > 0) {
+  console.error(`[assets] ${stale.size} bundle(s) not current: run pnpm assets:fetch`);
   process.exit(1);
 }
 if (keptTotal > 0) console.warn(`[assets] done, keeping ${keptTotal} locally changed file(s)`);

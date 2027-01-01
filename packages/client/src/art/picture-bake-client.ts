@@ -3,6 +3,7 @@
  * gray when asked (issue #716). Baked in `workers/picture-bake.worker.ts` where the browser has workers and
  * `OffscreenCanvas`; elsewhere on the main thread, the same way (`art/grayscale.ts`).
  */
+import { inTurn } from "./big-pictures.js";
 import { canvasOf } from "./bitmap-canvas.js";
 import { fromSiteRoot } from "../view/site-root.js";
 import { bakedSizeOf, grayscalePixels, type Size } from "./grayscale.js";
@@ -27,6 +28,8 @@ export interface BakeReply {
   readonly bitmap: ImageBitmap | null;
   /** The bake failed in the worker (a fetch it couldn't make, a decode error), not a missing picture: bake it here. */
   readonly failed?: boolean;
+  /** Not the answer yet: more of the picture has arrived. */
+  readonly working?: true;
 }
 
 /** How long a bake may take in the worker before it is done on the main thread instead. */
@@ -37,7 +40,7 @@ const UNAVAILABLE = "unavailable" as const;
 type WorkerAnswer = ImageBitmap | null | typeof UNAVAILABLE;
 
 let worker: Worker | null | undefined;
-/** How many answers the worker has sent: a worker still answering is slow (a big picture, a slow line), not stuck. */
+/** How often the worker has been heard: one still answering or downloading is slow (a big picture, a slow line), not stuck. */
 let answers = 0;
 let nextId = 1;
 const pending = new Map<number, (answer: WorkerAnswer) => void>();
@@ -53,7 +56,8 @@ function bakeWorker(): Worker | null {
     });
     made.onmessage = (event: MessageEvent<BakeReply>) => {
       answers++;
-      const { id, bitmap, failed } = event.data;
+      const { id, bitmap, failed, working } = event.data;
+      if (working) return;
       const settle = pending.get(id);
       pending.delete(id);
       if (settle) settle(failed ? UNAVAILABLE : bitmap);
@@ -147,14 +151,11 @@ async function bakeOnMain(
  * The picture at `url` baked to cover `slot` (gray when asked), or null when it can't be loaded. A worker that answers
  * nothing at all for `BAKE_WORKER_TIMEOUT_MS` (stopped under memory pressure, a fetch that hangs) is not waited on for
  * good: it is retired and the bake moves to the main thread, so the picture's key never stays loading. A worker that
- * answered other bakes meanwhile is only slow, and is given another period rather than moving the work back here.
+ * answered other bakes meanwhile, or is still downloading, is only slow, and is given another period rather than moving the work back here.
  *
  * `forPage` is for a canvas put on the page itself rather than handed to Phaser: it is always a plain 2D canvas. A
  * `bitmaprenderer` canvas on screen crashed the Android app's WebView (158, Vulkan, a Pixel) on its first draw: the
  * RenderThread died on a SIGTRAP in WebView's Vulkan draw, right after the Title art arrived (PR #1093).
- *
- * `patience` is how long this one may take before the worker counts as stuck: the worker downloads it too, and a file
- * of several megabytes takes a phone longer than a card picture does.
  */
 export async function decodedBakedPicture(
   url: string,
@@ -162,9 +163,8 @@ export async function decodedBakedPicture(
   gray: boolean,
   pixelate?: PixelateCrop,
   forPage: boolean = false,
-  patience: number = BAKE_WORKER_TIMEOUT_MS,
 ): Promise<HTMLCanvasElement | null> {
-  return bake(url, slot, gray, pixelate, forPage, false, patience);
+  return bake(url, slot, gray, pixelate, forPage, false);
 }
 
 /** A card scan baked for the table (`art/card-art.ts`): as `decodedBakedPicture`, its corners rounded when asked. */
@@ -179,10 +179,9 @@ async function bake(
   pixelate: PixelateCrop | undefined,
   forPage: boolean,
   rounded: boolean,
-  patience: number = BAKE_WORKER_TIMEOUT_MS,
 ): Promise<HTMLCanvasElement | null> {
   const baker = bakeWorker();
-  if (!baker) return bakeOnMain(url, slot, gray, pixelate, rounded);
+  if (!baker) return inTurn(slot, () => bakeOnMain(url, slot, gray, pixelate, rounded));
   const id = nextId++;
   const absolute = fromSiteRoot(url, document.baseURI);
   const answer = await new Promise<WorkerAnswer>((resolve) => {
@@ -191,14 +190,14 @@ async function bake(
     const expire = (): void => {
       if (worker === baker && answers !== heard) {
         heard = answers;
-        timer = setTimeout(expire, patience);
+        timer = setTimeout(expire, BAKE_WORKER_TIMEOUT_MS);
         return;
       }
       pending.delete(id);
       resolve(UNAVAILABLE);
       if (worker === baker) retireWorker();
     };
-    timer = setTimeout(expire, patience);
+    timer = setTimeout(expire, BAKE_WORKER_TIMEOUT_MS);
     pending.set(id, (reply) => {
       clearTimeout(timer);
       resolve(reply);
@@ -212,7 +211,7 @@ async function bake(
       ...(rounded ? { rounded } : {}),
     } satisfies BakeRequest);
   });
-  if (answer === UNAVAILABLE) return bakeOnMain(url, slot, gray, pixelate, rounded);
+  if (answer === UNAVAILABLE) return inTurn(slot, () => bakeOnMain(url, slot, gray, pixelate, rounded));
   // The worker's own null is a picture that didn't load (a 404): fetching it again here would fail the same way.
   if (!answer) return null;
   // bakeOnMain's canvases are plain 2D ones already; only the worker's bitmap needs the copy for the page.

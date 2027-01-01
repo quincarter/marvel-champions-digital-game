@@ -46,7 +46,7 @@ export function powerBudget(userAgent: string = globalThis.navigator?.userAgent 
   readonly side: number | null;
   readonly bytes: number;
 } {
-  if (smallBudget()) return { side: 2048, bytes: 56 * MB };
+  if (onIos(userAgent) || onWebKit(userAgent)) return { side: 2048, bytes: 56 * MB };
   return /Android/i.test(userAgent) ? { side: 3072, bytes: 96 * MB } : { side: null, bytes: 240 * MB };
 }
 

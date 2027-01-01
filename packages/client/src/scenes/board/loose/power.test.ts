@@ -5,20 +5,28 @@ const pictures = vi.hoisted(() => ({
   ensurePictureLoaded: vi.fn(),
   ensureBakedPictureLoaded: vi.fn(),
   releasePicture: vi.fn(),
+  onPictureLoadFailed: vi.fn((_listener: (key: string) => void) => () => undefined),
   bakedKeyOf: (picture: { key: string }, slot: { width: number }) => `${picture.key}@${slot.width}`,
 }));
 vi.mock("../../../art/pictures.js", () => pictures);
 vi.mock("../../../art/power-art.js", () => ({
   POWER_ART: new Map(
-    ["thor", "thor-marks", "hawkeye", "hawkeye-marks", "iron-man", "iron-man-marks"].map((name) => [
-      name,
-      { key: `art/powers/${name}`, url: `mcart:powers/${name}.webp` },
-    ]),
+    [
+      "thor",
+      "thor-marks",
+      "wolverine",
+      "wolverine-marks",
+      "iron-man",
+      "iron-man-marks",
+      "storm",
+      "storm-sky",
+      "storm-marks",
+    ].map((name) => [name, { key: `art/powers/${name}`, url: `mcart:powers/${name}.webp` }]),
   ),
 }));
 
 const { setInstalledArt } = await import("../../../art/art-url.js");
-const { playPower, readyPowers, releasePowers } = await import("./power.js");
+const { playPower, powerReady, readyPowers, releasePowers } = await import("./power.js");
 
 const file = (name: string): [string, string] => [`powers/${name}.webp`, `asset://${name}.webp`];
 const install = (...names: string[]): void => setInstalledArt(Object.fromEntries(names.map(file)));
@@ -32,7 +40,7 @@ const game = (turn: string): GameState =>
       { playerId: "p1", identity: { instanceId: "one" }, playArea: ["ally"] },
       { playerId: "p2", identity: { instanceId: "two" }, playArea: [] },
     ],
-    instances: { one: { cardId: "06001a" }, two: { cardId: "01029a" }, ally: { cardId: "01066" } },
+    instances: { one: { cardId: "06001a" }, two: { cardId: "01029a" }, ally: { cardId: "32041" } },
   }) as unknown as GameState;
 const p1 = "p1" as PlayerId;
 
@@ -46,9 +54,9 @@ describe("the sheets of the powers", () => {
   });
 
   it("loads the installed app's own files, for the hero looked at and their allies", () => {
-    install("thor", "thor-marks", "hawkeye");
+    install("thor", "thor-marks", "wolverine");
     readyPowers(scene, game("p1"), p1);
-    expect(loaded()).toEqual(["asset://thor.webp", "asset://thor-marks.webp", "asset://hawkeye.webp"]);
+    expect(loaded()).toEqual(["asset://thor.webp", "asset://thor-marks.webp", "asset://wolverine.webp"]);
   });
 
   it("loads nothing where the art is not downloaded", () => {
@@ -62,19 +70,27 @@ describe("the sheets of the powers", () => {
     expect(loaded()).toEqual([]);
   });
 
-  it("has the power of whoever's turn it is too, and lets it go once it is not", () => {
+  it("has everyone's while there is room, so no turn and no one striking out of theirs waits for a sheet", () => {
     install("thor", "iron-man");
-    readyPowers(scene, game("p2"), p1);
-    expect(loaded()).toEqual(["asset://thor.webp", "asset://iron-man.webp"]);
     readyPowers(scene, game("p1"), p1);
-    expect(released()).toEqual(["art/powers/iron-man"]);
+    expect(loaded()).toEqual(["asset://thor.webp", "asset://iron-man.webp"]);
+    readyPowers(scene, game("p2"), p1);
+    expect(released()).toEqual([]);
+  });
+
+  it("does not ask again at every draw for one that failed", () => {
+    install("thor", "iron-man");
+    readyPowers(scene, game("p1"), p1);
+    for (const [listener] of pictures.onPictureLoadFailed.mock.calls) listener("art/powers/thor");
+    readyPowers(scene, game("p1"), p1);
+    expect(loaded()).toEqual(["asset://thor.webp", "asset://iron-man.webp", "asset://iron-man.webp"]);
   });
 
   it("keeps the power being played though the ally who used it is gone", () => {
-    install("thor", "hawkeye");
+    install("thor", "wolverine");
     readyPowers(scene, game("p1"), p1);
     const after = game("p1");
-    readyPowers(scene, { ...after, players: after.players.map((p) => ({ ...p, playArea: [] })) }, p1, ["hawkeye"]);
+    readyPowers(scene, { ...after, players: after.players.map((p) => ({ ...p, playArea: [] })) }, p1, ["wolverine"]);
     expect(released()).toEqual([]);
   });
 
@@ -94,7 +110,7 @@ describe("the sheets of the powers", () => {
     ],
   ])("keeps %s sheets on %s, as far as its budget goes", (_size, _device, side, userAgent) => {
     vi.stubGlobal("navigator", { userAgent, maxTouchPoints: 0 });
-    install("thor", "thor-marks", "hawkeye", "hawkeye-marks", "iron-man", "iron-man-marks");
+    install("thor", "thor-marks", "wolverine", "wolverine-marks", "iron-man", "iron-man-marks");
     readyPowers(scene, game("p2"), p1);
     expect(loaded()).toEqual([]);
     const baked = pictures.ensureBakedPictureLoaded.mock.calls.map(([, { url }, { width }]) => [url, width]);
@@ -104,6 +120,7 @@ describe("the sheets of the powers", () => {
       ["asset://iron-man.webp", side],
       ["asset://iron-man-marks.webp", side / 2],
     ]);
+    // On his own turn his ally goes before the other hero.
     readyPowers(scene, game("p1"), p1);
     expect(released()).toEqual([`art/powers/iron-man@${side}`, `art/powers/iron-man-marks@${side / 2}`]);
   });
@@ -115,20 +132,28 @@ describe("the sheets of the powers", () => {
     expect(released()).toEqual(["art/powers/thor", "art/powers/thor-marks"]);
   });
 
-  it("draws the two nearest frames over the target, mirrored from the right, and nothing once it is over", () => {
-    install("iron-man");
-    interface Quad {
-      visible: boolean;
-      scale: number[];
-      uniforms: () => Record<string, unknown>;
-    }
+  interface Quad {
+    sheet: string;
+    at: number[];
+    size: number;
+    visible: boolean;
+    scale: number[];
+    uniforms: () => Record<string, unknown>;
+  }
+  const drawing = () => {
     const drawn: Quad[] = [];
     const table = {
       textures: { exists: () => true, get: () => ({ source: [{ width: 3960, height: 3942 }] }) },
       scale: { gameSize: { width: 1440, height: 900 } },
       add: {
-        shader: (config: { setupUniforms: (set: (name: string, value: unknown) => void) => void }) => {
+        shader: (
+          config: { setupUniforms: (set: (name: string, value: unknown) => void) => void },
+          ...rest: unknown[]
+        ) => {
           const quad = {
+            sheet: (rest[4] as string[])[0]!,
+            at: [rest[0], rest[1]] as number[],
+            size: rest[2] as number,
             visible: true,
             scale: [] as number[],
             uniforms: () => {
@@ -138,7 +163,7 @@ describe("the sheets of the powers", () => {
             },
             setOrigin: () => quad,
             setRotation: () => quad,
-            setPosition: () => quad,
+            setPosition: (x: number, y: number) => ((quad.at = [x, y]), quad),
             setScale: (x: number, y: number) => ((quad.scale = [x, y]), quad),
             setVisible: (on: boolean) => ((quad.visible = on), quad),
           };
@@ -147,7 +172,14 @@ describe("the sheets of the powers", () => {
         },
       },
     } as never;
-    const clip = playPower(table, "iron-man", { x: 900, y: 600 }, { x: 300, y: 100, width: 120, height: 174 })!;
+    return { drawn, table };
+  };
+
+  it("draws the two nearest frames over the target, mirrored from the right, and nothing once it is over", () => {
+    install("iron-man");
+    const { drawn, table } = drawing();
+    const rect = { x: 300, y: 100, width: 120, height: 174 };
+    const clip = playPower(table, "iron-man", { x: 900, y: 600 }, rect, [])!;
     const [quad] = drawn;
     expect(quad!.scale[0]).toBe(-quad!.scale[1]!);
     clip.place(-560);
@@ -162,6 +194,47 @@ describe("the sheets of the powers", () => {
   it("plays nothing while a sheet is still on its way", () => {
     install("thor");
     const waiting = { textures: { exists: () => false }, scale: { gameSize: { width: 1440, height: 900 } } } as never;
-    expect(playPower(waiting, "thor", { x: 0, y: 0 }, { x: 300, y: 0, width: 60, height: 87 })).toBeNull();
+    expect(playPower(waiting, "thor", { x: 0, y: 0 }, { x: 300, y: 0, width: 60, height: 87 }, [])).toBeNull();
+  });
+
+  it("marks everyone it hit from the blow on, each until their card falls", () => {
+    install("iron-man", "iron-man-marks");
+    const { drawn, table } = drawing();
+    const rect = { x: 300, y: 100, width: 120, height: 174 };
+    const clip = playPower(table, "iron-man", { x: 900, y: 600 }, rect, [
+      { rect, until: 620 },
+      { rect, until: null },
+    ])!;
+    const seen = (t: number): boolean[] => (clip.place(t), drawn.map(({ visible }) => visible));
+    // The figure is over the marks.
+    const figure = drawn.findIndex(({ sheet }) => sheet === "art/powers/iron-man");
+    expect(clip.quads[2]).toBe(drawn[figure]);
+    expect(figure).toBe(0);
+    expect(seen(-300)).toEqual([true, false, false]);
+    expect(seen(100)).toEqual([true, true, true]);
+    expect(seen(700)).toEqual([true, false, true]);
+    // As tall as the card it marks, though its sheet is half the size.
+    expect(drawn[1]!.size * Math.abs(drawn[1]!.scale[0]!)).toBe(660);
+  });
+
+  it("keeps Storm at her card, over the weather she brings down on her target", () => {
+    install("storm", "storm-sky", "storm-marks");
+    const { drawn, table } = drawing();
+    const rect = { x: 300, y: 100, width: 120, height: 174 };
+    const clip = playPower(table, "storm", { x: 900, y: 600 }, rect, [{ rect, until: null }])!;
+    const sheets = (clip.quads as unknown as Quad[]).map(({ sheet }) => sheet);
+    expect(sheets).toEqual(["storm-marks", "storm-sky", "storm"].map((name) => `art/powers/${name}`));
+    clip.place(0);
+    const [her, sky] = drawn;
+    expect(sky!.at).toEqual([360, 187]);
+    expect(her!.at[0]).toBeLessThan(900);
+    expect(her!.at[0]! + 336.6).toBeCloseTo(900);
+  });
+
+  it("waits for Storm's weather before it plays her", () => {
+    install("storm", "storm-sky");
+    const { table } = drawing();
+    const partly = { ...(table as object), textures: { exists: (key: string) => !key.endsWith("sky") } } as never;
+    expect(powerReady(partly, "storm")).toBe(false);
   });
 });

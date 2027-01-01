@@ -7,6 +7,7 @@ import {
   bakedKeyOf,
   ensureBakedPictureLoaded,
   ensurePictureLoaded,
+  onPictureLoadFailed,
   releasePicture,
   type Picture,
 } from "../../../art/pictures.js";
@@ -18,25 +19,29 @@ import {
   FRAME_TIMES,
   framesAt,
   HIT,
-  MARKS_SHARE,
   placeClip,
+  placeMarks,
   SHEET,
+  sheetsOf,
   type ClipPlace,
+  type ClipSheet,
   type Point,
   type PowerClip,
 } from "../../../view/power-clips.js";
 
 /** The sheets each scene asked for, by texture key. */
 const claimed = new WeakMap<Phaser.Scene, Set<string>>();
+/** Those that did not load: asked for again at the next table, not at every draw of this one. */
+const failed = new WeakMap<Phaser.Scene, Set<string>>();
+const listening = new WeakMap<Phaser.Scene, () => void>();
 
-const marksOf = (clip: PowerClip): string => `${clip}-marks`;
 /** Null where there is none, or an installed app has not downloaded it. */
 const sheetOf = (name: string): Picture | null => shownPicture(POWER_ART.get(name) ?? null);
+const MARKS_FADE_MS = 150;
+/** A beam already glows on the card just before it bites. */
+const MARKS_FROM_MS = -60;
 const arrived = (): void => undefined;
 const ROWS = Math.ceil(FRAME_TIMES.length / SHEET.columns);
-
-/** A sheet is up to 4.4 MB: what a slow phone line may take for one. */
-const DOWNLOAD_MS = 60_000;
 
 /** A sheet as this device keeps it. */
 interface Kept {
@@ -45,7 +50,7 @@ interface Kept {
   readonly load: (scene: Phaser.Scene) => void;
 }
 
-function keptSheet(name: string, share: number): Kept | null {
+function keptSheet({ name, share }: ClipSheet): Kept | null {
   const sheet = sheetOf(name);
   if (!sheet) return null;
   const { side: whole } = powerBudget();
@@ -55,7 +60,7 @@ function keptSheet(name: string, share: number): Kept | null {
     return {
       key: bakedKeyOf(sheet, slot, false),
       bytes: side * side * 4,
-      load: (scene) => void ensureBakedPictureLoaded(scene, sheet, slot, false, arrived, DOWNLOAD_MS),
+      load: (scene) => void ensureBakedPictureLoaded(scene, sheet, slot, false, arrived),
     };
   }
   return {
@@ -66,9 +71,9 @@ function keptSheet(name: string, share: number): Kept | null {
 }
 
 /**
- * Has ready the powers of whoever is looked at, of whose turn it is and of their allies, as far as this device's budget
- * goes, and lets go of any other. One still on its way when it is wanted is simply not played, nor is that of anyone
- * else who strikes out of turn. `playing` are kept whatever became of who uses them.
+ * Has ready everyone's powers and their allies', as far as this device's budget goes, and lets go of any other. What is
+ * `playing` comes first, whatever became of who uses it, then whoever is looked at and whose turn it is, then the rest.
+ * One still on its way when it is wanted is simply not played.
  */
 export function readyPowers(
   scene: Phaser.Scene,
@@ -79,23 +84,35 @@ export function readyPowers(
   // The plain canvas renderer has no shaders to draw them with.
   if (!("gl" in scene.renderer)) return;
   const turn = "activePlayerId" in game.step ? game.step.activePlayerId : game.firstPlayerId;
-  // The one looked at first: they are never the one the budget leaves out.
-  const players = [...new Set([perspectiveId, turn])].flatMap(
+  const near = [...new Set([perspectiveId, turn])].flatMap(
     (id) => game.players.find(({ playerId }) => playerId === id) ?? [],
   );
-  const ids = [
-    ...players.map((player) => player.identity.instanceId),
-    ...players.flatMap((player) => player.playArea),
-  ].flatMap((id) => getInstance(game, id)?.cardId ?? []);
+  const ids = [near, game.players.filter((player) => !near.includes(player))]
+    .flatMap((players) => [
+      ...players.map((player) => player.identity.instanceId),
+      ...players.flatMap((player) => player.playArea),
+    ])
+    .flatMap((id) => getInstance(game, id)?.cardId ?? []);
   let left = powerBudget().bytes;
   const sheets = [...new Set([...playing, ...clipsOf(ids)])].flatMap((clip) => {
-    const both = [keptSheet(clip, 1), keptSheet(marksOf(clip), MARKS_SHARE)].filter((sheet) => sheet !== null);
-    left -= both.reduce((bytes, sheet) => bytes + sheet.bytes, 0);
-    return left < 0 ? [] : both;
+    const all = sheetsOf(clip).flatMap((sheet) => keptSheet(sheet) ?? []);
+    if (all.some(({ key }) => failed.get(scene)?.has(key))) return [];
+    const bytes = all.reduce((sum, sheet) => sum + sheet.bytes, 0);
+    if (bytes > left) return [];
+    left -= bytes;
+    return all;
   });
   const wanted = new Set(sheets.map((sheet) => sheet.key));
   for (const key of claimed.get(scene) ?? []) if (!wanted.has(key)) releasePicture(scene, key);
   claimed.set(scene, wanted);
+  if (!listening.has(scene)) {
+    const missed = new Set<string>();
+    failed.set(scene, missed);
+    listening.set(
+      scene,
+      onPictureLoadFailed((key) => void missed.add(key)),
+    );
+  }
   for (const sheet of sheets) sheet.load(scene);
 }
 
@@ -103,34 +120,68 @@ export function readyPowers(
 export function releasePowers(scene: Phaser.Scene): void {
   for (const key of claimed.get(scene) ?? []) releasePicture(scene, key);
   claimed.delete(scene);
+  listening.get(scene)?.();
+  listening.delete(scene);
+  failed.delete(scene);
 }
 
 /** Whether `playPower` would play it now. */
 export function powerReady(scene: Phaser.Scene, clip: PowerClip): boolean {
-  const key = keptSheet(clip, 1)?.key;
-  return key !== undefined && scene.textures.exists(key);
+  return sheetsOf(clip).every((sheet) => {
+    const key = sheet.layer === "marks" ? undefined : keptSheet(sheet)?.key;
+    return sheet.layer === "marks" || (key !== undefined && scene.textures.exists(key));
+  });
 }
 
-/** What draws the clip, the marks it leaves first, and what sets it to `t` ms from the hit; null while it is not loaded. */
+/** One of those a power hits, and how long after the hit its marks stay there; null for to the end. */
+export interface Marked {
+  readonly rect: Rect;
+  readonly until: number | null;
+}
+
+/** What a quad shows now: nothing while `frames` is null. */
+interface Shown {
+  frames: ReturnType<typeof framesAt>;
+  alpha: number;
+}
+
+/** What draws the clip, lowest first, and what sets it to `t` ms from the hit; null while it is not loaded. */
 export function playPower(
   scene: Phaser.Scene,
   clip: PowerClip,
   from: Point,
   target: Rect,
+  marked: readonly Marked[],
 ): { readonly quads: readonly Phaser.GameObjects.Shader[]; readonly place: (t: number) => void } | null {
-  const at = placeClip(clip, from, target, scene.scale.gameSize.height);
-  const shown: { now: ReturnType<typeof framesAt> } = { now: null };
-  const power = quadOf(scene, clip, 1, at.power, shown);
-  if (!power) return null;
-  const marks = quadOf(scene, marksOf(clip), MARKS_SHARE, at.marks, shown);
-  const quads = marks ? [marks, power] : [power];
+  if (!powerReady(scene, clip)) return null;
+  const { height } = scene.scale.gameSize;
+  const { power, sky, dash } = placeClip(clip, from, target, height);
+  const layers = sheetsOf(clip).flatMap((sheet) => {
+    const places =
+      sheet.layer === "marks"
+        ? marked.map(({ rect, until }) => ({ at: placeMarks(from, rect, height), until }))
+        : [{ at: sheet.layer === "sky" ? sky : power, until: null }];
+    return places.flatMap(({ at, until }) => {
+      const shown: Shown = { frames: null, alpha: 1 };
+      const quad = quadOf(scene, sheet, at, shown);
+      return quad ? [{ quad, shown, at, until, layer: sheet.layer }] : [];
+    });
+  });
+  // The figure is over its own weather, and that over the marks.
+  layers.reverse();
   return {
-    quads,
+    quads: layers.map(({ quad }) => quad),
     place: (t) => {
-      shown.now = framesAt(t);
-      for (const quad of quads) quad.setVisible(shown.now !== null);
-      const left = dashLeft(clip, t);
-      power.setPosition(at.power.x + at.dash.x * left, at.power.y + at.dash.y * left);
+      const frames = framesAt(t);
+      for (const { quad, shown, at, until, layer } of layers) {
+        shown.alpha = until === null ? 1 : Math.max(0, Math.min(1, (until - t) / MARKS_FADE_MS));
+        // There are no marks before the blow that leaves them.
+        shown.frames = shown.alpha > 0 && (layer !== "marks" || t >= MARKS_FROM_MS) ? frames : null;
+        quad.setVisible(shown.frames !== null);
+        if (layer !== "over") continue;
+        const left = dashLeft(clip, t);
+        quad.setPosition(at.x + dash.x * left, at.y + dash.y * left);
+      }
     },
   };
 }
@@ -152,6 +203,7 @@ uniform vec2 uCell;
 uniform vec2 uFrame;
 uniform vec2 uNext;
 uniform float uMix;
+uniform float uAlpha;
 varying vec2 outTexCoord;
 vec4 smoothly(vec2 uv) {
   vec2 at = uv * uTexels;
@@ -179,7 +231,7 @@ void main() {
     smoothly((uFrame + outTexCoord) * uCell),
     smoothly((uNext + outTexCoord) * uCell),
     uMix
-  );
+  ) * uAlpha;
 }`;
 
 /** A frame's column, and its row counted from the bottom, as a texture is. */
@@ -188,24 +240,21 @@ const cellOf = (frame: number): [number, number] => [
   ROWS - 1 - Math.floor(frame / SHEET.columns),
 ];
 
-function quadOf(
-  scene: Phaser.Scene,
-  name: string,
-  share: number,
-  at: ClipPlace,
-  shown: { readonly now: ReturnType<typeof framesAt> },
-): Phaser.GameObjects.Shader | null {
-  const key = keptSheet(name, share)?.key;
+function quadOf(scene: Phaser.Scene, sheet: ClipSheet, at: ClipPlace, shown: Shown): Phaser.GameObjects.Shader | null {
+  const { share } = sheet;
+  const key = keptSheet(sheet)?.key;
   if (key === undefined || !scene.textures.exists(key)) return null;
   const { width, height } = scene.textures.get(key).source[0]!;
   const setupUniforms = (set: (name: string, value: unknown) => void): void => {
-    if (!shown.now) return;
+    const { frames } = shown;
+    if (!frames) return;
     set("uSheet", 0);
     set("uTexels", [width, height]);
     set("uCell", [1 / SHEET.columns, 1 / ROWS]);
-    set("uFrame", cellOf(shown.now.frame));
-    set("uNext", cellOf(shown.now.next));
-    set("uMix", shown.now.mix);
+    set("uFrame", cellOf(frames.frame));
+    set("uNext", cellOf(frames.next));
+    set("uMix", frames.mix);
+    set("uAlpha", shown.alpha);
   };
   return scene.add
     .shader(
@@ -217,6 +266,6 @@ function quadOf(
       [key],
     )
     .setOrigin(HIT.x / SHEET.frameWidth, HIT.y / SHEET.frameHeight)
-    .setScale(at.flip ? -at.scale : at.scale, at.scale)
+    .setScale((at.flip ? -at.scale : at.scale) / share, at.scale / share)
     .setRotation(at.rotation);
 }

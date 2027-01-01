@@ -5,6 +5,7 @@ import { CARDS_BY_ID } from "../content/pool.js";
 import { POWER_ART } from "../art/power-art.js";
 import {
   CHARACTERS,
+  CLIPS,
   clipsOf,
   clipTime,
   dashLeft,
@@ -12,10 +13,13 @@ import {
   MARKS_SHARE,
   framesAt,
   placeClip,
+  placeMarks,
   POWER_AFTER_MS,
   POWER_LEAD_MS,
   powerClip,
   SHEET,
+  sheetsOf,
+  type PowerClip,
   type PowerSource,
 } from "./power-clips.js";
 
@@ -44,11 +48,10 @@ describe("the clip of a power", () => {
 
   it("has its sheet wherever the art is installed", () => {
     if (POWER_ART.size === 0) return;
-    for (const clip of clipsOf(CHARACTERS.map(({ identity }) => identity)))
-      expect(POWER_ART.has(clip), clip).toBe(true);
-    // What the others leave on the card and the table is a sheet of its own.
-    const bare = [...POWER_ART.keys()].filter((name) => !name.endsWith("-marks") && !POWER_ART.has(`${name}-marks`));
-    expect([...bare].sort()).toEqual(["drs", "groot", "hawkeye", "magneto", "msm", "spider-man-kick", "venom"]);
+    const sheets = Object.keys(CLIPS).flatMap((clip) => sheetsOf(clip as PowerClip).map(({ name }) => name));
+    expect([...POWER_ART.keys()].sort()).toEqual(sheets.sort());
+    // And someone to use it.
+    expect([...clipsOf(CHARACTERS.map(({ identity }) => identity))].sort()).toEqual(Object.keys(CLIPS).sort());
   });
 
   it("is cut up the way its sheet was made", () => {
@@ -132,26 +135,33 @@ describe("where a clip lies", () => {
     expect(figure(placed).y).toBeCloseTo(from.y, 0);
   });
 
-  it.each([
-    ["a minion across the table", "iron-man", { x: 130, y: 700 }, { x: 800, y: 100, width: 90, height: 130 }],
-    [
-      "a villain's side on an ultrawide table",
-      "iron-man",
-      { x: 200, y: 700 },
-      { x: 2960, y: 0, width: 480, height: 1440 },
-    ],
-    ["what comes down from above", "thor", { x: 460, y: 700 }, target],
-  ])("dashes out of the card at its start, to strike in time: %s", (_, clip, from, far) => {
-    const placed = placeClip(clip, from, far, 900);
-    // Thor is there with his hammer raised.
-    const stands = clip === "thor" ? figure(placed, 207, 185) : figure(placed);
-    const at = (t: number) => ({
-      x: stands.x + placed.dash.x * dashLeft(clip, t),
-      y: stands.y + placed.dash.y * dashLeft(clip, t),
-    });
-    expect(at(-POWER_LEAD_MS).x).toBeCloseTo(from.x, 0);
-    expect(at(-POWER_LEAD_MS).y).toBeCloseTo(from.y, 0);
-    expect(at(-40)).toEqual(stands);
+  describe.each([
+    ["a phone, the villain above", { x: 195, y: 620 }, { x: 250, y: 60, width: 120, height: 160 }, 844, 390],
+    ["a minion across the table", { x: 130, y: 700 }, { x: 800, y: 100, width: 90, height: 130 }, 900, 1440],
+    ["a villain's side, ultrawide", { x: 200, y: 700 }, { x: 2960, y: 0, width: 480, height: 1440 }, 1440, 3440],
+    ["a villain to the left", { x: 1200, y: 700 }, { x: 200, y: 60, width: 180, height: 250 }, 900, 1440],
+  ])("on %s", (_, from, far, height, width) => {
+    it.each(Object.keys(CLIPS) as PowerClip[])(
+      "%s comes out of its card, and stands on the screen to strike",
+      (clip) => {
+        const placed = placeClip(clip, from, far, height);
+        const { x, y } = CLIPS[clip].stands ?? { x: 120, y: 250 };
+        const stands = figure(placed, x, y);
+        const at = (t: number) => ({
+          x: stands.x + placed.dash.x * dashLeft(clip, t),
+          y: stands.y + placed.dash.y * dashLeft(clip, t),
+        });
+        expect(at(-POWER_LEAD_MS).x).toBeCloseTo(from.x, 0);
+        expect(at(-POWER_LEAD_MS).y).toBeCloseTo(from.y, 0);
+        expect(at(-40)).toEqual(stands);
+        // Thor's is the hammer's wind-up: by then it has left for what it hits.
+        if (clip === "thor") return;
+        expect(stands.x).toBeGreaterThan(0);
+        expect(stands.x).toBeLessThan(width);
+        expect(stands.y).toBeGreaterThan(0);
+        expect(stands.y).toBeLessThan(height);
+      },
+    );
   });
 
   it("runs its lead-in faster when there is less time for it, so a dropped hero's figure still sets out from the card", () => {
@@ -161,11 +171,12 @@ describe("where a clip lies", () => {
   });
 
   it("leaves its marks upright on the target", () => {
-    expect(placeClip("iron-man", { x: 790, y: 320 }, target, 900).marks).toMatchObject({
-      ...middle,
-      rotation: 0,
-      scale: 2,
-    });
+    expect(placeMarks({ x: 790, y: 320 }, target, 900)).toEqual({ ...middle, rotation: 0, scale: 1, flip: true });
+  });
+
+  it("breaks a storm over what it hits, however far away she is", () => {
+    const { sky } = placeClip("storm", { x: 100, y: 800 }, target, 900);
+    expect(sky).toMatchObject({ ...middle, rotation: 0 });
   });
 
   it("does not turn what comes from the sky", () => {
@@ -174,8 +185,9 @@ describe("where a clip lies", () => {
 
   it("keeps near the size it has for a card over a villain who fills a side", () => {
     const side = { x: 900, y: 0, width: 600, height: 900 };
-    const { power, marks } = placeClip("iron-man", { x: 100, y: 800 }, side, 900);
+    const from = { x: 100, y: 800 };
+    const { power } = placeClip("iron-man", from, side, 900);
     expect(power.scale * SHEET.frameHeight).toBeLessThan(1250);
-    expect(marks.scale * MARKS_SHARE * SHEET.frameHeight).toBeLessThan(1040);
+    expect(placeMarks(from, side, 900).scale * SHEET.frameHeight).toBeLessThan(1040);
   });
 });

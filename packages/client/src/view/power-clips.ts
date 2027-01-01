@@ -1,13 +1,10 @@
 /**
  * Which clip a power is, and how it lies between the card that used it and what it hits. A clip is a sheet of
  * ready-made transparent frames (`art/powers/`), so playing one costs the table a textured sprite however rich the
- * picture is. `scenes/board/loose/power.ts` plays them; no character has code of their own.
+ * picture is. `scenes/board/loose/power.ts` plays them; what one does its own way is said in `CLIPS`.
  */
 import type { Rect } from "./layout.js";
 import type { MotionRole } from "./loose-motion.js";
-
-/** The name of a sheet in `art/powers/`. What it leaves on the target is a second one, `<name>-marks`, if it has any. */
-export type PowerClip = string;
 
 /** Every sheet is laid out the same way, so a clip needs no data of its own beside its picture. */
 export const SHEET = { frameWidth: 660, frameHeight: 438, columns: 6 } as const;
@@ -34,6 +31,67 @@ const FIGURE = { x: 120, y: 250 } as const;
 export interface Point {
   readonly x: number;
   readonly y: number;
+}
+
+interface ClipSpec {
+  /** It leaves marks on what it hits: a sheet of their own, `<name>-marks`. */
+  readonly marks?: true;
+  /** It has weather over what it hits: a sheet of its own, `<name>-sky`. */
+  readonly sky?: true;
+  /** It comes down from above, so it is never turned. */
+  readonly upright?: true;
+  /** Its figure rises from the card and stays there, and its sky does the striking. */
+  readonly stays?: true;
+  /** Where the figure stands in the frame, if not where most do. */
+  readonly stands?: Point;
+  /** From when to when the figure is on its way from the card to there, in ms from the hit. */
+  readonly dash?: readonly [number, number];
+}
+
+/** Every power there is, by the name of its sheet in `art/powers/`. */
+const SPECS = {
+  "captain-marvel": { marks: true },
+  cyclops: { marks: true },
+  drs: {},
+  gambit: { marks: true },
+  gamora: { marks: true },
+  groot: {},
+  hawkeye: {},
+  "iron-man": { marks: true },
+  magneto: {},
+  msm: {},
+  "nick-fury": { marks: true },
+  phoenix: { marks: true },
+  rogue: { marks: true },
+  "she-hulk": { marks: true },
+  spectrum: { marks: true },
+  "spider-man": { marks: true },
+  "spider-man-kick": {},
+  storm: { marks: true, sky: true, upright: true, stays: true },
+  // His hammer is raised over his card, and only then crosses the table.
+  thor: { marks: true, upright: true, stands: { x: 207, y: 185 }, dash: [-260, -40] },
+  venom: {},
+  wolverine: { marks: true },
+} satisfies Record<string, ClipSpec>;
+export type PowerClip = keyof typeof SPECS;
+export const CLIPS: Readonly<Record<PowerClip, ClipSpec>> = SPECS;
+
+export interface ClipSheet {
+  /** Its file in `art/powers/`. */
+  readonly name: string;
+  readonly layer: "over" | "sky" | "marks";
+  /** Its size, of the full one. */
+  readonly share: number;
+}
+
+/** The sheets a clip is drawn from. */
+export function sheetsOf(clip: PowerClip): readonly ClipSheet[] {
+  const { sky, marks } = CLIPS[clip];
+  return [
+    { name: clip, layer: "over", share: 1 },
+    ...(sky ? [{ name: `${clip}-sky`, layer: "sky", share: 1 } as const] : []),
+    ...(marks ? [{ name: `${clip}-marks`, layer: "marks", share: MARKS_SHARE } as const] : []),
+  ];
 }
 
 interface Character {
@@ -93,11 +151,6 @@ export const CHARACTERS: readonly Character[] = [
   // Nick Fury
   { identity: "50034a", clip: "nick-fury", allies: ["01084", "08019", "50002"] },
 ];
-
-/** These come down from the sky over the whole table, so they are never turned. */
-const FROM_ABOVE: ReadonlySet<PowerClip> = new Set(["storm", "thor"]);
-/** Thor's hammer is raised over his card, here in the frame, and only then crosses the table. */
-const RAISED = { x: 207, y: 185 } as const;
 
 const HEROES = new Map(CHARACTERS.map((character) => [character.identity, character]));
 const ALLIES = new Map(CHARACTERS.flatMap(({ allies = [], clip }) => allies.map((id) => [id, clip] as const)));
@@ -170,41 +223,53 @@ const REACH = Math.hypot(HIT.x - FIGURE.x, HIT.y - FIGURE.y);
 const DRAWN_TURN = Math.atan2(HIT.y - FIGURE.y, HIT.x - FIGURE.x);
 const clamp = (value: number, least: number, most: number): number => Math.max(least, Math.min(most, value));
 
+/** A villain can fill a side of the table: what hits them is still the size it would be for a card. */
+const fullScale = (target: Rect, tableHeight: number): number =>
+  Math.min(target.height, tableHeight * MOST_HIT) / HIT.height;
+
 /**
  * Lays a clip so its figure stands at the card it comes from and it lands on the middle of what it hits. It is turned
  * and sized for that only as far as it still looks right, and what it hits wins: across a wide table the figure stands
- * short of its card, `dash` being the way back to it. `marks` are left upright on the target.
+ * short of its card, `dash` being the way back to it. A `sky` lies upright over the target.
  */
 export function placeClip(
   clip: PowerClip,
   from: Point,
   target: Rect,
   tableHeight: number,
-): { readonly power: ClipPlace; readonly marks: ClipPlace; readonly dash: Point } {
+): { readonly power: ClipPlace; readonly sky: ClipPlace; readonly dash: Point } {
+  const { upright, stays, stands: { x: across, y: up } = FIGURE } = CLIPS[clip];
   const x = target.x + target.width / 2;
   const y = target.y + target.height / 2;
   const flip = from.x > x;
   const at = { x, y, flip };
-  // A villain can fill a side of the table: what hits them is still the size it would be for a card.
-  const full = Math.min(target.height, tableHeight * MOST_HIT) / HIT.height;
+  const full = fullScale(target, tableHeight);
+  const sky = { ...at, scale: full * 1.5, rotation: 0 };
+  if (stays) {
+    const mirror = flip ? -1 : 1;
+    const beside = { x: from.x + (HIT.x - across) * full * mirror, y: from.y + (HIT.y - up) * full };
+    return { power: { ...beside, flip, scale: full, rotation: 0 }, sky, dash: { x: 0, y: 0 } };
+  }
   const scale = clamp(Math.hypot(x - from.x, y - from.y) / REACH, full * 0.7, full * 1.5);
-  const turn = FROM_ABOVE.has(clip)
-    ? 0
-    : clamp(Math.atan2(y - from.y, Math.abs(x - from.x)) - DRAWN_TURN, -MOST_TURN, MOST_TURN);
-  const { x: across, y: up } = clip === "thor" ? RAISED : FIGURE;
+  const turn = upright ? 0 : clamp(Math.atan2(y - from.y, Math.abs(x - from.x)) - DRAWN_TURN, -MOST_TURN, MOST_TURN);
   const far = Math.hypot(HIT.x - across, HIT.y - up) * scale;
   const way = Math.atan2(HIT.y - up, HIT.x - across) + turn;
   const stands = { x: x - Math.cos(way) * far * (flip ? -1 : 1), y: y - Math.sin(way) * far };
   return {
     power: { ...at, scale, rotation: flip ? -turn : turn },
-    marks: { ...at, scale: full / MARKS_SHARE, rotation: 0 },
-    // A storm covers the table: moved, its edge would show.
-    dash: clip === "storm" ? { x: 0, y: 0 } : { x: from.x - stands.x, y: from.y - stands.y },
+    sky,
+    dash: { x: from.x - stands.x, y: from.y - stands.y },
   };
+}
+
+/** Lays what a clip leaves upright on `target`, one of those it hit. */
+export function placeMarks(from: Point, target: Rect, tableHeight: number): ClipPlace {
+  const x = target.x + target.width / 2;
+  return { x, y: target.y + target.height / 2, flip: from.x > x, scale: fullScale(target, tableHeight), rotation: 0 };
 }
 
 /** How much of its `dash` the figure still has to go, `t` ms from the hit: it is in place before it strikes. */
 export function dashLeft(clip: PowerClip, t: number): number {
-  const [from, to] = clip === "thor" ? [-260, -40] : [-POWER_LEAD_MS, -160];
+  const [from, to] = CLIPS[clip].dash ?? [-POWER_LEAD_MS, -160];
   return (1 - clamp((t - from) / (to - from), 0, 1)) ** 2;
 }

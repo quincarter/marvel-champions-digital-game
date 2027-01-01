@@ -152,6 +152,7 @@ const SHK = (k, w) =>
 const lerpA = (a, b, k) => a + (b - a) * k;
 export const FX3 = {
   "she-hulk": {
+    quality: 0.62,
     mat(t) {
       if (t > 0)
         gpu(
@@ -185,7 +186,7 @@ export const FX3 = {
       );
     },
   },
-  kick: {
+  "spider-man-kick": {
     over(t) {
       const pv = { x: 430, y: -330 },
         ft = { x: G.x - 6, y: G.y + 6 };
@@ -745,6 +746,7 @@ Object.assign(
       },
     };
     o["magneto"] = {
+      quality: 0.62,
       over(t) {
         const S = stand(360, 350, 0.19, { in: -800, d: 320, out: 520 }),
           pn = pin("mag", 326, 230),
@@ -772,6 +774,8 @@ Object.assign(
       },
     };
     o["thor"] = {
+      fade: 130,
+      quality: 0.62,
       mat(t) {
         if (t > 0)
           G2(
@@ -851,24 +855,32 @@ Object.assign(
       },
     };
     o["storm"] = {
+      quality: 0.62,
       card(t) {
         if (t > 0)
           G2("stc", `scorch(b,p,G,60.*P(0.,260.),exp(-max(t-300.,0.)/300.),1.-P(850.,1300.),vec3(.45,.75,1.5));`, t);
       },
+      skyFade: 190,
+      sky(t) {
+        G2(
+          "sto-s",
+          SHK(20, 420) +
+            `{float on=P(-620.,-240.)*(1.-P(620.,1000.));vec2 q=p*vec2(.0042,.0075);vec2 w=vec2(fbm(q+vec2(t*.00016,0.)),fbm(q+vec2(4.,t*.0001)));float n=fbm(q*1.7+w*1.9+vec2(t*.00025,0.)),n2=fbm(q*1.7+w*1.9+vec2(t*.00025-.05,.09));float cov=smoothstep(330.,40.,p.y+130.*(w.x-.5)*2.)*smoothstep(.22,.55,n+.18);float lit=clamp(.42+(n-n2)*3.4,0.,1.);float fl=0.;for(int k=0;k<3;k++){float T=float(k)*170.;fl+=exp(-max(t-T,0.)/70.)*step(T,t);}vec3 cl=mix(vec3(.045,.05,.09),vec3(.36,.39,.5),lit*lit)+vec3(.5,.65,1.1)*fl*exp(-pow((p.x-G.x)/330.,2.))*(.3+.9*n);ov(b,cl,cov*on*.96);b*=1.-.28*on*(1.-cov);float rx=p.x+p.y*.16;float rn=pow(h2(vec2(floor(rx/2.2),floor((p.y-t*2.1+h1(floor(rx/2.2))*900.)/46.))),26.);b+=vec3(.5,.6,.8)*rn*on*.55;}` +
+            `for(int k=0;k<3;k++){float f=float(k),T=f*170.,q=t-T;if(q>-15.&&q<150.){float a=(1.-P(T+50.,T+150.))*(h1(floor(t/30.)+f)>.25?1.:.45);vec2 g=G+vec2((f-1.)*38.,(f-1.)*-24.);vec2 o=vec2(G.x+(f-1.)*-170.+40.,30.);b+=bolt(p,o,g,f*9.+2.,150.,3.8,vec3(.4,.65,1.6))*a;b+=bolt(p,mix(o,g,.35),g+vec2(150.*(f-.8),40.),f*5.+1.,70.,1.3,vec3(.4,.65,1.6))*a*.6;b+=bolt(p,mix(o,g,.55),g+vec2(-130.,-40.+f*60.),f*6.+4.,60.,1.1,vec3(.4,.65,1.6))*a*.5;}li=boom(p,G+vec2((f-1.)*38.,(f-1.)*-24.),q/1000.,95.,vec3(.5,.75,1.5),false,sm,sd);ov(b,mix(vec3(.05),vec3(.4,.42,.5),sd),sm*.4);b+=li*.7;b+=sparks(p,G,q/1000.,f+2.,230.,vec3(.6,.85,1.5),.7,320.);}`,
+          t,
+        );
+      },
       over(t) {
-        const S = stand(360, 345, 0.185, { in: -820, d: 340, out: 620 }),
+        const S = stand(350, 360, 0.27, { d: 340, out: 620 }),
           pn = pin("storm", 300, 250),
           A = S.at(t),
           h = pt("storm", A, pn, 612, 182);
         G2(
           "sto",
-          SHK(20, 420) +
-            `{float on=P(-620.,-240.)*(1.-P(620.,1000.));vec2 q=p*vec2(.0042,.0075);vec2 w=vec2(fbm(q+vec2(t*.00016,0.)),fbm(q+vec2(4.,t*.0001)));float n=fbm(q*1.7+w*1.9+vec2(t*.00025,0.)),n2=fbm(q*1.7+w*1.9+vec2(t*.00025-.05,.09));float cov=smoothstep(330.,40.,p.y+130.*(w.x-.5)*2.)*smoothstep(.22,.55,n+.18);float lit=clamp(.42+(n-n2)*3.4,0.,1.);float fl=0.;for(int k=0;k<3;k++){float T=float(k)*170.;fl+=exp(-max(t-T,0.)/70.)*step(T,t);}vec3 cl=mix(vec3(.045,.05,.09),vec3(.36,.39,.5),lit*lit)+vec3(.5,.65,1.1)*fl*exp(-pow((p.x-G.x)/330.,2.))*(.3+.9*n);ov(b,cl,cov*on*.96);b*=1.-.28*on*(1.-cov);float rx=p.x+p.y*.16;float rn=pow(h2(vec2(floor(rx/2.2),floor((p.y-t*2.1+h1(floor(rx/2.2))*900.)/46.))),26.);b+=vec3(.5,.6,.8)*rn*on*.55;}` +
-            FIG("vec3(.6,.8,1.4)", ".16+.5*(exp(-abs(t)/90.)+exp(-abs(t-170.)/90.)+exp(-abs(t-340.)/90.))").replace(
-              ",G,",
-              ",vec2(uK1,uK2),",
-            ) +
-            `for(int k=0;k<3;k++){float f=float(k),T=f*170.,q=t-T;if(q>-15.&&q<150.){float a=(1.-P(T+50.,T+150.))*(h1(floor(t/30.)+f)>.25?1.:.45);vec2 g=G+vec2((f-1.)*38.,(f-1.)*-24.);vec2 o=vec2(G.x+(f-1.)*-170.+40.,30.);b+=bolt(p,o,g,f*9.+2.,150.,3.8,vec3(.4,.65,1.6))*a;b+=bolt(p,mix(o,g,.35),g+vec2(150.*(f-.8),40.),f*5.+1.,70.,1.3,vec3(.4,.65,1.6))*a*.6;b+=bolt(p,mix(o,g,.55),g+vec2(-130.,-40.+f*60.),f*6.+4.,60.,1.1,vec3(.4,.65,1.6))*a*.5;}li=boom(p,G+vec2((f-1.)*38.,(f-1.)*-24.),q/1000.,95.,vec3(.5,.75,1.5),false,sm,sd);ov(b,mix(vec3(.05),vec3(.4,.42,.5),sd),sm*.4);b+=li*.7;b+=sparks(p,G,q/1000.,f+2.,230.,vec3(.6,.85,1.5),.7,320.);}` +
+          FIG("vec3(.6,.8,1.4)", ".16+.5*(exp(-abs(t)/90.)+exp(-abs(t-170.)/90.)+exp(-abs(t-340.)/90.))").replace(
+            ",G,",
+            ",vec2(uK1,uK2),",
+          ) +
             `if(t>-300.&&t<420.)b+=bolt(p,vec2(uK1,uK2),vec2(uK1+40.,-10.),3.,80.,1.5,vec3(.4,.65,1.6))*.7*P(-300.,-200.)*(1.-P(300.,420.));`,
           t,
           { art: "storm", pin: pn, at: S.at, al: S.al(t), k1: h[0], k2: h[1] },

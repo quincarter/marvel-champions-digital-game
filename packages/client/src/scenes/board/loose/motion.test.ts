@@ -732,6 +732,62 @@ describe("a second deck's card in flight", () => {
       powers.playPower.mockReturnValue(null);
     });
 
+    it("carries a card on to the scheme it thwarts while its power goes for the enemy it also hurts", () => {
+      powers.powerReady.mockReturnValue(true);
+      powers.playPower.mockReturnValue({ quads: [], place: () => undefined });
+      const list = [
+        kick[0],
+        { type: "threatRemoved", sourceInstanceId: "kick", schemeInstanceId: "scheme", amount: 1 },
+        kick[1],
+      ] as unknown as GameEvent[];
+      const { clock, motion, made } = table();
+      const art_ = attacking(art());
+      const scheme = { x: 100, y: 100, width: 100, height: 140 };
+      const frame = { ...art_, hitRects: new Map([...art_.hitRects, ["scheme", scheme]]) } as unknown as BoardFrame;
+      motion.land(list, spidey, { frame, model: before, game: spidey });
+      motion.render(frame);
+      const strike = motion.lastPlan!.acts.find((act) => act.kind === "throw")!;
+      expect(strike).toMatchObject({ target: "scheme" });
+      play(clock, motion, strike.start + 20);
+      made.length = 0;
+      motion.render(frame);
+      play(clock, motion, strike.kind === "throw" ? strike.hit : 0);
+      // The threat's number bursts there too.
+      expect(made.some((each) => Math.abs(each.state.x - 150) < 40 && each.state.depth !== 998)).toBe(true);
+      powers.powerReady.mockReturnValue(false);
+      powers.playPower.mockReturnValue(null);
+    });
+
+    it("marks every enemy it hit, each until they lift off in defeat", () => {
+      powers.playPower.mockClear();
+      const other = { instanceId: "other", cardId: spidey.instances["minion" as InstanceId]!.cardId };
+      const two = { ...spidey, instances: { ...spidey.instances, other } } as unknown as GameState;
+      const list = [
+        ...kick,
+        { ...hit, sourceInstanceId: "kick", targetInstanceId: "other" },
+        { type: "characterDefeated", instanceId: "other" },
+        {
+          type: "cardMoved",
+          instanceId: "other",
+          from: { kind: "playArea" },
+          to: { kind: "discard", playerId: "p1" },
+        },
+      ] as unknown as GameEvent[];
+      const { motion } = table();
+      const placed = attacking(art());
+      const there = { x: 250, y: 300, width: 100, height: 140 };
+      const frame = { ...placed, hitRects: new Map([...placed.hitRects, ["other", there]]) } as unknown as BoardFrame;
+      motion.land(list, two, { frame, model: before, game: two });
+      motion.render(frame);
+      expect(powers.playPower).toHaveBeenCalledTimes(1);
+      const [, , , target, marked] = powers.playPower.mock.calls[0] as unknown[];
+      expect(target).toEqual(deckBox);
+      expect(marked).toEqual([
+        { rect: deckBox, until: null },
+        { rect: there, until: 620 },
+      ]);
+    });
+
     it("sends its power from where the card is when it sets out", () => {
       powers.playPower.mockClear();
       const { motion } = table();
@@ -742,7 +798,9 @@ describe("a second deck's card in flight", () => {
       } as unknown as BoardFrame;
       motion.land(events, hawkeye, { frame, model: before, game: hawkeye });
       motion.render(frame);
-      expect(powers.playPower).toHaveBeenCalledWith(expect.anything(), "hawkeye", { x: 90, y: 570 }, deckBox);
+      expect(powers.playPower).toHaveBeenCalledWith(expect.anything(), "hawkeye", { x: 90, y: 570 }, deckBox, [
+        { rect: deckBox, until: null },
+      ]);
       // Still loading as it began: not tried again halfway through, nor does its sheet push out one that is ready.
       motion.preload({ ...hawkeye, players: [] }, "p1" as never);
       expect(powers.readyPowers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "p1", []);

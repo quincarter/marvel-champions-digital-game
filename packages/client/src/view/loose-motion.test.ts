@@ -340,7 +340,7 @@ describe("loose card motion", () => {
   });
 
   describe("the power of whoever strikes", () => {
-    const power = (): string => "thor";
+    const power = () => "thor" as const;
     const powers = (made: ReturnType<typeof plan>) => actsOf(made?.acts, "power");
 
     it("plays for the damage of a card that first removes threat", () => {
@@ -369,10 +369,10 @@ describe("loose card motion", () => {
       expect(plan(list, { power })!.releaseAt).toBe(plan(list)!.releaseAt);
     });
 
-    it("shows on at most four of those one blow hits, each with its number", () => {
+    it("plays once for a blow on several, and leaves its marks on no more than four of them", () => {
       const list = events(played("kick"), ...["a", "b", "c", "d", "e"].map((to) => damage("hero", to)));
       const made = plan(list, { power });
-      expect(powers(made).map((act) => act.target)).toEqual(["a", "b", "c", "d"]);
+      expect(powers(made)).toMatchObject([{ target: "a", also: ["b", "c", "d"] }]);
       expect(actsOf(made!.acts, "burst")).toHaveLength(5);
     });
 
