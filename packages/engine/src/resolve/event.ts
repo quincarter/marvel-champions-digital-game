@@ -192,7 +192,7 @@ import { applyEncounterCardBeingDealt, resolveSurge } from "./reveal.js";
 import { answeredByNoResponse, candidatesFor, eachTimeEffectsFor, hasCandidates, heard } from "./triggers.js";
 import { openHeldSentenceResponses, sentenceHoldsResponses, sentenceWindowConditions } from "./sentence-hold.js";
 import { noteUnoffered, pushWindow } from "./window.js";
-import { holdingReveal, holdRetaliateForReveal, retaliateDamage } from "./reveal-hold.js";
+import { countAttackDuringReveal, holdingReveal, holdRetaliateForReveal, retaliateDamage } from "./reveal-hold.js";
 import { markPreThenUnresolved } from "./then.js";
 import { mainSchemePlayAreaOf } from "../per-player-main-schemes.js";
 import {
@@ -2673,6 +2673,7 @@ function playerAttackOverkillRecipient(state: GameState, event: DamageEvent): In
  * retaliate now is held too: it may have some by then.
  */
 function applyRetaliate(ctx: Ctx, event: Extract<TriggerEvent, { kind: "characterAttacked" }>): void {
+  const attack = countAttackDuringReveal(ctx);
   // Ranged printed on the attacker, or granted to this attack alone ("each of your [Arrow] attacks gain ranged").
   // …unless attacks lose ranged against the attacked character (`attacksLoseKeywords`, docs/phase7-wave10.md §3.18).
   if (
@@ -2712,7 +2713,7 @@ function applyRetaliate(ctx: Ctx, event: Extract<TriggerEvent, { kind: "characte
     if (amount > 0 && heard(ctx.state, ctx.deps, ignored)) pushEvent(ctx, ignored);
     return;
   }
-  if (!holdRetaliateForReveal(ctx, event)) pushEvent(ctx, retaliateDamage(event, amount));
+  if (!holdRetaliateForReveal(ctx, event, attack)) pushEvent(ctx, retaliateDamage(event, amount));
 }
 
 /**

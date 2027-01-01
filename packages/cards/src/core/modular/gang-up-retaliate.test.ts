@@ -60,9 +60,13 @@ function duringGangUp(events: readonly GameEvent[], state: GameState) {
 }
 
 describe("Gang-Up against a character with retaliate (#1827)", () => {
-  it("both attacks resolve first, then he retaliates against each attacker", () => {
+  it("both attacks resolve first, then he retaliates against each attacker; both survive, so nobody is asked", () => {
     const { state: start, minion } = table();
-    const { state, events } = driveEvents(CORE_DEPS, start, endTurn());
+    const unasked = (at: GameState): readonly string[] => {
+      expect(at.pendingChoice!.prompt.kind).not.toBe("orderKeywords");
+      return firstLegal(at);
+    };
+    const { state, events } = driveEventsPicking(CORE_DEPS, start, unasked, endTurn());
     const villain = start.activeVillainId!;
     expect(duringGangUp(events, state)).toEqual([
       `attack ${villain}`,
@@ -75,8 +79,10 @@ describe("Gang-Up against a character with retaliate (#1827)", () => {
     expect(inst(state, minion).damage).toBe(2);
   });
 
-  it("the first player may have him strike the minion first", () => {
-    const { state: start, minion } = table();
+  it("the first player may have him strike the minion first, when that could defeat it", () => {
+    const { state: whole, minion } = table();
+    // 3 hit points: the villain phase's own attack costs it the second.
+    const start = withDamage(whole, minion, 1);
     let asked = 0;
     const minionFirst = (state: GameState): readonly string[] => {
       const choice = state.pendingChoice!;

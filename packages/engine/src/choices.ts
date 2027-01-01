@@ -113,6 +113,8 @@ export type ChoicePrompt =
         readonly characterInstanceId: InstanceId;
         readonly attackerInstanceId: InstanceId;
         readonly amount: number;
+        /** Which attack of the reveal it answers, from 1 (`HeldRetaliate.attack`); absent in a game saved before. */
+        readonly attack?: number;
       }[];
     }
   /**

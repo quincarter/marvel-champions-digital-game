@@ -664,6 +664,12 @@ function finishRevealKeywords(ctx: Ctx, frame: Frame<"reveal">): void {
  * A reveal inside another's step is part of that step (RRG 1.8 "Reveal", p. 38), so the toughness and retaliate it held
  * wait for the outer reveal's end (`holdingReveal`), where the first player orders them with what that one held. Returns
  * the frame as it now stands.
+ *
+ * A reveal inside another's When Revealed: the inner minion's quickstrike and teamwork resolve at the end of its own
+ * reveal (RRG 1.8 "Quickstrike" p. 36, "Teamwork (Trait)" p. 43: after the When Revealed abilities "on that minion"; FFG
+ * ruling December 11, 2025, answer 3, Honor Among Thieves; ruling 137, January 11, 2024, Planetary Invasion). Teamwork
+ * is by analogy (ruling 147, February 15, 2024). Engine reading: the toughness and retaliate it held wait for the outer
+ * reveal's end.
  */
 function handHeldOutward(ctx: Ctx, frame: Frame<"reveal">): Frame<"reveal"> {
   const { heldToughness, heldRetaliate, ...rest } = frame;
@@ -691,7 +697,8 @@ function forcedStepNow(ctx: Ctx, frame: Frame<"reveal">, step: RevealForcedStep)
   const amount = held ? heldRetaliateNow(ctx, held) : 0;
   if (!held || amount <= 0) return null;
   const { targetInstanceId: character, attackerInstanceId: attacker } = held.event;
-  return { kind: "retaliate", id: step, character, attacker, amount };
+  const numbered = held.attack !== undefined ? { attack: held.attack } : {};
+  return { kind: "retaliate", id: step, character, attacker, amount, ...numbered };
 }
 
 const TOUGHNESS_STEP = "toughness:";
@@ -702,23 +709,23 @@ const retaliateOf = (frame: Frame<"reveal">, step: RevealForcedStep): HeldRetali
   step.startsWith(RETALIATE_STEP) ? frame.heldRetaliate?.[Number(step.slice(RETALIATE_STEP.length))] : undefined;
 
 /**
- * A forced response as the order prompt names it. `all`: the ones asked about. Two retaliates against attackers of one
- * name, for one amount, say which attack each answers, counted from 1 in the order the attacks were made.
+ * A forced response as the order prompt names it. `all`: the ones asked about. Two retaliates of one character against
+ * attackers of one name say which attack each answers, counted as the attacks were made (`HeldRetaliate.attack`).
  */
 const forcedStepLabel = (ctx: Ctx, step: ForcedStep, all: readonly ForcedStep[]): string => {
+  const named = (id: InstanceId): string => displayNameOf(ctx.state, id);
   if (step.kind === "minion") return REVEAL_KEYWORD_LABELS[step.id];
-  if (step.kind === "toughness") return `Toughness: ${displayNameOf(ctx.state, step.character)}`;
-  const attacker = displayNameOf(ctx.state, step.attacker);
+  if (step.kind === "toughness") return `Toughness: ${named(step.character)}`;
+  const [character, attacker] = [named(step.character), named(step.attacker)];
   const twin = all.some(
     (other) =>
       other.kind === "retaliate" &&
       other.id !== step.id &&
-      other.amount === step.amount &&
-      displayNameOf(ctx.state, other.attacker) === attacker,
+      named(other.character) === character &&
+      named(other.attacker) === attacker,
   );
-  if (!twin) return `Retaliate ${step.amount}: ${attacker}`;
-  const attack = Number(step.id.slice(RETALIATE_STEP.length)) + 1;
-  return `Retaliate ${step.amount}: ${attacker} (attack ${attack})`;
+  if (!twin || step.attack === undefined) return `${character}'s Retaliate ${step.amount} against ${attacker}`;
+  return `${character}'s Retaliate ${step.amount} against ${attacker} (attack ${step.attack})`;
 };
 
 /**
@@ -746,6 +753,7 @@ function forcedStepOrder(ctx: Ctx, frame: Frame<"reveal">): readonly RevealForce
               characterInstanceId: step.character,
               attackerInstanceId: step.attacker,
               amount: step.amount,
+              ...(step.attack !== undefined ? { attack: step.attack } : {}),
             },
           ]
         : [],

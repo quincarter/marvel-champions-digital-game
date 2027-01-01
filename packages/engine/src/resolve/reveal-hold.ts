@@ -97,6 +97,23 @@ export function holdToughnessForReveal(ctx: Ctx, id: InstanceId): boolean {
   return true;
 }
 
+/**
+ * Counts the attack resolving now among those made while a card is being revealed, and returns its number: from 1, over
+ * the whole of the outermost reveal, since what a reveal inside it holds ends up there. Null when no reveal is in progress.
+ */
+export function countAttackDuringReveal(ctx: Ctx): number | null {
+  const reveal = ctx.state.stack
+    .filter((f): f is Frame<"reveal"> => f.kind === "reveal" && HOLDING.has(f.stage))
+    .at(-1);
+  if (!reveal) return null;
+  const attack = currentActivationFrameId(ctx.state.stack);
+  const { count, last } = reveal.attacksMade ?? { count: 0, last: null };
+  if (attack !== null && attack === last) return count;
+  const attacksMade = { count: count + 1, last: attack };
+  updateFrame(ctx, reveal.frameId, (f): StackFrame => (f.kind === "reveal" ? { ...f, attacksMade } : f));
+  return attacksMade.count;
+}
+
 /** The damage a retaliating character deals to its attacker, `event` being the attack it answers. */
 export const retaliateDamage = (
   event: Extract<TriggerEvent, { kind: "characterAttacked" }>,
@@ -128,12 +145,18 @@ function retaliateForThisAttack(ctx: Ctx, id: InstanceId): number {
 
 /**
  * The retaliate that answers `event` waits for the end of the reveal in progress (`Frame<"reveal">.heldRetaliate`).
- * False, with nothing done, when no reveal is in progress.
+ * `attack`: its number (`countAttackDuringReveal`). False, with nothing done, when no reveal is in progress.
  */
-export function holdRetaliateForReveal(ctx: Ctx, event: Extract<TriggerEvent, { kind: "characterAttacked" }>): boolean {
+export function holdRetaliateForReveal(
+  ctx: Ctx,
+  event: Extract<TriggerEvent, { kind: "characterAttacked" }>,
+  attack: number | null,
+): boolean {
   if (!holdingReveal(ctx.state)) return false;
   const forThisAttack = retaliateForThisAttack(ctx, event.targetInstanceId);
-  return holdRetaliates(ctx, [{ event, ...(forThisAttack > 0 ? { forThisAttack } : {}) }]);
+  return holdRetaliates(ctx, [
+    { event, ...(forThisAttack > 0 ? { forThisAttack } : {}), ...(attack !== null ? { attack } : {}) },
+  ]);
 }
 
 /** Hands `held` to the reveal in progress. False, with nothing done, when there is none. */

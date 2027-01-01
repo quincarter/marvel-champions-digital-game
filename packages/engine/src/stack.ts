@@ -109,6 +109,11 @@ export interface HeldRetaliate {
    * Hercules 59013), which has expired by the time the retaliate resolves. Added to what it has then. Absent: none.
    */
   readonly forThisAttack?: number;
+  /**
+   * Which attack it was, counted from 1 over every attack made while the outermost reveal resolved, those that ignore
+   * retaliate included (`Frame<"reveal">.attacksMade`). Only to name it to the players; absent in a game saved before.
+   */
+  readonly attack?: number;
 }
 
 /**
@@ -1352,6 +1357,11 @@ export type StackFrame =
        * `heldToughness` (owner decision 2027-01-01, issue #1827).
        */
       readonly heldRetaliate?: readonly HeldRetaliate[];
+      /**
+       * How many attacks have been made while this reveal resolved, and the frame of the last: an attack that names
+       * several characters as attacked is one. Kept by the outermost reveal alone (`countAttackDuringReveal`).
+       */
+      readonly attacksMade?: { readonly count: number; readonly last: FrameId | null };
       /**
        * With `stage: "keywords"`: the forced responses still to resolve, in the order they resolve. Absent until the
        * order is known (the first player is asked where it can matter, the owner's answers 34B and 37A).

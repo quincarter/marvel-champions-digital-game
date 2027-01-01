@@ -40,8 +40,8 @@ export const OPTION_LABEL_TEMPLATES_EN: Readonly<Record<string, string>> = {
   "Teamwork: {card}": "engine/src/resolve/initiated-activation.ts (order keyword activations)",
   "Toughness: {card}": "engine/src/resolve/reveal.ts (order what waited for a reveal's end)",
   // Before the plain one, whose card name would take the attack in too.
-  "Retaliate {n}: {card} (attack {k})": "engine/src/resolve/reveal.ts (two attackers of one name)",
-  "Retaliate {n}: {card}": "engine/src/resolve/reveal.ts (order what waited for a reveal's end)",
+  "{card}'s Retaliate {n} against {card2} (attack {k})": "engine/src/resolve/reveal.ts (two attackers of one name)",
+  "{card}'s Retaliate {n} against {card2}": "engine/src/resolve/reveal.ts (order what waited for a reveal's end)",
 };
 
 /**
@@ -71,8 +71,8 @@ export const LABEL_SHAPES_EN: Readonly<Record<string, readonly string[] | null>>
   "Incite {}": ["Incite {n}"],
   "{}: {}": ["{card}: Surge", "{card}: Incite {n}", "Quickstrike: {card}", "Teamwork: {card}"],
   "Toughness: {}": ["Toughness: {card}"],
-  "Retaliate {}: {}": ["Retaliate {n}: {card}"],
-  "Retaliate {}: {} (attack {})": ["Retaliate {n}: {card} (attack {k})"],
+  "{}'s Retaliate {} against {}": ["{card}'s Retaliate {n} against {card2}"],
+  "{}'s Retaliate {} against {} (attack {})": ["{card}'s Retaliate {n} against {card2} (attack {k})"],
   "Resolve {}'s boost cards first": ["Resolve {card}'s boost cards first"],
   "Facedown card {} from {}'s hand": ["Facedown card {n} from {player}'s hand"],
   "{} → {}": null, // two card names

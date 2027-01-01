@@ -917,7 +917,9 @@ FFG ruling on these cards: 28A is the stronger rules conclusion, 29B a well-supp
   are all forced responses of that moment, so the first player orders them (RRG 1.8 "Forced", p. 20; "First Player",
   p. 19; "Simultaneous Resolution", p. 40), asked only where the order can matter, as in 37A. This replaces the engine
   call that placed toughness first without asking; unasked, the order is still toughness, retaliate, Quickstrike,
-  Teamwork.
+  Teamwork. In a reveal inside another card's When Revealed, the inner minion's Quickstrike and Teamwork resolve at the
+  end of its own reveal (RRG 1.8 pp. 36, 43; FFG rulings December 11, 2025, answer 3, and 137, January 11, 2024), while
+  the toughness and retaliate it held wait for the outer reveal's end (engine reading).
 - **34B.** A minion with both Quickstrike and Teamwork: the first player chooses which resolves first.
 
 **Answered 2026-10-12, second list** (`35B 36B 37A 38A 39A 40A 41A 42B 43B`; the questions are in the PR's top table):

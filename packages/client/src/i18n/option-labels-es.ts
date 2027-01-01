@@ -829,6 +829,6 @@ export const OPTION_LABEL_TEMPLATES_ES: Readonly<Record<string, string>> = {
   "Quickstrike: {card}": "Ataque veloz: {card}",
   "Teamwork: {card}": "Trabajo en equipo: {card}",
   "Toughness: {card}": "Dureza: {card}",
-  "Retaliate {n}: {card} (attack {k})": "Represalia {n}: {card} (ataque {k})",
-  "Retaliate {n}: {card}": "Represalia {n}: {card}",
+  "{card}'s Retaliate {n} against {card2} (attack {k})": "Represalia {n} de {card} contra {card2} (ataque {k})",
+  "{card}'s Retaliate {n} against {card2}": "Represalia {n} de {card} contra {card2}",
 };

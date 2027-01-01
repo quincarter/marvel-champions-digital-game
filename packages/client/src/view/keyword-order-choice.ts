@@ -8,7 +8,7 @@
 import { glossaryEntry, type GlossaryId } from "@mc/content";
 import type { GameState, InstanceId, PendingChoice } from "@mc/engine";
 import { t } from "../i18n/translate.js";
-import { cardName } from "./names.js";
+import { cardName } from "./names-shown.js";
 import { localizedOptionLabel } from "./option-label-text.js";
 import { glossaryWordsOf } from "./rules-reference.js";
 
@@ -129,7 +129,7 @@ function heldKeywordTiles(choice: PendingChoice, state: GameState | undefined): 
     character: cardName(state, of.characterInstanceId),
     attacker: cardName(state, of.attackerInstanceId),
   }));
-  for (const { optionId, attackerInstanceId, amount, character, attacker } of retaliates) {
+  for (const { optionId, attackerInstanceId, amount, attack, character, attacker } of retaliates) {
     const alike = retaliates.some(
       (other) => other.optionId !== optionId && other.character === character && other.attacker === attacker,
     );
@@ -140,7 +140,10 @@ function heldKeywordTiles(choice: PendingChoice, state: GameState | undefined): 
       subject: character,
       instanceId: attackerInstanceId,
       line: alike
-        ? t("choice.keyword.retaliateLineAgain", { ...words, attack: Number(optionId.slice("retaliate:".length)) + 1 })
+        ? t("choice.keyword.retaliateLineAgain", {
+            ...words,
+            attack: attack ?? Number(optionId.slice("retaliate:".length)) + 1,
+          })
         : t("choice.keyword.retaliateLine", words),
     });
   }

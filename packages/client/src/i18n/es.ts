@@ -6326,6 +6326,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "choice.words.threat": "{value} de amenaza",
   "choice.words.discardStem": "descart",
   "choice.words.pickPlayersInOrder": "Elige {count} jugadores en orden",
+  "choice.words.pickEffectsInOrder": "Elige {count} efectos en orden",
   "choice.words.pickMore": "Elige {count} más",
   "choice.words.then": "{first}, luego {next}",
   "choice.words.thenMore": "{names}, +{count}",

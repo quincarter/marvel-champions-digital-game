@@ -25,6 +25,7 @@ import type { EffectSpec, TargetRef } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility, type StubAbility } from "./testing/abilities.js";
 import { runCommandsPicking } from "./testing/drive.js";
+import { displayNameOf } from "./visibility.js";
 import {
   stubAlly,
   stubEvent,
@@ -162,6 +163,26 @@ const RAM = stubMinion({
   boostIcons: 0,
   keywords: [{ name: "toughness" }, { name: "quickstrike" }],
 });
+/** Quickstrike, ATK 1. "When Revealed: This minion attacks you." */
+const PROWLER = stubMinion({
+  id: "prowler",
+  atk: 1,
+  sch: 0,
+  hp: 9,
+  boostIcons: 0,
+  keywords: [{ name: "quickstrike" }],
+  abilities: [whenRevealed("prowler", attacksYou({ kind: "self" }))],
+});
+/** Quickstrike, ATK 1. "When Revealed: The villain attacks you." */
+const SCOUT = stubMinion({
+  id: "scout",
+  atk: 1,
+  sch: 0,
+  hp: 9,
+  boostIcons: 0,
+  keywords: [{ name: "quickstrike" }],
+  abilities: [whenRevealed("scout", attacksYou(theVillain))],
+});
 const CREW = trait("CREW");
 /** A [CREW] minion, 2 hit points. */
 const MATE = stubMinion({ id: "mate", atk: 0, sch: 0, hp: 2, boostIcons: 0, traits: [CREW] });
@@ -231,6 +252,31 @@ const TRIPWIRE = stubSupport({
     }),
   ],
 });
+/** "While your hero has at least as many hit points as printed, they gain retaliate 1." (Dauntless 16016) */
+const UNBOWED = stubSupport({
+  id: "unbowed",
+  cost: 0,
+  abilities: [
+    ability("unbowed.constant", {
+      trigger: {
+        kind: "constant",
+        keywordGrants: [
+          {
+            keyword: retaliate(1),
+            target: { categories: ["identity"] },
+            while: {
+              kind: "compare",
+              left: { kind: "remainingHp", of: yourHero },
+              op: "atLeast",
+              right: { kind: "printedHp", of: yourHero },
+            },
+          },
+        ],
+      },
+      effects: [],
+    }),
+  ],
+});
 /** "Action: Reveal the top card of the encounter deck." */
 const REVEAL = stubEvent({
   id: "reveal",
@@ -257,8 +303,8 @@ const STAGED_VILLAIN = stubVillain({
   ],
 });
 const ATTACKS = [AMBUSH, DISARM, BRISTLE, AIM, GANG, FEINT, SWEEP, NESTER, REVOLVE, ORPHAN];
-const ENCOUNTER = [...ATTACKS, GOON, BOMB, SHELLBACK, DART, RAM, MATE, CAPTAIN, LANCER, BOSS];
-const PLAYER_CARDS = [QUILL, PARRY, TRIPWIRE, REVEAL];
+const ENCOUNTER = [...ATTACKS, GOON, BOMB, SHELLBACK, DART, PROWLER, SCOUT, RAM, MATE, CAPTAIN, LANCER, BOSS];
+const PLAYER_CARDS = [QUILL, PARRY, TRIPWIRE, UNBOWED, REVEAL];
 const deps: EngineDeps = depsOf(...abilities);
 
 /** P1's turn, in hero form. */
@@ -403,9 +449,9 @@ describe("each held retaliate needs its character and its attacker in play as it
 });
 
 describe("the first player orders the forced responses at the end of a reveal (RRG 1.8 p. 19, p. 20, p. 40)", () => {
-  it("two attackers: asked once, each retaliate an option naming its attacker", () => {
+  it("two attackers, one of which could be defeated: asked once, each retaliate an option naming its attacker", () => {
     const { state: start, id: goon } = engaged(bristling(), GOON);
-    const { state, events, asked } = reveals(start, GANG, "retaliate:1");
+    const { state, events, asked } = reveals(worn(start, goon, 4), GANG, "retaliate:1");
     const [hero, villain] = [heroOf(state), villainOf(state)];
     expect(asked).toHaveLength(1);
     expect(asked[0]).toMatchObject({
@@ -415,8 +461,8 @@ describe("the first player orders the forced responses at the end of a reveal (R
       prompt: {
         kind: "orderKeywords",
         retaliates: [
-          { optionId: "retaliate:0", characterInstanceId: hero, attackerInstanceId: villain, amount: 1 },
-          { optionId: "retaliate:1", characterInstanceId: hero, attackerInstanceId: goon, amount: 1 },
+          { optionId: "retaliate:0", characterInstanceId: hero, attackerInstanceId: villain, amount: 1, attack: 1 },
+          { optionId: "retaliate:1", characterInstanceId: hero, attackerInstanceId: goon, amount: 1, attack: 2 },
         ],
       },
       options: [{ ref: { instanceId: villain } }, { ref: { instanceId: goon } }],
@@ -425,6 +471,21 @@ describe("the first player orders the forced responses at the end of a reveal (R
       [goon, 1],
       [villain, 1],
     ]);
+  });
+
+  it("two attackers that both survive it: nobody is asked, and each is struck", () => {
+    const { state: start, id: goon } = engaged(bristling(), GOON);
+    const { state, events, asked } = reveals(start, GANG);
+    expect(asked).toEqual([]);
+    expect(struckBack(events)).toEqual([
+      [villainOf(state), 1],
+      [goon, 1],
+    ]);
+  });
+
+  it("the villain's stage could end, the other attacker survives: asked", () => {
+    const start = engaged(bristling(table(STAGED_VILLAIN)), GOON).state;
+    expect(reveals(worn(start, villainOf(start), 9), GANG).asked).toHaveLength(1);
   });
 
   it("one attacker, or no retaliate left to order: nobody is asked", () => {
@@ -534,6 +595,22 @@ describe("teamwork and quickstrike against a retaliate that a defeat would decid
     expect(offered(reveals(worn(second.state, first.id, 1), CAPTAIN).asked)).toEqual([["retaliate:0", "retaliate:1"]]);
   });
 
+  it("a retaliate against the revealed minion itself: nobody is asked when it survives", () => {
+    const { asked, events } = reveals(bristling(), PROWLER);
+    expect(asked).toEqual([]);
+    expect(attacksMade(events)).toBe(2);
+  });
+
+  it("the quickstrike attack's damage would end a retaliate that depends on hit points (Dauntless 16016)", () => {
+    const start = playerCardIntoPlay(table(), UNBOWED.id, P1).state;
+    const retaliateFirst = reveals(start, SCOUT, "retaliate:");
+    expect(offered(retaliateFirst.asked)).toEqual([["retaliate:0", "quickstrike"]]);
+    expect(struckBack(retaliateFirst.events)).toEqual([[villainOf(start), 1]]);
+    expect(struckBack(reveals(start, SCOUT, "quickstrike").events)).toEqual([]);
+    // A retaliate that does not depend on them is not worth a question.
+    expect(reveals(bristling(), SCOUT).asked).toEqual([]);
+  });
+
   /** The villain attacks QUILL (3 hit points, retaliate 1), who can still defend against the lancer's ATK 3. */
   const lanced = (tough: number, exhausted = false) => {
     const ally = playerCardIntoPlay(table(), QUILL.id, P1);
@@ -572,23 +649,53 @@ describe("a reveal inside another's step hands its toughness outward with its re
   });
 });
 
+const HERO_NAME = displayNameOf(table(), heroOf(table()));
+
+describe("a nested minion's own quickstrike does not wait (RRG 1.8 p. 36; FFG ruling December 11, 2025, answer 3)", () => {
+  it("its quickstrike attack comes at the end of its own reveal, the held retaliate at the outer one's, unasked", () => {
+    const { state, events, asked } = reveals(onTopOfEncounterDeck(bristling(), DART.id), NESTER);
+    expect(asked).toEqual([]);
+    // DART has 1 hit point: had the retaliate come first, it would have made one attack.
+    expect(attacksMade(events)).toBe(2);
+    const at = (found: (e: GameEvent) => boolean) => events.findLastIndex(found);
+    const struck = at((e) => e.type === "damageDealt" && e.retaliate === true);
+    expect(struck).toBeGreaterThan(
+      at((e) => e.type === "triggerEvent" && e.phase === "resolved" && e.event.kind === "enemyAttack"),
+    );
+    expect(struckBack(events)).toHaveLength(1);
+    expect(inPlayCopy(state, DART)).toBeUndefined();
+  });
+});
+
 describe("the options say which attack when two attackers share a name", () => {
-  it("only those: the villain's keeps its plain label", () => {
-    const two = engaged(engaged(bristling(), GOON).state, GOON).state;
+  it("only those, by the order the attacks were made; each names who strikes whom", () => {
+    const two = (start = bristling()) => {
+      const goon = engaged(start, GOON);
+      return engaged(worn(goon.state, goon.id, 4), GOON).state;
+    };
     const labels = (state: GameState) => reveals(state, GANG).asked.flatMap((c) => c.options.map((o) => o.label));
-    expect(labels(two)).toEqual([
-      "Retaliate 1: villain",
-      "Retaliate 1: goon (attack 2)",
-      "Retaliate 1: goon (attack 3)",
+    expect(labels(two())).toEqual([
+      `${HERO_NAME}'s Retaliate 1 against villain`,
+      `${HERO_NAME}'s Retaliate 1 against goon (attack 2)`,
+      `${HERO_NAME}'s Retaliate 1 against goon (attack 3)`,
     ]);
-    expect(labels(engaged(bristling(), GOON).state)).toEqual(["Retaliate 1: villain", "Retaliate 1: goon"]);
+    // An attack that ignores retaliate is not ordered, but it was still the first attack.
+    const ranged = two();
+    expect(labels(withKeyword(ranged, villainOf(ranged), { name: "ranged" }))).toEqual([
+      `${HERO_NAME}'s Retaliate 1 against goon (attack 2)`,
+      `${HERO_NAME}'s Retaliate 1 against goon (attack 3)`,
+    ]);
   });
 });
 
 describe("a reveal that ends early still releases the retaliate it held (RRG 1.8 'Unique Icon', pp. 45-46)", () => {
   it("the revealed minion is turned away by the unique rule: both attackers are struck, in the order chosen", () => {
     const { state: start, id: boss } = engaged(bristling(), BOSS);
-    const { state, events, asked } = reveals(playerCardIntoPlay(start, TRIPWIRE.id, P1).state, BOSS, "retaliate:1");
+    const { state, events, asked } = reveals(
+      playerCardIntoPlay(worn(start, boss, 4), TRIPWIRE.id, P1).state,
+      BOSS,
+      "retaliate:1",
+    );
     expect(events.some((e) => e.type === "uniqueEntryBlocked")).toBe(true);
     expect(asked).toHaveLength(1);
     expect(struckBack(events)).toEqual([

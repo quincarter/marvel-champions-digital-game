@@ -6227,6 +6227,7 @@ export const en = {
   "choice.words.threat": "{value} threat",
   "choice.words.discardStem": "discard",
   "choice.words.pickPlayersInOrder": "Pick {count} players in order",
+  "choice.words.pickEffectsInOrder": "Pick {count} effects in order",
   "choice.words.pickMore": "Pick {count} more",
   "choice.words.then": "{first}, then {next}",
   "choice.words.thenMore": "{names}, +{count}",
