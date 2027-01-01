@@ -2690,7 +2690,7 @@ export class BoardScene extends Phaser.Scene {
         this,
         {
           lessons: [ASPECT_TRYIT_LESSONS[aspect]],
-          runLabel: `${label} · Try it`,
+          runLabel: () => `${label} · Try it`,
           onComplete: () => setGuidePrefs(markAspectLessonDone(guidePrefs(), aspect)),
           completeTitle: `${label} complete`,
           completeBody: "Nice work. Find the other aspects any time in How to play.",
@@ -2710,7 +2710,7 @@ export class BoardScene extends Phaser.Scene {
         this,
         {
           lessons: [MECHANIC_TRYIT_LESSONS[mechanic]],
-          runLabel: `${label} · Try it`,
+          runLabel: () => `${label} · Try it`,
           onComplete: () => setGuidePrefs(markAspectLessonDone(guidePrefs(), mechanicLessonDoneKey(mechanic))),
           completeTitle: "Try it complete",
           completeBody: "Nice work. More under New in this box, in How to play.",
@@ -2728,7 +2728,7 @@ export class BoardScene extends Phaser.Scene {
       {
         lessons: TUTORIAL_LESSONS,
         alreadyDone: appSession().guidedRunAlreadyDone ?? ["how-to-win"],
-        runLabel: t("lesson.firstGame"),
+        runLabel: () => t("lesson.firstGame"),
         wordLesson: wordTutorialLesson,
       },
       observation,
@@ -4200,10 +4200,12 @@ export class BoardScene extends Phaser.Scene {
     // Last of all, so the guide's spotlight/tag/panel sit above everything else this draw put on the table
     // (guided mode G5c, `scenes/board/guide-mount.ts`).
     const underGuide = this.children.length;
-    this.#guide?.draw(layout, viewport);
+    // A guide that switched tabs had the whole board drawn again, and that draw raised its own parts.
+    const guideDrawn = this.#guide?.draw(layout, viewport) ?? false;
     // Over the first player token, which stands above the table (as the tip below).
-    for (const part of this.children.list.slice(underGuide) as Phaser.GameObjects.Graphics[])
-      if (part.depth === 0) part.setDepth(TIP_DEPTH);
+    if (guideDrawn)
+      for (const part of this.children.list.slice(underGuide) as Phaser.GameObjects.Graphics[])
+        if (part.depth === 0) part.setDepth(TIP_DEPTH);
     this.#guide?.raiseWords(GUIDE_WORDS_DEPTH);
     // The opportunistic-tip toast (guided mode G10e part 2) — after the guide's own lesson surface, so a step's
     // callout (when one happens to be up, though `#tipBlocked()` normally keeps a tip from arming at all then)

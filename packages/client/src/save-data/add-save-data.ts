@@ -16,7 +16,7 @@ import {
   type CampaignRecord,
 } from "../engine/campaign-storage.js";
 import { stampedWrite } from "../engine/campaign-token.js";
-import { GUIDE_PREFS_VERSION } from "../guide/guide-prefs.js";
+import { GUIDE_PREFS_VERSION, parseGuidePrefs } from "../guide/guide-prefs.js";
 import { SEAT_BEACON_KEY } from "../live/seat-beacon.js";
 import { ACHIEVEMENTS_SEEN_KEY } from "../platform/achievements-seen.js";
 import { mergerFor } from "../sync/sync-merge.js";
@@ -256,7 +256,15 @@ function addLessons(mine: string | null, theirs: string): string | null {
   return JSON.stringify({
     ...own,
     ...(aspects.length ? { aspectLessonsDone: union(own.aspectLessonsDone, aspects) } : {}),
-    ...(done.length ? { tutorial: { ...tutorial, lessonsDone: union(tutorial.lessonsDone, done) } } : {}),
+    ...(done.length
+      ? {
+          tutorial: {
+            ...tutorial,
+            lessonsDone: union(tutorial.lessonsDone, done),
+            ...(parseGuidePrefs(theirs).tutorial.finishedFirst ? { finishedFirst: true } : {}),
+          },
+        }
+      : {}),
   });
 }
 

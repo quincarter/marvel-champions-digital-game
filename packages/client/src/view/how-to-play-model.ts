@@ -102,15 +102,6 @@ export function howToPlayModules(prefs: GuidePrefs, boxPages: readonly BoxPage[]
   };
 }
 
-/** The tutorial's lessons before #1753 added to them. */
-const FIRST_LESSONS = [
-  "how-to-win",
-  "paying-for-cards",
-  "hero-and-alter-ego",
-  "villain-phase",
-  "threat-and-thwarting",
-] as const;
-
 /**
  * How much of How to Play is done: the basics lessons and every aspect's Try it, the rows the hub marks ✓. What the
  * "Studying Like Doctor Strange" achievement counts (`progression/achievements.ts`). Achievements are read anew from
@@ -119,8 +110,7 @@ const FIRST_LESSONS = [
  */
 export function howToPlayProgressOf(prefs: GuidePrefs): { readonly done: number; readonly total: number } {
   const modules = howToPlayModules(prefs);
-  const { finished, lessonsDone } = prefs.tutorial;
-  const basicsDone = finished && FIRST_LESSONS.every((id) => lessonsDone.includes(id));
+  const basicsDone = prefs.tutorial.finishedFirst;
   const rows = [...modules.lessons.map((row) => basicsDone || row.done), ...modules.aspects.map((row) => row.done)];
   return { done: rows.filter(Boolean).length, total: rows.length };
 }

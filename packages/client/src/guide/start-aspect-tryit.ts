@@ -4,7 +4,7 @@
  * tutorial — loads `guide/aspect-tryit-config.ts`'s own `SessionConfig` for this aspect, answers its
  * mulligan choice as dealt (keeping the stacked opening hand, same as the tutorial), and marks
  * `appSession().guidedRun`/`guidedRunKind` so `BoardScene` mounts the guide controller against
- * `guide/aspect-lessons.ts`'s own one-lesson run instead of the tutorial's five.
+ * `guide/aspect-lessons.ts`'s own one-lesson run instead of the tutorial's.
  *
  * **Forces Full guidance for this run only**, same as the tutorial (`guide/guide-store.ts#setGuideRunLevelOverride`)
  * — an aspect "Try it" run is always launched from the aspect lesson page, never resumed at a guide level the

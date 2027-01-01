@@ -165,16 +165,18 @@ describe("How to play in Spanish", () => {
 });
 
 describe("howToPlayProgressOf after the tutorial grew (#1753)", () => {
-  const withTutorial = (lessonsDone: readonly string[], finished: boolean) =>
-    howToPlayProgressOf({ ...defaultGuidePrefs, tutorial: { lessonsDone, finished, skipped: false } });
   const five = ["how-to-win", "paying-for-cards", "hero-and-alter-ego", "villain-phase", "threat-and-thwarting"];
+  const doneWith = (finishedFirst: boolean) =>
+    howToPlayProgressOf({
+      ...defaultGuidePrefs,
+      tutorial: { lessonsDone: five, finished: true, finishedFirst, skipped: false },
+    }).done;
 
   it("keeps the basics for a player who finished the five-lesson tutorial", () => {
-    expect(withTutorial(five, true).done).toBe(TUTORIAL_LESSONS.length);
+    expect(doneWith(true)).toBe(TUTORIAL_LESSONS.length);
   });
 
-  it("counts lesson by lesson until the tutorial is finished", () => {
-    expect(withTutorial(five, false).done).toBe(5);
-    expect(withTutorial(["back-to-peter"], true).done).toBe(1);
+  it("counts lesson by lesson for anyone else, the last one finished from the hub or not", () => {
+    expect(doneWith(false)).toBe(5);
   });
 });

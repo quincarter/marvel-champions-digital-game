@@ -84,11 +84,17 @@ describe("payingOverrideFor", () => {
     ).toEqual({ anchor: { kind: "card", code: PAYER_CARD }, doThis: "Tap Energy, then Pay" });
   });
 
-  test("the payer card isn't resolvable in this game: leaves the step's copy alone", () => {
-    const payment: PayingOverrideSnapshot = { subject: SUBJECT_INSTANCE, spentOptionIds: [] };
-    expect(
-      payingOverrideFor(STEP_WITH_PAY_WITH, SUBJECT_INSTANCE, resolved(ONE_PAYER, null), payment, false),
-    ).toBeNull();
+  test("the payer card is gone from the hand: any other card stands in for it, then Pay", () => {
+    const after = (spentOptionIds: string[]) =>
+      payingOverrideFor(
+        STEP_WITH_PAY_WITH,
+        SUBJECT_INSTANCE,
+        resolved(ONE_PAYER, null),
+        { subject: SUBJECT_INSTANCE, spentOptionIds },
+        false,
+      );
+    expect(after([])).toEqual({ anchor: { kind: "zone", id: "hand" }, doThis: "Pay with another card from your hand" });
+    expect(after(["hand:other"])?.doThis).toBe("Tap Pay");
   });
 
   test("the payer's own option id is already spent: TRY THIS moves to Pay", () => {

@@ -63,9 +63,8 @@ function anchorFor(payer: LessonPayer, instanceId: string): LessonAnchor {
  * 1. Before the signature card is the open payment's subject: no override on desktop; `doThisSmallScreen`
  *    (when the step has one) on a small-screen layout, where tapping the card opens Inspect first.
  * 2. The signature card is the subject: ring the first `payers` entry whose own option id hasn't been spent yet.
- *    An entry that isn't resolvable in this game (`instanceId` is `null`) stops the walk there, leaving the
- *    step's own copy alone rather than naming a card that isn't on the table — the same fallback the single-payer
- *    version had.
+ *    A hand card the player no longer holds (`instanceId` is `null`) is passed over, and once the rest are spent any
+ *    other hand card stands in for it.
  * 3. Every payer has been spent: ring the Pay button.
  */
 export function payingOverrideFor(
@@ -84,9 +83,11 @@ export function payingOverrideFor(
   }
 
   for (const { payer, instanceId } of payers) {
-    if (instanceId !== null && payment.spentOptionIds.includes(optionIdFor(payer, instanceId))) continue;
-    if (instanceId === null) return null;
+    if (instanceId === null || payment.spentOptionIds.includes(optionIdFor(payer, instanceId))) continue;
     return { anchor: anchorFor(payer, instanceId), doThis: payer.doThis };
+  }
+  if (payment.spentOptionIds.length < payers.length) {
+    return { anchor: { kind: "zone", id: "hand" }, doThis: t("lesson.payWithAnother") };
   }
 
   return { anchor: { kind: "control", id: PAY_CONTROL_ID }, doThis: t("lesson.pressPay") };

@@ -1,0 +1,241 @@
+/**
+ * The whole tutorial through the real engine, for players who don't follow along: every step skipped, every turn ended
+ * early, every other answer to his attacks. The player here does exactly what the guide says everywhere else, so a step
+ * that asks for a card, a character or an option that isn't there fails, and so does a guide that never finishes.
+ */
+import { describe, expect, test } from "vitest";
+import {
+  cardsInPlay,
+  isMinion,
+  type Command,
+  type GameState,
+  type InstanceId,
+  type Payment,
+  type PendingChoice,
+} from "@mc/engine";
+import type { CardId } from "@mc/content";
+import { EngineSessionCore } from "../engine/session-core.js";
+import { instanceOfCode } from "../view/guide-anchor.js";
+import { guideChoiceOptionId } from "../view/guide-choice-pick.js";
+import type { LessonObservation, LessonStep } from "../view/lesson-model.js";
+import { GuideController } from "./guide-controller.js";
+import { TUTORIAL_CONFIG, TUTORIAL_PLAYER_ID as ME } from "./tutorial-config.js";
+import { TUTORIAL_LESSONS } from "./tutorial-lessons.js";
+
+interface Ways {
+  /** Steps the player presses Skip on. */
+  readonly skips?: (step: string) => boolean;
+  /** A step the player answers, the first time, by ending the turn. */
+  readonly endsAt?: string;
+  /** For a player who ignores it all: Rhino may win, but the guide must still be with them when he does. */
+  readonly mayLose?: boolean;
+  /** The player's own answer to a question, or null for the guide's. */
+  readonly answers?: (choice: PendingChoice, game: GameState) => readonly string[] | null;
+}
+
+const BOARD_LESSONS = TUTORIAL_LESSONS.filter((lesson) => lesson.id !== "how-to-win");
+const STEPS = [...new Set(BOARD_LESSONS.flatMap((lesson) => lesson.steps.map((step) => step.id)))];
+
+async function playThrough(ways: Ways): Promise<{ readonly seen: readonly string[]; readonly round: number }> {
+  const core = new EngineSessionCore();
+  const started = await core.start(TUTORIAL_CONFIG);
+  const { cardPool } = started;
+  let { snapshot } = started;
+  const game = (): GameState => ({ ...snapshot.state, cardPool }) as unknown as GameState;
+  const look = (): LessonObservation => ({
+    game: game(),
+    lastEvents: snapshot.events,
+    perspectiveId: ME,
+  });
+  const seen: string[] = [];
+  const told = (): string => `round ${game().round}, after ${seen.slice(-4).join(" > ")}`;
+  const tried = (command: Command): boolean => {
+    const result = core.dispatch(command);
+    if (result.ok) snapshot = result.snapshot;
+    return result.ok;
+  };
+  const play = (command: Command): void => {
+    const result = core.dispatch(command);
+    if (!result.ok) throw new Error(`${told()}: ${command.type} refused: ${result.error.message}`);
+    snapshot = result.snapshot;
+  };
+  const endTurn: Command = { type: "endTurn", playerId: ME };
+
+  const held = (code: CardId): InstanceId => {
+    const id =
+      instanceOfCode(game(), ME, code) ?? cardsInPlay(game()).find((at) => game().instances[at]?.cardId === code);
+    if (!id) throw new Error(`${told()}: the guide asks for ${code}, which isn't there`);
+    return id;
+  };
+
+  /** Pays with the cards the step names, then with any others the gate leaves the player. */
+  const playCard = (step: LessonStep, card: InstanceId): void => {
+    const hand = game().players[0]!.hand.filter((id) => id !== card);
+    const named = (step.copy.payWith ?? []).flatMap((payer): Payment[] => {
+      if (payer.kind === "identityAbility")
+        return [
+          { ability: { instanceId: game().players[0]!.identity.instanceId, abilityId: payer.abilityId } } as Payment,
+        ];
+      const id = hand.find((at) => payer.kind === "handCard" && game().instances[at]?.cardId === payer.code);
+      return id ? [{ fromHand: id }] : [];
+    });
+    const spent = named.flatMap((payment) => ("fromHand" in payment ? [payment.fromHand] : []));
+    const others = hand.filter((id) => !spent.includes(id)).map((fromHand): Payment => ({ fromHand }));
+    for (let more = 0; more <= others.length; more++) {
+      const payment = [...named, ...others.slice(0, more)];
+      if (tried({ type: "playCard", playerId: ME, cardInstanceId: card, payment, attachToInstanceId: null })) return;
+    }
+    throw new Error(`${told()}: ${step.id} can't be paid for`);
+  };
+
+  const act = (step: LessonStep): void => {
+    const { anchor, copy } = step;
+    const me = game().players[0]!;
+    // A question about the end of the turn, for a player who skipped ending it.
+    if (!anchor) return play(endTurn);
+    if (anchor.kind === "card" && step.id === "aunt-may-heals") {
+      const may = held(anchor.code);
+      const abilityId = "01006.aunt-may-action" as never;
+      return play({ type: "useAbility", playerId: ME, cardInstanceId: may, abilityId, payment: [] });
+    }
+    if (anchor.kind === "card") return playCard(step, held(anchor.code));
+    if (anchor.kind !== "action") throw new Error(`${told()}: ${step.id} waits for a question nobody asked`);
+    const source = copy.pickSource;
+    const attacker =
+      !source || game().instances[me.identity.instanceId]?.cardId === source.code
+        ? me.identity.instanceId
+        : held(source.code);
+    switch (anchor.id) {
+      case "flip":
+        return play({ type: "changeForm", playerId: ME });
+      case "endTurn":
+        return play(endTurn);
+      case "thwart":
+        return play({
+          type: "basicThwart",
+          playerId: ME,
+          thwarterInstanceId: me.identity.instanceId,
+          schemeInstanceId: game().mainScheme.instanceId,
+        });
+      case "attack": {
+        const minion = copy.pickTarget ? cardsInPlay(game()).find((id) => isMinion(game(), id)) : undefined;
+        const targetInstanceId = minion ?? game().villains[0]!.instanceId;
+        return play({ type: "basicAttack", playerId: ME, attackerInstanceId: attacker, targetInstanceId });
+      }
+      default:
+        throw new Error(`${told()}: ${step.id} asks for an unknown press`);
+    }
+  };
+
+  const answer = (choice: PendingChoice, step: LessonStep | null): readonly string[] => {
+    // The mulligan is answered before the guide begins (`start-tutorial.ts`).
+    const own = choice.prompt.kind === "mulligan" ? null : ways.answers?.(choice, game());
+    if (own) return own;
+    const pick = step?.anchor?.kind === "choice" ? step.anchor.pick : undefined;
+    const picked = pick ? guideChoiceOptionId(game(), pick) : null;
+    if (picked) return [picked];
+    if (choice.prompt.kind === "declareDefender") {
+      if (pick?.kind === "defender" || pick?.kind === "noDefender")
+        throw new Error(`${told()}: ${step!.id} recommends a defender who isn't offered`);
+      return ["decline"];
+    }
+    return choice.options.slice(0, choice.minSelections).map((option) => option.optionId);
+  };
+
+  let complete = false;
+  let ended = false;
+  const guide = new GuideController(
+    { lessons: TUTORIAL_LESSONS, alreadyDone: ["how-to-win"], onComplete: () => void (complete = true) },
+    look(),
+  );
+  for (let turns = 0; turns < 250 && !complete; turns++) {
+    if (game().outcome) break;
+    const { step } = guide;
+    if (step && seen.at(-1) !== step.id) seen.push(step.id);
+    const choice = game().pendingChoice;
+    if (step && ways.skips?.(step.id)) {
+      guide.skip();
+      continue;
+    }
+    if (step?.mode === "acknowledge" && (ended || step.id !== ways.endsAt)) {
+      guide.primary();
+      continue;
+    }
+    if (choice) {
+      play({
+        type: "resolveChoice",
+        playerId: choice.playerId,
+        choiceId: choice.choiceId,
+        selectedOptionIds: [...answer(choice, step)],
+      } as Command);
+    } else if (step && !ended && step.id === ways.endsAt) {
+      ended = true;
+      play(endTurn);
+    } else if (step) act(step);
+    else play(endTurn);
+    guide.onObservation(look());
+  }
+  const { outcome } = game();
+  if (outcome && !ways.mayLose)
+    throw new Error(`${told()}: the game ended (${JSON.stringify(outcome)}) under the guide`);
+  if (!complete && !outcome) throw new Error(`${told()}: the tutorial never finished`);
+  return { seen, round: game().round };
+}
+
+const defends = (pick: string) => (choice: PendingChoice) => (choice.prompt.kind === "declareDefender" ? [pick] : null);
+const hero = (choice: PendingChoice, game: GameState) =>
+  choice.prompt.kind === "declareDefender" ? [game.players[0]!.identity.instanceId as string] : null;
+
+describe("the tutorial, for a player who doesn't follow along", () => {
+  test("following along takes three rounds and shows every step but the detours", async () => {
+    const { seen, round } = await playThrough({});
+    expect(round).toBe(3);
+    expect(seen).toEqual(STEPS.filter((id) => id !== "flip-first" && id !== "defend-yourself"));
+  });
+
+  test.each(STEPS)("skipping %s", async (id) => {
+    await playThrough({ skips: (step) => step === id });
+  });
+
+  test.each(STEPS)("ending the turn at %s", async (id) => {
+    await playThrough({ endsAt: id });
+  });
+
+  // Two rounds as Peter is enough for his plan to finish. The guide keeps up, and asks again for the flip.
+  test.each([
+    ["never becoming Spider-Man", (step: string) => step === "flip" || step === "flip-first"],
+    ["skipping everything", () => true],
+  ])("%s", async (_, skips) => {
+    const { seen } = await playThrough({ skips, mayLose: true });
+    expect(seen).toContain("flip-first");
+    expect(seen).toContain("end-turn-again");
+  });
+
+  test.each([
+    ["nobody ever defends", { answers: defends("decline") }],
+    ["Spider-Man always defends", { answers: hero }],
+    ["every interrupt is declined", { answers: (c) => (c.prompt.kind === "chooseTriggers" ? [] : null) }],
+    [
+      "every interrupt is used",
+      { answers: (c) => (c.prompt.kind === "chooseTriggers" ? [c.options[0]!.optionId] : null) },
+    ],
+    [
+      "nobody defends and every interrupt is used, so Backflip goes in round 1",
+      {
+        answers: (c) => (c.prompt.kind === "chooseTriggers" ? [c.options[0]!.optionId] : defends("decline")(c)),
+      },
+    ],
+    ["the encounter card adds threat", { answers: (c) => (c.prompt.kind === "chooseOption" ? ["1"] : null) }],
+    [
+      "the whole hand is discarded every turn",
+      {
+        answers: (c) =>
+          c.prompt.kind !== "chooseTriggers" && c.minSelections === 0 && c.options.length > 1
+            ? c.options.slice(0, c.maxSelections).map((option) => option.optionId)
+            : null,
+      },
+    ],
+  ] satisfies [string, Ways][])("%s", async (_, ways) => {
+    await playThrough(ways);
+  });
+});

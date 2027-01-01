@@ -13,7 +13,7 @@ import { TUTORIAL_LESSONS } from "./tutorial-lessons.js";
 
 /** Lesson ids reachable from `scenes/how-to-play.ts`'s hub, rows 2 and up — every `TUTORIAL_LESSONS` id except
  * `"how-to-win"`, which is its own pre-game screen (G6b) and never a board checkpoint. */
-export type TutorialLessonId = Exclude<(typeof TUTORIAL_LESSONS)[number]["id"], "how-to-win">;
+export type TutorialLessonId = keyof typeof TUTORIAL_CHECKPOINTS;
 
 /**
  * How many of `TUTORIAL_SCRIPT`'s commands, from index 0, `guide/start-tutorial.ts#startTutorialGame` replays so
@@ -21,7 +21,7 @@ export type TutorialLessonId = Exclude<(typeof TUTORIAL_LESSONS)[number]["id"], 
  * `resolveChoice([])` away from it) the moment replay hands back to the player. See this file's own header for how
  * each number was picked, and `tutorial-checkpoints.test.ts` for the proof against a real session core.
  */
-export const TUTORIAL_CHECKPOINTS: Readonly<Record<TutorialLessonId, number>> = {
+export const TUTORIAL_CHECKPOINTS = {
   "the-table": 0,
   // The same point: "The table" only points at things.
   "paying-for-cards": 0,
@@ -35,13 +35,11 @@ export const TUTORIAL_CHECKPOINTS: Readonly<Record<TutorialLessonId, number>> = 
   // Round 3, Hydra Bomber in play.
   "minions-and-allies": 20,
   "back-to-peter": 25,
-};
+} as const;
 
 /** `TUTORIAL_SCRIPT`'s prefix to replay for `lessonId` (`TUTORIAL_CHECKPOINTS`, above). */
 export function tutorialCheckpointFor(lessonId: TutorialLessonId): number {
-  // `noUncheckedIndexedAccess` widens the lookup to `number | undefined` even though `TutorialLessonId` is exactly
-  // `TUTORIAL_CHECKPOINTS`'s key type — every key is present by construction, above.
-  return TUTORIAL_CHECKPOINTS[lessonId] as number;
+  return TUTORIAL_CHECKPOINTS[lessonId];
 }
 
 /**

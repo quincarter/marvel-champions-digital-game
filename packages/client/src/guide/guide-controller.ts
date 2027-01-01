@@ -37,6 +37,7 @@
  *    either way, via the shared `hidden` getter, so the board mount's `railOptionFor` reflows to full width
  *    without having to know which of the two ended the run.
  */
+import type { CardId } from "@mc/content";
 import { cardsInPlay, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import type { McGuidePanelContent, GuidePanelExtraRow, GuidePanelLessonRow } from "../ui/guide-panel.js";
 import type { McGuideTagVariant } from "../ui/guide-tag.js";
@@ -106,7 +107,7 @@ export interface GuideControllerOptions {
    * caller sets one, so a duplicated "GUIDE GUIDE" stamp+label (the `GUIDE` stamp is drawn separately,
    * `ui/guide-panel.ts`) never reaches a real run.
    */
-  readonly runLabel?: string;
+  readonly runLabel?: () => string;
   /**
    * True while something is playing over the board that the player is only watching (the villain-phase walkthrough
    * auto-advancing). While it is, a step change is *held*: `view()` keeps showing the step that was already on
@@ -243,7 +244,7 @@ export class GuideController {
 
   /**
    * The panel's second forward button. On a finished Try-it that is "Back to lessons" (`onLeave`); anywhere else it
-   * advances the way the primary does (lesson 5's "How do I stop it?").
+   * advances the way the primary does (the thwarting lesson's "How do I stop it?").
    */
   secondary(): void {
     if (this.hidden || this.#isHeld()) return;
@@ -258,7 +259,7 @@ export class GuideController {
   back(): void {
     if (this.hidden || this.#isHeld()) return;
     this.#nudged = false;
-    this.#apply(lessonBack(this.#state));
+    this.#apply(lessonBack(this.#state, this.#observation));
   }
 
   /** "Skip this step" (§3.10) — advances past only the current step (`view/lesson-model.ts#skipStep`), then
@@ -366,7 +367,7 @@ export class GuideController {
     }
     const step = this.step;
     const options = this.#options;
-    const runLabel = options.runLabel ?? t("lesson.guide");
+    const runLabel = options.runLabel?.() ?? t("lesson.guide");
     if (!step) {
       // Waiting or complete (this module's own header) — no anchor, no gate either way: waiting has nothing on
       // the board to spotlight yet, and the finished panel isn't teaching anything.
@@ -596,8 +597,11 @@ function gateFor(
     const instanceId = instanceOfCode(game, perspectiveId, anchor.code);
     if (instanceId !== null) cards.add(instanceId);
     const payWith = hold ? (step.copy.payWith ?? []) : [];
-    // A step naming its payers leaves only those tappable; otherwise any hand card can pay.
-    if (payWith.length === 0) for (const id of player?.hand ?? []) cards.add(id);
+    // A step naming its payers leaves only those tappable. With none named, or one the player no longer holds, any hand
+    // card can pay.
+    const held = (code: CardId): boolean => (player?.hand ?? []).some((id) => game.instances[id]?.cardId === code);
+    if (payWith.length === 0 || payWith.some((payer) => payer.kind === "handCard" && !held(payer.code)))
+      for (const id of player?.hand ?? []) cards.add(id);
     for (const payer of payWith) {
       if (payer.kind === "handCard") {
         for (const id of player?.hand ?? []) if (game.instances[id]?.cardId === payer.code) cards.add(id);

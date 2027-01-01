@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { keepLayoutIn } from "./table-layouts/layout-helpers.js";
 import {
   activeScenes,
   clickText,
@@ -88,6 +89,10 @@ async function followTheGuide(page: Page, step: string | null, scenes: readonly 
     return;
   }
   const interrupt = step ? INTERRUPTS[step] : undefined;
+  if (interrupt && (await findText(page, interrupt, "VillainPhaseOverlay")).length > 0)
+    await expect
+      .poll(async () => (await findText(page, "Guide pick", "VillainPhaseOverlay")).length)
+      .toBeGreaterThan(0);
   if (interrupt && (await pressLabel(page, interrupt))) return;
   if (scenes.includes("ChoiceOverlay")) {
     const answer = step ? ANSWERS[step] : undefined;
@@ -109,7 +114,9 @@ async function followTheGuide(page: Page, step: string | null, scenes: readonly 
     return;
   }
   const target = await hook<Rect>(page, "__mcBoardDebug", "guideAnchorRect");
-  if (target) await pressRect(page, target);
+  // Loose hand cards overlap: a card shows its left edge whatever lies over the rest of it.
+  const handCard = target && target.y > page.viewportSize()!.height * 0.72 && target.height > target.width;
+  if (target) await pressRect(page, target, handCard ? 0.14 : 0.5);
 }
 
 async function playTheTutorial(page: Page): Promise<void> {
@@ -149,10 +156,19 @@ test("plays all eleven lessons by following the guide", async ({ page }) => {
   await playTheTutorial(page);
 });
 
+// The same lessons on the two other tables, one of them on a phone held sideways (#1753). Spanish is checked by
+// `tutorial-text.test.ts`: this player finds the buttons by their English words.
+test("plays all eleven lessons on the Face-off table", async ({ page }) => {
+  test.setTimeout(300_000);
+  await keepLayoutIn(page, "face-off");
+  await playTheTutorial(page);
+});
+
 test.describe("on a phone held sideways", () => {
   test.use({ viewport: { width: 860, height: 360 } });
-  test("plays all eleven lessons by following the guide", async ({ page }) => {
+  test("plays all eleven lessons on the Playmat table", async ({ page }) => {
     test.setTimeout(300_000);
+    await keepLayoutIn(page, "playmat");
     await playTheTutorial(page);
   });
 });

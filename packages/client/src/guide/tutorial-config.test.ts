@@ -50,7 +50,7 @@ describe("TUTORIAL_CONFIG (docs/guided-mode.md G5a)", () => {
     expect(started.snapshot.legal?.actions.kind).toBe("choice");
   });
 
-  test("lesson 2 precondition: three plays spend the hand, each paying its cost exactly", async () => {
+  test("paying lesson precondition: three plays spend the hand, each paying its cost exactly", async () => {
     const core = new EngineSessionCore();
     await core.start(TUTORIAL_CONFIG);
     dispatch(core, 0); // keep the mulligan
@@ -65,14 +65,14 @@ describe("TUTORIAL_CONFIG (docs/guided-mode.md G5a)", () => {
 
     const afterRoom = dispatch(core, 3); // Interrogation Room, paid with For Justice!
     const played = afterRoom.state.players.find((p) => p.playerId === TUTORIAL_PLAYER_ID)!;
-    expect(played.identity.form).toBe("alterEgo"); // still Peter Parker — the flip is lesson 3
+    expect(played.identity.form).toBe("alterEgo"); // still Peter Parker — the flip is the hero lesson
     expect(played.playArea).toContain(INTERROGATION_ROOM_ID);
     expect(played.discard).toContain(FOR_JUSTICE_ID);
     // Backflip stays, and Genius came from Black Cat's response.
     expect(played.hand.map((id) => afterRoom.state.instances[id]?.cardId)).toEqual(["01003", "01089"]);
   });
 
-  test("the first villain phase draws a hand with nothing that interrupts lesson 4", async () => {
+  test("the first villain phase draws a hand with nothing that interrupts the villain phase lesson", async () => {
     const core = new EngineSessionCore();
     await core.start(TUTORIAL_CONFIG);
     for (let i = 0; i < 8; i++) dispatch(core, i);
@@ -86,7 +86,7 @@ describe("TUTORIAL_CONFIG (docs/guided-mode.md G5a)", () => {
     ]);
   });
 
-  test("lesson 3 precondition: the flip to hero form is legal right after lesson 2", async () => {
+  test("hero lesson precondition: the flip to hero form is legal right after the paying lesson", async () => {
     const core = new EngineSessionCore();
     await core.start(TUTORIAL_CONFIG);
     dispatch(core, 0); // keep the mulligan
@@ -107,11 +107,11 @@ describe("TUTORIAL_CONFIG (docs/guided-mode.md G5a)", () => {
     expect(player.identity.form).toBe("hero");
   });
 
-  test("lesson 3 addition: Black Cat then Spider-Man can each attack Rhino for 3 damage total", async () => {
+  test("hero lesson addition: Black Cat then Spider-Man can each attack Rhino for 3 damage total", async () => {
     const core = new EngineSessionCore();
     await core.start(TUTORIAL_CONFIG);
     dispatch(core, 0); // keep the mulligan
-    for (let i = 1; i < 4; i++) dispatch(core, i); // lesson 2's three plays as Peter Parker
+    for (let i = 1; i < 4; i++) dispatch(core, i); // the paying lesson's three plays as Peter Parker
     dispatch(core, 4); // flip to hero
 
     const afterCatAttack = dispatch(core, 5); // Black Cat attacks Rhino
@@ -125,11 +125,11 @@ describe("TUTORIAL_CONFIG (docs/guided-mode.md G5a)", () => {
     expect(afterSpideyAttack.state.instances[SPIDER_MAN_ID]!.exhausted).toBe(true);
   });
 
-  test("lesson 4 precondition: Rhino's round-1 attack targets Spider-Man and Black Cat is a legal defender", async () => {
+  test("villain phase lesson precondition: Rhino's round-1 attack targets Spider-Man and Black Cat is a legal defender", async () => {
     const core = new EngineSessionCore();
     await core.start(TUTORIAL_CONFIG);
     dispatch(core, 0); // keep the mulligan
-    for (let i = 1; i < 4; i++) dispatch(core, i); // lesson 2's three plays as Peter Parker
+    for (let i = 1; i < 4; i++) dispatch(core, i); // the paying lesson's three plays as Peter Parker
     dispatch(core, 4); // flip to hero
     dispatch(core, 5); // Black Cat attacks Rhino
     dispatch(core, 6); // Spider-Man attacks Rhino
@@ -155,7 +155,7 @@ describe("TUTORIAL_CONFIG (docs/guided-mode.md G5a)", () => {
     expect(declareDefender.actions.choice.options.map((option) => option.optionId)).toContain(BLACK_CAT_ID);
   });
 
-  test("lesson 4 outcome and lesson 5 precondition: the first revealed card lands, and round 2 has threat to thwart", async () => {
+  test("villain phase outcome, thwarting lesson precondition: the first revealed card lands, and round 2 has threat to thwart", async () => {
     const core = new EngineSessionCore();
     await core.start(TUTORIAL_CONFIG);
     for (let i = 0; i < 10; i++) dispatch(core, i); // through defending with Black Cat
@@ -171,7 +171,7 @@ describe("TUTORIAL_CONFIG (docs/guided-mode.md G5a)", () => {
     const spiderMan = afterDefend.state.instances[SPIDER_MAN_ID]!;
     expect(spiderMan.damage).toBe(0);
 
-    // Rhino carries lesson 3's own 3 damage (2 from Spider-Man, 1 from Black Cat) into round 2.
+    // Rhino carries the hero lesson's own 3 damage (2 from Spider-Man, 1 from Black Cat) into round 2.
     expect(afterDefend.state.instances[RHINO_ID]!.damage).toBe(3);
 
     // Round 2's player phase, with threat on the main scheme and Spider-Man able to thwart it.

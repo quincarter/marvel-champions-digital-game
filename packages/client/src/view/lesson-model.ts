@@ -30,9 +30,9 @@
  * fired and gone). `completes` is required on `"await"`, optional on `"acknowledge"`, and never read on neither.
  *
  * **Lesson gating.** A lesson only becomes current once its own `when` predicate holds (defaults to "always"),
- * checked by `observe` the same way a step's `completes` is. That's how lesson 4 (the villain phase) waits for the
- * villain phase to actually start, and lesson 5 (round 2's thwart) waits for round 2, without the controller having
- * to special-case either.
+ * checked by `observe` the same way a step's `completes` is. That's how the villain phase
+ * lesson waits for the villain phase to actually start, and the thwarting lesson waits for round 2, without the
+ * controller having to special-case either.
  *
  * **A lesson's own history, not just the latest `lastEvents`.** A predicate that only ever checks `lastEvents`
  * misses a trigger that already fired on an earlier `observe` call while an *earlier step in the same lesson* was
@@ -167,7 +167,7 @@ export interface LessonStepCopy {
    */
   readonly pickTarget?: { readonly code: CardId; readonly doThis: string };
   /**
-   * A second forward button on an `"acknowledge"` step, alongside the primary "Got it" — lesson 5's
+   * A second forward button on an `"acknowledge"` step, alongside the primary "Got it" — the thwarting lesson's
    * spotlight-scheme step's "How do I stop it?" (guided mode G7d, `docs/guided-mode.md` §5.1 tile P03). Both
    * buttons advance the step the same way (`GuideController#primary`/`acknowledge`); this only changes which
    * label the curious-vs-just-move-on player taps. Ignored on an `"await"` step, and on any step that doesn't set
@@ -199,8 +199,15 @@ export interface LessonStep {
    */
   readonly completes?: LessonPredicate;
   /**
+   * Whether the step still makes sense after what the player did instead of following along (used the card it keeps,
+   * never flipped). While this doesn't hold, every way through the lesson passes over the step. Absent = always.
+   */
+  readonly applies?: LessonPredicate;
+  /** A step only an off-script game sees (with `applies`), so it takes no number of its own in "STEP 2 OF 4". */
+  readonly detour?: boolean;
+  /**
    * The step is *about* the villain-phase walkthrough, so it may show while that overlay is still playing (the
-   * tutorial's lesson 4: "Now it's his turn", "Who takes the hit?"). Every other step is held back while the
+   * tutorial's villain phase lesson: "Now it's his turn", "Who takes the hit?"). Every other step is held back while the
    * walkthrough auto-advances, and appears once the board is waiting for the player again
    * (`GuideControllerOptions.blocked`).
    */
@@ -277,7 +284,7 @@ export function stepIs<Phase extends GameStep["phase"]>(
 
 /**
  * True once the most recent command dealt attack damage to a villain from an attacker whose own card is `code` —
- * the tutorial's own "Attack Rhino" steps (guided mode, `docs/guided-mode.md` §3.10, lesson 3's owner-requested
+ * the tutorial's own "Attack Rhino" steps (guided mode, `docs/guided-mode.md` §3.10, the hero lesson's owner-requested
  * addition), each teaching one specific attacker (Black Cat, then Spider-Man). Reads the engine's `damageDealt`
  * event, the same one a player-initiated `basicAttack` (and any other source of attack damage) always produces —
  * `sourceInstanceId` names the character whose ATK dealt it, resolved back to a card code via `game.instances` so
@@ -340,6 +347,34 @@ export function choiceOffers(abilityId: AbilityId): LessonPredicate {
 /** A trigger's option id is `<instance>:<ability>` (`@mc/engine`'s trigger choices). */
 export const optionIsAbility = (optionId: string, abilityId: AbilityId): boolean => optionId.endsWith(`:${abilityId}`);
 
+/** True from round `round` on: what a step about an earlier round falls back on, when one command ran past it. */
+export function roundFrom(round: number): LessonPredicate {
+  return (observation) => observation.game.round >= round;
+}
+
+/**
+ * True while the rest of the hand can pay `cost` for a card held: one resource from each card, two from `doubles`. False
+ * once it isn't held.
+ */
+export function handCanPay(code: CardId, cost: number, doubles: readonly CardId[]): LessonPredicate {
+  return ({ game, perspectiveId }) => {
+    const held = (game.players.find((p) => p.playerId === perspectiveId)?.hand ?? []).map(
+      (id) => game.instances[id]?.cardId,
+    );
+    if (!held.includes(code)) return false;
+    const paid = held.reduce((sum, id) => sum + (id !== undefined && doubles.includes(id) ? 2 : 1), 0);
+    return paid - 1 >= cost;
+  };
+}
+
+/** True while the perspective player may still make this round's own change of form. */
+export function canFlip(): LessonPredicate {
+  return (observation) => {
+    const player = observation.game.players.find((p) => p.playerId === observation.perspectiveId);
+    return player !== undefined && !player.identity.changedFormThisRound;
+  };
+}
+
 export function anyOf(...predicates: readonly LessonPredicate[]): LessonPredicate {
   return (observation) => predicates.some((predicate) => predicate(observation));
 }
@@ -365,7 +400,7 @@ export function threatRemovedFromMainScheme(): LessonPredicate {
 
 /**
  * True once the defend decision for the most recent attack has been made, whichever way: a defender was declared
- * (`defenderDeclared`) or the hero took the hit (`defenseDeclined`). Named for the declare-defender prompt lesson 4
+ * (`defenderDeclared`) or the hero took the hit (`defenseDeclined`). Named for the declare-defender prompt the villain phase lesson
  * teaches, which either outcome resolves. Event-based (see the module header on `lessonEvents`) — `observe` merges
  * in everything seen since this lesson became current, so this still catches a decision made before this step (an
  * earlier step of the same lesson) got a chance to notice it.
@@ -379,7 +414,7 @@ export function defenderDeclared(): LessonPredicate {
  * True once the villain phase's enemy-activation step (`placeThreat`/`enemyActivations`) is behind us — either a
  * defend decision is now pending (`declareDefender`), or the live step has moved past activation (an encounter
  * card, `passFirstPlayer`, `endOfRound`), or the phase has ended entirely. Drives `villain-phase-order`'s
- * auto-advance (lesson 4, §5.1): the step teaches "he'll attack now, you'll pick who takes it", so it's done the
+ * auto-advance (the villain phase lesson, §5.1): the step teaches "he'll attack now, you'll pick who takes it", so it's done the
  * moment either of those has actually happened, whether or not the player pressed "Got it".
  */
 export function villainActivationPast(): LessonPredicate {
@@ -396,7 +431,7 @@ export function villainActivationPast(): LessonPredicate {
  * (`defenderDeclared`, robust via `lessonEvents` even if this step became current late), or there's no
  * `declareDefender` choice pending and the villain phase's activation step is already behind us (no attack came, or
  * the whole villain phase — and the teaching moment with it — has already ended). Drives `declare-defender`'s
- * auto-advance (lesson 4, §5.1) so it never sits current after the moment it teaches is gone.
+ * auto-advance (the villain phase lesson, §5.1) so it never sits current after the moment it teaches is gone.
  */
 export function declareDefenderResolved(): LessonPredicate {
   return (observation) => {
@@ -474,7 +509,7 @@ export interface LessonRunnerState {
    * current — reset to `[]` only when a lesson boundary is crossed (a fresh lesson becomes current, this lesson
    * finishes, the run is skipped/stopped, or `replay` re-enters a lesson), never on an ordinary step-to-step advance
    * within the same lesson (`observe`'s own internal step transition, `acknowledge`, `back`, `skipStep`). That's
-   * the point: lesson 4's `declare-defender` needs to see the defend event even though it fired while
+   * the point: the villain phase lesson's `declare-defender` needs to see the defend event even though it fired while
    * `villain-phase-order` (an earlier step in the *same* lesson) was still current (G11 fix) — "since the lesson
    * started", not "since this step started". `observe` merges this in ahead of a fresh call's `lastEvents` before
    * evaluating `completes` (see the module header) — this is the state, not the predicate; an event-based predicate
@@ -507,7 +542,7 @@ export function startLessons(lessons: readonly Lesson[], alreadyDone: readonly s
 /**
  * The next lesson to make current, or `null` if none is ready yet. Lessons run in strict order: this skips past
  * ones already done, but stops (rather than skipping ahead) at the first not-done lesson whose `when` doesn't hold
- * yet — lesson 5 shouldn't jump ahead of lesson 4 just because round 2's condition happens to be satisfiable
+ * yet — the thwarting lesson shouldn't jump ahead of the villain phase lesson just because round 2's condition happens to be satisfiable
  * before the villain phase runs. A caller that wants an out-of-order lesson uses `replay`, not `observe`.
  */
 function findEligibleLesson(state: LessonRunnerState, observation: LessonObservation): number | null {
@@ -557,7 +592,8 @@ export function observe(state: LessonRunnerState, observation: LessonObservation
       ? { ...observation, lastEvents: [...current.lessonEvents, ...observation.lastEvents] }
       : observation;
 
-    if (!step.completes || !step.completes(merged)) {
+    const applies = step.applies?.(observation) ?? true;
+    if (applies && !step.completes?.(merged)) {
       if (observation.lastEvents.length > 0) {
         current = { ...current, lessonEvents: [...current.lessonEvents, ...observation.lastEvents] };
       }
@@ -598,10 +634,18 @@ export function acknowledge(state: LessonRunnerState): LessonResult {
   ]);
 }
 
-/** Steps back one step within the current lesson. A no-op at the lesson's first step, or with no active lesson. */
-export function back(state: LessonRunnerState): LessonResult {
-  if (state.active === null || state.active.stepIndex === 0) return result(state);
-  return result({ ...state, active: { ...state.active, stepIndex: state.active.stepIndex - 1 } });
+/**
+ * Steps back to the step before this one in the current lesson that still applies. A no-op with none, or with no active
+ * lesson.
+ */
+export function back(state: LessonRunnerState, observation: LessonObservation): LessonResult {
+  if (state.active === null) return result(state);
+  const steps = state.lessons[state.active.lessonIndex]!.steps;
+  for (let stepIndex = state.active.stepIndex - 1; stepIndex >= 0; stepIndex--) {
+    if (steps[stepIndex]!.applies?.(observation) ?? true)
+      return result({ ...state, active: { ...state.active, stepIndex } });
+  }
+  return result(state);
 }
 
 /** Ends scripted lessons for this run (§3.10): no lesson becomes current again until a fresh `startLessons`. */
@@ -615,8 +659,8 @@ export function skipLesson(state: LessonRunnerState): LessonResult {
  * works on an `"await"` step too, since skipping *is* the player's way past a step they don't want to do right
  * now. If this was the lesson's last step, the lesson counts as done (folded into `doneLessonIds`, same as
  * finishing it normally) rather than staying current — `observe` picks up the next eligible lesson from there,
- * still gated by that lesson's own `when` (lesson 4 shouldn't show up before the villain phase just because
- * lesson 3 was skipped). A no-op — same state, no `lessonDone` — once the run itself is `skipped`, or with no
+ * still gated by that lesson's own `when` (the villain phase lesson shouldn't show up before the villain phase just because
+ * the hero lesson was skipped). A no-op — same state, no `lessonDone` — once the run itself is `skipped`, or with no
  * lesson current.
  */
 export function skipStep(state: LessonRunnerState): LessonResult {
@@ -682,7 +726,7 @@ export function lessonList(state: LessonRunnerState): readonly LessonListEntry[]
 
 export interface LessonProgress {
   readonly lessonId: string;
-  /** 0-based position of `currentStep` within its lesson. */
+  /** 0-based position of `currentStep` within its lesson (`stepCount`). */
   readonly stepIndex: number;
   readonly totalSteps: number;
   /** How many of this run's lessons are done, including ones finished before `startLessons` (`alreadyDone`). */
@@ -690,15 +734,23 @@ export interface LessonProgress {
   readonly totalCount: number;
 }
 
+/** Where a step stands in its lesson as the player counts it: detours have no number, and show the next step's. */
+export function stepCount(steps: readonly LessonStep[], stepIndex: number): { index: number; total: number } {
+  const total = steps.filter((step) => !step.detour).length;
+  const index = steps.slice(0, stepIndex).filter((step) => !step.detour).length;
+  return { index: Math.min(index, Math.max(0, total - 1)), total };
+}
+
 /** The current lesson's step position plus the run's overall progress — G4b's progress ticks. `null` if none is current. */
 export function progressOf(state: LessonRunnerState): LessonProgress | null {
   if (state.active === null) return null;
   const lesson = state.lessons[state.active.lessonIndex];
   if (!lesson) return null;
+  const { index, total } = stepCount(lesson.steps, state.active.stepIndex);
   return {
     lessonId: lesson.id,
-    stepIndex: state.active.stepIndex,
-    totalSteps: lesson.steps.length,
+    stepIndex: index,
+    totalSteps: total,
     doneCount: state.doneLessonIds.length,
     totalCount: state.lessons.length,
   };

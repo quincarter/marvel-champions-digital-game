@@ -143,6 +143,7 @@ import { drawFlipCard } from "../ui/flip-card.js";
 import { cardArt, drawArt } from "../art/card-art.js";
 import { gameDeps } from "../content/game-deps.js";
 import { accent, border, hit, ink, signal, surface, typeRole } from "../tokens.js";
+import { GuideStampGlide } from "../ui/guide-glide-run.js";
 import { bindHoldTarget } from "../ui/hold-target.js";
 import { textStyle } from "../ui/theme.js";
 import { McScrollRegion } from "../ui/scroll-region.js";
@@ -2559,6 +2560,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         this.#drawPanel();
         this.#drawSpotlight();
       }
+      if (this.#spotlight === null) this.#drawGuideStamp();
       // Back from Watch again: the keys and the pad are on it, not on the button the phase's Skip has become.
       if (this.#again && this.#backAt === null && this.#spotlight === null && !this.#watchingAgain()) {
         this.#backAt = this.time.now;
@@ -2729,7 +2731,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const stripHeight = guideStrip ? GUIDE_STRIP_HEIGHT : 0;
     const bounds: Rect = { x: guideRailWidth, y: 0, width: width - guideRailWidth, height: height - stripHeight };
     const loose = boardScene?.looseCardsShown() === true;
-    const layout = villainPhaseLayout(bounds, formFactor, loose && pausedInline ? 0 : boostCount);
+    const layout = villainPhaseLayout(bounds, formFactor, loose && pausedInline ? 0 : boostCount, guideStrip !== null);
     // Docked beside the table (D1/D2) unless the player turned the docked table off, or this form factor's docked
     // shape is not drawn yet; then the full-screen panel below. The recap and the viewer's own defend dock too
     // (B1/B2, TB1-TB3), and widen the dock for it, until the player presses EXPAND for the full-screen screens.
@@ -3348,6 +3350,24 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /** Whether this device was asked a pick on the hero cards when the phase last drew. */
   #drawnForPick = false;
+
+  /** The interrupt the guide wants a `GUIDE PICK` stamp on (`BoardGuideMount`), and its stamp, gliding in. */
+  #guidePickOptionId: string | null = null;
+  #guideStamp = new GuideStampGlide();
+
+  /** Sets (or clears, with `null`) which interrupt gets the guide's stamp. Redraws only when that changes. */
+  setGuidePick(optionId: string | null): void {
+    if (this.#guidePickOptionId === optionId) return;
+    this.#guidePickOptionId = optionId;
+    this.#guideStamp = new GuideStampGlide();
+    if (this.scene.isActive() && !this.#motion.leaving) this.#draw();
+  }
+
+  /** The guide's stamp on the button it recommends, whichever shape of the panel drew that button. */
+  #drawGuideStamp(): void {
+    const button = this.#guidePickOptionId && this.#route?.rectOf(`interrupt:${this.#guidePickOptionId}`);
+    if (button) this.#guideStamp.draw(this, "guidePick", button, this.#boardScene()?.guideHighlightRect() ?? null);
+  }
 
   /** What the guide strip says changed under this screen (a step was acknowledged or skipped on it). */
   refreshGuideStrip(): void {

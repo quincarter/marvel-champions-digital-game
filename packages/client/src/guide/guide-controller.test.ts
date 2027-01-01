@@ -276,7 +276,7 @@ describe("GuideController — the tutorial script", () => {
     expect(view.gate?.actions.has("changeForm")).toBe(true);
     expect(view.gate?.cards.size).toBe(0);
 
-    // Lesson 2 is done in the live prefs (this module's own `markLessonDone` contract).
+    // The paying lesson is done in the live prefs (this module's own `markLessonDone` contract).
     expect(guidePrefs().tutorial.lessonsDone).toContain("paying-for-cards");
   });
 
@@ -356,7 +356,7 @@ describe("GuideController — the tutorial script", () => {
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = newController(observationOf(started.snapshot));
     for (let i = 0; i < 9; i++) run(core, controller, i);
-    controller.primary(); // acknowledge "villain-phase-order" (this module's own step 0 of lesson 4)
+    controller.primary(); // acknowledge "villain-phase-order" (this module's own step 0 of the villain phase lesson)
     run(core, controller, 9);
     run(core, controller, 10); // declare Black Cat as defender
 
@@ -503,18 +503,18 @@ describe("GuideController — Back, Skip, Stop, Escape (§3.10)", () => {
     controller.skip();
     controller.skip();
     expect(controller.stopped).toBe(false);
-    // Skipping lesson 2's three plays finishes the lesson — and
-    // lesson 3 ("hero-and-alter-ego") has no `when` of its own, so it becomes current immediately (unlike the
+    // Skipping the paying lesson's three plays finishes the lesson — and
+    // the hero lesson ("hero-and-alter-ego") has no `when` of its own, so it becomes current immediately (unlike the
     // old order, where the flip lesson gated the payment lesson behind hero form).
     expect(guidePrefs().tutorial.lessonsDone).toContain("paying-for-cards");
     const flipStep = controller.view();
     expect(flipStep.active).toBe(true);
     expect(flipStep.step?.id).toBe("flip");
 
-    // The tutorial keeps running: flipping still advances lesson 3, same as if lesson 2's own step had completed
-    // normally rather than being skipped. (Black Cat was never actually played — lesson 2 was skipped, not
+    // The tutorial keeps running: flipping still advances the hero lesson, same as if the paying lesson's own step had completed
+    // normally rather than being skipped. (Black Cat was never actually played — the paying lesson was skipped, not
     // completed — but the flip command doesn't depend on her.) The two "Attack Rhino" steps that follow the flip
-    // need no Black Cat: her own step passes itself, since she isn't in play, and skipping Spider-Man's finishes lesson 3.
+    // need no Black Cat: her own step passes itself, since she isn't in play, and skipping Spider-Man's finishes the hero lesson.
     run(core, controller, 0);
     run(core, controller, 4);
     expect(controller.view().step?.id).toBe("attack-with-spidey");
@@ -547,7 +547,7 @@ describe("GuideController — Back, Skip, Stop, Escape (§3.10)", () => {
     expect(controller.view().active).toBe(true);
     expect(controller.view().step?.id).toBe("play-black-cat");
 
-    // Lesson 3 finishes once the player flips and attacks with each character in turn — Escape never locked the
+    // The hero lesson finishes once the player flips and attacks with each character in turn — Escape never locked the
     // tutorial out of it.
     controller.skip(); // Black Cat
     controller.skip(); // Interrogation Room
@@ -593,12 +593,12 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
       {
         lessons: TUTORIAL_LESSONS,
         alreadyDone: BEFORE_VILLAIN_PHASE,
-        runLabel: "First game",
+        runLabel: () => "First game",
       },
       observationOf(started.snapshot),
     );
 
-    // Lesson 4 ("villain-phase") waits on the villain phase starting, which the tutorial's own opening (round 1's
+    // The villain phase lesson waits on the villain phase starting, which the tutorial's own opening (round 1's
     // player phase) doesn't hold yet — nothing is current, but the guide surface stays up rather than going blank.
     const view = controller.view();
     expect(view.active).toBe(true);
@@ -670,7 +670,7 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
     const dismissedKey = waitingNoteKeyOf(controller.view());
     expect(waitingNoteVisible(waitingNoteKeyOf(controller.view()), dismissedKey)).toBe(false);
 
-    // Lesson 4 starting, unaffected by the dismissed note above — the strip has no way to reach the controller at
+    // The villain phase lesson starting, unaffected by the dismissed note above — the strip has no way to reach the controller at
     // all, so this is exactly the same sequence the "names the next lesson" test above already drives.
     run(core, controller, 0); // mulligan
     run(core, controller, 1); // play Aunt May
@@ -688,7 +688,7 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
     expect(waitingNoteVisible(waitingNoteKeyOf(controller.view()), dismissedKey)).toBe(false);
     expect(controller.stopped).toBe(false);
 
-    // Finishing lesson 4 reaches lesson 5's own wait — a genuinely different note, never dismissed, so it shows
+    // Finishing the villain phase lesson reaches the thwarting lesson's own wait — a genuinely different note, never dismissed, so it shows
     // even though the round-1 dismissal above is still recorded in `dismissedKey`.
     controller.skip(); // villain-phase-order
     controller.skip(); // spider-sense
@@ -713,7 +713,11 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = new GuideController(
-      { lessons: TUTORIAL_LESSONS, alreadyDone: TUTORIAL_LESSONS.map((lesson) => lesson.id), runLabel: "First game" },
+      {
+        lessons: TUTORIAL_LESSONS,
+        alreadyDone: TUTORIAL_LESSONS.map((lesson) => lesson.id),
+        runLabel: () => "First game",
+      },
       observationOf(started.snapshot),
     );
 

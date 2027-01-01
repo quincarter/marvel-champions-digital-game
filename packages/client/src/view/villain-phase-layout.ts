@@ -92,7 +92,7 @@ export interface VillainPhaseLayout {
   readonly footer: Rect;
 }
 
-/** Below this the five-step strip gives its row up: a phone held sideways with a lesson's guide strip along its foot. */
+/** With a lesson's guide strip along the foot, the five-step strip gives its row up below this: a phone held sideways. */
 const NO_STEP_STRIP = 320;
 
 /**
@@ -100,9 +100,14 @@ const NO_STEP_STRIP = 320;
  * far (`activation.boosts.length` off the walkthrough model) — defaulted to
  * zero for callers that only care about the rest of the geometry (most of
  * this file's own tests), matching `poolGridGeometry`'s own precedent for a
- * count-driven layout elsewhere in the client.
+ * count-driven layout elsewhere in the client. `guided`: a lesson's guide strip has taken its room out of `bounds`.
  */
-export function villainPhaseLayout(bounds: Rect, formFactor: FormFactor, boostCount: number = 0): VillainPhaseLayout {
+export function villainPhaseLayout(
+  bounds: Rect,
+  formFactor: FormFactor,
+  boostCount: number = 0,
+  guided: boolean = false,
+): VillainPhaseLayout {
   const phone = formFactor === "phone";
   const tablet = formFactor === "tabletLandscape" || formFactor === "tabletPortrait";
   const boostsHeightWide = boostCount > 0 ? BOOSTS_HEIGHT_WIDE : 0;
@@ -137,7 +142,7 @@ export function villainPhaseLayout(bounds: Rect, formFactor: FormFactor, boostCo
   const subtitle: Rect = { x: contentX, y, width: contentWidth, height: 20 };
   y += subtitle.height;
 
-  const stepStripHeight = phone || bounds.height < NO_STEP_STRIP ? 0 : 58;
+  const stepStripHeight = phone || (guided && bounds.height < NO_STEP_STRIP) ? 0 : 58;
   const stepLineHeight = phone ? 20 : 0;
   const stepStrip: Rect = { x: contentX, y, width: contentWidth, height: stepStripHeight };
   const stepLine: Rect = { x: contentX, y, width: contentWidth, height: stepLineHeight };

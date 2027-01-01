@@ -50,12 +50,14 @@ export interface AnchorFrame {
   readonly instanceOfCode: (code: CardId) => InstanceId | null;
   /** The cards that stay put while the table scrolls: the hand and the top of the deck. */
   readonly offTable?: (id: InstanceId) => boolean;
+  /** Which zone a card in play sits in when this draw left it out: a minion is with the enemies. */
+  readonly zoneOfCard?: (id: InstanceId) => ZoneName;
   /**
    * The live main scheme's own instance id, when there's a game running — guided mode G5c's fix for the
    * `"mainScheme"` zone anchor (`docs/guided-mode.md` §4 G4c "For G5c"): the *panel*'s own rect
    * (`scenes/board/schemes.ts` registers it in `cardRects` the same way every other card does), not the whole
    * `threat` zone the plain zone lookup below would otherwise return, which also holds the side schemes and reads
-   * far larger than the thing lesson 5 is actually teaching. Omitted/null falls back to the full zone rect —
+   * far larger than the thing the thwarting lesson is actually teaching. Omitted/null falls back to the full zone rect —
    * every other zone anchor, and a caller with no game running yet.
    */
   readonly mainSchemeInstanceId?: InstanceId | null;
@@ -134,7 +136,8 @@ export function resolveAnchor(anchor: LessonAnchor, table: AnchorTable, frame: A
       if (instanceId === null) return null;
       if (!rect) {
         // A card in play that this draw left out may only be behind another tab.
-        const shelf = frame.offTable?.(instanceId) ? null : resolveZoneAnchor("playArea", table);
+        const zone = frame.zoneOfCard?.(instanceId) ?? "playArea";
+        const shelf = frame.offTable?.(instanceId) ? null : resolveZoneAnchor(zone, table);
         return shelf?.tab ? shelf : null;
       }
       return frame.offTable?.(instanceId) ? { rect, tab: null } : shownOnTable(rect, table.layout);

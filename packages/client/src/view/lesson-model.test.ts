@@ -23,9 +23,11 @@ import {
   skipLesson,
   skipStep,
   startLessons,
+  stepCount,
   type Lesson,
   type LessonObservation,
   type LessonRunnerState,
+  type LessonStep,
 } from "./lesson-model.js";
 import type { GameEvent, GameState, PlayerId } from "@mc/engine";
 import { playerId } from "@mc/engine";
@@ -170,11 +172,34 @@ describe("lesson-model: the machine's own contract", () => {
     state = observe(state, observationOf(fakeGame())).state;
     state = acknowledge(state).state; // -> a2
 
-    const stepped = back(state);
+    const stepped = back(state, observationOf(fakeGame()));
     expect(currentStep(stepped.state)?.id).toBe("a1");
 
-    const noOp = back(stepped.state);
+    const noOp = back(stepped.state, observationOf(fakeGame()));
     expect(currentStep(noOp.state)?.id).toBe("a1");
+  });
+
+  test("a step that no longer applies is passed over both ways, and a detour takes no number", () => {
+    const step = (id: string, extra: Partial<LessonStep> = {}): LessonStep => ({
+      id,
+      anchor: { kind: "zone", id: "me" },
+      copy: { title: id, body: id },
+      mode: "acknowledge",
+      ...extra,
+    });
+    const never = () => false;
+    const steps = [step("one"), step("detour", { detour: true, applies: never }), step("two")];
+    let state = startLessons([{ id: "lesson", title: "Lesson", steps }]);
+    const look = observationOf(fakeGame());
+    state = observe(state, look).state;
+    state = observe(acknowledge(state).state, look).state;
+    expect(currentStep(state)?.id).toBe("two");
+    expect([0, 1, 2].map((at) => stepCount(steps, at))).toEqual([
+      { index: 0, total: 2 },
+      { index: 1, total: 2 },
+      { index: 1, total: 2 },
+    ]);
+    expect(currentStep(back(state, look).state)?.id).toBe("one");
   });
 
   test("skipStep advances past only the current step, unlike acknowledge it also works on an await step", () => {
@@ -393,7 +418,8 @@ describe("guide/tutorial-lessons.ts driven by TUTORIAL_SCRIPT", () => {
       ...Array<string>(4).fill("upcoming"),
     ]);
 
-    state = acknowledge(state).state;
+    // As the guide does after every press. Already Spider-Man, so "flip first" is passed over.
+    state = observe(acknowledge(state).state, observationFrom(snapshot.state, [])).state;
     expect(currentStep(state)?.id).toBe("thwart");
 
     const legal = snapshot.legal;

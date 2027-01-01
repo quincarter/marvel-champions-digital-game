@@ -39,7 +39,7 @@
 import { takesTouch } from "../../platform/takes-touch.js";
 import { guideHintText } from "../../view/guide-hint.js";
 import { inputDevice } from "../../platform/input-device.js";
-import { cardsInPlay, type GameEvent, type InstanceId } from "@mc/engine";
+import { cardsInPlay, isMinion, type GameEvent, type InstanceId } from "@mc/engine";
 import type { CardId } from "@mc/content";
 import type { BoardScene } from "../board.js";
 import type { ChoiceOverlay } from "../choice.js";
@@ -202,7 +202,7 @@ export class BoardGuideMount {
    * #nextRound`) queues the actual shutdown rather than applying it synchronously, so the one `requestGuideRedraw`
    * call `onNextRound` makes can land on a frame where `scene.isActive(SCENES.roundDebrief)` is still stale-true —
    * `draw()`'s own early return would then leave the rail/panel paused with nothing left to ever un-pause them
-   * (found in browser verification: lesson 5's own panel never came back after "Round 2 ▸"). */
+   * (found in browser verification: the thwarting lesson's own panel never came back after "Round 2 ▸"). */
   #lastDebriefActive = false;
   /** This frame's resolved anchor, if any — kept only for `debugAnchorRect` (G5c part 2 verification hook). */
   #lastResolved: ResolvedAnchor | null = null;
@@ -231,7 +231,7 @@ export class BoardGuideMount {
   #handRevealStepId: string | null | undefined = undefined;
   /** The step id `#syncPayingOverride` last set (or cleared) an override for — see that method's own doc comment
    * for why this is tracked rather than re-derived from `PAYMENT_STEP_IDS` (guided mode G10d fix, any
-   * card-play step with a `payWith` can drive this, not only the tutorial's own lesson 3). */
+   * card-play step with a `payWith` can drive this, not only the tutorial's hero lesson). */
   #payingOverrideStepId: string | null = null;
   /** The step id `#syncPickOverride` last set an override for, so it only clears its own. */
   #pickOverrideStepId: string | null = null;
@@ -396,7 +396,7 @@ export class BoardGuideMount {
    * own timer, not only on the next store update. Without this, a step whose gate became clear while nothing was
    * dispatching (the common case: the band is a purely client-side animation with its own clock, not a reaction
    * to a command) would wait for the *next* unrelated redraw to ever show its spotlight — found in browser
-   * verification: lesson 5's "Thwart it" step never got its ring until some other input happened to redraw the
+   * verification: the thwarting lesson's "Thwart it" step never got its ring until some other input happened to redraw the
    * board. Requests a redraw only on the false→true edge, never every frame, so this stays as cheap as the
    * `BoardScene#guideBannerClear()` check itself.
    */
@@ -602,9 +602,9 @@ export class BoardGuideMount {
    * `#maybeSwitchTab` calls `BoardScene#switchToTab`, which runs its own full `BoardScene#draw()` — including a
    * fresh call to this very method, this time matching — before returning here. This call has created nothing
    * yet at that point (the switch check runs before any `new McGuidePanel`/`McGuideCallout`/spotlight), so it
-   * just returns rather than drawing a second, stale copy on top of what the nested redraw already put down.
+   * just returns false rather than drawing a second, stale copy on top of what the nested redraw already put down.
    */
-  draw(layout: BoardLayout, viewport: Rect): void {
+  draw(layout: BoardLayout, viewport: Rect): boolean {
     this.hintRead = false;
     this.#stopGlide?.();
     this.#stopGlide = null;
@@ -619,7 +619,7 @@ export class BoardGuideMount {
       this.#lastResolved = null;
       this.#glide.hide(glideNow(this.#scene));
       this.#syncGate(null, null);
-      return;
+      return true;
     }
     const formFactor = formFactorFor(viewport.width, viewport.height);
     const { smallScreen } = layout;
@@ -636,8 +636,8 @@ export class BoardGuideMount {
 
     const resolved = this.#resolveAnchorRect(view.anchor);
     this.#lastResolved = resolved;
-    if (layout.tabbed && this.#maybeSwitchTab(view.step?.id ?? null, resolved?.tab ?? null)) return;
-    if (smallScreen && this.#maybeRevealHandCard(view.step?.id ?? null, view.anchor, resolved, viewport)) return;
+    if (layout.tabbed && this.#maybeSwitchTab(view.step?.id ?? null, resolved?.tab ?? null)) return false;
+    if (smallScreen && this.#maybeRevealHandCard(view.step?.id ?? null, view.anchor, resolved, viewport)) return false;
 
     if (onRail && view.active && view.panel) {
       const panel = new McGuidePanel(this.#scene, {
@@ -699,6 +699,7 @@ export class BoardGuideMount {
     if (this.#lastPanel) this.#scene.children.bringToTop(this.#lastPanel.container);
     if (this.#lastCallout) this.#scene.children.bringToTop(this.#lastCallout.container);
     this.#drawThreatPreview(view.step?.id ?? null);
+    return true;
   }
 
   /**
@@ -720,6 +721,7 @@ export class BoardGuideMount {
       focusRects: frame.focusRects,
       instanceOfCode: (code) => (perspectiveId ? instanceOfCode(game, perspectiveId, code) : null),
       offTable: (id) => game.players.some((player) => player.hand.includes(id) || player.deck[0] === id),
+      zoneOfCard: (id) => (isMinion(game, id) ? "enemies" : "playArea"),
       mainSchemeInstanceId: frame.mainSchemeInstanceId,
     };
     return resolveAnchor(anchor, frame.table, anchorFrame);
@@ -1022,7 +1024,7 @@ export class BoardGuideMount {
   }
 
   /**
-   * Lesson 5's own projected-removal preview (guided mode G7d, `docs/guided-mode.md` §5.1 tile D01: "4 → 3 /12"):
+   * The thwarting lesson's own projected-removal preview (guided mode G7d, `docs/guided-mode.md` §5.1 tile D01: "4 → 3 /12"):
    * while the "Thwart it" step is up, redraws the main scheme's own meter (`schemes.ts#schemeMeterRect`, the very
    * rect `drawScheme` just painted this frame) with the portion Spider-Man's THW would remove hatched out, instead
    * of solid — the same "this is about to be gone" texture `McHpPlate`'s own Tough hatch uses. Reads the live THW
@@ -1085,16 +1087,16 @@ export class BoardGuideMount {
   }
 
   /**
-   * Tells the open choice sheet which option to stamp `GUIDE PICK` on: the one the current step recommends
-   * (`LessonChoicePick`). Cleared on any other step, and while another question is open, so a stamp never survives
+   * Tells the open choice sheet, and the villain phase (which asks an interrupt itself), which option to stamp
+   * `GUIDE PICK` on: the one the current step recommends (`LessonChoicePick`). Cleared on any other step, and while another question is open, so a stamp never survives
    * past the step that asked for it.
    */
   #syncChoicePick(anchor: ReturnType<GuideController["view"]>["anchor"]): void {
-    const overlay = this.#scene.scene.get(SCENES.choice) as ChoiceOverlay | undefined;
-    if (!overlay) return;
-    const game = this.#observation.game;
     const pick = anchor?.kind === "choice" ? anchor.pick : undefined;
-    overlay.setGuidePick(pick ? guideChoiceOptionId(game, pick) : null);
+    const optionId = pick ? guideChoiceOptionId(this.#observation.game, pick) : null;
+    const { scene } = this.#scene;
+    (scene.get(SCENES.choice) as ChoiceOverlay | undefined)?.setGuidePick(optionId);
+    (scene.get(SCENES.villainPhase) as VillainPhaseOverlay | undefined)?.setGuidePick(optionId);
   }
 
   /**
@@ -1139,7 +1141,7 @@ export class BoardGuideMount {
 
   /**
    * Any card-play step whose own data names a single-card `payWith` (`LessonStepCopy.payWith`, guided mode G10d
-   * fix — generalized off lesson 3's own tutorial-only special case, `docs/guided-mode.md` §4 G5c fix) really has
+   * fix — generalized off the hero lesson's own tutorial-only special case, `docs/guided-mode.md` §4 G5c fix) really has
    * three targets the player has to hit in sequence — the signature card itself, then its payer, then Pay —
    * driven entirely by the live payment bar, which is client-side UI state `GuideController`'s own
    * `LessonObservation` never carries (it isn't part of engine `GameState`). That's why this method exists at

@@ -10,7 +10,7 @@
  */
 import { notifySaveDataChanged } from "../sync/save-data-changed.js";
 
-export const GUIDE_PREFS_VERSION = 1;
+export const GUIDE_PREFS_VERSION = 2;
 const PREFS_KEY = "mc-guide";
 
 /** Full: scripted lessons and hints. Hints: warnings only, no scripted lessons. Off: neither. */
@@ -31,6 +31,8 @@ export interface TutorialProgress {
   /** Ids of the scripted lessons completed this far (docs/guided-mode.md §5.1's lessons). */
   readonly lessonsDone: readonly string[];
   readonly finished: boolean;
+  /** Finished the first tutorial, before #1753 added lessons to it: what it covered stays credited. */
+  readonly finishedFirst: boolean;
   readonly skipped: boolean;
 }
 
@@ -49,6 +51,7 @@ export interface GuidePrefs {
 const DEFAULT_TUTORIAL_PROGRESS: TutorialProgress = {
   lessonsDone: [],
   finished: false,
+  finishedFirst: false,
   skipped: false,
 };
 
@@ -69,10 +72,12 @@ function stringArray(value: unknown): readonly string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
 
-function parseTutorialProgress(value: unknown): TutorialProgress {
+function parseTutorialProgress(value: unknown, version: unknown): TutorialProgress {
   if (typeof value !== "object" || value === null) return DEFAULT_TUTORIAL_PROGRESS;
   const record = value as Record<string, unknown>;
   return {
+    // Version 1 is the first tutorial's own record.
+    finishedFirst: record.finishedFirst === true || (version === 1 && record.finished === true),
     lessonsDone: stringArray(record.lessonsDone),
     finished: typeof record.finished === "boolean" ? record.finished : DEFAULT_TUTORIAL_PROGRESS.finished,
     skipped: typeof record.skipped === "boolean" ? record.skipped : DEFAULT_TUTORIAL_PROGRESS.skipped,
@@ -98,7 +103,7 @@ export function parseGuidePrefs(raw: string | null): GuidePrefs {
   return {
     level: isGuideLevel(record.level) ? record.level : defaultGuidePrefs.level,
     chooserSeen: typeof record.chooserSeen === "boolean" ? record.chooserSeen : defaultGuidePrefs.chooserSeen,
-    tutorial: parseTutorialProgress(record.tutorial),
+    tutorial: parseTutorialProgress(record.tutorial, record.version),
     aspectLessonsDone: stringArray(record.aspectLessonsDone),
     silencedWarnings: parseSilencedWarnings(record.silencedWarnings),
     seenTips: stringArray(record.seenTips),

@@ -213,11 +213,11 @@ describe("on a table too low for the boost cards under what happens now", () => 
 
 test("a phone held sideways with a lesson's guide strip gives the step strip's row to the cards (#1753)", () => {
   // 860×360 less the strip along its foot.
-  const layout = villainPhaseLayout({ x: 0, y: 0, width: 860, height: 290 }, formFactorFor(860, 360));
+  const low = { x: 0, y: 0, width: 860, height: 290 };
+  const layout = villainPhaseLayout(low, formFactorFor(860, 360), 0, true);
   expect(layout.stepStrip.height).toBe(0);
   // The interrupt panel runs to the foot of the footer there: a card with a 44px button, and the title over it.
   expect(layout.footer.y + layout.footer.height - layout.happeningNow.y).toBeGreaterThanOrEqual(130);
-  expect(villainPhaseLayout({ x: 0, y: 0, width: 860, height: 360 }, formFactorFor(860, 360)).stepStrip.height).toBe(
-    58,
-  );
+  // An ordinary game on a window that low keeps it.
+  expect(villainPhaseLayout(low, formFactorFor(860, 360)).stepStrip.height).toBe(58);
 });

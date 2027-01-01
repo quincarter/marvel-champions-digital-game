@@ -58,7 +58,7 @@ async function run(id: MechanicTryItId, onComplete?: () => void, blocked?: () =>
   const controller = new GuideController(
     {
       lessons: [MECHANIC_TRYIT_LESSONS[id]],
-      runLabel: `${id} · Try it`,
+      runLabel: () => `${id} · Try it`,
       ...(onComplete ? { onComplete } : {}),
       ...(blocked ? { blocked } : {}),
     },

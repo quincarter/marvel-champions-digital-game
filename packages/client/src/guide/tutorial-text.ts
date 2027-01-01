@@ -6,7 +6,7 @@
  */
 import { TUTORIAL_LESSONS_ES, type TutorialStepText } from "../content/tutorial-lessons-es.js";
 import { languageNow, t, type MessageKey } from "../i18n/translate.js";
-import type { Lesson, LessonStep, LessonStepCopy } from "../view/lesson-model.js";
+import { stepCount, type Lesson, type LessonStep, type LessonStepCopy } from "../view/lesson-model.js";
 
 const worded = new Map<string, Lesson>();
 
@@ -16,18 +16,20 @@ export function wordTutorialLesson(lesson: Lesson): Lesson {
   const known = worded.get(key);
   if (known) return known;
   const text = language === "es" ? TUTORIAL_LESSONS_ES[lesson.id] : undefined;
-  const total = lesson.steps.length;
   const result: Lesson = {
     ...lesson,
     title: t(`howToPlay.lesson.${lesson.id}` as MessageKey),
     ...(text?.waitingCopy ? { waitingCopy: text.waitingCopy } : {}),
-    steps: lesson.steps.map((step, index): LessonStep => ({
-      ...step,
-      copy: {
-        ...overlaid(step.copy, text?.steps[step.id]),
-        ...(total > 1 ? { stepLabel: t("lesson.step", { step: index + 1, total }) } : {}),
-      },
-    })),
+    steps: lesson.steps.map((step, at): LessonStep => {
+      const { index, total } = stepCount(lesson.steps, at);
+      return {
+        ...step,
+        copy: {
+          ...overlaid(step.copy, text?.steps[step.id]),
+          ...(total > 1 ? { stepLabel: t("lesson.step", { step: index + 1, total }) } : {}),
+        },
+      };
+    }),
   };
   worded.set(key, result);
   return result;

@@ -4562,6 +4562,7 @@ export const en = {
   "lesson.complete.close": "Close",
   "lesson.backToLessons": "Back to lessons",
   "lesson.pressPay": "Tap Pay",
+  "lesson.payWithAnother": "Pay with another card from your hand",
   "lesson.dotted.pointer": "Hover any dotted word for its rule",
   "lesson.dotted.touch": "Tap any dotted word for its rule",
   "lesson.keys": "Press {key} to use these buttons.",

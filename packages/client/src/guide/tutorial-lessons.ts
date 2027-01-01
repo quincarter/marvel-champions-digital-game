@@ -26,6 +26,7 @@ import { abilityId, cardId } from "@mc/content";
 import {
   allOf,
   anyOf,
+  canFlip,
   cardExhausted,
   cardInHand,
   cardInPlay,
@@ -34,14 +35,17 @@ import {
   choicePending,
   declareDefenderResolved,
   formIs,
+  handCanPay,
   identityUndamaged,
   not,
   playerTurnFromRound,
+  roundFrom,
   stepIs,
   threatRemovedFromMainScheme,
   villainActivationPast,
   villainDamagedBy,
   type Lesson,
+  type LessonStep,
 } from "../view/lesson-model.js";
 
 const BLACK_CAT = cardId("01002");
@@ -49,6 +53,7 @@ const AUNT_MAY = cardId("01006");
 const ENERGY = cardId("01088");
 const FOR_JUSTICE = cardId("01060");
 const INTERROGATION_ROOM = cardId("01063");
+const BACKFLIP = cardId("01003");
 const WEB_KICK = cardId("01005");
 const WEB_SHOOTER = cardId("01008");
 const JESSICA_JONES = cardId("01059");
@@ -67,6 +72,43 @@ const SPIDER_MAN = cardId("01001a");
 
 /** The player's own turn is over, so a step about something to do in it has nothing left to wait for. */
 const turnOver = not(stepIs("player", "turn"));
+
+const asHero = formIs("hero");
+
+/** For a player who is still Peter when a lesson needs Spider-Man. */
+const FLIP_FIRST: LessonStep = {
+  id: "flip-first",
+  detour: true,
+  applies: allOf(formIs("alterEgo"), canFlip()),
+  anchor: { kind: "action", id: "flip" },
+  copy: {
+    title: "You're still Peter",
+    body:
+      "Peter can't attack or thwart, and Rhino's plan grows faster while you're him. [[flip|Flip]] to Spider-Man first. " +
+      "You can do it once every round.",
+    doThis: "Flip to Spider-Man",
+  },
+  mode: "await",
+  completes: anyOf(asHero, turnOver),
+};
+
+/** For a player with nothing left of what the lesson planned to meet Rhino's attack with. */
+const DEFEND_YOURSELF: LessonStep = {
+  id: "defend-yourself",
+  detour: true,
+  overWalkthrough: true,
+  anchor: { kind: "choice", id: "defend" },
+  copy: {
+    title: "Who takes the hit?",
+    body:
+      "[[defend|Defend]] with Spider-Man and he takes 3 less, but he stays [[exhaustCost|exhausted]] through your next " +
+      "turn. With no defense he takes it all and stays ready. While you have plenty of health, either is fine.",
+    short: "Defend to take 3 less but stay exhausted, or take it all and stay ready.",
+    doThis: "Pick who takes the hit",
+  },
+  mode: "await",
+  completes: declareDefenderResolved(),
+};
 
 /**
  * Lesson 1: "How to win" (§5.1). Shown as its own screen before the game starts (G6b's "How to win" screen), not a
@@ -276,6 +318,7 @@ const HERO_AND_ALTER_EGO: Lesson = {
       },
       mode: "await",
       // Skipping the plays leaves her in hand: there's no Black Cat to wait for (#554).
+      applies: asHero,
       completes: (observation) => villainDamagedBy(BLACK_CAT)(observation) || !cardInPlay(BLACK_CAT)(observation),
     },
     {
@@ -284,11 +327,13 @@ const HERO_AND_ALTER_EGO: Lesson = {
       copy: {
         title: "Now Spider-Man",
         body:
-          "Black Cat is exhausted, so Spider-Man is the only one left and Attack goes straight to him. " +
-          "Everything readies at the end of your turn, so she'll still be ready to block Rhino.",
+          "Your hero attacks too. With only one character ready, Attack goes straight to them. Everything readies at the " +
+          "end of your turn, so attacking now doesn't stop anyone defending on his.",
         doThis: "Attack with Spider-Man",
+        pickSource: { code: SPIDER_MAN, doThis: "Pick Spider-Man" },
       },
       mode: "await",
+      applies: asHero,
       completes: villainDamagedBy(SPIDER_MAN),
     },
   ],
@@ -305,7 +350,7 @@ const END_YOUR_TURN: Lesson = {
       copy: {
         title: "Nothing left to do",
         body:
-          "Both of you are [[exhaustCost|exhausted]] and your hand has nothing to play right now, so the turn is done. " +
+          "Once your characters are [[exhaustCost|exhausted]] and there's nothing you want to play, the turn is done. " +
           "You decide when it ends: it never ends by itself. Ending it gets you a full hand again and readies all your " +
           "cards.",
         doThis: "Press End turn",
@@ -316,15 +361,16 @@ const END_YOUR_TURN: Lesson = {
     {
       id: "keep-your-cards",
       copy: {
-        title: "Keep your two cards",
+        title: "Keep your cards",
         body:
-          "Before you draw, you may discard cards you don't want. Backflip and Genius are both worth having, so discard " +
-          "nothing. Then you draw up to your [[handSize|hand size]]: 5 as Spider-Man, 6 as Peter.",
-        short: "Discard nothing: both cards are useful. You draw back up to 5.",
+          "Before you draw, you may discard cards you don't want. Yours will all be useful soon, so discard nothing. " +
+          "Then you draw up to your [[handSize|hand size]]: 5 as Spider-Man, 6 as Peter.",
+        short: "Discard nothing: your cards are all useful. Then you draw back up.",
         doThis: "Discard nothing and carry on",
       },
       mode: "await",
-      completes: not(stepIs("player")),
+      // With nothing to ask Peter, his whole turn goes by in one command.
+      completes: anyOf(not(stepIs("player")), roundFrom(2)),
     },
   ],
 };
@@ -333,7 +379,7 @@ const END_YOUR_TURN: Lesson = {
 const VILLAIN_PHASE: Lesson = {
   id: "villain-phase",
   title: "The villain phase",
-  when: stepIs("villain"),
+  when: anyOf(stepIs("villain"), roundFrom(2)),
   waitingCopy: "It starts when you end your turn.",
   steps: [
     {
@@ -344,8 +390,8 @@ const VILLAIN_PHASE: Lesson = {
         title: "Now it's his turn",
         body:
           "The [[villainPhase|villain phase]] always runs in the same order. Threat goes on his plan, then Rhino and any " +
-          "minions act, then you turn up an encounter card. You're a hero now, so he attacks you. As Peter, he would " +
-          "have added threat instead.",
+          "minions act, then you turn up an encounter card. He attacks a hero. Against an alter-ego, like Peter, he " +
+          "adds threat instead.",
         short: "Threat, his attack, then an encounter card.",
       },
       // Also auto-advances: the player doesn't have to press "Got it" before Rhino's attack resolves. Without this, a
@@ -383,10 +429,12 @@ const VILLAIN_PHASE: Lesson = {
         doThis: "Pick who takes the hit",
       },
       mode: "await",
+      applies: cardInPlay(BLACK_CAT),
       // State-based fallback alongside the event (G11): also passes once the villain phase itself has ended, so this
       // step doesn't sit current forever teaching a moment that's already over.
       completes: declareDefenderResolved(),
     },
+    { ...DEFEND_YOURSELF, applies: not(cardInPlay(BLACK_CAT)) },
   ],
 };
 
@@ -403,13 +451,13 @@ const THREAT_AND_THWARTING: Lesson = {
       copy: {
         title: "The main scheme has {threat} threat",
         body:
-          "Where did it come from? The plan adds 1 [[threat|threat]] by itself every round. Then the encounter card, " +
-          "Advance, made Rhino scheme: 1 more, plus 1 from a bonus card we'll get to. At 7 you lose, and some rounds " +
-          "jump.",
+          "Where did it come from? The plan adds 1 [[threat|threat]] by itself every round, and Rhino adds more when he " +
+          "schemes. The encounter card, Advance, made him do that. At 7 you lose, and some rounds jump.",
         secondaryLabel: "How do I stop it?",
       },
       mode: "acknowledge",
     },
+    FLIP_FIRST,
     {
       id: "thwart",
       anchor: { kind: "action", id: "thwart" },
@@ -417,11 +465,12 @@ const THREAT_AND_THWARTING: Lesson = {
         title: "Thwart it",
         body:
           "[[thwart|Thwart]] removes threat equal to your THW, the way attacking uses your ATK. It " +
-          "[[exhaustCost|exhausts]] Spider-Man, so each turn he does one or the other. Rhino took 3 damage last round, " +
-          "so this round look after the plan.",
+          "[[exhaustCost|exhausts]] Spider-Man, so each turn he does one or the other. The plan is getting on, so this " +
+          "round look after it.",
         doThis: "Press Thwart",
       },
       mode: "await",
+      applies: asHero,
       completes: anyOf(threatRemovedFromMainScheme(), cardExhausted(SPIDER_MAN), turnOver),
     },
   ],
@@ -438,7 +487,7 @@ const EVENTS: Lesson = {
       copy: {
         title: "Exhausted, not finished",
         body:
-          "Spider-Man can't attack this turn, but he can still play cards. Swinging Web Kick is an event: it does its thing " +
+          "An exhausted Spider-Man can't attack, but he can still play cards. Swinging Web Kick is an event: it does its thing " +
           "once, then goes to your discard pile. 8 damage for 3 [[resource|resources]] is the best deal in your hand.",
         tip: "Events don't exhaust your hero. Your own attack, thwart and defense do.",
         doThis: "Tap Swinging Web Kick to play it",
@@ -449,6 +498,7 @@ const EVENTS: Lesson = {
         ],
       },
       mode: "await",
+      applies: allOf(asHero, anyOf(handCanPay(WEB_KICK, 3, [GENIUS]), choicePending())),
       // Its target is a question of its own, still open once the card has left the hand.
       completes: anyOf(not(anyOf(cardInHand(WEB_KICK), choicePending())), turnOver),
     },
@@ -463,6 +513,7 @@ const EVENTS: Lesson = {
           "pay, ask which cards you'll miss.",
       },
       mode: "acknowledge",
+      applies: cardInHand(BACKFLIP),
     },
   ],
 };
@@ -476,15 +527,15 @@ const ACTING_ON_HIS_TURN: Lesson = {
       id: "end-turn-again",
       anchor: { kind: "action", id: "endTurn" },
       copy: {
-        title: "Hold on to Backflip",
+        title: "Keep a card for his turn",
         body:
-          "Nothing else is worth playing, so end the turn and keep both cards. Backflip is your answer to his next " +
-          "attack: it can stop the whole hit.",
-        short: "Discard nothing: you want both of these.",
+          "Nothing else is worth playing, so end the turn and keep your cards. Some cards are for his turn, not yours: " +
+          "Backflip can stop a whole attack.",
+        short: "Discard nothing: you'll want these.",
         doThis: "End turn and keep your cards",
       },
       mode: "await",
-      completes: not(stepIs("player")),
+      completes: anyOf(not(stepIs("player")), roundFrom(3)),
     },
     {
       id: "boost-cards",
@@ -515,8 +566,10 @@ const ACTING_ON_HIS_TURN: Lesson = {
         doThis: "Pick No defense",
       },
       mode: "await",
+      applies: cardInHand(BACKFLIP),
       completes: declareDefenderResolved(),
     },
+    { ...DEFEND_YOURSELF, applies: not(cardInHand(BACKFLIP)) },
     {
       id: "play-backflip",
       overWalkthrough: true,
@@ -524,12 +577,13 @@ const ACTING_ON_HIS_TURN: Lesson = {
       copy: {
         title: "Now, Backflip!",
         body:
-          "The boost card made it a hit for 4. Backflip costs 0 and prevents all of it. Cards marked Interrupt or " +
+          "Backflip costs 0 and prevents the whole hit, boost card and all. Cards marked Interrupt or " +
           "Response wait in your hand for their moment, and the game asks you when it comes.",
-        short: "He hits for 4. Use Backflip: it costs 0 and prevents all of it.",
+        short: "Use Backflip: it costs 0 and prevents the whole hit, boost card and all.",
         doThis: "Use Backflip",
       },
       mode: "await",
+      applies: cardInHand(BACKFLIP),
       // Backflip is only offered once the defend question is answered, so "not offered" alone could mean "not yet".
       completes: allOf(declareDefenderResolved(), not(choiceOffers(BACKFLIP_INTERRUPT))),
     },
@@ -540,8 +594,8 @@ const ACTING_ON_HIS_TURN: Lesson = {
       copy: {
         title: "Pick your poison",
         body:
-          "Flip this round's card. It's Hydra Bomber, a minion who makes you choose as he arrives: 2 damage to you, or " +
-          "1 more threat. You have plenty of health and a way to heal, so take the damage. With less health, or more " +
+          "Flip this round's encounter card. This one makes you choose as it arrives: 2 damage to you, or 1 more " +
+          "threat. You have plenty of health and a way to heal, so take the damage. With less health, or more " +
           "room on the plan, pick the other.",
         short: "You have plenty of health and can heal. Take the 2 damage.",
         doThis: "Flip the card, then take 2 damage",
@@ -588,8 +642,10 @@ const MINIONS_AND_ALLIES: Lesson = {
         ],
       },
       mode: "await",
+      applies: handCanPay(JESSICA_JONES, 3, [GENIUS, POWER_OF_JUSTICE]),
       completes: anyOf(not(cardInHand(JESSICA_JONES)), turnOver),
     },
+    FLIP_FIRST,
     {
       id: "attack-bomber",
       anchor: { kind: "action", id: "attack" },
@@ -603,6 +659,7 @@ const MINIONS_AND_ALLIES: Lesson = {
         pickTarget: { code: HYDRA_BOMBER, doThis: "Pick Hydra Bomber" },
       },
       mode: "await",
+      applies: asHero,
       completes: anyOf(not(cardInPlay(HYDRA_BOMBER)), cardExhausted(SPIDER_MAN), turnOver),
     },
     {
@@ -657,10 +714,11 @@ const BACK_TO_PETER: Lesson = {
         title: "Time to be Peter again",
         body:
           "Once Spider-Man has acted, [[flip|flip]] back. As Peter you can heal, you draw up to 6, and Rhino schemes " +
-          "instead of hitting you. The price is more threat, so do it while the plan has room. Right now it does.",
+          "instead of hitting you. The price is more threat, so do it while the plan has room.",
         doThis: "Flip to Peter Parker",
       },
       mode: "await",
+      applies: canFlip(),
       completes: anyOf(formIs("alterEgo"), turnOver),
     },
     {
@@ -675,6 +733,7 @@ const BACK_TO_PETER: Lesson = {
         doThis: "Tap Aunt May, then her red button",
       },
       mode: "await",
+      applies: formIs("alterEgo"),
       completes: anyOf(cardExhausted(AUNT_MAY), not(cardInPlay(AUNT_MAY)), identityUndamaged(), turnOver),
     },
     {
@@ -691,6 +750,7 @@ const BACK_TO_PETER: Lesson = {
         payWith: [{ kind: "identityAbility", abilityId: SCIENTIST, doThis: "Tap Scientist to pay for it" }],
       },
       mode: "await",
+      applies: formIs("alterEgo"),
       completes: anyOf(not(cardInHand(WEB_SHOOTER)), turnOver),
     },
     {

@@ -18,7 +18,7 @@ import {
 } from "../engine/campaign-storage.js";
 import { isNewerVersion } from "../engine/app-version.js";
 import { isCampaignRows, stampedWrite, withoutLocalToken } from "../engine/campaign-token.js";
-import { GUIDE_PREFS_VERSION } from "../guide/guide-prefs.js";
+import { GUIDE_PREFS_VERSION, parseGuidePrefs } from "../guide/guide-prefs.js";
 import { ACHIEVEMENTS_SEEN_KEY } from "../platform/achievements-seen.js";
 import { isNativeShell } from "../platform/platform.js";
 import { DOSSIER_SEEN_KEY } from "../platform/dossier-seen.js";
@@ -195,7 +195,8 @@ function replacedLessons(mine: string | null, theirs: string | null): string | n
   const next = JSON.stringify({
     ...own,
     aspectLessonsDone: aspects,
-    tutorial: { ...tutorial, lessonsDone: done },
+    // Said outright: this device's own record may be from either side of the change that `finishedFirst` marks.
+    tutorial: { ...tutorial, lessonsDone: done, finishedFirst: parseGuidePrefs(theirs).tutorial.finishedFirst },
   });
   return meaningOf(next) === meaningOf(mine) ? mine : next;
 }

@@ -133,9 +133,10 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
       "attack-with-spidey": {
         title: "Ahora, Spiderman",
         body:
-          "La Gata Negra está agotada, así que solo queda Spiderman y Atacar va directo a él. Todo se prepara al acabar " +
-          "tu turno, así que ella aún estará lista para parar a Rino.",
+          "Tu héroe también ataca. Si solo queda un personaje preparado, Atacar va directo a él. Todo se prepara al " +
+          "acabar tu turno, así que atacar ahora no impide que nadie defienda en el suyo.",
         doThis: "Ataca con Spiderman",
+        pickSource: "Elige a Spiderman",
       },
     },
   },
@@ -144,18 +145,18 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
       "end-turn": {
         title: "No queda nada por hacer",
         body:
-          "Los dos estáis [[exhaustCost|agotados]] y en tu mano no hay nada que jugar ahora, así que el turno está " +
+          "Cuando tus personajes están [[exhaustCost|agotados]] y no queda nada que quieras jugar, el turno está " +
           "hecho. Tú decides cuándo acaba: nunca acaba solo. Al terminarlo vuelves a llenar la mano y preparas todas " +
           "tus cartas.",
         doThis: "Pulsa Terminar turno",
       },
       "keep-your-cards": {
-        title: "Quédate tus dos cartas",
+        title: "Quédate tus cartas",
         body:
-          "Antes de robar puedes descartar las cartas que no quieras. Voltereta hacia atrás y Genio merecen la pena, " +
+          "Antes de robar puedes descartar las cartas que no quieras. Todas las tuyas te serán útiles pronto, " +
           "así que no descartes nada. Luego robas hasta tu [[handSize|tamaño de la mano]]: 5 como Spiderman, 6 como " +
           "Peter.",
-        short: "No descartes nada: las dos cartas son útiles. Vuelves a robar hasta 5.",
+        short: "No descartes nada: todas tus cartas son útiles. Luego vuelves a robar.",
         doThis: "No descartes nada y sigue",
       },
     },
@@ -167,8 +168,8 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
         title: "Ahora le toca a él",
         body:
           "La [[villainPhase|fase del villano]] siempre va en el mismo orden. Su plan gana Amenaza, luego actúan Rino y " +
-          "sus esbirros, y luego muestras una carta de Encuentro. Ahora eres un héroe, así que te ataca. Con Peter " +
-          "habría añadido Amenaza.",
+          "sus esbirros, y luego muestras una carta de Encuentro. A un héroe lo ataca. Con un alter ego, " +
+          "como Peter, añade Amenaza.",
         short: "Amenaza, ataque y carta de Encuentro.",
       },
       "spider-sense": {
@@ -188,6 +189,14 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
         short: "Elige a la Gata Negra: se lleva todo el golpe y tú sigues preparado para tu turno.",
         doThis: "Elige quién se lleva el golpe",
       },
+      "defend-yourself": {
+        title: "¿Quién se lleva el golpe?",
+        body:
+          "[[defend|Defiende]] con Spiderman y sufrirá 3 menos, pero seguirá [[exhaustCost|agotado]] todo tu próximo " +
+          "turno. Sin defensa lo sufre todo y sigue preparado. Mientras tengas Vida de sobra, las dos valen.",
+        short: "Defiende y sufre 3 menos, pero agotado, o sufre todo el golpe y sigue preparado.",
+        doThis: "Elige quién se lleva el golpe",
+      },
     },
   },
   "threat-and-thwarting": {
@@ -196,17 +205,23 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
       "spotlight-scheme": {
         title: "El Plan principal tiene {threat} de Amenaza",
         body:
-          "¿De dónde ha salido? El plan gana 1 de [[threat|Amenaza]] por sí solo cada ronda. Luego la carta de " +
-          "Encuentro, Mover ficha, hizo avanzar el plan de Rino: 1 más, y otro por una carta extra que veremos luego. " +
-          "Con 7 pierdes, y algunas rondas sube de golpe.",
+          "¿De dónde ha salido? El plan gana 1 de [[threat|Amenaza]] por sí solo cada ronda, y Rino añade más " +
+          "cuando lo hace avanzar. La carta de Encuentro, Mover ficha, le hizo hacerlo. Con 7 pierdes, y algunas rondas sube de golpe.",
         secondaryLabel: "¿Cómo lo paro?",
+      },
+      "flip-first": {
+        title: "Sigues siendo Peter",
+        body:
+          "Peter no puede atacar ni intervenir, y mientras seas él el plan de Rino avanza más deprisa. [[flip|Cambia]] " +
+          "primero a Spiderman. Puedes hacerlo una vez cada ronda.",
+        doThis: "Cambia a Spiderman",
       },
       thwart: {
         title: "Intervén",
         body:
           "[[thwart|Intervenir]] quita tanta Amenaza como tu INT, igual que atacar usa tu ATQ. [[exhaustCost|Agota]] a " +
-          "Spiderman, así que cada turno hace una cosa o la otra. Rino sufrió 3 de daño la ronda pasada, así que en " +
-          "esta ocúpate del plan.",
+          "Spiderman, así que cada turno hace una cosa o la otra. El plan va avanzando, así que en esta ronda " +
+          "ocúpate de él.",
         doThis: "Pulsa Intervenir",
       },
     },
@@ -216,7 +231,7 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
       "play-web-kick": {
         title: "Agotado, pero no acabado",
         body:
-          "Spiderman no puede atacar este turno, pero sí jugar cartas. Balanceo con patada es un evento: hace lo suyo " +
+          "Un Spiderman agotado no puede atacar, pero sí jugar cartas. Balanceo con patada es un evento: hace lo suyo " +
           "una vez y va a tu pila de descartes. 8 de daño por 3 [[resource|recursos]] es lo mejor que tienes en la mano.",
         tip: "Los eventos no agotan a tu héroe. Atacar, intervenir y defender, sí.",
         doThis: "Toca Balanceo con patada para jugarla",
@@ -235,11 +250,11 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
   "acting-on-his-turn": {
     steps: {
       "end-turn-again": {
-        title: "Guárdate la Voltereta",
+        title: "Guárdate algo para su turno",
         body:
-          "No queda nada que merezca la pena jugar, así que termina el turno y quédate las dos cartas. Voltereta " +
-          "hacia atrás es tu respuesta a su próximo ataque: puede evitar el golpe entero.",
-        short: "No descartes nada: quieres las dos.",
+          "No queda nada que merezca la pena jugar, así que termina el turno y quédate tus cartas. Algunas son " +
+          "para su turno, no para el tuyo: Voltereta hacia atrás puede evitar un ataque entero.",
+        short: "No descartes nada: te harán falta.",
         doThis: "Termina el turno y quédate tus cartas",
       },
       "boost-cards": {
@@ -260,18 +275,26 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
         short: "Elige Sin defensa: Voltereta parará el golpe y tú sigues preparado.",
         doThis: "Elige Sin defensa",
       },
+      "defend-yourself": {
+        title: "¿Quién se lleva el golpe?",
+        body:
+          "[[defend|Defiende]] con Spiderman y sufrirá 3 menos, pero seguirá [[exhaustCost|agotado]] todo tu próximo " +
+          "turno. Sin defensa lo sufre todo y sigue preparado. Mientras tengas Vida de sobra, las dos valen.",
+        short: "Defiende y sufre 3 menos, pero agotado, o sufre todo el golpe y sigue preparado.",
+        doThis: "Elige quién se lleva el golpe",
+      },
       "play-backflip": {
         title: "¡Ahora, Voltereta!",
         body:
-          "Con la carta de Aumento, el golpe es de 4. Voltereta hacia atrás cuesta 0 y lo evita entero. Las cartas que " +
+          "Voltereta hacia atrás cuesta 0 y evita el golpe entero, con carta de Aumento y todo. Las cartas que " +
           "dicen Interrupción o Respuesta esperan en tu mano a su momento, y el juego te pregunta cuando llega.",
-        short: "Te pega 4. Usa Voltereta hacia atrás: cuesta 0 y lo evita todo.",
+        short: "Usa Voltereta hacia atrás: cuesta 0 y evita el golpe entero, con Aumento y todo.",
         doThis: "Usa Voltereta hacia atrás",
       },
       "encounter-choice": {
         title: "Elige tu veneno",
         body:
-          "Muestra la carta de esta ronda. Es Terrorista de Hydra, un esbirro que te hace elegir al llegar: 2 de daño " +
+          "Muestra la carta de Encuentro de esta ronda. Esta te hace elegir al llegar: 2 de daño " +
           "para ti o 1 de Amenaza más. Tienes Vida de sobra y una forma de curarte, así que sufre el daño. Con menos " +
           "Vida, o con más margen en el plan, elige lo otro.",
         short: "Tienes Vida de sobra y puedes curarte. Sufre los 2 de daño.",
@@ -297,6 +320,13 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
         doThis: "Toca a Jessica Jones para jugarla",
         doThisSmallScreen: "Toca a Jessica Jones y luego Jugar",
         payWith: ["Toca El poder de la justicia: da 2", "Toca Primeros auxilios para el que falta"],
+      },
+      "flip-first": {
+        title: "Sigues siendo Peter",
+        body:
+          "Peter no puede atacar ni intervenir, y mientras seas él el plan de Rino avanza más deprisa. [[flip|Cambia]] " +
+          "primero a Spiderman. Puedes hacerlo una vez cada ronda.",
+        doThis: "Cambia a Spiderman",
       },
       "attack-bomber": {
         title: "Acaba con el Terrorista",
@@ -336,7 +366,7 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
         body:
           "Cuando Spiderman ya haya actuado, [[flip|cambia]] otra vez. Como Peter puedes curarte, robas hasta 6 y " +
           "Rino hace avanzar su plan en vez de pegarte. El precio es más Amenaza, así que hazlo cuando el plan tenga " +
-          "margen. Ahora lo tiene.",
+          "margen.",
         doThis: "Cambia a Peter Parker",
       },
       "aunt-may-heals": {

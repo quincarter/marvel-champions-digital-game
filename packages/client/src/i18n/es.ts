@@ -4193,7 +4193,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.guide.playTutorial": "Jugar el tutorial",
   "settings.guide.replayTutorial": "Repetir el tutorial",
   "settings.guide.tutorialDetail":
-    "Una primera partida breve y guiada contra Rhino con Spider-Man: {total} lecciones en tres rondas.",
+    "Una primera partida breve y guiada contra Rino con Spiderman: {total} lecciones en tres rondas.",
   "settings.guide.aspectLessons": "Lecciones de aspectos",
   "settings.guide.aspectLessonsDetail":
     "Para qué sirve cada aspecto, cuándo elegirlo y un par de cartas características.",
@@ -4626,6 +4626,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "lesson.complete.close": "Cerrar",
   "lesson.backToLessons": "Volver a las lecciones",
   "lesson.pressPay": "Toca Pagar",
+  "lesson.payWithAnother": "Paga con otra carta de tu mano",
   "lesson.dotted.pointer": "Pasa el ratón por una palabra punteada para ver su regla",
   "lesson.dotted.touch": "Toca una palabra punteada para ver su regla",
   "lesson.keys": "Pulsa {key} para usar estos botones.",

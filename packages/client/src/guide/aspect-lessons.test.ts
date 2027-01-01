@@ -68,7 +68,7 @@ describe("ASPECT_TRYIT_LESSONS — Justice (Daredevil)", () => {
     const core = new EngineSessionCore();
     const snapshot = await setUp(core, "justice");
     const controller = new GuideController(
-      { lessons: [ASPECT_TRYIT_LESSONS.justice], runLabel: "Justice · Try it" },
+      { lessons: [ASPECT_TRYIT_LESSONS.justice], runLabel: () => "Justice · Try it" },
       observationOf(snapshot),
     );
 

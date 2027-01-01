@@ -44,7 +44,7 @@ describe("calloutContentOf", () => {
 
   test("drops Back in favor of continueHint — the callout can't show both at once", () => {
     // `BASE_PANEL` already carries both a `backLabel`-worthy step and `continueHint` ("Flip to Spider-Man") — an
-    // await step past the first in its lesson, same shape as lesson 5's "Thwart it" (found in browser
+    // await step past the first in its lesson, same shape as the thwarting lesson's "Thwart it" (found in browser
     // verification: a bare "Back" button with no instruction at all).
     const withBack = { ...BASE_PANEL, backLabel: "Back" };
     const content = calloutContentOf(withBack, true);

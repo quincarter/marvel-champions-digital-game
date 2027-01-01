@@ -2221,8 +2221,6 @@ export class ChoiceOverlay extends Phaser.Scene {
       });
       this.#buttons.push(button);
       rowButtons.push(button);
-      if (option.optionId === this.#guidePickOptionId)
-        this.#guideStamp.draw(this, "guidePick", optionRect, this.#boardScene()?.guideHighlightRect() ?? null);
       if (state.game) {
         rowArt.push(
           ...this.#drawRowArt(
@@ -2260,6 +2258,8 @@ export class ChoiceOverlay extends Phaser.Scene {
         "row",
         strip.width,
       );
+      if (option.optionId === this.#guidePickOptionId)
+        rowArt.push(...this.#drawGuidePick(optionRect, rowsLayout.scrolls && index === 0));
     });
     if (viewStops.size > 0) {
       this.#route = this.#route.flatMap((target): ChoiceFocusTarget[] => {
@@ -4533,6 +4533,17 @@ export class ChoiceOverlay extends Phaser.Scene {
     onTap(zone, tap, `defend:${option.optionId}`);
   }
 
+  /**
+   * The guide's stamp, across the option's top edge. `inside`: nothing shows above that edge (the first row of a
+   * scrolling list), so it hangs from it instead. Returns what it drew, for a list to scroll with its rows.
+   */
+  #drawGuidePick(option: Rect, inside: boolean): Phaser.GameObjects.GameObject[] {
+    const from = this.children.list.length;
+    const on = inside ? { ...option, y: option.y + guideTag.height / 2 } : option;
+    this.#guideStamp.draw(this, "guidePick", on, this.#boardScene()?.guideHighlightRect() ?? null);
+    return this.children.list.slice(from);
+  }
+
   /** Whether the guide recommends this option (guided mode G5c): its card carries the `GUIDE PICK` stamp. */
   #isGuidePick(option: DefendOptionView): boolean {
     return option.optionId === this.#guidePickOptionId;
@@ -5879,6 +5890,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             )
         : undefined,
     });
+    if (option.optionId === this.#guidePickOptionId) this.#drawGuidePick(slot, this.#optionRegion !== null);
   }
 
   /**

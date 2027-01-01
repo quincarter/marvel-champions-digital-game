@@ -42,7 +42,7 @@ describe("parseGuidePrefs", () => {
     expect(parsed).toEqual({
       level: "full",
       chooserSeen: false,
-      tutorial: { lessonsDone: ["l1", "l2"], finished: false, skipped: false },
+      tutorial: { lessonsDone: ["l1", "l2"], finished: false, finishedFirst: false, skipped: false },
       aspectLessonsDone: [],
       silencedWarnings: ["lethal"],
       seenTips: ["tip-a"],
@@ -53,7 +53,7 @@ describe("parseGuidePrefs", () => {
     const prefs: GuidePrefs = {
       level: "hints",
       chooserSeen: true,
-      tutorial: { lessonsDone: ["how-to-win"], finished: false, skipped: false },
+      tutorial: { lessonsDone: ["how-to-win"], finished: false, finishedFirst: false, skipped: false },
       aspectLessonsDone: ["justice"],
       silencedWarnings: ["schemeFinish", "wastedPay"],
       seenTips: ["minion-engaged"],
@@ -61,11 +61,20 @@ describe("parseGuidePrefs", () => {
     expect(parseGuidePrefs(JSON.stringify({ version: 1, ...prefs }))).toEqual(prefs);
   });
 
+  it("credits the first tutorial only to a record from before it grew (#1753)", () => {
+    const record = (version: number, tutorial: object) =>
+      parseGuidePrefs(JSON.stringify({ ...defaultGuidePrefs, version, tutorial })).tutorial.finishedFirst;
+    expect(record(1, { lessonsDone: [], finished: true })).toBe(true);
+    expect(record(1, { lessonsDone: [], finished: false })).toBe(false);
+    expect(record(2, { lessonsDone: [], finished: true })).toBe(false);
+    expect(record(2, { lessonsDone: [], finished: true, finishedFirst: true })).toBe(true);
+  });
+
   it("round-trips schemeClose alongside the older keys", () => {
     const prefs: GuidePrefs = {
       level: "full",
       chooserSeen: true,
-      tutorial: { lessonsDone: [], finished: false, skipped: false },
+      tutorial: { lessonsDone: [], finished: false, finishedFirst: false, skipped: false },
       aspectLessonsDone: [],
       silencedWarnings: ["schemeClose"],
       seenTips: [],
@@ -79,7 +88,7 @@ describe("parseGuidePrefs", () => {
         version: 1,
         level: "hints",
         chooserSeen: true,
-        tutorial: { lessonsDone: [], finished: false, skipped: false },
+        tutorial: { lessonsDone: [], finished: false, finishedFirst: false, skipped: false },
         aspectLessonsDone: [],
         silencedWarnings: ["schemeFinish", "lethal", "flipDanger", "wastedPay"],
         seenTips: [],
@@ -190,11 +199,13 @@ describe("tutorial progress helpers", () => {
     expect(markTutorialFinished(defaultGuidePrefs).tutorial).toEqual({
       lessonsDone: [],
       finished: true,
+      finishedFirst: false,
       skipped: false,
     });
     expect(markTutorialSkipped(defaultGuidePrefs).tutorial).toEqual({
       lessonsDone: [],
       finished: false,
+      finishedFirst: false,
       skipped: true,
     });
   });

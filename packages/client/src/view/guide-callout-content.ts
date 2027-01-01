@@ -9,7 +9,7 @@
  * A few fields have no callout equivalent and are folded in rather than dropped:
  *  - `tip` has no callout box (there's no room for one at 390px) — appended to `body` as its own paragraph
  *    (`McTermText` renders a blank line between paragraphs) rather than lost, since a tip line still matters on
- *    phone (lesson 3's "Energy prints two resources...").
+ *    phone (the hero lesson's "Energy prints two resources...").
  *  - `contextLabel`/`lessons` (the lesson list) have no callout equivalent either and are dropped outright — the
  *    callout's own `stepLabel` ("STEP 2 OF 5") already carries the run's position, and a five-row lesson list
  *    doesn't fit a 390px anchored bubble the way it fits a fixed-height rail.
@@ -21,7 +21,7 @@
  *    step, which has both a Back and a continueHint, rendered a bare "Back" button with no instruction at all).
  *    `McGuidePanel`'s own footer doesn't share this constraint — Back/secondary and the continue-hint box sit
  *    side by side there — so this drop is specific to the callout's own layout.
- *  - `panel.secondaryLabel` (lesson 5's "How do I stop it?", tile P03) maps to the callout's own `secondaryLabel`
+ *  - `panel.secondaryLabel` (the thwarting lesson's "How do I stop it?", tile P03) maps to the callout's own `secondaryLabel`
  *    the same way `backLabel` does — the two never collide (see `McGuidePanelContent.backLabel`'s own doc
  *    comment) — and through the same `continueHint` guard just above.
  */
