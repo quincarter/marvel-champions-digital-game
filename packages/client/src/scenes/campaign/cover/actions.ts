@@ -25,7 +25,12 @@ export interface CoverCta {
 /** The big button for the run's state: sign a fresh roster, read the next issue, read the finale, or the lost / over notes. */
 export function ctaOf(model: CoverModel): CoverCta {
   if (!model.hasRun) {
-    return { title: t("cover.cta.sign"), enabled: true, go: () => campaignStartTarget(model.campaignId) };
+    return {
+      title: t("cover.cta.sign"),
+      ...(model.closedReason ? { subtitle: model.closedReason } : {}),
+      enabled: true,
+      go: () => campaignStartTarget(model.campaignId),
+    };
   }
   if (model.canReadIssue && model.issueNumber !== null) {
     const subtitle =

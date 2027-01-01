@@ -203,6 +203,21 @@ describe("2 and 3. changing leader and side", () => {
     expect(custom.status).toBe("Changed to Resistance. Picks reset to Captain America's ready-made scenario.");
   });
 
+  test("a locked leader is not offered, picked by its side or rolled by Random (#1833)", () => {
+    const isOpen = (id: string) => id === IRON || id === "resistance-spider-woman";
+    const d = draftFor(IRON);
+    expect(view(d, { step: 2, isOpen }).leaderChoices.map((l) => l.scenarioId)).toEqual([IRON]);
+    expect(act(d, "civil:leader:registration-captain-marvel", { isOpen }).draft).toBe(d);
+    expect(act(d, "civil:side:resistance", { isOpen }).draft.scenarioId).toBe("resistance-spider-woman");
+    expect(view(d, { isOpen: (id) => id === IRON }).sideChoices.map((s) => s.side)).toEqual(["registration"]);
+    const rolled = new Set<string | undefined>();
+    for (let seed = 0; seed < 8; seed++) {
+      const { effect } = act(draftFor(IRON, seed), "civil:random", { isOpen });
+      rolled.add(effect?.kind === "random" ? effect.request.leaderId : undefined);
+    }
+    expect([...rolled].sort()).toEqual([IRON, "resistance-spider-woman"]);
+  });
+
   test("the same side or leader changes nothing and has no notice", () => {
     const d = picks(draftFor(IRON), THREE);
     for (const a of ["civil:side:registration", "civil:leader:registration-iron-man"]) {
