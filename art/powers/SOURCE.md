@@ -9,7 +9,7 @@ They are saved and not drawn live because of what they cost: each pixel of an ef
 
 ## Making one
 
-1. Add the figure's outline to `scripts/powers/cut.py`, and the power to `scripts/powers/effects.js`.
+1. Add the figure's outline to `scripts/powers/cut.py`, the power to `scripts/powers/effects.js`, and its layers to `CLIPS` in `packages/client/src/view/power-clips.ts`.
 2. Render it, on a computer with a graphics card:
 
    ```bash
@@ -20,4 +20,4 @@ They are saved and not drawn live because of what they cost: each pixel of an ef
 
    It says so when something solid runs out of the frame. Without a name it renders them all.
 
-3. Copy the sheets from `.media/powers/` to `incoming/art/powers/`, and add the power to `CLIPS` and the character to `CHARACTERS` in `power-clips.ts`.
+3. Copy the sheets from `.media/powers/` to `incoming/art/powers/`, and add the character to `CHARACTERS` in `power-clips.ts`.

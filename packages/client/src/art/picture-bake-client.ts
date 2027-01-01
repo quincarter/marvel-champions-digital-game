@@ -28,7 +28,7 @@ export interface BakeReply {
   readonly bitmap: ImageBitmap | null;
   /** The bake failed in the worker (a fetch it couldn't make, a decode error), not a missing picture: bake it here. */
   readonly failed?: boolean;
-  /** Not the answer yet: more of the picture has arrived. */
+  /** Not the answer yet: more of the picture has arrived, or a big one is being decoded. */
   readonly working?: true;
 }
 
@@ -40,7 +40,7 @@ const UNAVAILABLE = "unavailable" as const;
 type WorkerAnswer = ImageBitmap | null | typeof UNAVAILABLE;
 
 let worker: Worker | null | undefined;
-/** How often the worker has been heard: one still answering or downloading is slow (a big picture, a slow line), not stuck. */
+/** How often the worker has been heard: one still at work is slow (a big picture, a slow line), not stuck. */
 let answers = 0;
 let nextId = 1;
 const pending = new Map<number, (answer: WorkerAnswer) => void>();
@@ -83,12 +83,22 @@ function retireWorker(): void {
   pending.clear();
 }
 
+/** The file at `url`, or null where only an `<img>` may have it. */
+async function downloaded(url: string): Promise<Blob | null> {
+  if (typeof createImageBitmap !== "function" || typeof fetch !== "function") return null;
+  try {
+    const response = await fetch(url);
+    return response.ok ? await response.blob() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The picture decoded the way `decodedPicture` does (fetched, then `createImageBitmap`), or as a CORS image. */
-async function decodedSource(url: string): Promise<ImageBitmap | HTMLImageElement | null> {
-  if (typeof createImageBitmap === "function" && typeof fetch === "function") {
+async function decodedSource(file: Blob | null, url: string): Promise<ImageBitmap | HTMLImageElement | null> {
+  if (file) {
     try {
-      const response = await fetch(url);
-      if (response.ok) return await createImageBitmap(await response.blob());
+      return await createImageBitmap(file);
     } catch {
       // Fall through to the plain image.
     }
@@ -110,7 +120,19 @@ async function bakeOnMain(
   pixelate?: PixelateCrop,
   rounded = false,
 ): Promise<HTMLCanvasElement | null> {
-  const source = await decodedSource(url);
+  const file = await downloaded(url);
+  return inTurn(slot, () => bakedFile(file, url, slot, gray, pixelate, rounded));
+}
+
+async function bakedFile(
+  file: Blob | null,
+  url: string,
+  slot: Size,
+  gray: boolean,
+  pixelate?: PixelateCrop,
+  rounded = false,
+): Promise<HTMLCanvasElement | null> {
+  const source = await decodedSource(file, url);
   if (!source) return null;
   const width = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
   const height = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
@@ -151,7 +173,8 @@ async function bakeOnMain(
  * The picture at `url` baked to cover `slot` (gray when asked), or null when it can't be loaded. A worker that answers
  * nothing at all for `BAKE_WORKER_TIMEOUT_MS` (stopped under memory pressure, a fetch that hangs) is not waited on for
  * good: it is retired and the bake moves to the main thread, so the picture's key never stays loading. A worker that
- * answered other bakes meanwhile, or is still downloading, is only slow, and is given another period rather than moving the work back here.
+ * answered other bakes meanwhile, or says it is still at work, is only slow, and is given another period rather than
+ * moving the work back here.
  *
  * `forPage` is for a canvas put on the page itself rather than handed to Phaser: it is always a plain 2D canvas. A
  * `bitmaprenderer` canvas on screen crashed the Android app's WebView (158, Vulkan, a Pixel) on its first draw: the
@@ -181,7 +204,7 @@ async function bake(
   rounded: boolean,
 ): Promise<HTMLCanvasElement | null> {
   const baker = bakeWorker();
-  if (!baker) return inTurn(slot, () => bakeOnMain(url, slot, gray, pixelate, rounded));
+  if (!baker) return bakeOnMain(url, slot, gray, pixelate, rounded);
   const id = nextId++;
   const absolute = fromSiteRoot(url, document.baseURI);
   const answer = await new Promise<WorkerAnswer>((resolve) => {
@@ -211,7 +234,7 @@ async function bake(
       ...(rounded ? { rounded } : {}),
     } satisfies BakeRequest);
   });
-  if (answer === UNAVAILABLE) return inTurn(slot, () => bakeOnMain(url, slot, gray, pixelate, rounded));
+  if (answer === UNAVAILABLE) return bakeOnMain(url, slot, gray, pixelate, rounded);
   // The worker's own null is a picture that didn't load (a 404): fetching it again here would fail the same way.
   if (!answer) return null;
   // bakeOnMain's canvases are plain 2D ones already; only the worker's bitmap needs the copy for the page.

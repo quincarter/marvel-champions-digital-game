@@ -21,6 +21,7 @@ import {
   sheetsOf,
   type PowerClip,
   type PowerSource,
+  usualClip,
 } from "./power-clips.js";
 
 const source = (more: Partial<PowerSource>): PowerSource => ({
@@ -78,6 +79,11 @@ describe("the clip of a power", () => {
   it("is the hero's for an upgrade of theirs, not for one anyone can have", () => {
     expect(powerClip(source({ role: "upgrade", cardId: "06009" }))).toBe("thor");
     expect(powerClip(source({ role: "upgrade", cardId: "01090", signature: false }))).toBeNull();
+  });
+
+  it("falls back to the hero's usual one, and asks for a single card's own last", () => {
+    expect([usualClip("spider-man-kick"), usualClip("thor")]).toEqual(["spider-man", "thor"]);
+    expect(clipsOf(["01001a", "06001a"])).toEqual(["spider-man", "thor", "spider-man-kick"]);
   });
 
   it("is an ally's own, never the hero's", () => {

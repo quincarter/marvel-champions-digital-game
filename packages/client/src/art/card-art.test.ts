@@ -22,6 +22,7 @@ vi.mock("./pack-art.js", () => ({
 }));
 import { CARD_BACKS, type ArtSource } from "./art-source.js";
 import type { CardCorners } from "./card-corners.js";
+import { holdPowerBytes } from "./memory-budget.js";
 
 type Size = { readonly width: number; readonly height: number };
 const MB = 1024 * 1024;
@@ -124,6 +125,32 @@ describe("CardArt residency budget", () => {
     expect(scene.textures.exists("b")).toBe(true);
     expect(scene.textures.exists("c")).toBe(true);
     expect(raw.textures.removed).toEqual(["a"]);
+  });
+
+  it("gives the powers' share back from what no screen shows, and never from what one does", async () => {
+    vi.stubGlobal("navigator", { userAgent: "iPhone", maxTouchPoints: 5 });
+    holdPowerBytes(150 * 1024 * 1024);
+    const { art, raw, scene, decoder } = setup({ screenHeight: 5000 / 0.34 });
+    const shown = ["a", "b"];
+    for (const key of shown) huge(decoder, key);
+    const draw = (): void => shown.forEach((key) => art.request(scene, source(key)));
+    art.onArrived(draw);
+    draw();
+    // 200 MB is over what is left of the 256, but both are on the screen: nothing is loaded over and over.
+    for (let i = 0; i < 5; i += 1) {
+      await settle();
+      vi.advanceTimersByTime(1000);
+    }
+    expect(raw.textures.removed).toEqual([]);
+    expect(decoder.asked).toHaveLength(2);
+    // Once one is no longer shown, it goes.
+    shown.shift();
+    art.redrawAll();
+    vi.advanceTimersByTime(1000);
+    art.makeRoom(scene.textures);
+    expect(raw.textures.removed).toEqual(["a"]);
+    holdPowerBytes(0);
+    vi.unstubAllGlobals();
   });
 
   it("never evicts a key re-requested more recently than colder keys", async () => {

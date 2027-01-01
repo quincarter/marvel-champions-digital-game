@@ -175,13 +175,15 @@ export function powerClip({ role, cardId, identityId, signature }: PowerSource):
   return hero && theirs ? (hero.cards?.[cardId] ?? hero.clip) : null;
 }
 
-/** Every clip these identities and allies may need, to have them ready before the first is played. */
+/** The hero's usual clip, to play instead of one a card of theirs has of its own. */
+export const usualClip = (clip: PowerClip): PowerClip =>
+  CHARACTERS.find(({ cards }) => Object.values(cards ?? {}).includes(clip))?.clip ?? clip;
+
+/** Every clip these identities and allies may need, the ones for a single card last. */
 export function clipsOf(cardIds: readonly string[]): readonly PowerClip[] {
-  const clips = cardIds.flatMap((id) => {
-    const hero = HEROES.get(id);
-    return hero ? [hero.clip, ...Object.values(hero.cards ?? {})] : (ALLIES.get(id) ?? []);
-  });
-  return [...new Set(clips)];
+  const usual = cardIds.flatMap((id) => HEROES.get(id)?.clip ?? ALLIES.get(id) ?? []);
+  const ofOneCard = cardIds.flatMap((id) => Object.values(HEROES.get(id)?.cards ?? {}));
+  return [...new Set([...usual, ...ofOneCard])];
 }
 
 /**

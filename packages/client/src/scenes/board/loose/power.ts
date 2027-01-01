@@ -2,7 +2,7 @@
 import { getInstance, type GameState, type PlayerId } from "@mc/engine";
 import type Phaser from "phaser";
 import { shownPicture } from "../../../art/art-url.js";
-import { powerBudget } from "../../../art/memory-budget.js";
+import { holdPowerBytes, powerBudget } from "../../../art/memory-budget.js";
 import {
   bakedKeyOf,
   ensureBakedPictureLoaded,
@@ -95,8 +95,13 @@ export function readyPowers(
     .flatMap((id) => getInstance(game, id)?.cardId ?? []);
   let left = powerBudget().bytes;
   const sheets = [...new Set([...playing, ...clipsOf(ids)])].flatMap((clip) => {
-    const all = sheetsOf(clip).flatMap((sheet) => keptSheet(sheet) ?? []);
-    if (all.some(({ key }) => failed.get(scene)?.has(key))) return [];
+    const all: Kept[] = [];
+    for (const sheet of sheetsOf(clip)) {
+      const kept = keptSheet(sheet);
+      if (kept && !failed.get(scene)?.has(kept.key)) all.push(kept);
+      // It plays without its marks, and not at all without the others.
+      else if (sheet.layer !== "marks") return [];
+    }
     const bytes = all.reduce((sum, sheet) => sum + sheet.bytes, 0);
     if (bytes > left) return [];
     left -= bytes;
@@ -105,6 +110,7 @@ export function readyPowers(
   const wanted = new Set(sheets.map((sheet) => sheet.key));
   for (const key of claimed.get(scene) ?? []) if (!wanted.has(key)) releasePicture(scene, key);
   claimed.set(scene, wanted);
+  holdPowerBytes(powerBudget().bytes - left);
   if (!listening.has(scene)) {
     const missed = new Set<string>();
     failed.set(scene, missed);
@@ -114,12 +120,30 @@ export function readyPowers(
     );
   }
   for (const sheet of sheets) sheet.load(scene);
+  const ready = clipsOf(ids).find((clip) => powerReady(scene, clip));
+  if (ready) warm(scene, ready);
+}
+
+const warmed = new WeakSet<Phaser.Renderer.WebGL.WebGLRenderer>();
+
+/** Draws a power once where nothing shows of it, so the first real one does not wait for its shader to be compiled. */
+function warm(scene: Phaser.Scene, clip: PowerClip): void {
+  const renderer = scene.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
+  if (warmed.has(renderer)) return;
+  const at = { x: 0, y: 0, scale: 0.01, rotation: 0, flip: false };
+  const quad = quadOf(scene, sheetsOf(clip)[0]!, at, { frames: framesAt(0), alpha: 0 });
+  scene.events.once("render", () => {
+    // Gone already if the table was drawn again before this frame.
+    if (quad?.scene) warmed.add(renderer);
+    quad?.destroy();
+  });
 }
 
 /** Lets go of them all, as the table closes. */
 export function releasePowers(scene: Phaser.Scene): void {
   for (const key of claimed.get(scene) ?? []) releasePicture(scene, key);
   claimed.delete(scene);
+  holdPowerBytes(0);
   listening.get(scene)?.();
   listening.delete(scene);
   failed.delete(scene);

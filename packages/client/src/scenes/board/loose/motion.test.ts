@@ -33,7 +33,7 @@ vi.mock("../../../view/loose-campaign-changes.js", () => ({
 }));
 vi.mock("../../../content/game-deps.js", () => ({ gameDeps: () => ({}) }));
 vi.mock("../../../art/card-art.js", () => ({
-  cardArt: () => ({ request: () => undefined }),
+  cardArt: () => ({ request: () => undefined, makeRoom: () => undefined }),
   drawArt: () => undefined,
 }));
 vi.mock("../../../ui/card-frame.js", () => ({
@@ -723,7 +723,18 @@ describe("a second deck's card in flight", () => {
       powers.powerReady.mockReturnValue(false);
       motion.render(frame);
       const small = new Map([["minion", { x: 600, y: 100, width: 100, height: 60 }]]);
-      motion.render({ ...frame, sideShapes: new Map(), hitRects: small } as unknown as BoardFrame);
+      const moved = new Map([["ally", { mode: "shown", rest: inPlay, out: { x: 0, y: 0, width: 50, height: 70 } }]]);
+      motion.render({
+        ...frame,
+        sideShapes: new Map(),
+        hitRects: small,
+        characterCards: moved,
+      } as unknown as BoardFrame);
+      // Nor does it jump though its own card has moved.
+      const sources = powers.playPower.mock.calls.map((call: unknown[]) => call[2]);
+      expect(sources[1]).toEqual(sources[0]);
+      const marks = powers.playPower.mock.calls.map((call: unknown[]) => call[4]);
+      expect(marks[1]).toEqual(marks[0]);
       const targets = powers.playPower.mock.calls.map((call: unknown[]) => call[3]);
       expect(targets).toEqual([deckBox, deckBox]);
       // And its sheet is held until it is over.
@@ -756,6 +767,17 @@ describe("a second deck's card in flight", () => {
       expect(made.some((each) => Math.abs(each.state.x - 150) < 40 && each.state.depth !== 998)).toBe(true);
       powers.powerReady.mockReturnValue(false);
       powers.playPower.mockReturnValue(null);
+    });
+
+    it.each([
+      [true, "spider-man-kick"],
+      [false, "spider-man"],
+    ])("plays a card's own look if its sheet is in (%s), and else its hero's usual one", (ready, clip) => {
+      powers.powerReady.mockReturnValue(ready);
+      const { motion } = table();
+      motion.land(kick, spidey, { frame: attacking(art()), model: before, game: spidey });
+      expect(motion.lastPlan!.acts.find((act) => act.kind === "power")).toMatchObject({ clip });
+      powers.powerReady.mockReturnValue(false);
     });
 
     it("marks every enemy it hit, each until they lift off in defeat", () => {

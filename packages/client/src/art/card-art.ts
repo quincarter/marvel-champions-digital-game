@@ -33,7 +33,7 @@ import type { Rect } from "../view/layout.js";
 import { CARD_BACKS, type ArtSource } from "./art-source.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
 import { currentPackArt, isPackArtKey, leasePackUrl, releasePackArt, type PackUrlLease } from "./pack-art.js";
-import { artBudgetBytes } from "./memory-budget.js";
+import { artBudgetBytes, cardArtGives } from "./memory-budget.js";
 import { decodedCardScan } from "./picture-bake-client.js";
 import { cardCorners, onCardCornersChange, type CardCorners } from "./card-corners.js";
 import type { Size } from "./grayscale.js";
@@ -169,6 +169,8 @@ export class CardArt {
   /** Tick a key was last asked for, by *any* scene. Lower = colder = evicted first. */
   readonly #lastUsed = new Map<string, number>();
   #tick = 0;
+  /** The tick as the screens were last told to redraw: whatever they show has been asked for since. */
+  #redrawnAt = 0;
   #notifyTimer: ReturnType<typeof setTimeout> | null = null;
   /** Decodes waiting for a free slot, oldest first. */
   #queue: DecodeJob[] = [];
@@ -446,14 +448,23 @@ export class CardArt {
    * rather than silently returning null forever.
    */
   #evict(textures: Phaser.Textures.TextureManager): void {
-    if (this.residentBytes() <= this.#budget) return;
+    const budget = this.#budget - cardArtGives();
+    if (this.residentBytes() <= budget) return;
     const coldestFirst = [...this.#resident.keys()].sort(
       (a, b) => (this.#lastUsed.get(a) ?? 0) - (this.#lastUsed.get(b) ?? 0),
     );
     for (const key of coldestFirst) {
-      if (this.residentBytes() <= this.#budget) break;
+      const held = this.residentBytes();
+      if (held <= budget) break;
+      // What the powers take is never taken from a screen still showing it: it would load again, and push out the next.
+      if (held <= this.#budget && (this.#lastUsed.get(key) ?? 0) > this.#redrawnAt) break;
       this.#drop(textures, key);
     }
+  }
+
+  /** Lets go of pictures no screen shows, where the powers now need the room (`cardArtGives`). */
+  makeRoom(textures: Phaser.Textures.TextureManager): void {
+    this.#evict(textures);
   }
 
   /** Removes one texture, its decoded copy and what this cache remembers of it; a later ask loads it again. */
@@ -504,6 +515,7 @@ export class CardArt {
       why === "arrival" && !this.#landedOther && this.#landedFull.size > 0 ? new Set(this.#landedFull) : null;
     this.#landedFull.clear();
     this.#landedOther = false;
+    this.#redrawnAt = this.#tick;
     for (const listener of [...this.#listeners]) listener(why, onlyFull);
   }
 }

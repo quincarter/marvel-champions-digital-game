@@ -26,6 +26,7 @@ vi.mock("../../../art/power-art.js", () => ({
 }));
 
 const { setInstalledArt } = await import("../../../art/art-url.js");
+const { cardArtGives } = await import("../../../art/memory-budget.js");
 const { playPower, powerReady, readyPowers, releasePowers } = await import("./power.js");
 
 const file = (name: string): [string, string] => [`powers/${name}.webp`, `asset://${name}.webp`];
@@ -45,7 +46,7 @@ const game = (turn: string): GameState =>
 const p1 = "p1" as PlayerId;
 
 describe("the sheets of the powers", () => {
-  const scene = { renderer: { gl: {} } } as never;
+  const scene = { renderer: { gl: {} }, textures: { exists: () => false } } as never;
   afterEach(() => {
     releasePowers(scene);
     vi.clearAllMocks();
@@ -108,8 +109,15 @@ describe("the sheets of the powers", () => {
       3072,
       "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36",
     ],
-  ])("keeps %s sheets on %s, as far as its budget goes", (_size, _device, side, userAgent) => {
-    vi.stubGlobal("navigator", { userAgent, maxTouchPoints: 0 });
+    [
+      "three-quarter-size",
+      "a tablet asking for desktop sites",
+      3072,
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+      10,
+    ],
+  ])("keeps %s sheets on %s, as far as its budget goes", (_size, _device, side, userAgent, maxTouchPoints = 0) => {
+    vi.stubGlobal("navigator", { userAgent, maxTouchPoints });
     install("thor", "thor-marks", "wolverine", "wolverine-marks", "iron-man", "iron-man-marks");
     readyPowers(scene, game("p2"), p1);
     expect(loaded()).toEqual([]);
@@ -125,6 +133,36 @@ describe("the sheets of the powers", () => {
     expect(released()).toEqual([`art/powers/iron-man@${side}`, `art/powers/iron-man-marks@${side / 2}`]);
   });
 
+  it("has room beside Storm, the largest, for one more on a phone", () => {
+    for (const userAgent of ["iPhone", "Android"]) {
+      pictures.ensureBakedPictureLoaded.mockClear();
+      vi.stubGlobal("navigator", { userAgent, maxTouchPoints: 5 });
+      install("storm", "storm-sky", "storm-marks", "iron-man", "iron-man-marks");
+      const both = game("p2");
+      const instances = { ...both.instances, one: { cardId: "36001a" } } as unknown as GameState["instances"];
+      readyPowers(scene, { ...both, instances }, p1);
+      expect(pictures.ensureBakedPictureLoaded, userAgent).toHaveBeenCalledTimes(5);
+      releasePowers(scene);
+    }
+  });
+
+  it("keeps a power whose marks alone failed", () => {
+    install("thor", "thor-marks");
+    readyPowers(scene, game("p1"), p1);
+    for (const [listener] of pictures.onPictureLoadFailed.mock.calls) listener("art/powers/thor-marks");
+    readyPowers(scene, game("p1"), p1);
+    expect(released()).toEqual(["art/powers/thor-marks"]);
+  });
+
+  it("takes its memory from the card pictures' on a phone", () => {
+    vi.stubGlobal("navigator", { userAgent: "iPhone", maxTouchPoints: 5 });
+    install("thor");
+    readyPowers(scene, game("p1"), p1);
+    expect(cardArtGives()).toBe(2048 * 2048 * 4);
+    releasePowers(scene);
+    expect(cardArtGives()).toBe(0);
+  });
+
   it("lets them all go as the table closes", () => {
     install("thor", "thor-marks");
     readyPowers(scene, game("p1"), p1);
@@ -133,6 +171,7 @@ describe("the sheets of the powers", () => {
   });
 
   interface Quad {
+    scene: object | null;
     sheet: string;
     at: number[];
     size: number;
@@ -151,6 +190,8 @@ describe("the sheets of the powers", () => {
           ...rest: unknown[]
         ) => {
           const quad = {
+            scene: {} as object | null,
+            destroy: () => void (quad.scene = null),
             sheet: (rest[4] as string[])[0]!,
             at: [rest[0], rest[1]] as number[],
             size: rest[2] as number,
@@ -229,6 +270,26 @@ describe("the sheets of the powers", () => {
     expect(sky!.at).toEqual([360, 187]);
     expect(her!.at[0]).toBeLessThan(900);
     expect(her!.at[0]! + 336.6).toBeCloseTo(900);
+  });
+
+  it("draws one where nothing shows as soon as a sheet is in, and only once", () => {
+    install("thor");
+    const { drawn, table } = drawing();
+    const onRender: (() => void)[] = [];
+    const ready = {
+      ...(table as object),
+      renderer: { gl: {} },
+      events: { once: (_: string, listener: () => void) => onRender.push(listener) },
+    } as never;
+    readyPowers(ready, game("p1"), p1);
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]!.uniforms()).toMatchObject({ uAlpha: 0 });
+    expect(drawn[0]!.scene).not.toBeNull();
+    for (const listener of onRender) listener();
+    expect(drawn[0]!.scene).toBeNull();
+    readyPowers(ready, game("p1"), p1);
+    expect(drawn).toHaveLength(1);
+    releasePowers(ready);
   });
 
   it("waits for Storm's weather before it plays her", () => {

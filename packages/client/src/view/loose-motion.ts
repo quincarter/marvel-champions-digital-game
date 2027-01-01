@@ -247,7 +247,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     onSide: input.onSide ?? (() => false),
     seat: input.seat ?? null,
   };
-  // An Invocation's damage and threat are the card's: no character goes to them.
+  // An Invocation's damage and threat are the card's: no character goes to them, and it has its own motion, not a power.
   const claimed = planSpecialMoves(specialInput, 0, LOOSE_MOTION_CAP_MS).claimsAt !== null;
   const acts: Act[] = [];
   const own: { readonly actor: InstanceId; readonly from: "attack" | "thwart" }[] = [];

@@ -43,4 +43,26 @@ describe("waiting for the picture worker", () => {
     vi.advanceTimersByTime(8000);
     expect(worker!.terminate).toHaveBeenCalled();
   });
+
+  it("decodes on the main thread without waiting for a big download that hangs", async () => {
+    vi.stubGlobal("Worker", undefined);
+    const decode = vi.fn(async () => Promise.reject(new Error("not here")));
+    vi.stubGlobal("createImageBitmap", decode);
+    vi.stubGlobal(
+      "Image",
+      class {
+        set src(_url: string) {
+          (this as unknown as { onerror: () => void }).onerror();
+        }
+      },
+    );
+    vi.stubGlobal("fetch", (url: string) =>
+      url === "stuck.webp" ? new Promise(() => undefined) : Promise.resolve({ ok: true, blob: async () => new Blob() }),
+    );
+    const { decodedBakedPicture } = await import("./picture-bake-client.js");
+    const slot = { width: 2048, height: 2048 };
+    void decodedBakedPicture("stuck.webp", slot, false);
+    await expect(decodedBakedPicture("other.webp", slot, false)).resolves.toBeNull();
+    expect(decode).toHaveBeenCalledTimes(1);
+  });
 });

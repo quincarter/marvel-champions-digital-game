@@ -46,7 +46,7 @@ vi.mock("../../../view/loose-campaign-changes.js", () => ({
 }));
 vi.mock("../../../content/game-deps.js", () => ({ gameDeps: () => ({}) }));
 vi.mock("../../../art/card-art.js", () => ({
-  cardArt: () => ({ request: () => undefined }),
+  cardArt: () => ({ request: () => undefined, makeRoom: () => undefined }),
   drawArt: () => undefined,
 }));
 vi.mock("../../../ui/card-frame.js", () => ({ fillCardShape: () => undefined, strokeCardShape: () => undefined }));

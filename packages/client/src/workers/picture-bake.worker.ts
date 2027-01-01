@@ -40,7 +40,11 @@ async function bakedBitmapOf(
   const response = await fetch(url);
   if (!response.ok) return null;
   const file = await downloaded(response, id);
-  return inTurn(slot, () => bakedFile(file, slot, gray, pixelate, rounded));
+  return inTurn(
+    slot,
+    () => bakedFile(file, slot, gray, pixelate, rounded),
+    () => worker.postMessage({ id, bitmap: null, working: true }),
+  );
 }
 
 async function bakedFile(

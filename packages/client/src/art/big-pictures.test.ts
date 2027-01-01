@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { inTurn } from "./big-pictures.js";
 
 it("decodes big pictures one at a time, the next one though the last failed, and small ones at once", async () => {
@@ -12,4 +12,23 @@ it("decodes big pictures one at a time, the next one though the last failed, and
   fail();
   await expect(first).rejects.toThrow("no");
   await expect(after).resolves.toBe("second");
+});
+
+afterEach(() => vi.useRealTimers());
+
+it("says each second that a big picture is being decoded, until it is done or must be stuck", async () => {
+  vi.useFakeTimers();
+  const big = { width: 2048, height: 2048 };
+  const busy = vi.fn();
+  let finish = (): void => undefined;
+  const made = inTurn(big, () => new Promise<void>((resolve) => (finish = resolve)), busy);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(busy).toHaveBeenCalledTimes(5);
+  finish();
+  await made;
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(busy).toHaveBeenCalledTimes(5);
+  void inTurn(big, () => new Promise<void>(() => undefined), busy);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(busy).toHaveBeenCalledTimes(35);
 });
