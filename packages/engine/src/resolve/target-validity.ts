@@ -941,12 +941,24 @@ function moveEndCandidates(
 const notKnownYet = (value: unknown, context: EffectContext): boolean =>
   readsBindings(value) || (!context.event && readsEvent(value));
 
+/** The kinds that read the triggering event without "event" opening their name. */
+const READS_EVENT: ReadonlySet<string> = new Set([
+  "defeatExcessDamage",
+  "defeatExcessThreat",
+  "defeatingPlayer",
+  "grantedTo",
+  "attackUsedAtk",
+  "exactlyDefeated",
+  "basicPowerIs",
+  "basicPowerStatIs",
+]);
+
 /** Whether `value` reads the triggering event ("the attacking enemy", "if that attack dealt damage"). */
 function readsEvent(value: unknown): boolean {
   if (Array.isArray(value)) return value.some(readsEvent);
   if (value === null || typeof value !== "object") return false;
   const { kind } = value as { readonly kind?: unknown };
-  if (typeof kind === "string" && /^(event|defeatExcess|defeatingPlayer$|grantedTo$)/.test(kind)) return true;
+  if (typeof kind === "string" && (kind.startsWith("event") || READS_EVENT.has(kind))) return true;
   return Object.values(value).some(readsEvent);
 }
 

@@ -1718,7 +1718,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       const original = attack.event;
       const inPlay = cardsInPlay(ctx.state);
       if (!inPlay.includes(original.attackerInstanceId)) return;
-      // Damage the attack moved was moved once: another resolution only deals it.
+      // Damage the attack moved was moved once: another resolution only deals it, the amount the attack was declared
+      // with even where less than that could be moved off the source. No official card combines the two (engine reading).
       const { results: _results, movesDamage: _moved, ...body } = original;
       // Guard is read live here on purpose, not against an ability's `guardsAtInitiation`: Thor (25013) and Dust (33012)
       // add minions only, and Two-Gun Kid (56010) resolves in a basic attack's window, just as it is initiated.

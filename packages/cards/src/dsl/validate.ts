@@ -1887,7 +1887,7 @@ function checkDamageMoves(definition: AbilityDefinition, problems: string[]): vo
   };
   const several = (ref: MoveEnd): boolean =>
     ref.kind === "each" ||
-    (ref.kind === "identityOf" && namesSeveralPlayers(ref.player)) ||
+    (ref.kind === "identityOf" && namesSeveralPlayers(ref.player, several)) ||
     (ref.kind === "slot" && (choicesOf(ref.slot)?.some(choosesSeveral) ?? false));
   for (const effect of effects) {
     if (effect.kind !== "moveDamage" && (effect.kind !== "attack" || !movesDamage(effect))) continue;
@@ -1908,9 +1908,15 @@ function checkDamageMoves(definition: AbilityDefinition, problems: string[]): vo
   }
 }
 
-/** Whether the reference may name more than one player: "each player", "each other player", "each player who …". */
-function namesSeveralPlayers(player: PlayerRef): boolean {
-  if (player.kind === "orElse") return namesSeveralPlayers(player.first) || namesSeveralPlayers(player.otherwise);
+/**
+ * Whether the reference may name more than one player: "each player", "each other player", "each player who …", or the
+ * player of each card where `several` says it names several cards.
+ */
+function namesSeveralPlayers(player: PlayerRef, several: (ref: MoveEnd) => boolean): boolean {
+  if (player.kind === "orElse")
+    return namesSeveralPlayers(player.first, several) || namesSeveralPlayers(player.otherwise, several);
+  if (player.kind === "controllerOf") return several(player.target);
+  if (player.kind === "engagedWith") return several(player.of);
   return ["each", "others", "team", "where"].includes(player.kind);
 }
 

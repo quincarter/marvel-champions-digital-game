@@ -7,8 +7,10 @@ import { andThen, attack, chooseOne, chooseTarget, dealDamage, draw, ifThen, mov
 import { validateDefinition } from "./validate.js";
 import {
   chosen,
+  controllerOf,
   each,
   eachPlayer,
+  engagedPlayerOf,
   identityOf,
   query,
   self,
@@ -103,9 +105,21 @@ describe("moveDamage", () => {
     const from = (player: Parameters<typeof identityOf>[0]) =>
       validateDefinition(heroAction({}, moveDamage(identityOf(player), theVillain, { amount: 1 })));
     expect(from(you)).toEqual([]);
-    expect(from(eachPlayer)).toEqual([
-      "moveDamage: damage moves from one character to one other; choose one of each with chooseTarget",
-    ]);
+    const several = ["moveDamage: damage moves from one character to one other; choose one of each with chooseTarget"];
+    expect(from(eachPlayer)).toEqual(several);
+    // The players of several cards, too.
+    expect(from(controllerOf(each(query("ally"))))).toEqual(several);
+    expect(from(engagedPlayerOf(each(query("minion"))))).toEqual(several);
+    expect(from(controllerOf(self))).toEqual([]);
+    const ofChosen = (count: number) =>
+      validateDefinition(
+        heroAction(
+          chooseTarget("ally", query("ally"), { count }),
+          moveDamage(identityOf(controllerOf(chosen("ally"))), theVillain, { amount: 1 }),
+        ),
+      );
+    expect(ofChosen(2)).toEqual(several);
+    expect(ofChosen(1)).toEqual([]);
   });
 
   it("refuses an end that names several characters: a move has one of each", () => {

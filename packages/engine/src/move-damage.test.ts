@@ -251,6 +251,22 @@ const EXHAUST_AFTER_IF = costed("exhaustafterif", { ...exhaustAlly, ...healed },
   move(slot("a"), EVENT_TARGET, 1),
   { kind: "if", condition: { kind: "eventKindIs", event: "healDamage" }, then: [draw] },
 ]);
+/** "Response: After you attack, exhaust an ally → if that attack used ATK, move 1 damage from that ally to the villain." */
+const attacked = {
+  trigger: { kind: "response", forced: false, on: { on: "attack", playerIs: "controller" } },
+} as const;
+const EXHAUST_AFTER_ATTACK = costed("exhaustafterattack", { ...exhaustAlly, ...attacked }, [
+  { kind: "if", condition: { kind: "attackUsedAtk" }, then: [move(slot("a"), VILLAIN, 1)] },
+]);
+/** "Choose a friendly character. If a support is in play, move 1 damage from it to the villain." */
+const SHARE_IF = card("shareif", [
+  friendly("from"),
+  {
+    kind: "if",
+    condition: { kind: "exists", query: { categories: ["support"] } },
+    then: [move(slot("from"), VILLAIN, 1)],
+  },
+]);
 /** "Move 2 damage from your identity to the villain", twice, then what the second one reports. */
 const GIVE_TWICE = card("givetwice", [
   move(HERO, VILLAIN, 2),
@@ -334,6 +350,8 @@ const SUPPORTS = [
   EXHAUST_OR_DRAW,
   EXHAUST_AFTER,
   EXHAUST_AFTER_IF,
+  EXHAUST_AFTER_ATTACK,
+  SHARE_IF,
   GIVE_TWICE,
   GIVE_TWICE_ONLY,
   PLAY_FIRST,
@@ -661,7 +679,7 @@ describe("moveDamage with no valid source or destination is not made", () => {
   });
 
   it("a response's cost leaves out an ally the damage cannot leave, its other end being read from the event", () => {
-    const paying = (shape: typeof EXHAUST_AFTER) => {
+    const paying = (shape: typeof EXHAUST_AFTER, trigger?: (state: GameState) => Command) => {
       const { state, ids } = table(2, GIVE.card, shape.card, BUDDY, PARTNER);
       const allies = ids.slice(2);
       let asked: readonly InstanceId[] = [];
@@ -671,13 +689,23 @@ describe("moveDamage with no valid source or destination is not made", () => {
         if (prompt.kind === "chooseCostCards") asked = allies.filter((id) => all.some((option) => option.includes(id)));
         return prompt.kind === "chooseTriggers" ? all : defaultPick(at);
       };
-      const hurt = change(state, allies[0]!, { damage: 1 });
-      const after = runCommandsPicking(hurt, deps, pick, using(ids[0]!, GIVE.use)).state;
+      const damagedAlly = change(state, allies[0]!, { damage: 1 });
+      const players = state.players.map((p) => ({ ...p, identity: { ...p.identity, form: "hero" as const } }));
+      const hurt = { ...damagedAlly, players };
+      const after = runCommandsPicking(hurt, deps, pick, trigger?.(hurt) ?? using(ids[0]!, GIVE.use)).state;
       return { asked: asked.length, exhausted: allies.map((id) => mustInstance(after, id).exhausted) };
     };
     // One ally can pay, so nobody is asked which.
     expect(paying(EXHAUST_AFTER)).toEqual({ asked: 0, exhausted: [true, false] });
     expect(paying(EXHAUST_AFTER_IF).asked).toBe(2);
+    // A condition that reads the event is not known either, so the move inside it is judged.
+    const attack = (state: GameState): Command => ({
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: hero(state),
+      targetInstanceId: villain(state),
+    });
+    expect(paying(EXHAUST_AFTER_ATTACK, attack)).toEqual({ asked: 0, exhausted: [true, false] });
   });
 
   it("a source picked as the cost is judged by who can be picked", () => {
@@ -700,6 +728,8 @@ describe("moveDamage with no valid source or destination is not made", () => {
     };
     expect(reasons(0, SHARE_FROM, BUDDY)).toBe("notDamaged");
     expect(reasons(2, SHARE_FROM, NO_HEAL.card, BUDDY)).toBe("cannotMoveDamage");
+    // The move inside a branch too.
+    expect(reasons(0, SHARE_IF, BUDDY)).toBe("notDamaged");
     // Control: a damaged identity that can be healed is offered, so nothing is said of it.
     expect(reasons(2, SHARE_FROM, BUDDY)).toBeUndefined();
   });

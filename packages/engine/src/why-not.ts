@@ -22,7 +22,7 @@ import { cardOf, getInstance, playerOrder } from "./query.js";
 import { contextOf } from "./resolve/effects-frame.js";
 import { defenseCostPayable, legalDefenders } from "./resolve/enemy-activation.js";
 import { defenseBarredCandidates } from "./resolve/triggers.js";
-import { barredSlotAttacker, slotTargetValid } from "./resolve/target-validity.js";
+import { barredSlotAttacker, flattenEffects, slotTargetValid } from "./resolve/target-validity.js";
 import { cannotDefend, mustDefendWithAlly } from "./rules.js";
 import {
   attackBarOf,
@@ -188,10 +188,12 @@ export function choiceExclusions(state: GameState, deps: EngineDeps = DEFAULT_DE
   );
   const isChosen = (ref: TargetRef | undefined): boolean => ref?.kind === "slot" && ref.slot === effect.slot;
   // An "(attack)" that moves its damage is not read for its enemy, which only an attack bar leaves out (below).
-  const leaves = rest.some(
+  // Read in the branches, options and post-"then" text too, as `slotTargetValid` judges them.
+  const nested = flattenEffects(rest);
+  const leaves = nested.some(
     (next) => (next.kind === "moveDamage" || next.kind === "attack") && isChosen(next.moveDamageFrom),
   );
-  const movesDamage = leaves || rest.some((next) => next.kind === "moveDamage" && isChosen(next.target));
+  const movesDamage = leaves || nested.some((next) => next.kind === "moveDamage" && isChosen(next.target));
   const exclusions: ChoiceExclusion[] = [];
   for (const id of cardsInPlay(state)) {
     if (offered.has(id)) continue;
