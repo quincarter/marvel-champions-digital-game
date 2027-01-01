@@ -224,8 +224,8 @@ export type LastingEffectBody =
        */
       readonly activationStatus?: BasicPowerName;
       /**
-       * "For this use" of a basic power (`modifyBasicPower`, a weakened or empowered card): it counts only while the use
-       * its `endOfEvent` duration names is the innermost one resolving (`useIsInnermost`, `stack.ts`), never for
+       * "For this use" of a basic power (`modifyBasicPower`, a villainous character's boost icons, a `nextBasicPower`
+       * bonus once its power begins, a weakened or empowered card): it counts only while the use its `endOfEvent` duration names is the innermost one resolving (`useIsInnermost`, `stack.ts`), never for
        * another attack, thwart, defense or recovery made before that use ends. Absent on a save from before it.
        */
       readonly thisUseOnly?: true;

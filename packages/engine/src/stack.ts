@@ -1758,12 +1758,24 @@ const USE_EVENTS: ReadonlySet<string> = new Set([
 /** The effects that make an attack or thwart, reading its amount before its event is on the stack. */
 const USE_EFFECTS: ReadonlySet<string> = new Set(["attack", "thwart"]);
 
+type EventFrame = Extract<StackFrame, { kind: "event" }>;
+
+/** Whether two event frames are shares of one divided basic attack (`dividedAttackLeader`) or thwart (`dividedAmong`). */
+function sharesOfOneUse(a: EventFrame, b: EventFrame): boolean {
+  if (a.dividedAttackLeader !== undefined) return a.dividedAttackLeader === b.dividedAttackLeader;
+  if (a.event.kind !== "thwart" || b.event.kind !== "thwart" || a.event.dividedAmong === undefined) return false;
+  return (
+    a.event.thwarterInstanceId === b.event.thwarterInstanceId &&
+    a.event.dividedAmong.join() === b.event.dividedAmong?.join()
+  );
+}
+
 /**
  * Whether the use of a basic power the event frame `useFrameId` is (`basicPowerUseFrameId`) is the innermost attack,
  * thwart, defense or recovery resolving: what "+N to that power for this use" counts for. False while another one
  * resolves inside it: another basic power, an enemy's attack, or an "(attack)" or "(thwart)" ability, which "is
  * considered to be an attack made by that player's identity" (RRG 1.8 "Labeled Ability", p. 26) of its own, whether its
- * event is yet to be made, resolving or waiting for the ability. The shares of a divided basic attack are one use.
+ * event is yet to be made, resolving or waiting for the ability. The shares of a divided basic power are one use.
  */
 export function useIsInnermost(stack: readonly StackFrame[], useFrameId: FrameId, abilities: AbilityRegistry): boolean {
   for (const frame of stack) {
@@ -1775,10 +1787,7 @@ export function useIsInnermost(stack: readonly StackFrame[], useFrameId: FrameId
       if (USE_EFFECTS.has(frame.effects[frame.cursor - 1]?.kind ?? "")) return false;
     }
     if (frame.kind !== "event" || !USE_EVENTS.has(frame.event.kind) || awaitingAbility(frame)) continue;
-    if (frame.dividedAttackLeader === undefined) return false;
-    return stack.some(
-      (f) => f.kind === "event" && f.frameId === useFrameId && f.dividedAttackLeader === frame.dividedAttackLeader,
-    );
+    return stack.some((f) => f.frameId === useFrameId && f.kind === "event" && sharesOfOneUse(f, frame));
   }
   return true;
 }
