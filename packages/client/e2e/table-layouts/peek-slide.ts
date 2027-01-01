@@ -33,6 +33,15 @@ async function row(page: Page, hand: readonly string[]): Promise<readonly { id: 
   return cards.sort((a, b) => a.rect.x - b.rect.x);
 }
 
+/** The same once a hand that the finger scrolled has reached its end. */
+const rowAtRest = (page: Page, hand: readonly string[]) =>
+  waitFor(async () => {
+    const was = await row(page, hand);
+    await page.waitForTimeout(150);
+    const now = await row(page, hand);
+    return now.every(({ rect }, i) => rect.x === was[i]!.rect.x) ? now : null;
+  }, "the hand at rest");
+
 /** A finger held on the hand's first card until it shows large. */
 async function holdFirst(page: Page, hand: readonly string[], size: Size) {
   const cards = await row(page, hand);
@@ -100,7 +109,7 @@ export async function slidesAlongTheHand(page: Page, layout: string, size: Size)
   expect(await isSceneUp(page, "InspectOverlay")).toBe(false);
 
   // Lifted over another card than the one held: nothing is pressed, played or left up.
-  await slideTo((await row(page, before.hand))[1]!.rect.x + 16);
+  await slideTo((await rowAtRest(page, before.hand))[1]!.rect.x + 16);
   await shows(cards[1]!.id, "the second card");
   await lift();
   await waitFor(async () => ((await hoverShown(page)) === null ? true : null), "the card put away", 5_000);
