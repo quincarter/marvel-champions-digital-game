@@ -353,9 +353,9 @@ describe("wave 8 mechanics (guided mode section 3.14)", () => {
     );
   });
 
-  it("Team-Up counts a friendly identity in either form or an ally, not only a hero (RRG 1.8 p. 43)", () => {
+  it("Team-Up counts an identity by the title on its faceup side, hero or alter-ego, or an ally (RRG 1.8 pp. 23, 43)", () => {
     const teamUp = glossaryEntry("teamUp")!.definition;
-    expect(teamUp).toMatch(/either form or as an ally/);
+    expect(teamUp).toMatch(/whose faceup side has that title \(hero or alter-ego\) or as an ally/);
     expect(teamUp).not.toMatch(/alter-ego form doesn't count/);
   });
 

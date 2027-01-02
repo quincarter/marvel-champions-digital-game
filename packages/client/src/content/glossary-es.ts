@@ -101,7 +101,7 @@ export const GLOSSARY_ES: Readonly<Record<string, GlossaryTextEs>> = {
   teamUp: {
     name: "Equipo",
     definition:
-      "Esta palabra clave nombra a dos personajes. Un jugador solo puede incluir la carta en su mazo si el título de héroe o de alter ego de su identidad coincide con uno de los dos. La carta solo se puede jugar mientras ambos personajes nombrados estén en juego como personajes amistosos, ya sea como identidad en cualquiera de sus caras o como Aliado cuyo título o subtítulo coincida.",
+      "Esta palabra clave nombra a dos personajes. Un jugador solo puede incluir la carta en su mazo si el título de héroe o de alter ego de su identidad coincide con uno de los dos. La carta solo se puede jugar mientras ambos personajes nombrados estén en juego como personajes amistosos, ya sea como identidad cuya cara visible tenga ese título (héroe o alter ego) o como Aliado cuyo título o subtítulo coincida.",
   },
   amplify: {
     name: "Amplificación",

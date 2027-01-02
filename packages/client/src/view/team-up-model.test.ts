@@ -573,6 +573,11 @@ describe("which panels carry the yellow 'needs ... form' blurb", () => {
     expect(teamUpWhyNot(game, card, "Team-Up needs Gwen Stacy in play")).toBe(
       "Team-Up needs Gwen Stacy in alter-ego form",
     );
+    // One on the wrong side and one not in play at all: each is asked for what it lacks.
+    const alone: GameState = { ...game, players: game.players.slice(0, 1) };
+    expect(teamUpWhyNot(alone, card, "Team-Up needs Gwen Stacy and Miles Morales in play")).toBe(
+      "Team-Up needs Gwen Stacy in alter-ego form and Miles Morales in play",
+    );
     expect(teamUpNoticeFor(game, cardOf(game, card)!, card, [pair])!.text).toBe(
       "Team-Up: needs Gwen Stacy in alter-ego form.",
     );
@@ -600,6 +605,10 @@ describe("which panels carry the yellow 'needs ... form' blurb", () => {
     const mixed = teamUpDetail(archangel(start), pair, [], (seat) => seat);
     expect(mixed.status).toBe("Team-Up cards need the Angel hero form and Psylocke in hero form.");
     expect(mixed.providers[0]!.by).toContain("in hero form (Archangel)");
+    useSpanish();
+    await loadCardText("es");
+    expect(teamUpDetail(archangel(start), pair, [], (seat) => seat).providers[0]!.by).toContain("(Arcángel)");
+    useEnglish();
   });
 
   test("a hero whose name an ally shows already is not asked to change form (Janet beside Nadia)", async () => {
