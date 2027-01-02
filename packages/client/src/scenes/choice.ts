@@ -458,6 +458,8 @@ export class ChoiceOverlay extends Phaser.Scene {
   #focus: ChoiceFocusTarget | null = null;
   /** When the question itself put the ring where it is (`#openFocus`); null once the player has moved or pressed it. */
   #focusOpenedAt: number | null = null;
+  /** That ring came with the pad's first press, which may be still to be read. */
+  #padPickedUp = false;
   /** Where this draw wants that ring, when not where `openingFocus` has it. */
   #openingStop: ChoiceFocusTarget | null = null;
   #route: readonly ChoiceFocusTarget[] = [];
@@ -510,9 +512,11 @@ export class ChoiceOverlay extends Phaser.Scene {
   #idleSince: number | null = null;
   /** The decision whose sheet stepped aside for PEEK AT TABLE's banner (`view/choice-peek.ts`); a new one shows its sheet. */
   #peekingAt: string | null = null;
-  /** What each of the peek banner's stops does, and what the ring was on as the sheet stepped aside. */
+  /** What each of the peek banner's stops does, and the stop the player was on as the sheet stepped aside. */
   readonly #peekPresses = new Map<string, () => void>();
   #focusBeforePeek: ChoiceFocusTarget | null = null;
+  /** When that stop was given back: a doubled A on Back is not for it. */
+  #backFromPeekAt: number | null = null;
   /**
    * The title the hand held large gave this decision, for its peek banner; null where the popup asked it, and for the
    * end-of-turn discard, whose panel counts and whose banner names the hand size.
@@ -681,10 +685,15 @@ export class ChoiceOverlay extends Phaser.Scene {
         this.#rebuild();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, offPreviews);
-    // A controller picked up with a question already on the table gets its ring, once the press itself has been read.
+    // A controller picked up with a question already on the table gets its ring. The press that did it may be read after
+    // that: it still means what it does with nothing focused (`#padPickedUp`).
     const offDevice = onInputDeviceChange(({ mode }) => {
       if (mode !== "pad" || this.#focus) return;
-      this.events.once(Phaser.Scenes.Events.UPDATE, () => this.#choiceId !== null && this.#drawFocusRing());
+      this.events.once(Phaser.Scenes.Events.UPDATE, () => {
+        if (this.#choiceId === null) return;
+        this.#drawFocusRing();
+        this.#padPickedUp = this.#focusOpenedAt !== null;
+      });
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, offDevice);
     const offCameoPlan = onCameoPlan(() => {
@@ -1028,6 +1037,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#focusRing?.destroy();
     this.#focusRing = null;
     this.#focusRects.clear();
+    this.#peekPresses.clear();
     this.#sourceStrip = null;
     destroyChildren(this);
     this.#fallbackRing = null;
@@ -1315,6 +1325,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#focusRing?.destroy();
     this.#focusRing = null;
     this.#focusRects.clear();
+    this.#peekPresses.clear();
     this.#sourceStrip = null;
     const wasBox = this.#askedAt !== null;
     this.#askedAt = null;
@@ -3627,9 +3638,9 @@ export class ChoiceOverlay extends Phaser.Scene {
       }),
     );
     // The banner's stops alone: the question's own are out of sight, and no key or button may answer it unseen.
-    if (this.#focus && this.#focus.kind !== "peek") this.#focusBeforePeek = this.#focus;
+    if (this.#focus && this.#focus.kind !== "peek")
+      this.#focusBeforePeek = this.#focusOpenedAt === null ? this.#focus : null;
     this.#route = [];
-    this.#peekPresses.clear();
     const stop = (control: string, rect: Rect, press: () => void): void => {
       this.#route = [...this.#route, { kind: "peek", control }];
       this.#peekPresses.set(control, press);
@@ -5959,14 +5970,21 @@ export class ChoiceOverlay extends Phaser.Scene {
           this.#focus = next >= 0 ? (this.#route[next] ?? null) : null;
         }
         this.#focusOpenedAt = null;
+        this.#backFromPeekAt = null;
+        this.#padPickedUp = false;
         this.#ringFocus();
         break;
       }
       case "activate":
         if (ignoreActivate(source, this.#revealKeyDown)) break;
         // A second press of the A that raised the question is not its answer (`inlinePressAnswers` has the pointer's).
-        if (this.#focusOpenedAt !== null && Date.now() - this.#focusOpenedAt < INLINE_ARM_MS) break;
+        if (Date.now() - (this.#focusOpenedAt ?? this.#backFromPeekAt ?? -Infinity) < INLINE_ARM_MS) {
+          if (!this.#padPickedUp) break;
+          this.#focus = null;
+        }
+        this.#padPickedUp = false;
         this.#focusOpenedAt = null;
+        this.#backFromPeekAt = null;
         this.#activate(choice, source === "key");
         break;
       case "inspect":
@@ -6082,6 +6100,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (!board || this.#motion.leaving) return;
     // Opened by its key or the pad, the log has the controller: its card names are marked (`#syncLogCue`, issue #1516).
     this.#logByKeys = byKeys;
+    // So they have the presses too, not the banner's Back.
+    if (byKeys && this.#focus?.kind === "peek") this.#focus = null;
     const key = this.#logPeekKey;
     const press = decisionLogPress({
       villainPhase: this.scene.isActive(SCENES.villainPhase),
@@ -6385,10 +6405,11 @@ export class ChoiceOverlay extends Phaser.Scene {
    * Where the ring goes with nothing focused. A question asked on the table takes the table's ring away, so with a
    * controller in use it has one of its own from the start, and so does the banner it steps aside to, unless the log is
    * open beside that, whose card names have the presses (`peekLogPress`). Anywhere else, and for a mouse, there is none
-   * until a press. Back from a peek, the keyboard's ring is where it was.
+   * until a press. Back from a peek, the ring is where the player had put it.
    */
   #openFocus(): ChoiceFocusTarget | null {
     this.#focusOpenedAt = null;
+    this.#padPickedUp = false;
     const pad = inputDevice().mode === "pad";
     const [first] = this.#route;
     if (first?.kind === "peek") {
@@ -6398,7 +6419,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     const before = this.#focusBeforePeek;
     this.#focusBeforePeek = null;
-    if (!pad && this.#route.some((target) => sameChoiceTarget(target, before))) return before;
+    if (this.#route.some((target) => sameChoiceTarget(target, before))) {
+      this.#backFromPeekAt = pad ? Date.now() : null;
+      return before;
+    }
     const { game } = this.#sessionState();
     const pending = game?.pendingChoice;
     const onTable = this.#onTable !== null || this.#question.up();

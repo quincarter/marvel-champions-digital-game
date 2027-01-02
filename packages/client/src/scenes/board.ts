@@ -7566,7 +7566,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.#focus) this.#tableViewCovered = false;
     else if (this.#tableViewCovered && this.#frame.focusRects.has(focusKey({ kind: "tableView" })))
       this.#focus = { kind: "tableView" };
-    const instead = this.#questionRing.takeOtherwise();
+    const instead = this.#questionRing.otherwise;
     this.#focus ??= this.#focusInstead(null);
     const focus = this.#focus;
     if (!focus) return null;

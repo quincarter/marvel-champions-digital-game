@@ -34,23 +34,25 @@ export class QuestionRing {
     const before = this.#before;
     if (asking) {
       this.#before ??= at;
+      this.#otherwise = null;
       return null;
     }
     this.#before = undefined;
     if (!before?.focus) return null;
     if (!sameTarget(before.focus, at.focus)) {
+      this.moved(before.focus, now);
       this.#otherwise = at.focus;
       this.#returned = true;
-      this.moved(before.focus, now);
     }
     return before;
   }
 
-  /** Where the ring stays when the stop it was given back to has gone: on the enemy, once Attack is used. Read once. */
-  takeOtherwise(): FocusTarget | null {
-    const otherwise = this.#otherwise;
-    this.#otherwise = null;
-    return otherwise;
+  /**
+   * Where the ring stays when the stop it was given back to goes: on the enemy, once Attack is used. Kept over draws,
+   * since the table is drawn once more before the attack is answered, until the ring moves again.
+   */
+  get otherwise(): FocusTarget | null {
+    return this.#otherwise;
   }
 
   /** Whether this draw gave the ring back to another stop, which may be scrolled out of view. Read once. */
@@ -63,11 +65,13 @@ export class QuestionRing {
   /** The ring went to `target` with no press. */
   moved(target: FocusTarget, now: number): void {
     this.#moved = { target, at: now };
+    this.#otherwise = null;
   }
 
   /** The player moved it. */
   stepped(): void {
     this.#moved = null;
+    this.#otherwise = null;
   }
 
   /** True for a press too soon after the ring moved to `focus` by itself: it was meant for what was there before. */

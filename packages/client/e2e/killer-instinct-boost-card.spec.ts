@@ -320,11 +320,14 @@ test("a held View opens the log over a decision, and a tap of it is still Peek a
   expect(await logOpen(), "a held View opens the log over a decision").toBe(true);
   expect(await sheetRect(page, "peek-back")).toBeTruthy();
   // A is the log's here: it opens the marked card, and answers nothing.
-  await padTap(page, PAD.a);
-  await expect.poll(() => activeScenes(page), { message: "A opens the marked name" }).toContain("InspectOverlay");
-  await padTap(page, PAD.b);
-  await expect.poll(() => activeScenes(page)).not.toContain("InspectOverlay");
-  await settle(page);
+  const opensName = async (): Promise<void> => {
+    await padTap(page, PAD.a);
+    await expect.poll(() => activeScenes(page), { message: "A opens the marked name" }).toContain("InspectOverlay");
+    await padTap(page, PAD.b);
+    await expect.poll(() => activeScenes(page)).not.toContain("InspectOverlay");
+    await settle(page);
+  };
+  await opensName();
   // Held again: the log shuts and the decision is back.
   await padHold(page, PAD.view);
   await page.waitForTimeout(700);
@@ -332,6 +335,25 @@ test("a held View opens the log over a decision, and a tap of it is still Peek a
   await settle(page);
   expect(await logOpen(), "a second hold shuts the log").toBe(false);
   await sheetUp();
+
+  // Looked past first, with the ring on Back, and then the log: A is the log's all the same.
+  const stop = (): Promise<string | null> => hook<string>(page, "__mcChoiceDebug", "focusKey");
+  await padTap(page, PAD.down);
+  const moved = await stop();
+  expect(moved).not.toBeNull();
+  await padTap(page, PAD.view);
+  await settle(page);
+  expect(await stop()).toBe("peek-back");
+  await padHold(page, PAD.view);
+  await page.waitForTimeout(700);
+  await padRelease(page, PAD.view);
+  await settle(page);
+  expect(await logOpen()).toBe(true);
+  await opensName();
+  await padTap(page, PAD.view);
+  await settle(page);
+  await sheetUp();
+  expect(await stop(), "back on the stop the player had moved to").toBe(moved);
   expect(errors).toEqual([]);
 });
 

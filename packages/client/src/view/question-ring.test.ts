@@ -20,9 +20,11 @@ describe("the ring around a question of the table's own", () => {
     expect(ring.follow(false, at(card("enemy")), 0)?.focus).toEqual(card("hand"));
     expect(ring.takeReturned()).toBe(true);
     expect(ring.takeReturned()).toBe(false);
-    // The card was played: the ring stays on the enemy.
-    expect(ring.takeOtherwise()).toEqual(card("enemy"));
+    // Drawn once more before the command is answered; then the card is gone, and the ring stays on the enemy.
     expect(ring.follow(false, at(card("hand")), 0)).toBeNull();
+    expect(ring.otherwise).toEqual(card("enemy"));
+    ring.stepped();
+    expect(ring.otherwise).toBeNull();
   });
 
   test("gives a hand card back still lying in the fan", () => {
