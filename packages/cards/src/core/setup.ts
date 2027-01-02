@@ -87,8 +87,8 @@ export type CorePlayer =
        * deals `deck`. Kept so the deck's history does not take the change for an edit (#1827).
        */
       readonly ownList?: readonly string[];
-      /** The printing the deck chose, when a pack's option left it out of this game; opaque like `ownList`. */
-      readonly ownPrinting?: string;
+      /** The deck's own printing, null for the main one, when this game was dealt another; opaque like `ownList`. */
+      readonly ownPrinting?: string | null;
       /**
        * The identity printing the deck chose (`Deck.identityPrinting`, issue #1186), unlike `deckId` a rules input:
        * `playableScenario` hands it to the engine as `PlayerSetup.identityPrinting`. Absent: the main printing.

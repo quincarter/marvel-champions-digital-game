@@ -339,11 +339,11 @@ export class CampaignService {
     const scopedOf = (runtime: PackRuntime): PackRuntime =>
       scopedHouseRulePack(runtime, hasHouseRuleScope(runtime) ? this.#settingValuesOf(runtime) : undefined);
     const cutPrintings = offRulePrintings(this.#installedPacks(), (pack) => this.#settingValuesOf(pack));
-    // A seat whose deck stored a cut printing plays the printed identity, and carries no rule pack for it (`seatDecks` notes it).
+    // A seat whose deck stored a cut printing plays the printed identity, and carries no rule pack for it.
     const seats = input.seats.map((seat) => {
       const { identityPrinting, ...rest } = seat.deck;
       return identityPrinting !== undefined && cutPrintings.has(identityPrinting as string)
-        ? { ...seat, deck: rest as Deck, printing: identityPrinting as string }
+        ? { ...seat, deck: rest as Deck }
         : seat;
     });
     // A house-rule pack carried only for a seat's printing (its rule off for the run) applies nothing pool-wide.
@@ -394,7 +394,8 @@ export class CampaignService {
       ...(houseRules.length > 0 ? { houseRules, houseRulePacks } : {}),
       ...(pack ? { pack } : {}),
       ...(heroPacks.length > 0 ? { heroPacks } : {}),
-      seatDecks: seatDecksOf(seats),
+      // From the decks as they came, so each says its own printing, cut from the run or not.
+      seatDecks: seatDecksOf(input.seats),
     };
     const stored = await this.storage.create(record);
     if (pack) rememberRunPack(pack, input.campaignId);

@@ -396,7 +396,8 @@ function listOf(meta: SaveMeta, index: number, deckKey: string): SeatFacts["list
   const player = meta.config.players[index];
   if (!player || "starterDeckId" in player || !player.deck) return null;
   // No player picks a precon's printing: one on its seat is a pack option's.
-  const printing = deckKey.startsWith("starter:") ? undefined : (player.ownPrinting ?? player.identityPrinting);
+  const { ownPrinting = player.identityPrinting } = player;
+  const printing = deckKey.startsWith("starter:") ? undefined : (ownPrinting ?? undefined);
   return {
     cards: withoutGrants(player.ownList ?? player.deck, meta.config.campaign?.seats?.[index]?.grantedCardIds ?? []),
     ...(player.aspects ? { aspects: player.aspects } : {}),

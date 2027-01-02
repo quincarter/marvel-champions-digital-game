@@ -138,6 +138,13 @@ describe("deckHistoryOf: a deck edited in place (#1827)", () => {
     expect(rows(historyOf(saves, deckOf("d", A, { identityPrinting: "x.lost" as CardId })))).toEqual([[1, 1, null]]);
   });
 
+  test("a deck with no printing of its own has none, whatever its campaign seat was signed with", () => {
+    const played = game("d", 10);
+    const players = [{ ...played.config.players[0]!, identityPrinting: "x.lost", ownPrinting: null }];
+    const saves = [{ ...played, config: { ...played.config, players } } as SaveMeta];
+    expect(rows(historyOf(saves, deckOf("d", A)))).toEqual([[1, 1, null]]);
+  });
+
   test("a game still being played makes it started, and counts nowhere", () => {
     const history = historyOf([game("d", 10, A, { status: "active", outcome: null })], deckOf("d", A));
     expect(history).toMatchObject({ started: true, own: { games: 0 } });

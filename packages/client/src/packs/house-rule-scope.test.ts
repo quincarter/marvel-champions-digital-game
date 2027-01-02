@@ -196,7 +196,12 @@ describe("embedding a scoped house rule in a game", () => {
 
 describe("signing a campaign with a scoped house rule", () => {
   const deck = preconDecks(POOL_VERSION).find((candidate) => (candidate.id as string).includes("groot"))!;
-  const spiderDeck = { ...deck, identityCardId: "01001a", identityPrinting: "x.lost.01001a" } as never as typeof deck;
+  const spiderDeck = {
+    ...deck,
+    identityCardId: "01001a",
+    identityPrinting: "x.lost.01001a",
+    source: { kind: "userBuilt", createdAt: "" },
+  } as never as typeof deck;
 
   it("carries the cut copy, drops the rule's printing for a switched-off hero and keeps the others", async () => {
     const pack = lostTraits();

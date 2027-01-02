@@ -294,7 +294,9 @@ export function withoutCutPrintings(players: readonly CorePlayer[], cut: Readonl
   return players.map((seat) => {
     if (seat.identityPrinting === undefined || !cut.has(seat.identityPrinting)) return seat;
     const { identityPrinting, ...rest } = seat;
-    return "deck" in rest ? { ...rest, ownPrinting: rest.ownPrinting ?? identityPrinting } : rest;
+    return "deck" in rest
+      ? { ...rest, ownPrinting: rest.ownPrinting === undefined ? identityPrinting : rest.ownPrinting }
+      : rest;
   });
 }
 

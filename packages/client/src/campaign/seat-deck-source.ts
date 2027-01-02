@@ -28,15 +28,18 @@ export interface SeatDeckSource {
   readonly shared?: true;
   /** The cards replaced in the run's copy as it was signed: the deck itself still has the ones they took the place of. */
   readonly replaced?: readonly ReplacedCard[];
-  /** The identity printing the deck chose, when a pack's option left it out of the run as it was signed. */
-  readonly printing?: string;
+  /**
+   * The deck's own identity printing, null for the main one: a pack's option can leave it out of the run, and a deck loaded
+   * later plays the one its seat was signed with. Absent where it is not known, or is a precon's (`listOf`).
+   */
+  readonly printing?: string | null;
 }
 
 /** The source of a seat that plays `deck`. A precon keeps its starter deck id, as a room's seat does (`roomDeckOf`). */
-export function seatDeckSourceOf(deck: Pick<Deck, "id" | "name" | "source">): SeatDeckSource {
+export function seatDeckSourceOf(deck: Pick<Deck, "id" | "name" | "source" | "identityPrinting">): SeatDeckSource {
   if (deck.source.kind === "precon") return { deckId: deck.source.starterDeckId as string, shared: true };
-  if (isCommunityDeckId(deck.id as string)) return { deckId: deck.id as string, deckName: deck.name, shared: true };
-  return { deckId: deck.id as string, deckName: deck.name };
+  const own = { deckId: deck.id as string, deckName: deck.name, printing: deck.identityPrinting ?? null };
+  return isCommunityDeckId(own.deckId) ? { ...own, shared: true } : own;
 }
 
 /** `source` as the run records it, when all that is known of the deck is its id (an online edit). */
@@ -51,19 +54,14 @@ export function seatDeckSourceKnown(
 /** `CampaignRecord.seatDecks` for a new run's seats, numbered from 1 as the log numbers them. */
 export function seatDecksOf(
   seats: readonly {
-    readonly deck: Pick<Deck, "id" | "name" | "source">;
+    readonly deck: Pick<Deck, "id" | "name" | "source" | "identityPrinting">;
     readonly replaced?: readonly ReplacedCard[];
-    readonly printing?: string;
   }[],
 ): Readonly<Record<string, SeatDeckSource>> {
   return Object.fromEntries(
-    seats.map(({ deck, replaced = [], printing }, index) => [
+    seats.map(({ deck, replaced = [] }, index) => [
       String(index + 1),
-      {
-        ...seatDeckSourceOf(deck),
-        ...(replaced.length > 0 ? { replaced } : {}),
-        ...(printing !== undefined ? { printing } : {}),
-      },
+      { ...seatDeckSourceOf(deck), ...(replaced.length > 0 ? { replaced } : {}) },
     ]),
   );
 }
@@ -153,7 +151,7 @@ export function withSeatDecksNamed(
     return {
       ...player,
       ...ownListOf(player, source.replaced ?? [], granted, gone),
-      ...(printing !== undefined ? { ownPrinting: printing } : {}),
+      ...(printing !== undefined && printing !== (player.identityPrinting ?? null) ? { ownPrinting: printing } : {}),
       deckId,
       ...(deckName ? { deckName } : {}),
     };

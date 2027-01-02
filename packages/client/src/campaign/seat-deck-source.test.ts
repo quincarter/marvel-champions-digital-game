@@ -86,11 +86,30 @@ describe("the deck a campaign seat plays", () => {
   test("an edit between games is still that deck; a deck loaded over it is the loaded one", async () => {
     const campaigns = service();
     const edited = await campaigns.setSeatDeck(await signed(campaigns), 1, { ...hawkeye, aspects: ["justice"] });
-    expect(edited.seatDecks?.["1"]).toEqual({ deckId: "deck-1", deckName: "Quiver" });
+    expect(edited.seatDecks?.["1"]).toEqual({ deckId: "deck-1", deckName: "Quiver", printing: null });
     const other = { ...hawkeye, id: deckId("deck-2"), name: "Trick shots" };
     const loaded = await campaigns.setSeatDeck(edited, 1, other, [], undefined, seatDeckSourceOf(other));
     expect(await played(campaigns, loaded)).toEqual([["deck-2", "Trick shots"], [starterId(spiderWoman)]]);
     expect((await campaigns.load(loaded.id))?.seatDecks).toEqual(loaded.seatDecks);
+  });
+
+  test("a deck loaded over the seat's says its own printing, or that it has none, where the seat plays another", async () => {
+    const campaigns = service();
+    const run = await signed(campaigns);
+    const printed = { ...hawkeye, id: deckId("deck-2"), identityPrinting: "x.lost" as never };
+    const ownOf = async (record: CampaignRecord) => {
+      const [seat] = await dealt(campaigns, record);
+      return (seat as { ownPrinting?: string | null }).ownPrinting;
+    };
+    expect(await ownOf(run)).toBeUndefined();
+    const load = (record: CampaignRecord, deck: Deck) =>
+      campaigns.setSeatDeck(record, 1, deck, [], undefined, seatDeckSourceOf(deck));
+    expect(await ownOf(await load(run, printed))).toBe("x.lost");
+    // The seat of a run signed with that printing keeps it.
+    const seats = run.seats.map((seat, at) => (at === 0 ? { ...seat, identityPrinting: "x.lost" as never } : seat));
+    const signedPrinted = await campaigns.storage.put({ ...run, seats });
+    expect(await ownOf(await load(signedPrinted, printed))).toBeUndefined();
+    expect(await ownOf(await load(signedPrinted, hawkeye))).toBeNull();
   });
 
   test("a run from before decks were recorded plays with none named", async () => {
@@ -154,7 +173,7 @@ describe("the deck a campaign seat plays", () => {
     const signer = service(new Map([["deck-1", "Quiver"]]));
     const copy = projectedCampaignRecord(await signed(signer));
     expect(copy.seatDecks).toEqual({
-      "1": { deckId: "deck-1" },
+      "1": { deckId: "deck-1", printing: null },
       "2": { deckId: starterId(spiderWoman), shared: true },
     });
     // Another player hosts it from here: the signer's seat still carries their deck's id, and it is never the new host's.
