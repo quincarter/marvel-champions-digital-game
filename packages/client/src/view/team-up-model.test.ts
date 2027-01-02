@@ -12,6 +12,8 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import type { SessionConfig } from "../engine/host.js";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
+import { formLockedSentence } from "./form-locked-ability.js";
+import { handRefusalWords } from "./card-refusal.js";
 import { loadCardText, resetCardTextForTest } from "./card-text.js";
 import { SessionStore } from "../store/session-store.js";
 import {
@@ -573,6 +575,20 @@ describe("which panels carry the yellow 'needs ... form' blurb", () => {
     expect(teamUpWhyNot(game, card, "Team-Up needs Gwen Stacy in play")).toBe(
       "Team-Up needs Gwen Stacy in alter-ego form",
     );
+    expect(
+      handRefusalWords(
+        game,
+        game.players[0]!.playerId,
+        card,
+        { code: "no_valid_target", message: "Team-Up needs Gwen Stacy in play" },
+        "needs partner",
+        null,
+      ),
+    ).toBe("Team-Up needs Gwen Stacy in alter-ego form.");
+    // Her own form bars an alter-ego card first: in words, not the engine's "requires alterEgo form".
+    expect(
+      handRefusalWords(game, game.players[0]!.playerId, card, { code: "wrong_form", message: "x" }, "wrong form", null),
+    ).toBe(formLockedSentence("alterEgo"));
     // One on the wrong side and one not in play at all: each is asked for what it lacks.
     const alone: GameState = { ...game, players: game.players.slice(0, 1) };
     expect(teamUpWhyNot(alone, card, "Team-Up needs Gwen Stacy and Miles Morales in play")).toBe(
@@ -605,10 +621,6 @@ describe("which panels carry the yellow 'needs ... form' blurb", () => {
     const mixed = teamUpDetail(archangel(start), pair, [], (seat) => seat);
     expect(mixed.status).toBe("Team-Up cards need the Angel hero form and Psylocke in hero form.");
     expect(mixed.providers[0]!.by).toContain("in hero form (Archangel)");
-    useSpanish();
-    await loadCardText("es");
-    expect(teamUpDetail(archangel(start), pair, [], (seat) => seat).providers[0]!.by).toContain("(Arcángel)");
-    useEnglish();
   });
 
   test("a hero whose name an ally shows already is not asked to change form (Janet beside Nadia)", async () => {
@@ -702,6 +714,36 @@ describe("Team-Up in Spanish", () => {
     if (legal.kind !== "turn") throw new Error(`expected a turn, got ${legal.kind}`);
     const refused = legal.illegal.find((e) => e.action.kind === "playCard" && e.action.instanceId === id)!;
     expect(teamUpWhyNot(game, id, refused.message)).toBe("Equipo necesita a Pícara en juego");
+  });
+
+  test("the line on the table says it too, not the hand tag's word", () => {
+    const alterEgos: GameState = {
+      ...two,
+      players: two.players.map((p) => ({ ...p, identity: { ...p.identity, form: "alterEgo", heroFormIndex: null } })),
+    };
+    const { game, id } = withCardInHand(alterEgos, alterEgos.players[0]!.playerId, BEAUTY);
+    expect(
+      handRefusalWords(
+        game,
+        game.players[0]!.playerId,
+        id,
+        { code: "no_valid_target", message: "Team-Up needs Gambit and Rogue in play" },
+        "falta pareja",
+        null,
+      ),
+    ).toBe("Equipo necesita a Gambito y Pícara en forma de héroe.");
+  });
+
+  test("the panel names the hero form showing in Spanish (Arcángel)", async () => {
+    const start = await startGame("angel-protection", "psylocke-justice");
+    const game: GameState = {
+      ...start,
+      players: start.players.map((p, i) =>
+        i === 0 ? { ...p, identity: { ...p.identity, form: "hero", heroFormIndex: 1 } } : p,
+      ),
+    };
+    const pair = PAIRS.find(({ names }) => names.includes("Angel"))!;
+    expect(teamUpDetail(game, pair, [], (seat) => seat).providers[0]!.by).toContain("(Arcángel)");
   });
 
   test("with the table split, a character in another game area stays missing, as the engine says", () => {
