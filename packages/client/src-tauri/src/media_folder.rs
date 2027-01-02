@@ -13,8 +13,9 @@
 //! folder as a leftover. The folder being filled is noted from before the first file. So a start after a crash, a full disk
 //! or a pulled plug knows which files have to go (`settle`), and they go only while the folder in use has its own copies.
 //!
-//! Every uninstaller runs the game itself with `--remove-media` (`remove_media_if_asked`), so this is the only code that
-//! deletes the files: windows/uninstall-media.*, linux/preremove-media.sh, scripts/linux/install-for-steam.sh.
+//! Every uninstaller runs the game itself with `--remove-media` (`remove_media_if_asked`), so only this code deletes
+//! files in a chosen folder: windows/uninstall-media.*, linux/preremove-media.sh, scripts/linux/install-for-steam.sh.
+//! The Steam script also deletes the default folder itself.
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -175,7 +176,7 @@ impl Place {
   }
 }
 
-fn place_of(id: &str, root: &Path, default: &Path) -> Place {
+pub fn place_of(id: &str, root: &Path, default: &Path) -> Place {
   Place { root: root.to_path_buf(), owner: (root != default).then(|| id.to_string()) }
 }
 
@@ -723,14 +724,24 @@ fn may_go(left: &Leftover, now: &Place) -> bool {
 pub fn start(app: &tauri::AppHandle) {
   let Ok(data) = data_folder(app) else { return };
   let memory = Memory::in_data(&data);
-  if !memory.read().is_ok_and(|record| !record.leftovers.is_empty()) || packs::begin_run(Run::Move).is_err() {
+  let Ok(record) = memory.read() else { return };
+  if record.leftovers.is_empty() {
     return;
   }
   let app = app.clone();
   std::thread::spawn(move || {
-    settle(&memory, &default_root(&data));
-    end_move(&app);
+    // Looked at before the run is taken: a share that is away can take long to say so, and downloads would wait for it.
+    if can_settle(&record, &default_root(&data)) && packs::begin_run(Run::Move).is_ok() {
+      settle(&memory, &default_root(&data));
+      end_move(&app);
+    }
   });
+}
+
+/// Whether `settle` can do anything now: the folder in use is there, and so is a leftover, or the player deleted it.
+fn can_settle(record: &Record, default: &Path) -> bool {
+  record.place(default).is_there()
+    && record.leftovers.iter().any(|left| left.root.exists() || is_deleted(&left.root))
 }
 
 /// Deletes what an unfinished move copied to `place`. What was there before it stays, and a folder made for it goes.
@@ -915,13 +926,20 @@ fn removal_in(data: &Path, ask: bool) -> Removal {
     return Removal::Delete;
   }
   let record = Memory::in_data(data).read().unwrap_or_else(|_| Record::new());
+  let default = default_root(data);
   let (here, mut away): (Vec<_>, Vec<_>) = folders_in(data, &record).into_iter().partition(|root| root.exists());
   // The default folder is simply not made yet, unless it is a link to a drive.
-  away.retain(|root| is_link(root) || (*root != default_root(data) && !is_deleted(root)));
-  match (here.is_empty(), away.is_empty()) {
-    (false, _) => Removal::Ask(here),
-    (true, false) => Removal::Tell(away),
-    (true, true) => Removal::Keep,
+  away.retain(|root| is_link(root) || (*root != default && !is_deleted(root)));
+  let full: Vec<_> = here.iter().filter(|root| record.at(root, &default).has_files()).cloned().collect();
+  if !full.is_empty() {
+    Removal::Ask(full)
+  } else if !away.is_empty() {
+    Removal::Tell(away)
+  } else if !here.is_empty() {
+    // Empty ones go without a question.
+    Removal::Delete
+  } else {
+    Removal::Keep
   }
 }
 
@@ -1056,9 +1074,11 @@ fn removal_question(spanish: bool, folders: &[PathBuf]) -> String {
 #[cfg(any(windows, test))]
 fn removal_left(spanish: bool, left: &[PathBuf]) -> String {
   let text = if spanish {
-    "No se pudieron eliminar todas las imágenes y la música. Puede que queden archivos aquí:"
+    "No se pudieron eliminar todas las imágenes y la música. Puede que queden archivos aquí, si no has borrado ya la \
+     carpeta:"
   } else {
-    "Not all the pictures and music could be deleted. There may still be files here:"
+    "Not all the pictures and music could be deleted. There may still be files here, unless you deleted the folder \
+     already:"
   };
   format!("{text}\n\n{}", lines_of(left))
 }
@@ -1971,6 +1991,45 @@ mod tests {
     fs::create_dir(desk.dir.join("drive")).unwrap();
     fs::write(desk.dir.join("drive/mine.txt"), b"mine").unwrap();
     assert_eq!(removal_in(&data, true), Removal::Keep);
+  }
+
+  #[test]
+  fn uninstalling_asks_about_no_empty_folder() {
+    let desk = Desk::new("asked-empty");
+    let data = desk.dir.join("data");
+    desk.download();
+    desk.change(&desk.there(), false).unwrap();
+    assert!(desk.there().root.exists());
+    assert_eq!(removal_in(&data, true), Removal::Ask(vec![desk.default()]));
+    // As after Remove all, which leaves the list of packs.
+    fs::remove_dir_all(desk.default()).unwrap();
+    fs::create_dir(desk.default()).unwrap();
+    packs::write_record(&desk.default(), INSTALLED_FILE, &BTreeMap::<String, InstalledPack>::new()).unwrap();
+    assert!(desk.default().exists());
+    assert_eq!(removal_in(&data, true), Removal::Delete);
+  }
+
+  #[test]
+  fn a_start_cleans_up_only_what_it_can_reach() {
+    let desk = Desk::new("start-away");
+    let can = || can_settle(&desk.memory.read().unwrap(), &desk.default());
+    desk.download();
+    desk.change(&desk.there(), false).unwrap();
+    fill(&desk.there().root);
+    // The old folder is on the drive that is away, then the one in use is.
+    desk.note(None, &[(&desk.there().root, false)]);
+    assert!(can());
+    desk.unplug();
+    assert!(!can());
+    desk.note(Some(&desk.there().root), &[(&desk.default(), false)]);
+    assert!(!can());
+    desk.plug_in();
+    assert!(can());
+    // Deleted by the player: the note can go.
+    desk.note(None, &[(&desk.there().root, false)]);
+    fs::write(desk.dir.join("drive/mine.txt"), b"mine").unwrap();
+    fs::remove_dir_all(&desk.there().root).unwrap();
+    assert!(can());
   }
 
   #[test]

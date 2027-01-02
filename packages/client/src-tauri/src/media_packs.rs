@@ -373,31 +373,30 @@ pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
 
 fn state_of(place: &Place, elsewhere: bool, run: Option<Run>) -> Result<MediaState, String> {
   let missing = !place.is_there();
-  if !missing {
+  // A missing folder has nothing and no room, and is not looked at again: a share that is away can take long each time.
+  // One that is there on a drive that can't say its room has as much as it takes, as for choosing it
+  // (`media_folder::free_at`).
+  let (installed, files, free_bytes) = if missing {
+    (Vec::new(), false, Some(0))
+  } else {
     ready(place.clone())?;
-  }
-  let root = &place.root;
-  let _guard = INSTALLED_LOCK.lock().unwrap();
+    let _guard = INSTALLED_LOCK.lock().unwrap();
+    (place.installed().into_values().collect(), place.has_files(), fs4::available_space(&place.root).ok())
+  };
   Ok(MediaState {
-    root: root.to_string_lossy().into_owned(),
-    installed: place.installed().into_values().collect(),
+    root: place.root.to_string_lossy().into_owned(),
+    installed,
     running: run.is_some(),
     checking: run == Some(Run::Check),
-    free_bytes: free_bytes(fs4::available_space(root), missing),
+    free_bytes,
     metered: false,
-    files: place.has_files(),
+    files,
     elsewhere,
     stays: crate::background::available(),
     chosen: place.is_chosen(),
     missing,
     moving: run == Some(Run::Move),
   })
-}
-
-/// A folder that is missing has no room. One that is there on a drive that can't say has as much as it takes, as for
-/// choosing it (`media_folder::free_at`).
-fn free_bytes(found: std::io::Result<u64>, missing: bool) -> Option<u64> {
-  found.ok().or(missing.then_some(0))
 }
 
 /// Whether anything but the record is in the folder. Stops at the first file.
@@ -1668,11 +1667,19 @@ mod tests {
   }
 
   #[test]
-  fn free_space_a_drive_cannot_tell_is_unknown_and_not_none() {
-    let unknown = || Err(std::io::ErrorKind::Unsupported.into());
-    assert_eq!(free_bytes(unknown(), false), None);
-    assert_eq!(free_bytes(unknown(), true), Some(0));
-    assert_eq!(free_bytes(Ok(5), false), Some(5));
+  fn a_missing_folder_is_answered_without_looking_at_it_again() {
+    let dir = temp_dir("state-missing");
+    // Its marker is gone, so it counts as missing, but there is room to read there and a removal that holds the lock.
+    let place = media_folder::place_of("id", &dir, Path::new("default"));
+    let removing = INSTALLED_LOCK.lock().unwrap();
+    let (send, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || send.send(state_of(&place, false, None)));
+    let state = answer.recv_timeout(std::time::Duration::from_secs(5));
+    drop(removing);
+    let state = state.expect("waits for nothing").unwrap();
+    assert!(state.missing && state.installed.is_empty() && !state.files);
+    assert_eq!(state.free_bytes, Some(0));
+    let _ = fs::remove_dir_all(&dir);
   }
 
   #[test]
