@@ -953,36 +953,46 @@ function prerequisiteFault(state: GameState, deps: EngineDeps, playerId: PlayerI
 }
 
 /**
- * Team-Up's play half, RRG 1.8 "Team-Up" (p. 43): "You cannot play this card unless there is a friendly character in
- * play whose title or subtitle matches name 1 and a friendly character in play whose title or subtitle matches name 2."
- * The Ant-Man insert says the same: "(hero or ally)". A friendly character is one any player controls (RRG 1.8
- * "Friendly", p. 21); an identity's title is the face that is up (docs/phase7-wave2.md §3.5). The deckbuilding half is
- * `validateDeck`'s.
+ * The characters that count for a Team-Up card of `playerId`'s: the friendly ones (RRG 1.8 "Team-Up", p. 43), which are
+ * their team's identities and the allies in play it controls. What a view says a card still needs reads this too, so it
+ * cannot disagree with the play check.
+ *
+ * Competitive (MC56 pp. 16, 20): "friendly" = cards your team controls (RRG 1.8 "Friendly" p. 21; "the players" = your
+ * team); the other side's characters do not satisfy Team-Up (RRG p. 43). Your own leader is no friendly character
+ * either: it is not in play on your side (MC56 p. 20; provisional, rules expert 2026-11-20). With one team (every
+ * cooperative game) the team is every player.
+ *
+ * Kang separate game areas: Team-Up (RRG 1.8 p. 43) counts only friendly characters in the player's own game area. Kang
+ * insert: "Cards and components in one game area cannot affect another game area" (and "a unique card in one game area
+ * places no limitations on the others"); FFG ruling Mar 6, 2025 (Azazel). Environments / stage 2B are in every area
+ * (RRG 1.8 FAQ p. 60) but are not characters.
  */
-function teamUpFault(state: GameState, playerId: PlayerId, card: AnyCard): PriceFault | null {
-  const keyword = "keywords" in card ? card.keywords.find((k) => k.name === "teamUp") : undefined;
-  if (keyword?.name !== "teamUp") return null;
-  if (!keyword.names)
-    return { code: "no_valid_target", message: "this Team-Up card's names are missing from its card data" };
-  // Friendly characters: every player's identity and the allies in play they control (`characterTitledAs` reads an
-  // identity's faceup title, an ally's title or subtitle, and a "Hero/Alter-ego" name; docs/phase7-wave3.md §3.34).
-  // Competitive (MC56 pp. 16, 20): "friendly" = cards your team controls (RRG 1.8 "Friendly" p. 21; "the players" =
-  // your team); the other side's characters do not satisfy Team-Up (RRG p. 43).
-  // Your own leader is no friendly character either: it is not in play on your side (MC56 p. 20; provisional, rules
-  // expert 2026-11-20). With one team (every cooperative game) the team is every player.
-  // Kang separate game areas: Team-Up (RRG 1.8 p. 43) counts only friendly characters in the player's own game area.
-  // Kang insert: "Cards and components in one game area cannot affect another game area" (and "a unique card in one
-  // game area places no limitations on the others"); FFG ruling Mar 6, 2025 (Azazel). Environments / stage 2B are in
-  // every area (RRG 1.8 FAQ p. 60) but are not characters.
+export function teamUpCharacters(state: GameState, playerId: PlayerId): readonly InstanceId[] {
   const team = teamOf(state, playerId).playerIds;
   const area = areaOfPlayer(state, playerId);
-  const friendly = playerOrder(state)
+  return playerOrder(state)
     .filter((player) => team.includes(player.playerId))
     .filter((player) => sameGameArea(area, areaOfPlayer(state, player.playerId)))
     .flatMap((player) => [
       player.identity.instanceId,
       ...player.playArea.filter((id) => isAlly(state, id) && controllerOf(state, id) !== null),
     ]);
+}
+
+/**
+ * Team-Up's play half, RRG 1.8 "Team-Up" (p. 43): "You cannot play this card unless there is a friendly character in
+ * play whose title or subtitle matches name 1 and a friendly character in play whose title or subtitle matches name 2."
+ * The Ant-Man insert says the same: "(hero or ally)". A friendly character is one any player controls (RRG 1.8
+ * "Friendly", p. 21); an identity's title is the face that is up (docs/phase7-wave2.md §3.5). The deckbuilding half is
+ * `validateDeck`'s. `characterTitledAs` reads an identity's faceup title, an ally's title or subtitle, and a
+ * "Hero/Alter-ego" name (docs/phase7-wave3.md §3.34).
+ */
+function teamUpFault(state: GameState, playerId: PlayerId, card: AnyCard): PriceFault | null {
+  const keyword = "keywords" in card ? card.keywords.find((k) => k.name === "teamUp") : undefined;
+  if (keyword?.name !== "teamUp") return null;
+  if (!keyword.names)
+    return { code: "no_valid_target", message: "this Team-Up card's names are missing from its card data" };
+  const friendly = teamUpCharacters(state, playerId);
   const missing = keyword.names.filter((name) => !friendly.some((id) => characterTitledAs(state, id, name)));
   return missing.length === 0
     ? null

@@ -6,6 +6,7 @@
 
 import { ownArt } from "../card-lift.js";
 import { t } from "../../../i18n/translate.js";
+import { teamUpNeedText } from "../../../view/team-up-model.js";
 import { surface } from "../../../tokens.js";
 import { changedHandSizeText, type BoardModel, type CharacterPanel } from "../../../view/board-model.js";
 import { dealtPileParts } from "../../../view/dealt-pile.js";
@@ -80,12 +81,13 @@ function layoutOf(
   // The status marks run along the top right, a second row under them for a Retaliate chip that needs it.
   const mark = Math.max(16, Math.min(26, Math.round(card.width * 0.2)));
   const markRows = panel.statuses.some((pip) => pip.status !== "tough") && (panel.retaliate ?? 0) > 0 ? 2 : 1;
+  const waiting = ctx.teamUpRings?.waiting.get(seat);
   return looseIdentityLayout({
     card,
     plates: identityPlates({
       defeat,
       effects: panel.effects,
-      teamUp: ctx.teamUpRings?.waiting.has(seat) ? t("teamUp.needsHeroShort") : null,
+      teamUp: waiting ? teamUpNeedText(waiting, "needsShort") : null,
       droppedTag,
       inactive: inactiveKeywordNote(panel.inactiveKeywords),
       form: ctx.cardLabels ? panel.subtitle : null,

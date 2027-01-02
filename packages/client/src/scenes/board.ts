@@ -53,7 +53,7 @@ import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import { lossCalloutsFrom } from "../view/loss-callout.js";
 import { attackBarTagOf, attackBarTagsOf } from "../view/attack-bar-tag.js";
-import { HeldRefusal, REFUSAL, refusalWords, type RefusalNote } from "../view/card-refusal.js";
+import { handRefusalWords, HeldRefusal, REFUSAL, refusalWords, type RefusalNote } from "../view/card-refusal.js";
 import type { IllegalReason } from "../view/highlights.js";
 import { cardName } from "../view/names-shown.js";
 import { handTagWord } from "../view/hand-reason.js";
@@ -483,6 +483,8 @@ import {
   type TeamUpRole,
   teamUpPairsOf,
   type TeamUpPair,
+  type TeamUpState,
+  type TeamUpWaiting,
   type TeamUpWatch,
 } from "../view/team-up-model.js";
 import { LOOSE_DRAWERS } from "./board/loose/index.js";
@@ -635,11 +637,9 @@ const WHOLE_LOG_INTENTS: ReadonlySet<GamepadIntent> = new Set<GamepadIntent>([
 
 export class BoardScene extends Phaser.Scene {
   /** Team-Ups present in the latest state (relevant to this game, both characters in play in any form). */
-  #teamUps: readonly TeamUpPair[] = [];
-  /** Keys of the present pairs the engine lets a player play cards for now (both showing the hero side). */
-  #teamUpPlayable: ReadonlySet<string> = new Set();
-  /** Seats showing an alter-ego that holds a present pair up (they carry the yellow blurb). */
-  #teamUpWaiting: ReadonlySet<string> = new Set();
+  #teamUps: readonly TeamUpState[] = [];
+  /** Seats showing a side that holds a present pair up (they carry the yellow blurb). */
+  #teamUpWaiting: ReadonlyMap<string, TeamUpWaiting> = new Map();
   /** Which Team-Up pairs have had their splash this game (`view/team-up-model.ts#observeTeamUps`). Null before the first state. */
   #teamUpWatch: TeamUpWatch | null = null;
   /** Splashes waiting for a clear moment: not over the villain-phase walkthrough or a campaign beat. */
@@ -910,7 +910,7 @@ export class BoardScene extends Phaser.Scene {
       if (stop?.enabled) stop.press();
     },
     openTeamUp: (pairKey) => {
-      const pair = this.#teamUps.find((candidate) => candidate.key === pairKey);
+      const pair = this.#teamUps.find((candidate) => candidate.pair.key === pairKey)?.pair;
       if (pair) this.#openTeamUpInfo(pair);
     },
     confirmEndTurn: (sentence, onConfirm, title = t("confirm.title")) =>
@@ -1497,8 +1497,7 @@ export class BoardScene extends Phaser.Scene {
     this.#saveFailureAnnounced = false;
     this.#pendingCampaignBeat = null;
     this.#teamUps = [];
-    this.#teamUpPlayable = new Set();
-    this.#teamUpWaiting = new Set();
+    this.#teamUpWaiting = new Map();
     this.#teamUpWatch = null;
     this.#pendingSplashes = [];
     this.#teamUpHover = null;
@@ -2538,11 +2537,10 @@ export class BoardScene extends Phaser.Scene {
           )
         : null;
     this.#focusTurnStart(turnKeyOf(state.game));
-    const present = presentTeamUps(state.game, TEAM_UP_PAIRS);
-    this.#teamUps = present.map((entry) => entry.pair);
-    this.#teamUpPlayable = new Set(present.filter((entry) => entry.playable).map((entry) => entry.pair.key));
-    this.#teamUpWaiting = teamUpWaitingSeats(state.game, present);
-    const seen = observeTeamUps(this.#teamUpWatch, this.#teamUps, { resumed: resumedGame(state) });
+    this.#teamUps = presentTeamUps(state.game, TEAM_UP_PAIRS);
+    this.#teamUpWaiting = teamUpWaitingSeats(state.game, this.#teamUps);
+    const pairs = this.#teamUps.map(({ pair }) => pair);
+    const seen = observeTeamUps(this.#teamUpWatch, pairs, { resumed: resumedGame(state) });
     this.#teamUpWatch = seen.watch;
     this.#pendingSplashes.push(...seen.announce.filter((pair) => teamUpArtFor(TEAM_UP_ART, pair.names)?.splash));
 
@@ -3070,7 +3068,7 @@ export class BoardScene extends Phaser.Scene {
     const game = tableGame(appSession().store.state.game);
     if (!game || this.#teamUps.length === 0) return undefined;
     const byPlayer = new Map<string, TeamUpBadge[]>();
-    for (const pair of this.#teamUps) {
+    for (const { pair, playable, needs } of this.#teamUps) {
       const picture = teamUpArtFor(TEAM_UP_ART, pair.names)?.badge;
       if (!picture) continue;
       for (const player of teamUpProviders(game, pair)) {
@@ -3080,7 +3078,8 @@ export class BoardScene extends Phaser.Scene {
             key: pair.key,
             label: pair.label,
             picture,
-            playable: this.#teamUpPlayable.has(pair.key),
+            playable,
+            needs,
           },
         ]);
       }
@@ -3095,7 +3094,7 @@ export class BoardScene extends Phaser.Scene {
         this.#teamUpHover = id;
       },
       onOpen: (key) => {
-        const pair = this.#teamUps.find((candidate) => candidate.key === key);
+        const pair = this.#teamUps.find((candidate) => candidate.pair.key === key)?.pair;
         if (pair) this.#openTeamUpInfo(pair);
       },
       onReady: () => this.#draw(),
@@ -3136,10 +3135,13 @@ export class BoardScene extends Phaser.Scene {
   /** Why a hand card cannot be played, naming the card that bars it where one does. */
   #refusalWordsOf(id: InstanceId, reason: IllegalReason): string {
     const game = tableGame(appSession().store.state.game);
+    const model = this.#model;
     const tag = shortReason(reason, null);
-    const barred = game !== null && this.#model !== null && this.#attackBarTags(this.#model).has(id);
-    const barredBy = barred ? attackBarTagOf(game, gameDeps(), this.#model!.perspectiveId, id, reason) : null;
-    return refusalWords(reason.message, tag && handTagWord(tag), barredBy);
+    const word = tag && handTagWord(tag);
+    if (!game || !model) return refusalWords(reason.message, word, null);
+    const barred = this.#attackBarTags(model).has(id);
+    const barredBy = barred ? attackBarTagOf(game, gameDeps(), model.perspectiveId, id, reason) : null;
+    return handRefusalWords(game, model.perspectiveId, id, reason, word, barredBy);
   }
 
   /** Gone once the game has moved on, another seat is shown or something is over the table. */
@@ -4534,7 +4536,9 @@ export class BoardScene extends Phaser.Scene {
           return tokenSpots.get(model.me.instanceId) ?? hitRects.get(model.me.instanceId) ?? null;
         }
         const seat = model.team.find((row) => row.playerId === playerId);
-        return seat ? (this.#frame.hitRects.get(seat.identityInstanceId) ?? null) : null;
+        if (!seat) return null;
+        const { hitRects, tokenSpots } = this.#frame;
+        return tokenSpots.get(seat.identityInstanceId) ?? hitRects.get(seat.identityInstanceId) ?? null;
       },
       fallback,
       this.#tokenCovered(),
@@ -5986,7 +5990,7 @@ export class BoardScene extends Phaser.Scene {
           break;
         case "teamUp":
           // The keyboard route to the badge's click: the first active pair's panel.
-          if (this.#teamUps.length > 0) this.#openTeamUpInfo(this.#teamUps[0]!);
+          if (this.#teamUps.length > 0) this.#openTeamUpInfo(this.#teamUps[0]!.pair);
           break;
         case "discard":
           this.#actOnIntent("discard");

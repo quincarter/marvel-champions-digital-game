@@ -170,8 +170,8 @@ test.describe("Team-Up: Gambit and Rogue", () => {
     await page.mouse.move(quietRing.x + quietRing.width / 2, quietRing.y + quietRing.height / 2);
     await waitFor(async () => ((await teamUpRings(page)).some((r) => r.labelShown) ? true : null), "quiet label", 4000);
     expect(
-      await findVisibleText(page, "Team-Up: Gambit and Rogue", "Board"),
-      "the quiet label names only the pair",
+      await findVisibleText(page, "Team-Up: Gambit and Rogue (needs Gambit and Rogue in hero form)", "Board"),
+      "the quiet label names who still needs hero form",
     ).not.toHaveLength(0);
     expect(await findVisibleText(page, "Team-Up active", "Board"), "no active label while quiet").toEqual([]);
     await page.mouse.move(720, 450);
@@ -378,6 +378,47 @@ async function expectPixelForPixel(page: Page, scene: string): Promise<readonly 
     expect(top).toBeCloseTo(Math.round(top), 3);
   }
   return pictures;
+}
+
+for (const size of [
+  // The row grows, and the strip has a line of its own; with three others here it shares the buttons' line.
+  { width: 1440, height: 900, decks: ["gambit-justice", "rogue-protection"] },
+  {
+    width: 1366,
+    height: 768,
+    decks: ["gambit-justice", "rogue-protection", "core-spider-man-justice", "core-captain-marvel-leadership"],
+  },
+]) {
+  test.describe(`the other hero's row at ${size.width}x${size.height}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height } });
+
+    test("the key hint and View never cover the yellow strip", async ({ page }, info) => {
+      test.skip(info.project.name === "phone", "a keyboard is a desktop's");
+      test.setTimeout(120_000);
+      await openApp(page);
+      await startGame(page, { scenarioId: "rhino", decks: size.decks, seed: 5 });
+      await declineMulligans(page);
+      await waitForSplashDrawn(page);
+      await tapSplashThenWaitClosed(page);
+      await page.keyboard.press("Shift+Tab");
+      const hint = await waitFor(
+        async () => (await findVisibleText(page, "F2", "Board"))[0] ?? null,
+        "the key hint on Rogue's row",
+      );
+      const view = (await findVisibleText(page, "view", "Board")).find(({ y }) => Math.abs(y - hint.y) < 10);
+      // Her row's strip, not the one on Gambit's own panel at the left.
+      const strip = (await findVisibleText(page, "hero form", "Board")).find(({ x }) => x > size.width / 2);
+      expect(view, "the View button beside the hint").toBeDefined();
+      expect(strip, "Rogue's row says she needs hero form").toBeDefined();
+      // Each word sits in a box of its own, a few pixels larger than the word on every side.
+      for (const other of [hint, view!]) {
+        const apart =
+          Math.abs(other.x - strip!.x) >= (other.w + strip!.w) / 2 + 10 ||
+          Math.abs(other.y - strip!.y) >= (other.h + strip!.h) / 2 + 6;
+        expect(apart, `${JSON.stringify(other)} and ${JSON.stringify(strip)}`).toBe(true);
+      }
+    });
+  });
 }
 
 test("moving the window to a denser screen draws the ring again for it", async ({ page }) => {

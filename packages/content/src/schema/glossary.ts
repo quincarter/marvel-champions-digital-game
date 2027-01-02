@@ -915,9 +915,13 @@ const KEYWORD_RAW: Record<KeywordName, UntaggedEntry<KeywordName>> = {
     kind: "keyword",
     displayName: "Team-Up",
     definition:
-      "This keyword names two characters. A player can only include the card in their deck if their identity's hero or alter-ego title matches one of the two. The card can only be played while both named characters are in play as friendly characters, either as an identity in either form or as an ally whose title or subtitle matches.",
-    // RRG v1.8 p. 43 Team-Up: a friendly identity (either form) or ally by title or subtitle; rulings 2025-07-11, 2025-09-12.
-    sources: [{ kind: "rrg", page: 43 }],
+      "This keyword names two characters. A player can only include the card in their deck if their identity's hero or alter-ego title matches one of the two. The card can only be played while both are in play as friendly characters: an identity whose faceup side has that title (hero or alter-ego) or an ally whose title or subtitle matches. A name giving both titles, like Black Panther/T'Challa, counts on either side.",
+    // RRG v1.8 p. 43 Team-Up: a friendly identity or ally by title or subtitle; p. 23 Identity: a title means only the
+    // side that has it, so Gwen Stacy counts while her alter-ego is up; rulings 2025-07-11, 2025-09-12.
+    sources: [
+      { kind: "rrg", page: 43 },
+      { kind: "rrg", page: 23 },
+    ],
   },
   teamwork: {
     id: "teamwork",
@@ -2037,7 +2041,7 @@ const CONCEPT_RAW: Record<ConceptId, UntaggedEntry<ConceptId>> = {
     kind: "concept",
     displayName: "Team-Up pairs in this box",
     definition:
-      "Super Spies names Maria Hill and Nick Fury: each hero's deck holds the other as an ally, so the card plays once both are in play. Heart of the Panther, Investigative Journalism, Super-Soldiers and Winter, Widow, Soldier, Spy are the same idea with other pairs. An ally counts if its title or subtitle matches. Team-Up cards with Max 1 per deck allow one copy in a deck.",
+      "Super Spies names Maria Hill and Nick Fury: each hero's deck holds the other as an ally, so the card plays once both are in play. Heart of the Panther, Investigative Journalism, Super-Soldiers and Winter, Widow, Soldier, Spy are the same idea with other pairs. An ally counts if its title or subtitle matches, an identity by its faceup side. Team-Up cards with Max 1 per deck allow one copy in a deck.",
     sources: [
       { kind: "rrg", page: 43 },
       { kind: "card", cards: "Super Spies 50024; Winter, Widow, Soldier, Spy 54023" },
