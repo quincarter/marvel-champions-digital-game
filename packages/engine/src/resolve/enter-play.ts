@@ -35,8 +35,7 @@ import { defeatedAwaitingLeave } from "./defeat.js";
 
 /**
  * RRG 1.8 "Ally Limit" (p. 7): "if a player **ever** controls a number of allies greater than their ally limit in play,
- * they must immediately choose and discard". An ally entering play is only one way over the limit
- * (`applyEnterPlayKeywords`). The limit can also drop with no ally entering: a card that raises it leaves play, or a
+ * they must immediately choose and discard". An ally entering play is only one way over the limit. The limit can also drop with no ally entering: a card that raises it leaves play, or a
  * conditional increase stops applying (Avengers Tower, once one of your allies loses the Avenger trait). `runFlow` runs
  * this between frames, through `checkStateTriggers`. Returns true when it asked a player to discard.
  */
@@ -66,9 +65,10 @@ import { keywordFramesFor, stepsAfterEnclosingAbility } from "./initiated-activa
  * 2026-10-16, audit finding 18, superseding answer 33A; `holdToughnessForReveal`). With no reveal in progress it is
  * placed here, as the card enters play (answer 38A).
  *
- * A limit on cards in play is settled at once, before this step ("they must immediately choose and discard", RRG 1.8
- * "Ally Limit", p. 7; "Restricted", p. 38), so the card that entered may already be gone. It places nothing then: a card
- * out of play holds no counters, and would have them twice when next played (#1884).
+ * The ally and restricted limits are normally settled between frames, before this step ("they must immediately choose
+ * and discard", RRG 1.8 "Ally Limit", p. 7; "Restricted", p. 38; `checkStateTriggers`), so the card that entered may
+ * already be gone. It places nothing then: a card out of play holds no counters, and would have them twice when next
+ * played (#1884). The player side scheme limit waits for this step and is settled here.
  */
 export function applyEnterPlayKeywords(ctx: Ctx, id: InstanceId): void {
   if (!cardsInPlay(ctx.state).includes(id)) return;
@@ -318,8 +318,8 @@ export function checkPlayerSideSchemeLimit(ctx: Ctx, entering: InstanceId | null
  * controls more than two restricted cards in play, they must immediately choose and discard from play restricted cards
  * they control until they have only two in play" (docs/phase7-wave7.md §4.1, owner ruling 2026-10-06). One rule, asked
  * at three moments:
- * - as a restricted card enters play, played or put into play (`applyEnterPlayKeywords`), before its "enters play"
- *   responses; this is also where a swap's incoming card is checked (`swapCards` announces it entering play);
+ * - as a restricted card enters play, played or put into play, before its "enters play" responses: normally the check
+ *   between frames below comes first, and `applyEnterPlayKeywords` asks if anyone is still over; this is also where a swap's incoming card is checked (`swapCards` announces it entering play);
  * - as a flip shows a restricted face (`checkRestrictedAfterFlip`; §3.64, §4.1 Q38), each card counting by the face it
  *   shows; a face that is a card of its own is treated as entering play and is checked there;
  * - between frames (`checkRestrictedLimits`, from `checkStateTriggers`), for every other way over: taking control of a

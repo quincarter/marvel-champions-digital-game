@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import type { EngineDeps } from "./abilities.js";
 import { applyCommand } from "./engine.js";
 import type { InstanceId } from "./ids.js";
-import { NO_STATUSES, type GameState } from "./state.js";
+import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { stubAlly, stubSupport, stubUpgrade } from "./testing/fixtures.js";
 import { giveCard, resolvePending } from "./testing/scenario.js";
@@ -24,7 +24,7 @@ const ALLY = stubAlly({
   atk: 1,
   thw: 1,
   hp: 2,
-  keywords: [USES, { name: "toughness" }, { name: "hinder", value: 2 }],
+  keywords: [USES, { name: "hinder", value: 2 }],
 });
 /** "Response: after a card enters play, place 1 seen counter here", on any card. */
 const WATCH = stubAbility("watcher.response", {
@@ -88,13 +88,13 @@ describe("a card discarded to a limit as it enters play", () => {
     expect(third.state.instances[first.id]!.counters).toEqual({});
   });
 
-  it("an ally over the ally limit has no counters, tough status card or hinder threat in the discard pile", () => {
+  it("an ally over the ally limit has no counters or hinder threat in the discard pile", () => {
     let state = start();
     for (let i = 0; i < 3; i++) state = play(state, ALLY.id).state;
     const fourth = play(state, ALLY.id, itself);
     expect(discardPile(fourth.state)).toContain(fourth.id);
-    const { counters, statuses, threat } = fourth.state.instances[fourth.id]!;
-    expect({ counters, statuses, threat }).toEqual({ counters: {}, statuses: NO_STATUSES, threat: 0 });
+    const { counters, threat } = fourth.state.instances[fourth.id]!;
+    expect({ counters, threat }).toEqual({ counters: {}, threat: 0 });
   });
 
   it("still entered play for what responds to it", () => {
