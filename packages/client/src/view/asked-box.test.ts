@@ -48,8 +48,9 @@ describe("the box that asks beside the asking card", () => {
     const drawn = box();
     expect(drawn.asker?.name).toBe("Nick Fury");
     expect(drawn.direct).toBe(true);
-    expect(drawn.rows.map((row) => row.kind)).toEqual(["barred", "option", "option"]);
-    expect(drawn.rows[0]).toMatchObject({ why: "Not available: no scheme has threat on it." });
+    // The barred effect is the card's first, and goes after the two that can be chosen (#1827).
+    expect(drawn.rows.map((row) => row.kind)).toEqual(["option", "option", "barred"]);
+    expect(drawn.rows[2]).toMatchObject({ why: "Not available: no scheme has threat on it." });
     expect(drawn.lines.join(" ")).not.toContain("choose one");
   }, 120_000);
 

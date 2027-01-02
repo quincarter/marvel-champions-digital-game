@@ -1,0 +1,3 @@
+kind: Added
+body: 'Mods can move damage from one character to another: what leaves counts as healed there and what arrives counts as dealt there, and a move that can''t be made, such as one from an undamaged character, isn''t offered (#1827, suggested by @bluefireF5ran).'
+time: 2027-01-01T11:00:12.2622629-05:00

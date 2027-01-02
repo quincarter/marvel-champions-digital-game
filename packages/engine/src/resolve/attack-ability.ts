@@ -357,7 +357,7 @@ import { type Ctx, emit, findFrame, updateFrame } from "../ctx.js";
 import type { AbilityDefinition, EngineDeps } from "../abilities.js";
 import type { FrameId, InstanceId, PlayerId } from "../ids.js";
 import { attackKeywordsOf } from "../keywords.js";
-import { attackAdditionalDamage, lostAttackKeywords } from "../rules.js";
+import { attackAdditionalDamage, canMoveDamageFrom, lostAttackKeywords } from "../rules.js";
 import {
   attackIgnoringOf,
   canAttack,
@@ -874,7 +874,8 @@ interface AttackMaker {
   readonly keywords: AttackKeywords;
   /**
    * An `attack` instruction that would make no event if it resolved now: it names no enemy the identity may attack
-   * ("each minion" with none, every enemy guarded) or moves damage from a card holding none.
+   * ("each minion" with none, every enemy guarded) or moves damage from a card it cannot be moved off
+   * (`canMoveDamageFrom`).
    */
   readonly makesNoEvent?: true;
 }
@@ -898,6 +899,7 @@ interface AttackAhead {
  */
 function attackAhead(
   state: GameState,
+  deps: EngineDeps,
   effects: readonly EffectSpec[],
   context: EffectContext,
   identity: InstanceId,
@@ -943,7 +945,7 @@ function attackAhead(
                 ),
             )) ||
           (instruction.moveDamageFrom !== undefined &&
-            (moveFrom === undefined || (state.instances[moveFrom]?.damage ?? 0) <= 0));
+            (moveFrom === undefined || !canMoveDamageFrom(state, deps, moveFrom, context.selfInstanceId)));
         found({
           named,
           attackEffect: true,
@@ -957,14 +959,14 @@ function attackAhead(
       }
       case "if": {
         const taken = evaluate(state, instruction.condition, context);
-        attackAhead(state, taken ? instruction.then : (instruction.otherwise ?? []), context, identity, ahead);
+        attackAhead(state, deps, taken ? instruction.then : (instruction.otherwise ?? []), context, identity, ahead);
         break;
       }
       // Post-"then" text resolves unless the text before it fails to (RRG 1.8 "'Then'", p. 44), which is not known yet.
       case "then":
       // A sentence's effects resolve inline, in order (spec.ts `sentence`).
       case "sentence":
-        attackAhead(state, instruction.effects, context, identity, ahead);
+        attackAhead(state, deps, instruction.effects, context, identity, ahead);
         break;
       case "chooseOne": {
         // Not chosen yet: the attack is certain only when every option that would be offered makes one.
@@ -972,7 +974,7 @@ function attackAhead(
           .filter((option) => option.condition === undefined || evaluate(state, option.condition, context))
           .map((option) => {
             const within: AttackAhead = { makers: [], preceded: ahead.preceded, firstPreceded: false, done: false };
-            attackAhead(state, option.effects, context, identity, within);
+            attackAhead(state, deps, option.effects, context, identity, within);
             return within;
           });
         const firsts = options.flatMap((option) => option.makers.slice(0, 1));
@@ -1097,7 +1099,7 @@ export function beginLabelAttack(
   if (own === "undecided") return false;
   const identity = own ?? heroIdentity;
   const ahead: AttackAhead = { makers: [], preceded: false, firstPreceded: false, done: false };
-  attackAhead(ctx.state, frame.effects.slice(frame.cursor), context, identity, ahead);
+  attackAhead(ctx.state, ctx.deps, frame.effects.slice(frame.cursor), context, identity, ahead);
   const [first] = ahead.makers;
   const inPlay = cardsInPlay(ctx.state);
   const mayAttack = (id: InstanceId): boolean =>
@@ -1484,6 +1486,8 @@ export function resumeBegunAttack(
     readonly usesAtk?: boolean;
     /** "This attack ignores guard" (`attack.ignores`) of the instruction taking the attack over. */
     readonly ignoresGuard?: boolean;
+    /** The damage the instruction moves (`attack.moveDamageFrom`). */
+    readonly movesDamage?: Attack["movesDamage"];
   },
   reportTo: ReportTarget | null,
 ): void {
@@ -1503,6 +1507,7 @@ export function resumeBegunAttack(
       ...(made.keywords.length > 0 ? { keywords: made.keywords } : {}),
       ...(made.usesAtk ? { usedStat: "atk" as const } : {}),
       ...(made.ignoresGuard ? { ignoresGuard: true as const } : {}),
+      ...(made.movesDamage ? { movesDamage: made.movesDamage } : {}),
     },
   };
   ctx.state = {
