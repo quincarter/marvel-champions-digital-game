@@ -10,7 +10,7 @@ fn main() {
   if std::env::var_os("PULSE_LATENCY_MSEC").is_none() {
     std::env::set_var("PULSE_LATENCY_MSEC", "90");
   }
-  // Linux: how the webview draws, the safe way unless the player switched hardware acceleration on (graphics_mode.rs).
+  // Linux: how the webview draws, on the graphics card or the safe way (graphics_mode.rs).
   #[cfg(target_os = "linux")]
   marvel_champions_lib::choose_graphics_mode();
   // Linux: WebKitGTK under Wayland froze the page for good when the screen slept or a TV was switched off (Bazzite,

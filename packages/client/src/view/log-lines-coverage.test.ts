@@ -64,6 +64,9 @@ const SILENT: ReadonlySet<string> = new Set([
   "lastingEffectAdded",
   "lastingEffectEnded",
   "lastingEffectRetimed",
+  // `appendEvents` words a wait itself, in front of the next line, and only if there is one (`keyword-waits.ts`).
+  "keywordWaits",
+  "keywordWaitsOver",
   "leavePlayBlocked",
   "linkedCardsSetAside",
   "mainSchemeFlippedToOtherFace",

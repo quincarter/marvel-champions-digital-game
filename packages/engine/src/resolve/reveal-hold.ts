@@ -33,7 +33,7 @@
  * `reveal-forced-order.ts`). A reveal inside another's step hands both outward as it finishes (`handHeldOutward`).
  */
 
-import { type Ctx, updateFrame } from "../ctx.js";
+import { type Ctx, emit, updateFrame } from "../ctx.js";
 import type { InstanceId } from "../ids.js";
 import { enteredPlaySince } from "../entered-since.js";
 import { keywordTotal, losesKeyword } from "../keywords.js";
@@ -94,6 +94,10 @@ export function holdToughnessForReveal(ctx: Ctx, id: InstanceId): boolean {
   updateFrame(ctx, reveal.frameId, (f): StackFrame =>
     f.kind === "reveal" ? { ...f, heldToughness: [...(f.heldToughness ?? []), id] } : f,
   );
+  // Handed outward, it may be for a character defeated or turned away as unique since: nobody is waiting for that one.
+  if (cardsInPlay(ctx.state).includes(id)) {
+    emit(ctx, { type: "keywordWaits", keyword: "toughness", instanceId: id, revealInstanceId: reveal.instanceId });
+  }
   return true;
 }
 
@@ -166,6 +170,12 @@ export function holdRetaliates(ctx: Ctx, held: readonly HeldRetaliate[]): boolea
   updateFrame(ctx, reveal.frameId, (f): StackFrame =>
     f.kind === "reveal" ? { ...f, heldRetaliate: [...(f.heldRetaliate ?? []), ...held] } : f,
   );
+  for (const each of held) {
+    // Held with nothing to deal too (it may have some retaliate by then), and nobody is waiting for that one.
+    if (heldRetaliateNow(ctx, each) <= 0) continue;
+    const instanceId = each.event.targetInstanceId;
+    emit(ctx, { type: "keywordWaits", keyword: "retaliate", instanceId, revealInstanceId: reveal.instanceId });
+  }
   return true;
 }
 

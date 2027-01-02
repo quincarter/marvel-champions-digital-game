@@ -367,7 +367,10 @@ export function undoLinesOf(
   for (const { target, lastLine } of points) {
     if (lastLine === null) continue;
     const at = places.get(lastLine);
-    const first = at === undefined ? undefined : lines[at + 1];
+    // A line that tells nothing that happened is passed over: the move is the line after it.
+    let next = at === undefined ? lines.length : at + 1;
+    while (lines[next]?.aside) next++;
+    const first = lines[next];
     if (!first) continue;
     // Moves that wrote no line share the next one: the latest of them is the move the line tells.
     found.set(first.id, Math.max(target, found.get(first.id) ?? target));
