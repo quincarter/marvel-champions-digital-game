@@ -414,14 +414,14 @@ export function relocateCard(
 
   let instance = mustInstance(ctx.state, id);
   const attachedTo = to.kind === "attachment" ? to.hostInstanceId : null;
-  // What an upgrade was attached to as it left play (`CardInstance.lastHost`), until it moves again.
-  const lastHost =
+  // An upgrade leaving play remembers its host and controller (`CardInstance.lastAttached`) until its next move.
+  const lastAttached =
     instance.attachedTo !== null && !SHOWS_FACES.has(to.kind) && cardOf(ctx.state, id)?.type === "upgrade"
-      ? instance.attachedTo
+      ? { hostInstanceId: instance.attachedTo, controllerId: instance.controllerId }
       : undefined;
-  if (instance.lastHost !== lastHost) {
-    const { lastHost: _last, ...rest } = instance;
-    instance = lastHost === undefined ? rest : { ...rest, lastHost };
+  if (lastAttached !== undefined || instance.lastAttached !== undefined) {
+    const { lastAttached: _last, ...rest } = instance;
+    instance = lastAttached === undefined ? rest : { ...rest, lastAttached };
     ctx.state = { ...ctx.state, instances: { ...ctx.state.instances, [id]: instance } };
   }
   if (instance.attachedTo !== attachedTo) {

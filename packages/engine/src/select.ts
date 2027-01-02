@@ -178,7 +178,7 @@ import type {
   StatusTrait,
 } from "./spec.js";
 import { characterTitledAs, identityCardTitledAs, sharesTitleWithAny } from "./titles.js";
-import type { Form, GameAreaState, GameState, StatusCounts, ZoneId } from "./state.js";
+import type { CardInstance, Form, GameAreaState, GameState, StatusCounts, ZoneId } from "./state.js";
 import { STATUS_NAMES, statusesHeld, statusesWithTrait } from "./statuses.js";
 import type { TriggerEvent } from "./trigger-events.js";
 import { COUNTED_AWAY_SUFFIX, damageTakenKey, eventSubjects, triggerEventPlayerOf } from "./trigger-events.js";
@@ -586,13 +586,26 @@ export function isIdentityExtension(state: GameState, id: InstanceId, players: r
     return player !== null && players.includes(player);
   }
   if (card.type !== "upgrade") return false;
-  const controller = controllerOf(state, id);
+  const { controller, host } = upgradeBearing(state, instance);
   if (controller === null || !players.includes(controller)) return false;
-  const host = instance.attachedTo ?? instance.lastHost ?? null;
   if (host === null || host === identityOf(controller)) return true;
   // "Unless attached to a different friendly character": an upgrade on an enemy (Death-Glow) is still an extension.
   const hostCategories = categoriesOf(state, host);
   return !(hostCategories.includes("ally") || hostCategories.includes("identity"));
+}
+
+/**
+ * What an upgrade is attached to and who controls it: as it is in play, or as it was when it left play attached
+ * (`CardInstance.lastAttached`), since an ability still resolving from it acts for whom it acted there.
+ */
+function upgradeBearing(
+  state: GameState,
+  instance: CardInstance,
+): { readonly controller: PlayerId | null; readonly host: InstanceId | null } {
+  const left = instance.attachedTo === null ? instance.lastAttached : undefined;
+  return left
+    ? { controller: left.controllerId, host: left.hostInstanceId }
+    : { controller: controllerOf(state, instance.instanceId), host: instance.attachedTo };
 }
 
 /**
@@ -632,10 +645,10 @@ export function actingCharacterOf(state: GameState, id: InstanceId): InstanceId 
     state.players.find((p) => p.playerId === player)?.identity.instanceId ?? null;
   if (card.type === "event" || card.type === "resource") return identityOf(eventPlayerOf(state, id));
   if (card.type !== "upgrade") return null;
-  const host = instance.attachedTo ?? instance.lastHost ?? null;
+  const { controller, host } = upgradeBearing(state, instance);
   const hostCategories = host === null ? [] : categoriesOf(state, host);
   if (host !== null && (hostCategories.includes("ally") || hostCategories.includes("identity"))) return host;
-  return identityOf(controllerOf(state, id));
+  return identityOf(controller);
 }
 
 /**
