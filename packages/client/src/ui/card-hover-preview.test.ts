@@ -76,6 +76,7 @@ import { villainDockRects } from "../view/villain-dock.js";
 import { chromeCovers } from "./chrome-cover.js";
 import { hoverArea, rectContains } from "../view/card-hover.js";
 import type { Rect } from "../view/layout.js";
+import { fingerReaches } from "../view/peek-slide.js";
 
 type Listener = { readonly fn: (...args: unknown[]) => void; readonly context: unknown };
 
@@ -508,6 +509,44 @@ describe("long-press Peek under the docked villain phase (#1117)", () => {
     const open = peekAt(width, height, false);
     expect(open.shownKey, "the same hold peeks on the open table").toBe(id);
     open.destroy();
+  });
+});
+
+describe("a Peek whose finger slides (#1856)", () => {
+  /** A Peek in a room with space beside the finger only. */
+  const slide = () => {
+    const now = { at: { x: 120, y: 190 }, area: { x: 0, y: 0, width: 420, height: 375 } };
+    table.instance = { exhausted: false, damage: 0, threat: 0, statuses: {} };
+    const hover = new HoverPreview(tableScene(420, 375, () => undefined).scene, { area: () => null });
+    hover.pin(() => ({ id, rect: { x: 80, y: 130, width: 90, height: 126 }, ...now }));
+    return { now, hover };
+  };
+
+  it("is sized again for the same card where the finger has less room, and stays clear of it", () => {
+    const { now, hover } = slide();
+    hover.repin();
+    now.at = { x: 121, y: 190 };
+    hover.repin();
+    const before = hover.shownRect!;
+    expect(before.x, "beside the finger").toBeGreaterThan(now.at.x);
+    now.at = { x: 200, y: 190 };
+    hover.repin();
+    const after = hover.shownRect!;
+    expect(after.height, "smaller").toBeLessThan(before.height);
+    expect(fingerReaches(now.at, after)).toBe(false);
+    hover.destroy();
+  });
+
+  it("is put away where there is no room to read it, and comes back with the room", () => {
+    const { now, hover } = slide();
+    const { area } = now;
+    now.area = { ...area, y: 130, height: 120 };
+    hover.repin();
+    expect(hover.shownKey).toBeNull();
+    now.area = area;
+    hover.repin();
+    expect(hover.shownKey).toBe(id);
+    hover.destroy();
   });
 });
 

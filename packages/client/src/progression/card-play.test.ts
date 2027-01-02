@@ -1,8 +1,11 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { DeckInsights } from "../view/deck-insights.js";
 import type { StatsNames } from "../view/player-stats-model.js";
 import { loadSpanishSearch, resetSpanishSearchForTest } from "../view/spanish-search.js";
 import { cardAboutOf, cardPlaySectionOf, deckInsightsNow } from "./card-play.js";
+
+const moved = vi.hoisted(() => ({ to: {} as Record<string, string> }));
+vi.mock("../view/assigned-decks-now.js", () => ({ assignedDecksNow: () => Promise.resolve(moved.to) }));
 
 const NAMES: StatsNames = {
   cardName: (id) => ({ spidey: "Spider-Man (Peter Parker)", webs: "Web-Shooter" })[id],
@@ -59,6 +62,22 @@ describe("deckInsightsNow", () => {
     await deckInsightsNow(listSaves, 20_000, fold);
     expect(reads).toBe(1);
     await deckInsightsNow(listSaves, 40_000, fold);
+    expect(reads).toBe(2);
+  });
+
+  test("folds again once the deck old games count in changes, though the stored choice did not", async () => {
+    let reads = 0;
+    const listSaves = async () => {
+      reads++;
+      return [];
+    };
+    moved.to = { "loose:a:": "starter:pack-precon" };
+    await deckInsightsNow(listSaves, 100_000, fold);
+    await deckInsightsNow(listSaves, 100_001, fold);
+    expect(reads).toBe(1);
+    // The pack is removed (or the deck deleted): the same choice now resolves to nothing.
+    moved.to = {};
+    await deckInsightsNow(listSaves, 100_002, fold);
     expect(reads).toBe(2);
   });
 
