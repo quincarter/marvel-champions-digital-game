@@ -3,7 +3,9 @@
  * (`SessionConfig.packs`, what the engine worker built it with), so every in-game screen and view model reads its deps and
  * cards from here, never from `POOL_DEPS` / `currentDeps()` (which follow what is installed now, not what this game used).
  * `SessionStore` calls `setGamePacks` with each update's config; the merge is `poolViewOfPacks`' cache, the same one
- * the worker uses, so a base-game game gets `POOL_DEPS` / `CARDS_BY_ID` themselves.
+ * the worker uses, so a base-game game gets `POOL_DEPS` / `CARDS_BY_ID` themselves. A card a scenario
+ * builder made for the game (a Civil War side's gathered main scheme, #1877) is not among these cards, only in the
+ * game's own pool, so read a main scheme's stages from the snapshot's `cardPool` (#1883: some screens do not yet).
  */
 import type { AnyCard, EncounterSet, Scenario } from "@mc/content";
 import { packEncounterSetRecords, packScenarioRecords } from "@mc/mod-sdk/game";
