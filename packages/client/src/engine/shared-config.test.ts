@@ -1,17 +1,22 @@
 import { expect, test } from "vitest";
 import { withoutDeckNames } from "./shared-config.js";
 
-test("deck names are dropped from every seat and nothing else is touched", () => {
+test("deck names, and the lists the decks have themselves, are dropped and nothing else is touched", () => {
   const config = {
     scenarioId: "rhino",
     players: [
       { starterDeckId: "core-spider-man-justice" },
       { identityCardId: "cap", deck: ["a"], deckId: "d-cap", deckName: "My secret name" },
+      { identityCardId: "hulk", deck: ["a"], deckId: "d-hulk", ownList: ["b"], ownPrinting: "x.lost" },
     ],
   };
   expect(withoutDeckNames(config)).toEqual({
     scenarioId: "rhino",
-    players: [{ starterDeckId: "core-spider-man-justice" }, { identityCardId: "cap", deck: ["a"], deckId: "d-cap" }],
+    players: [
+      { starterDeckId: "core-spider-man-justice" },
+      { identityCardId: "cap", deck: ["a"], deckId: "d-cap" },
+      { identityCardId: "hulk", deck: ["a"], deckId: "d-hulk" },
+    ],
   });
   expect(config.players[1]!.deckName).toBe("My secret name");
 });
