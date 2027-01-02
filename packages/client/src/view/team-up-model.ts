@@ -566,6 +566,21 @@ export function teamUpWhyNot(game: GameState, id: InstanceId, message: string): 
 }
 
 /**
+ * The why-not for a Team-Up card its player's own form bars ("Hero Action"), where their identity must change for the
+ * pair too; null for any other card. The engine checks the card's form first, and its "requires hero form" would let
+ * Warren flip to Archangel, who is no Angel, and leaves out a partner who must change as well.
+ */
+export function teamUpFormWhyNot(game: GameState, seat: PlayerId, id: InstanceId): string | null {
+  const role = teamUpRoleOf(game, id, poolTeamUpPairs(game));
+  const player = game.players.find(({ playerId }) => playerId === seat);
+  if (role?.kind !== "teamUpCard" || !role.present || !player) return null;
+  const needs = teamUpNeeds(game, role.pair);
+  return needs.some(({ name }) => needOf(game, player, name) !== null)
+    ? t("teamUp.whyNot", { form: needWords(needs) })
+    : null;
+}
+
+/**
  * The attention callout at the top of Inspect's RULES & STATE panel for a Team-Up card or a character that would
  * complete a pair. `game` null is a sheet with no game behind it (deck builder, glossary): only the neutral rule line.
  */

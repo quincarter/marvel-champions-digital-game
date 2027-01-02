@@ -729,7 +729,7 @@ export const GLOSSARY_ES: Readonly<Record<string, GlossaryTextEs>> = {
   teamUpPairs: {
     name: "Parejas de Equipo de esta caja",
     definition:
-      "Superespías nombra a María Hill y a Nick Furia: el mazo de cada héroe lleva al otro como aliado, así que la carta se juega cuando ambos están en juego con la cara nombrada a la vista. El corazón de la pantera, Periodismo de investigación, Supersoldados e Invierno, Viuda, soldado, espía siguen la misma idea con otras parejas. Un aliado cuenta si su título o subtítulo coincide. Las cartas de Equipo con Máximo de 1 por mazo permiten una copia en un mazo.",
+      "Superespías nombra a María Hill y a Nick Furia: el mazo de cada héroe lleva al otro como aliado, así que la carta se juega cuando ambos están en juego. El corazón de la pantera, Periodismo de investigación, Supersoldados e Invierno, Viuda, soldado, espía siguen la misma idea con otras parejas. Un aliado cuenta si su título o subtítulo coincide, y una identidad por su cara visible. Las cartas de Equipo con Máximo de 1 por mazo permiten una copia en un mazo.",
   },
   tuckedCards: {
     name: "Cartas metidas debajo (Seda)",

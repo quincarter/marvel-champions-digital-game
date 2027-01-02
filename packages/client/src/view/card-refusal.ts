@@ -9,7 +9,7 @@ import { formLockedSentence, neededForm } from "./form-locked-ability.js";
 import type { IllegalReason } from "./highlights.js";
 import { rectsOverlap, type BoardLayout, type Rect } from "./layout.js";
 import { bezier } from "./setup-timeline.js";
-import { teamUpWhyNot } from "./team-up-model.js";
+import { teamUpFormWhyNot, teamUpWhyNot } from "./team-up-model.js";
 
 export const REFUSAL = { hopMs: 320, rise: 18, top: 0.4, noteMs: 4000 } as const;
 
@@ -33,10 +33,18 @@ export function refusalWords(message: string, tag: string | null, barredBy: stri
   return `${line.charAt(0).toUpperCase()}${line.slice(1).replace(/\.$/, "")}.`;
 }
 
+/** What a card in `seat`'s hand that their form rules out says: the form it needs, and which side for a Team-Up. */
+export function wrongFormWords(game: GameState, seat: PlayerId, id: InstanceId): string | null {
+  const teamUp = teamUpFormWhyNot(game, seat, id);
+  if (teamUp) return `${teamUp}.`;
+  const form = neededForm(game, seat);
+  return form && formLockedSentence(form);
+}
+
 /**
  * `refusalWords` for a card in `seat`'s hand, in Inspect's words where the engine's sentence is a log line: a card the
- * player's form rules out says which form to change to, and a Team-Up card says which character needs what, as Inspect does: the engine's
- * "needs Gwen Stacy in play" reads as false while she is in play on her other side.
+ * player's form rules out (`wrongFormWords`), and a Team-Up card whose character is in play on another side, of whom
+ * the engine's "needs Gwen Stacy in play" reads as false.
  */
 export function handRefusalWords(
   game: GameState,
@@ -47,8 +55,7 @@ export function handRefusalWords(
   barredBy: string | null,
 ): string {
   const { code, message } = reason;
-  const form = code === "wrong_form" ? neededForm(game, seat) : null;
-  const said = form ? formLockedSentence(form) : teamUpWhyNot(game, id, message);
+  const said = (code === "wrong_form" ? wrongFormWords(game, seat, id) : null) ?? teamUpWhyNot(game, id, message);
   // Worded already, so there is no gap in the translation for the tag to fill.
   return refusalWords(said, said === message ? tag : null, barredBy);
 }

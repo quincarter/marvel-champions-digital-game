@@ -1645,7 +1645,7 @@ export function shortReason(reason: IllegalReason, role: TeamUpRole | null): Han
     case "no_valid_target":
       // A Team-Up card whose partner is not in play comes back as this code; "no target" would misname it.
       if (!/^team-up needs/i.test(reason.message)) return noTargetTag(reason.message);
-      // Present but but showing another side: no reason tag, the TEAM-UP tag and the hero's blurb say it.
+      // Present but showing another side: no reason tag, the TEAM-UP tag and the hero's blurb say it.
       return role?.kind === "teamUpCard" && role.present ? null : "needs partner";
     case "card_type_not_playable":
       return "not an action";

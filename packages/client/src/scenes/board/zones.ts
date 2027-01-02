@@ -2396,7 +2396,7 @@ function seatPips(seat: SeatRow) {
   return { letters, spans, width: spans.reduce((sum, { width }) => sum + width + 4, 0) };
 }
 
-/** Whether the ring of a pair this hero holds back is beside their row: the blurb may then say just "Hero form". */
+/** Whether the ring of a pair this hero holds back is beside their row: the blurb may then say just the form. */
 const hasRing = (ctx: BoardDrawContext, seat: SeatRow): boolean =>
   (ctx.teamUpRings?.byPlayer.get(seat.playerId) ?? []).some(({ key }) =>
     ctx.teamUpRings?.waiting.get(seat.playerId)?.pairs.includes(key),
