@@ -818,6 +818,8 @@ float tube(vec2 p,vec2 a,vec2 e,float amp,float ph,float tip,float w,out float q
   return smoothstep(1.,1.-1.6/W,abs(q));
 }
 `;
+/** Every shader function a power may use. */
+export const LIBRARY = LIB + LIB2;
 const LIBX = LIB.replace(
   "vec4 a=textureLod(uA,uv,lod)",
   "uv+=uWv*vec2(sin(uv.y*7.-t*.011),cos(uv.x*8.-t*.013))*length(uv-uP);vec4 a=textureLod(uA,clamp(uv,0.,1.),lod)",

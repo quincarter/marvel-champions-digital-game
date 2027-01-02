@@ -12,6 +12,27 @@ describe("render.mjs", () => {
     }
   });
 
+  it("knows which shared shader functions a power reaches", async () => {
+    const { reached } = await import("./rendered.mjs");
+    const library = `#version 300 es
+uniform float t; // not a function
+float ns(vec2 p){
+  return fract(p.x);
+}
+float fbm(vec2 p){return ns(p)+ns(p*2.);}
+vec3 bolt(vec2 p,
+  vec2 a){
+  if(t>0.){a=p;}
+  return vec3(ns(a));
+}
+void dent(inout vec3 b){b*=.5;}
+`;
+    const names = (code) => reached(library, code).flatMap((part) => /^\w+ (\w+)\(/.exec(part)?.[1] ?? []);
+    assert.deepEqual(names("b+=fbm(p);"), ["ns", "fbm"]);
+    assert.deepEqual(names("b+=bolt(p,G);dent(b);"), ["ns", "bolt", "dent"]);
+    assert.ok(reached(library, "").some((part) => part.startsWith("uniform")));
+  });
+
   it("has rendered every power again since its timing or its marks changed", async () => {
     const { CLIPS } = await import("../../packages/client/src/view/power-clips.ts");
     const { layoutOf, RENDERED } = await import("./rendered.mjs");

@@ -61,7 +61,7 @@ const clips = pick(positionals[0], Object.keys(CLIPS), "power");
 const screens = pick(values.screens, Object.keys(SCREENS), "screen");
 
 /** In the page: a game against Rhino with this hero in hero form, on the player's turn; null, or why there is none. */
-async function setUp({ identity, minion, strong = false }) {
+async function setUp({ identity, minion, strong = false, seed = 7 }) {
   const { appSession } = await import("/src/session.ts");
   const { nextTurn } = await import("/src/store/dev-game-steps.ts");
   const { currentStarterDecks } = await import("/src/content/pool.ts");
@@ -72,8 +72,8 @@ async function setUp({ identity, minion, strong = false }) {
     scenarioId: "rhino",
     difficulty: "standard",
     players: [{ starterDeckId: deck.id }],
-    seed: 7,
-    ...(minion ? { stack: { encounter: ["01104", "01101"] } } : {}),
+    seed,
+    ...(minion ? { stack: { encounter: ["01104", "01110"] } } : {}),
   });
   if (!store.state.game) return store.state.error ?? "no game";
   const hero = () => store.state.game.players[0];
@@ -108,13 +108,15 @@ async function setUp({ identity, minion, strong = false }) {
     if (!mayAttack())
       return `may not attack; could: ${[...new Set(legal().map(({ action }) => action.kind))].join(", ")}`;
   }
-  // A minion with a wound, so that the blow beats it; one who beats it with a single blow (`strong`) needs none
-  for (let round = 0; minion && round < 5; round++) {
+  // A Hydra Bomber, with so few of its two hit points left that the next blow beats it: both, for a hero whose first
+  // blow does (`strong`)
+  let blow = 0;
+  for (let round = 0; minion && round < 6; round++) {
     const game = store.state.game;
     const foe = Object.values(game.instances).find(
-      (each) => each.cardId === "01101" && each.engagedWith === hero().playerId,
+      (each) => each.cardId === "01110" && each.engagedWith === hero().playerId,
     );
-    if (foe && (strong || foe.damage >= 1)) {
+    if (foe && (strong || (blow > 0 && 2 - foe.damage <= blow))) {
       globalThis.__target = foe.instanceId;
       break;
     }
@@ -125,9 +127,13 @@ async function setUp({ identity, minion, strong = false }) {
     // Whatever the attack sets off has to be answered before the minion goes
     await ready();
     const beaten = foe && store.state.game.instances[foe.instanceId]?.engagedWith !== hero().playerId;
-    if (beaten) return setUp({ identity, minion, strong: true });
+    if (beaten) return setUp({ identity, minion, strong: true, seed });
+    if (foe) blow = store.state.game.instances[foe.instanceId].damage - foe.damage;
     await store.dispatch({ type: "endTurn", playerId: hero().playerId });
-    if (!(await ready())) return `no turn after that: ${store.state.game.outcome?.reason ?? store.state.error}`;
+    if (await ready()) continue;
+    // Rhino was too strong for them: another shuffle
+    if (store.state.game.outcome && seed < 12) return setUp({ identity, minion, strong, seed: seed + 1 });
+    return `no turn after that: ${store.state.game.outcome?.reason ?? store.state.error}`;
   }
   if (minion && !globalThis.__target) return "no minion came";
   scenes.start("Board");
@@ -135,7 +141,7 @@ async function setUp({ identity, minion, strong = false }) {
 }
 
 /** In the page: the hero's basic attack; null, or why there is none. */
-async function attack() {
+async function attack(clip) {
   const { appSession } = await import("/src/session.ts");
   const { store } = appSession();
   const hero = store.state.game.players[0].identity.instanceId;
@@ -145,10 +151,17 @@ async function attack() {
   if (!found) return "no basic attack to make";
   const target = globalThis.__target;
   await store.dispatch(target ? { ...found.example, targetInstanceId: target } : found.example);
-  // No to whatever may be done about it, such as a card that adds to it
-  const { nextTurn } = await import("/src/store/dev-game-steps.ts");
-  await nextTurn(store);
-  return store.state.error ?? null;
+  // No to whatever may be done about it, such as a card that adds to it. What is asked once the power plays stays open:
+  // an answer would end it
+  const plays = () => JSON.stringify(globalThis.__mcBoardDebug.looseMotion().plan ?? null).includes(`"${clip}"`);
+  for (let n = 0; n < 20 && !plays() && store.state.legal?.actions?.kind === "choice"; n++) {
+    const { options, minSelections } = store.state.legal.actions.choice;
+    await store.resolveChoice(options.slice(0, minSelections).map(({ optionId }) => optionId));
+  }
+  const { game, error } = store.state;
+  if (!error && target && game.instances[target]?.engagedWith === game.players[0].playerId)
+    return "the minion is still there";
+  return error ?? null;
 }
 
 const browser = await launch();
@@ -200,7 +213,7 @@ async function film({ clip, screen, layout }) {
     const folder = folderOf({ clip, screen, layout });
     rmSync(folder, { recursive: true, force: true });
     mkdirSync(folder, { recursive: true });
-    const sent = page.evaluate(attack);
+    const sent = page.evaluate(attack, clip);
     // Read below; a picture that fails first must not leave it unheard
     sent.catch(() => {});
     let played = false;
@@ -211,7 +224,9 @@ async function film({ clip, screen, layout }) {
       if (i === 3) await page.waitForTimeout(200);
       played ||= await page.evaluate((name) => {
         const { plan, at } = globalThis.__mcBoardDebug.looseMotion();
-        return at !== null && JSON.stringify(plan ?? null).includes(`"${name}"`);
+        const power = plan?.acts.find((act) => act.kind === "power" && act.clip === name);
+        // To the blow at least: an answer, or another card, can end it early
+        return at !== null && power !== undefined && at >= power.hit;
       }, clip);
       const shot = await page.screenshot({ type: "jpeg", quality: 93 });
       writeFileSync(path.join(folder, `${String(i).padStart(3, "0")}.jpg`), shot);

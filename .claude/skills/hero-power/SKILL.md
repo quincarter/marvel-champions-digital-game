@@ -10,7 +10,9 @@ character does, and leaves its mark on what it hits. It is drawn by shaders on a
 sheet of 54 frames, and played by the table. `art/powers/SOURCE.md` says how the parts fit together.
 
 The game plays powers for heroes and allies. A villain's can be drawn the same way, but the client has to learn to play it
-first (`powerClip` in `power-clips.ts` gives an enemy none).
+first (`powerClip` in `power-clips.ts` gives an enemy none). Nor is there a place yet for an ally who is no hero as well: each entry
+in `CHARACTERS` is a hero with their allies. A clip for one card alone (`spider-man-kick`) plays, but `film.mjs` films only
+a hero's basic attack.
 
 What the owner asked for, in order of weight:
 
@@ -51,12 +53,12 @@ python scripts/powers/outline.py 06012 "115 165 185 160 …" # the outline throu
 `scripts/powers/moves.js` has the moves. See them all with `node scripts/powers/render.mjs --look` and
 `.media/powers/look/moves.jpg`.
 
-| Move     | What it is                                             | In `SPECS` (`power-clips.ts`)                                                                                                             |
-| -------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `strike` | leaps out, cuts or punches one or more times           | `{ marks: true, prints: "figure", dash: LEAP }`, `pace: BUSY` with several blows                                                          |
-| `shoot`  | leans out, aims, fires a `beam`, `bullet`s or a `bolt` | `{ marks: true }`                                                                                                                         |
-| `toss`   | throws a thing that bounces and may come back          | `{ marks: true, prints: "figure" }`                                                                                                       |
-| `slam`   | comes down on it, and the table cracks                 | `{ marks: true, upright: true, stands: { x: 250, y: 175 }, dash: LEAP }`, and `way: { from: [287, -253], s: [0.05, 0.33], r: [-0.9, 0] }` |
+| Move     | What it is                                             | In `SPECS` (`power-clips.ts`)                                                    |
+| -------- | ------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `strike` | leaps out, cuts or punches one or more times           | `{ marks: true, prints: "figure", dash: LEAP }`, `pace: BUSY` with several blows |
+| `shoot`  | leans out, aims, fires a `beam`, `bullet`s or a `bolt` | `{ marks: true }`                                                                |
+| `toss`   | throws a thing that bounces and may come back          | `{ marks: true, prints: "figure" }`                                              |
+| `slam`   | comes down on it, and the table cracks                 | `{ marks: true, upright: true, stands: { x: 250, y: 175 }, dash: LEAP }`         |
 
 A working call of each move, with everything it needs, is in `samples` at the end of `moves.js`. Put the power in the file
 of its kind: `strength.js`, `blades.js`, or a new one such as `webs.js` or `energy.js`.
@@ -117,7 +119,7 @@ seconds: go round until it looks right there before rendering.
 - **Shader numbers.** Put every number through `fx()` and point through `at2()`: `t--290.` does not compile. `out` is a
   reserved word, `pow` of a negative is not a number, and a comment inside a template may have no backtick.
 - **A shared part.** Changing one in `moves.js` or `effects.js` changes every power drawn with it: `render.mjs --stale` names
-  those to render again. `strength.js` has a `SPARKS` and a `LIT` of its own, with other arguments.
+  those to render again.
 - **Line width.** The formatter leaves comments and shaders alone: keep them within 120 columns yourself. A test fails on
   a wider one.
 

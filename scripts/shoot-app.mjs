@@ -18,8 +18,8 @@
  * Options:
  *   --screen <name>        `?screen=<name>` on localhost:5173 (inspect, board, pause, rules, settings, decks, …)
  *   --url <url>            A full URL instead of --screen
- *   --size <preset|WxH>    se (375x667) · pixel (412x924) · phone (390x844) · tablet (1024x768) · tablet-portrait (768x1024) ·
- *                          desktop (1440x980) · ultrawide (3440x1440) · ultrawide-low (2560x1080) · WxH
+ *   --size <preset|WxH>    se (375x667) · pixel (412x924) · pixel-landscape (860x360) · phone (390x844) ·
+ *                          tablet (1024x768) · tablet-portrait (768x1024) · desktop (1440x980) · ultrawide (3440x1440) · ultrawide-low (2560x1080) · WxH
  *   --wait <ms>            After load, before actions (default 5000 — the board, its art and fonts)
  *   --click <x,y>          Left-click, then wait 300 ms. Repeatable, in order with the other actions.
  *   --rightclick <x,y>     Right-click (opens Inspect on a card), then wait 300 ms.

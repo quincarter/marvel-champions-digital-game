@@ -28,7 +28,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { CLIPS, frameTimes, HIT, powerAfterMs, sheetsOf, SHEET } from "../../packages/client/src/view/power-clips.ts";
 import { launch } from "../lib/table-shots.mjs";
-import { layoutOf, mark, RENDERED } from "./rendered.mjs";
+import { layoutOf, mark, reached, RENDERED } from "./rendered.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const out = path.join(root, ".media/powers");
@@ -198,9 +198,12 @@ async function look({ names, turned }) {
   return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
 }
 
-/** In the page: all that is drawn for a power, frame by frame, without drawing it, and the cut-outs it uses. */
+/**
+ * In the page: all that is drawn for a power, frame by frame, without drawing it, with the pixels of the cut-outs it
+ * uses (not their files, which another version of Pillow packs differently).
+ */
 async function trace({ name, times }) {
-  const { FX3, drawn, frame, loadArt } = await import("/effects.js");
+  const { FX3, LIBRARY, drawn, frame, loadArt } = await import("/effects.js");
   window.meta ??= await fetch("/cut/meta.json").then((reply) => reply.json());
   await loadArt("", []);
   drawn.to = [];
@@ -216,13 +219,24 @@ async function trace({ name, times }) {
   const round = (_, value) => (typeof value === "number" ? Number(value.toFixed(4)) : value);
   const text = JSON.stringify([effect, drawn.to, arts.map((art) => window.meta[art])], round);
   drawn.to = null;
-  return { text, arts };
+  window.pixels ??= {};
+  for (const art of arts) {
+    if (window.pixels[art]) continue;
+    const picture = await createImageBitmap(await (await fetch(`/cut/${art}.png`)).blob());
+    const pen = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+    pen.drawImage(picture, 0, 0);
+    const { data } = pen.getImageData(0, 0, picture.width, picture.height);
+    window.pixels[art] = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data))).join();
+  }
+  return { text, library: LIBRARY, pixels: arts.map((art) => window.pixels[art]) };
 }
 
 /** What a power is drawn from now, as `rendered.json` has it. */
 async function drawingOf(page, name) {
-  const { text, arts } = await page.evaluate(trace, { name, times: frameTimes(name) });
-  return mark(text, ...(await Promise.all(arts.map((art) => fs.readFile(path.join(out, "cut", `${art}.png`))))));
+  const { text, library, pixels } = await page.evaluate(trace, { name, times: frameTimes(name) });
+  const code = text.replaceAll("\\n", " ");
+  // Without its spaces: lines broken elsewhere draw the same
+  return mark(...[code, ...reached(library, code)].map((part) => part.replace(/\s/g, "")), ...pixels);
 }
 
 const { values: flags, positionals } = parseArgs({

@@ -7,6 +7,7 @@ const root = path.resolve(import.meta.dirname, "../..");
 const python = ["python3", "python"].find((name) => spawnSync(name, ["-c", "import PIL"]).status === 0);
 /** Runs Python next to `outline.py` and gives back what it prints as JSON. */
 function run(code) {
+  assert.ok(python, "needs Python with Pillow");
   const ran = spawnSync(python, ["-c", `import json, sys\nsys.path.insert(0, "scripts/powers")\n${code}`], {
     cwd: root,
     encoding: "utf8",
@@ -15,7 +16,7 @@ function run(code) {
   return JSON.parse(ran.stdout);
 }
 
-describe("outline.py", { skip: python ? false : "needs Python with Pillow" }, () => {
+describe("outline.py", { skip: python || process.env.CI ? false : "needs Python with Pillow" }, () => {
   it("finds a figure's edge from points that only come near it, the same way every time", () => {
     const [first, again] = run(`
 from PIL import Image, ImageDraw

@@ -174,6 +174,8 @@ if __name__ == "__main__":
         sys.exit(f"not a number (a `!` goes straight after the point's `y`): {' '.join(wrong)}")
     if len(words) % 2:
         sys.exit(f"{len(words)} numbers: one point has no `x` or no `y`")
+    if len(words) < 6:
+        sys.exit("an outline takes three points at least")
     v = [int(w.rstrip("!")) for w in words]
     points = [(min(x, a.width - 1), min(y, a.height - 1)) for x, y in zip(v[::2], v[1::2])]
     found = outline(a, points, straight, max(1, int(sys.argv[3])) if len(sys.argv) > 3 else 12)

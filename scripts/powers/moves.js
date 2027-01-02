@@ -83,7 +83,43 @@ export function parts(kit) {
         b+=${col}*(exp(-sq(r/${fx(w)}))+.35*exp(-abs(r)/${fx(w * 4)}))*pow(1.-e,1.4);
       }
     }`;
-  return { ...kit, ease, fx, at2, ON, between, leap, along, far, slash, mark, rake, SPARKS, LIT, RING };
+  /** Air torn along the way in. */
+  const RUSH = (col, w = 110) => `
+    if(t<0.){
+      vec2 m=normalize(G-F);
+      float al=dot(p-F,m),ac=abs(dot(p-F,vec2(-m.y,m.x)));
+      b+=${col}*.3*smoothstep(.62,.95,ns(vec2(ac*.11,floor(t/33.)+al*.0016)))*exp(-ac*ac/(${w}.*${w}.))
+        *P(-260.,-60.)*smoothstep(0.,200.,al)*smoothstep(0.,-25.,t);
+    }`;
+  /** Dust that rolls out from the blow. */
+  const DUST = (k = 0.7) => `
+    {
+      float e=P(0.,720.),r=length((p-G-vec2(0.,40.))/vec2(1.,.72));
+      ov(b,mix(vec3(.3,.29,.28),vec3(.62,.58,.52),fbm(p*.02)),exp(-sq((r-60.-eo(e)*250.)/60.))
+        *smoothstep(.3,.7,fbm(p*.016+t*.0007))*(1.-e)*step(0.,t)*${k.toFixed(2)});
+    }`;
+  /** `n` stones thrown up, in two colors. */
+  const ROCKS = (n, a, c) => `rocks(b,p,G+vec2(0.,60.),s,1.,${n}.,${a},${c},1.-P(850.,1060.));`;
+  return {
+    ...kit,
+    ease,
+    fx,
+    at2,
+    ON,
+    between,
+    leap,
+    along,
+    far,
+    slash,
+    mark,
+    rake,
+    SPARKS,
+    LIT,
+    RING,
+    RUSH,
+    DUST,
+    ROCKS,
+  };
 }
 
 /**
@@ -391,7 +427,9 @@ export function moves(kit) {
     shake = [44, 540],
     ...more
   }) => {
-    const path = leap({ arc: 120, pace: 2.8, off: 330, to: [0, 10], s: [0.05, 0.33], r: [-0.9, 0], ...way });
+    // `from` is where its clip has it stand (`stands: { x: 250, y: 175 }`), which the table puts on the card
+    const from = [287, -253];
+    const path = leap({ from, arc: 120, pace: 2.8, off: 330, to: [0, 10], s: [0.05, 0.33], r: [-0.9, 0], ...way });
     return {
       mat(t) {
         if (t > 0)
@@ -462,6 +500,6 @@ export function samples(kit) {
       ],
       home: 560,
     }),
-    slam: slam({ name: "s7", art: "hulk", px: [250, 165], way: { s: [0.05, 0.33], r: [-0.9, 0] } }),
+    slam: slam({ name: "s7", art: "hulk", px: [250, 165] }),
   };
 }
