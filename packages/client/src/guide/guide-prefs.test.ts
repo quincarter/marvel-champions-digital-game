@@ -8,7 +8,8 @@ import {
   markLessonDone,
   markTipSeen,
   markTutorialFinished,
-  markTutorialSkipped,
+  endTutorialRun,
+  startTutorialRun,
   parseGuidePrefs,
   saveGuidePrefs,
   silenceWarning,
@@ -42,7 +43,7 @@ describe("parseGuidePrefs", () => {
     expect(parsed).toEqual({
       level: "full",
       chooserSeen: false,
-      tutorial: { lessonsDone: ["l1", "l2"], finished: false, skipped: false },
+      tutorial: { lessonsDone: ["l1", "l2"], finished: false, finishedFirst: false, run: null },
       aspectLessonsDone: [],
       silencedWarnings: ["lethal"],
       seenTips: ["tip-a"],
@@ -53,7 +54,7 @@ describe("parseGuidePrefs", () => {
     const prefs: GuidePrefs = {
       level: "hints",
       chooserSeen: true,
-      tutorial: { lessonsDone: ["how-to-win"], finished: false, skipped: false },
+      tutorial: { lessonsDone: ["how-to-win"], finished: false, finishedFirst: false, run: null },
       aspectLessonsDone: ["justice"],
       silencedWarnings: ["schemeFinish", "wastedPay"],
       seenTips: ["minion-engaged"],
@@ -61,11 +62,32 @@ describe("parseGuidePrefs", () => {
     expect(parseGuidePrefs(JSON.stringify({ version: 1, ...prefs }))).toEqual(prefs);
   });
 
+  it("credits the first tutorial only to a record from before it grew (#1753)", () => {
+    const record = (version: number, tutorial: object) =>
+      parseGuidePrefs(JSON.stringify({ ...defaultGuidePrefs, version, tutorial })).tutorial.finishedFirst;
+    const lessonsDone = [
+      "how-to-win",
+      "paying-for-cards",
+      "hero-and-alter-ego",
+      "villain-phase",
+      "threat-and-thwarting",
+    ];
+    expect(record(1, { lessonsDone, finished: true })).toBe(true);
+    expect(record(1, { lessonsDone, finished: false }), "its lessons came from a save file").toBe(true);
+    expect(record(1, { lessonsDone: ["threat-and-thwarting"], finished: true })).toBe(false);
+    expect(record(1, { lessonsDone, finished: true, finishedFirst: false })).toBe(false);
+    expect(record(2, { lessonsDone, finished: true })).toBe(false);
+    expect(record(2, { lessonsDone: [], finished: true, finishedFirst: true })).toBe(true);
+
+    const old = JSON.stringify({ ...defaultGuidePrefs, version: 1, tutorial: { lessonsDone, finished: true } });
+    expect(parseGuidePrefs(old).tutorial.finished, "a game of the new one can be resumed").toBe(false);
+  });
+
   it("round-trips schemeClose alongside the older keys", () => {
     const prefs: GuidePrefs = {
       level: "full",
       chooserSeen: true,
-      tutorial: { lessonsDone: [], finished: false, skipped: false },
+      tutorial: { lessonsDone: [], finished: false, finishedFirst: false, run: null },
       aspectLessonsDone: [],
       silencedWarnings: ["schemeClose"],
       seenTips: [],
@@ -79,7 +101,7 @@ describe("parseGuidePrefs", () => {
         version: 1,
         level: "hints",
         chooserSeen: true,
-        tutorial: { lessonsDone: [], finished: false, skipped: false },
+        tutorial: { lessonsDone: [], finished: false, finishedFirst: false, run: null },
         aspectLessonsDone: [],
         silencedWarnings: ["schemeFinish", "lethal", "flipDanger", "wastedPay"],
         seenTips: [],
@@ -186,17 +208,23 @@ describe("tutorial progress helpers", () => {
     expect(both.tutorial.lessonsDone).toEqual(["how-to-win", "hero-and-alter-ego"]);
   });
 
-  it("markTutorialFinished and markTutorialSkipped set their own flag only", () => {
-    expect(markTutorialFinished(defaultGuidePrefs).tutorial).toEqual({
-      lessonsDone: [],
-      finished: true,
-      skipped: false,
-    });
-    expect(markTutorialSkipped(defaultGuidePrefs).tutorial).toEqual({
-      lessonsDone: [],
-      finished: false,
-      skipped: true,
-    });
+  it("a new game's run counts its own lessons, credited before or not", () => {
+    const before = markLessonDone(markLessonDone(defaultGuidePrefs, "how-to-win"), "villain-phase");
+    const started = startTutorialRun(before, "g1", ["how-to-win"]);
+    expect(started.tutorial.run).toEqual({ gameId: "g1", lessonsDone: ["how-to-win"], over: false });
+    const done = markLessonDone(started, "villain-phase", "g1");
+    expect(done.tutorial.run?.lessonsDone).toEqual(["how-to-win", "villain-phase"]);
+    expect(done.tutorial.lessonsDone).toBe(before.tutorial.lessonsDone);
+    expect(parseGuidePrefs(JSON.stringify(done)).tutorial.run).toEqual(done.tutorial.run);
+    // Another game's lessons are not this run's.
+    expect(markLessonDone(started, "villain-phase", "g2")).toBe(started);
+    expect(endTutorialRun(started, "g2")).toBe(started);
+  });
+
+  it("stopping ends the run only, finishing ends it and marks the tutorial finished", () => {
+    const started = startTutorialRun(defaultGuidePrefs, "g1", []);
+    expect(endTutorialRun(started, "g1").tutorial).toMatchObject({ finished: false, run: { over: true } });
+    expect(markTutorialFinished(started, "g1").tutorial).toMatchObject({ finished: true, run: { over: true } });
   });
 });
 

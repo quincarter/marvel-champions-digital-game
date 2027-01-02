@@ -1,5 +1,6 @@
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, test } from "vitest";
+import { parseGuidePrefs } from "../guide/guide-prefs.js";
 import { ADD_ALL, addSaveData, gamesToAdd, savesHere } from "./add-save-data.js";
 import { MAX_ONLINE_COPIES } from "../engine/campaign-storage.js";
 import { SAVED_DATABASES } from "./databases.js";
@@ -170,13 +171,14 @@ describe("addSaveData: progress and online copies", () => {
     exportSaveData(await device(rows, entries));
 
   test("joins what achievements read: deck feats, lessons done and Unlock everything having been on", async () => {
+    const run = { gameId: "g1", lessonsDone: ["two"], over: false };
     const file = await fileWith({
       "mc-deck-feats": JSON.stringify({ built: true, edited: false, playedBuilt: true }),
       "mc-unlocked-everything": "1",
       "mc-guide": JSON.stringify({
         level: "off",
         aspectLessonsDone: ["justice"],
-        tutorial: { lessonsDone: ["two"], finished: true },
+        tutorial: { lessonsDone: ["two"], finished: true, run },
       }),
     });
     const here = await device(
@@ -197,9 +199,41 @@ describe("addSaveData: progress and online copies", () => {
     expect(json(here.localStorage, "mc-guide")).toEqual({
       level: "hints",
       aspectLessonsDone: ["leadership", "justice"],
-      tutorial: { lessonsDone: ["one", "two"], finished: false },
+      tutorial: { lessonsDone: ["one", "two"], finished: false, finishedFirst: false, run },
     });
     expect((await addSaveData(file, ADD_ALL, here)).progress).toBe(false);
+  });
+
+  test("a tutorial left partway in the file can be resumed here, unless this device has its own (#1753)", async () => {
+    const run = (gameId: string, over = false) => ({ gameId, lessonsDone: ["how-to-win"], over });
+    const prefs = (tutorial: object) => JSON.stringify({ version: 2, tutorial });
+    // Started at a later lesson from How to play, so no lesson is credited yet.
+    const file = await fileWith({ "mc-guide": prefs({ lessonsDone: [], run: run("theirs") }) });
+    const added = async (mine: Record<string, string>) => {
+      const here = await device({}, mine);
+      await addSaveData(file, ADD_ALL, here);
+      return parseGuidePrefs(here.localStorage.getItem("mc-guide")).tutorial.run;
+    };
+    expect(await added({})).toEqual(run("theirs"));
+    expect(await added({ "mc-guide": prefs({ run: run("mine", true) }) })).toEqual(run("theirs"));
+    expect(await added({ "mc-guide": prefs({ run: run("mine") }) })).toEqual(run("mine"));
+    expect(await added({ "mc-guide": prefs({ run: run("theirs", true) }) })).toEqual(run("theirs", true));
+  });
+
+  test("brings in having finished the first tutorial, which keeps How to play's basics done (#1753)", async () => {
+    const lessonsDone = [
+      "how-to-win",
+      "paying-for-cards",
+      "hero-and-alter-ego",
+      "villain-phase",
+      "threat-and-thwarting",
+    ];
+    const file = await fileWith({
+      "mc-guide": JSON.stringify({ version: 1, tutorial: { lessonsDone, finished: true } }),
+    });
+    const here = await device({}, {});
+    await addSaveData(file, ADD_ALL, here);
+    expect(parseGuidePrefs(here.localStorage.getItem("mc-guide")).tutorial.finishedFirst).toBe(true);
   });
 
   test("never changes this device's unlock switches", async () => {

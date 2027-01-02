@@ -270,6 +270,12 @@ export const CREDITS_ES: Readonly<Record<string, CreditTextEs>> = {
       "Ocho imágenes de desenlace sin texto (Hammerhead, Bullseye, Purple Man, Typhoid Mary, Kingpin) aportadas por el propietario del proyecto y generadas con una herramienta de imágenes por IA. Desenlaces imaginados, no viñetas de cómic.",
     notice: "(c) Marvel. Se usa en este proyecto de fans; no se reclama ninguna propiedad.",
   },
+  "hero-powers": {
+    shownIn: "La mesa, cuando un héroe ataca",
+    credit:
+      "Cada figura está recortada del escaneo de la propia carta del héroe (Fantasy Flight Games). La luz, el humo, las telarañas y las grietas que la rodean se han hecho para este proyecto.",
+    notice: "(c) Marvel. Se usa en este proyecto de fans; no se reclama ninguna propiedad.",
+  },
   "shadowland-comic": {
     shownIn: "Historia de la campaña Shadowland (las secuelas se leen entre números) e ilustraciones de Extras",
     credit:

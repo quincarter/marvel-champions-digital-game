@@ -23,9 +23,11 @@ import {
   skipLesson,
   skipStep,
   startLessons,
+  stepCount,
   type Lesson,
   type LessonObservation,
   type LessonRunnerState,
+  type LessonStep,
 } from "./lesson-model.js";
 import type { GameEvent, GameState, PlayerId } from "@mc/engine";
 import { playerId } from "@mc/engine";
@@ -170,11 +172,34 @@ describe("lesson-model: the machine's own contract", () => {
     state = observe(state, observationOf(fakeGame())).state;
     state = acknowledge(state).state; // -> a2
 
-    const stepped = back(state);
+    const stepped = back(state, observationOf(fakeGame()));
     expect(currentStep(stepped.state)?.id).toBe("a1");
 
-    const noOp = back(stepped.state);
+    const noOp = back(stepped.state, observationOf(fakeGame()));
     expect(currentStep(noOp.state)?.id).toBe("a1");
+  });
+
+  test("a step that no longer applies is passed over both ways, and a detour takes no number", () => {
+    const step = (id: string, extra: Partial<LessonStep> = {}): LessonStep => ({
+      id,
+      anchor: { kind: "zone", id: "me" },
+      copy: { title: id, body: id },
+      mode: "acknowledge",
+      ...extra,
+    });
+    const never = () => false;
+    const steps = [step("one"), step("detour", { detour: true, applies: never }), step("two")];
+    let state = startLessons([{ id: "lesson", title: "Lesson", steps }]);
+    const look = observationOf(fakeGame());
+    state = observe(state, look).state;
+    state = observe(acknowledge(state).state, look).state;
+    expect(currentStep(state)?.id).toBe("two");
+    expect([0, 1, 2].map((at) => stepCount(steps, at))).toEqual([
+      { index: 0, total: 2 },
+      { index: 1, total: 2 },
+      { index: 1, total: 2 },
+    ]);
+    expect(currentStep(back(state, look).state)?.id).toBe("one");
   });
 
   test("skipStep advances past only the current step, unlike acknowledge it also works on an await step", () => {
@@ -300,6 +325,9 @@ describe("guide/tutorial-lessons.ts driven by TUTORIAL_SCRIPT", () => {
     // real controller re-observes right after every command (including a guide button press) anyway.
     state = acknowledge(state).state;
     state = observe(state, observationFrom(started.snapshot.state, started.snapshot.events)).state;
+    expect(currentLesson(state)?.id).toBe("the-table");
+    for (const _ of TUTORIAL_LESSONS[1]!.steps) state = acknowledge(state).state;
+    state = observe(state, observationFrom(started.snapshot.state, started.snapshot.events)).state;
     expect(currentLesson(state)?.id).toBe("paying-for-cards");
     expect(currentStep(state)?.id).toBe("play-aunt-may");
 
@@ -324,16 +352,14 @@ describe("guide/tutorial-lessons.ts driven by TUTORIAL_SCRIPT", () => {
     expect(currentStep(state)?.id).toBe("flip");
   });
 
-  test("the full script lands villain-phase's defend step, then round 2's thwart step, in order", async () => {
+  test("round 1 lands villain-phase's defend step, then round 2's thwart step, in order", async () => {
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
 
-    let state = startLessons(TUTORIAL_LESSONS);
-    state = observe(state, observationFrom(started.snapshot.state, started.snapshot.events)).state;
-    state = acknowledge(state).state; // lesson 1 acknowledged off-board
+    let state = startLessons(TUTORIAL_LESSONS, ["how-to-win", "the-table"]);
 
     let snapshot = started.snapshot;
-    for (let i = 0; i < TUTORIAL_SCRIPT.length; i++) {
+    for (let i = 0; i < 11; i++) {
       const dispatched = core.dispatch(TUTORIAL_SCRIPT[i]!);
       if (!dispatched.ok) throw new Error(`command ${i} refused: ${dispatched.error.code}`);
       snapshot = dispatched.snapshot;
@@ -358,10 +384,9 @@ describe("guide/tutorial-lessons.ts driven by TUTORIAL_SCRIPT", () => {
         expect(currentStep(state)?.id).toBe("attack-with-spidey");
       }
       if (i === 6) {
-        // Spider-Man attacked Rhino too: lesson 3 finished. Lesson 4 waits for the villain phase
-        // (`when: stepIs("villain")`), which hasn't started yet, so nothing is current.
+        // Spider-Man attacked Rhino too: nothing is left to do but end the turn.
         expect(observed.lessonDone).toEqual(["hero-and-alter-ego"]);
-        expect(currentLesson(state)).toBeNull();
+        expect(currentStep(state)?.id).toBe("end-turn");
       }
       if (i === 9) {
         // Declined Spider-Sense: the villain phase has started, and Rhino's attack immediately opens the defend
@@ -378,24 +403,23 @@ describe("guide/tutorial-lessons.ts driven by TUTORIAL_SCRIPT", () => {
       }
     }
 
-    // i === 8 declared Black Cat as defender: lesson 4 finishes, and round 2's lesson 5 becomes current once its
+    // i === 8 declared Black Cat as defender: the villain phase lesson finishes, and round 2's first becomes current once its
     // own step is re-observed against the post-defend state (already folded into the loop above via `observe`).
     expect(currentLesson(state)?.id).toBe("threat-and-thwarting");
     expect(currentStep(state)?.id).toBe("spotlight-scheme");
     expect(snapshot.state.round).toBe(2);
     expect(state.doneLessonIds).toContain("villain-phase");
 
-    // The round-1 debrief (G8) reads exactly this list — lessons 1-4 done, lesson 5 current, never stuck on
+    // The round-1 debrief (G8) reads exactly this list — the first six done, the seventh current, never stuck on
     // `villain-phase-order` or `declare-defender` even though `villain-phase-order` was never acknowledged.
-    expect(lessonList(state).map((entry) => [entry.lesson.id, entry.status])).toEqual([
-      ["how-to-win", "done"],
-      ["paying-for-cards", "done"],
-      ["hero-and-alter-ego", "done"],
-      ["villain-phase", "done"],
-      ["threat-and-thwarting", "current"],
+    expect(lessonList(state).map((entry) => entry.status)).toEqual([
+      ...Array<string>(6).fill("done"),
+      "current",
+      ...Array<string>(4).fill("upcoming"),
     ]);
 
-    state = acknowledge(state).state;
+    // As the guide does after every press. Already Spider-Man, so "flip first" is passed over.
+    state = observe(acknowledge(state).state, observationFrom(snapshot.state, [])).state;
     expect(currentStep(state)?.id).toBe("thwart");
 
     const legal = snapshot.legal;
