@@ -315,6 +315,8 @@ test("a held View opens the log over a decision, and a tap of it is still Peek a
   // Back by a doubled A, the clock held so that the second comes at once: it is not the answer.
   await padTap(page, PAD.view);
   await settle(page);
+  // Past the half second in which the ring on Back takes no A itself.
+  await page.waitForTimeout(600);
   await page.evaluate(() => {
     const clock = Date.now;
     const now = clock();
