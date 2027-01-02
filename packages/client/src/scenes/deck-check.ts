@@ -27,6 +27,7 @@ import { identityLabelOf } from "../view/deck-names.js";
 import { deckInsightsNow } from "../progression/card-play.js";
 import { deckKeyToString } from "../view/results-history.js";
 import { deckKeyOf } from "../view/deck-attribution.js";
+import { dayOf } from "./player-stats/deck-actions.js";
 import {
   canSharePictures,
   copyPicture,
@@ -91,6 +92,11 @@ export interface DeckCheckSceneData {
    * goes back to `returnTo` instead of leaving the player on a deck check they didn't ask for.
    */
   readonly showcase?: true;
+  /**
+   * `deck` is the card list a finished game recorded, not a deck that can be opened (#1827): the picture says the day,
+   * and "Show usage" reads the record under `deckKey`.
+   */
+  readonly asPlayed?: { readonly at: number; readonly deckKey: string };
 }
 
 type Page = MountedElement<HTMLElementTagNameMap["mc-deck-check-page"]>;
@@ -129,6 +135,7 @@ export class DeckCheckScene extends Phaser.Scene {
   #showcase: ShowcasePreviewController = this.#showcaseController();
   /** The screen was opened for the Showcase alone: closing it leaves (`DeckCheckSceneData.showcase`). */
   #showcaseOnly = false;
+  #asPlayed: DeckCheckSceneData["asPlayed"];
   #activeTab: DeckCheckTab = "curve";
   /** Wide only: the rail's own type filter, applied to the cards (a display filter, never a deckbuilding rule). */
   #typeFilter: PlayerCardType | null = null;
@@ -167,6 +174,7 @@ export class DeckCheckScene extends Phaser.Scene {
     this.#verdict = data.verdict;
     this.#showcase = this.#showcaseController();
     this.#showcaseOnly = data.showcase === true;
+    this.#asPlayed = data.asPlayed;
     this.#activeTab = data.tab ?? "curve";
     this.#typeFilter = null;
     this.#openTip = null;
@@ -364,7 +372,7 @@ export class DeckCheckScene extends Phaser.Scene {
   async #deckUsage(): Promise<ShowcaseUsage | null> {
     try {
       const insights = await deckInsightsNow(() => appSession().store.listSaves());
-      const play = insights.decks[deckKeyToString(deckKeyOf(this.#deck))];
+      const play = insights.decks[this.#asPlayed?.deckKey ?? deckKeyToString(deckKeyOf(this.#deck))];
       return play && play.games > 0 ? play : null;
     } catch {
       return null;
@@ -386,6 +394,7 @@ export class DeckCheckScene extends Phaser.Scene {
       cardsById: currentCardsById(),
       heroName: identityLabelOf(deckOptionOf(deck, currentPool(), POOL_VERSION, currentDeps()), language) ?? deck.name,
       language,
+      ...(this.#asPlayed ? { playedOn: dayOf(this.#asPlayed.at, language) } : {}),
       corners: cardCorners(),
       usage,
       urlOf: (source) => {

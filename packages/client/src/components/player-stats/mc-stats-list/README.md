@@ -17,8 +17,9 @@ html`<mc-stats-list .blocks=${blocks} scroll-key="heroes"></mc-stats-list>`;
 
 ## Events
 
-`mc-player-stats` (bubbles, composed): `StatsEventDetail`. A `stat` block with a `showcase` (a deck's `deckKey` and the
-button's words) has a Showcase button beside its row, which says `{ type: "showcase", deckKey }`.
+`mc-player-stats` (bubbles, composed): `StatsEventDetail`. A `stat` block's `actions` (a deck's Showcase, moving its
+games to a deck, undoing that) are buttons beside its row, under it where the list is narrow; each is a focus stop
+(`stop`) and says its own `detail`.
 
 ## Slots
 

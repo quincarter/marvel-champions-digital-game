@@ -438,6 +438,10 @@ export const RECIPES = {
       return new Mix(0.3).add(shape(note, pluck(0.01, 0.04)), 0, 0.6).room(0.2, 0.2);
     },
   },
+  "deck-shuffle": {
+    level: -25,
+    make: () => new Mix(0.85).add(riffle(0.1, 0.85, 0.16, 0.14)),
+  },
   "stack-fan": {
     level: -27,
     make: () => new Mix(0.45).add(riffle(0.6, 0.96, 0.05, 0.08)),

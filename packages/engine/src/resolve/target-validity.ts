@@ -103,7 +103,7 @@
 import { discardedCardGone } from "./discarded-card.js";
 import { DISCARD_MOVED_SLOT } from "../select.js";
 import type { AbilityId } from "@mc/content";
-import type { AbilityDefinition, EngineDeps } from "../abilities.js";
+import { type AbilityCost, type AbilityDefinition, type EngineDeps, inPlayPicksOf } from "../abilities.js";
 import type { InstanceId, PlayerId } from "../ids.js";
 import {
   ATTACK_KEYWORDS,
@@ -114,13 +114,14 @@ import {
   statusActive,
 } from "../keywords.js";
 import { ACCELERATION_COUNTER, permanentStopsLeaving } from "../effects.js";
-import { areaOfPlayer, getInstance, getPlayer, isScheme } from "../query.js";
+import { areaOfPlayer, cardOf, getInstance, getPlayer, isScheme } from "../query.js";
 import { tuckRoom } from "../tuck-limit.js";
 import { counterRoom } from "../counter-limit.js";
 import { ANY_COUNTER, landingCounterType } from "../counter-types.js";
 import {
   canBeReadied,
   cannotBeHealed,
+  canMoveDamageFrom,
   cannotFlip,
   cannotLeavePlay,
   cannotBeDealtDamage,
@@ -132,6 +133,7 @@ import {
   schemeActivationDestination,
 } from "../rules.js";
 import {
+  activeAbilityRefs,
   activeRules,
   attackBarOf,
   attackerForbiddenEveryAttack,
@@ -141,20 +143,24 @@ import {
   isAttackTarget,
   cardsInPlay,
   type EffectContext,
+  printedAbilityRefs,
   resolveRef,
   resolveValue,
   selectTargets,
   attackIgnoringOf,
   reachOf,
 } from "../select.js";
-import type { AttackKeyword, CardSelector, EffectSpec, StatusName, TargetRef } from "../spec.js";
+import type { AttackKeyword, CardSelector, EffectSpec, StatusName, TargetQuery, TargetRef } from "../spec.js";
+import type { Bindings } from "../stack.js";
+import { inPlayCostCandidates } from "../actions.js";
+import { chooseTargetCostChoices } from "../choose-target-cost.js";
 import type { GameState } from "../state.js";
 import { carriedByEvent, type TriggerEvent } from "../trigger-events.js";
 import { createCtx } from "../ctx.js";
 import { hiddenPileSize } from "../hidden-pile-state.js";
 import { selectCards } from "./cards.js";
 import { alreadyDefeated, anyAlreadyDefeated } from "./defeat.js";
-import { removalBlockOf, threatRemovalBlocked, thwartForbiddenOn, type RemovalBlock } from "./event.js";
+import { removalBlockOf, threatRemovalBlocked, thwartBlockOf, thwartForbiddenOn, type RemovalBlock } from "./event.js";
 import { thwartCostPayable } from "../thwart-cost.js";
 import { isAttackInstruction } from "./attack-ability.js";
 import { decksToChoose } from "./deck-choice.js";
@@ -244,6 +250,20 @@ export const canMoveThreatFrom = (
     false,
     abilityId,
   ) === null;
+
+/**
+ * Whether damage can be moved to this character: whether a `dealDamage` of the same ability could affect it, since
+ * damage moved to a character is dealt to it (RRG 1.8 "Move", p. 30) and one that cannot take damage is no target for
+ * that ("Target", p. 43).
+ */
+export const canMoveDamageTo = (state: GameState, deps: EngineDeps, id: InstanceId, context: EffectContext): boolean =>
+  judgedCanAffect(
+    state,
+    deps,
+    { kind: "dealDamage", target: { kind: "self" }, amount: { kind: "const", value: 1 } },
+    id,
+    context,
+  );
 
 /**
  * Whether this card holds threat a removal could take: RRG 1.8 "Target" (p. 42), "A target is valid … if any part of
@@ -453,6 +473,8 @@ function attackCanDamage(
     cardInstanceId: via,
     keywords: effect.overkill === true && !has.includes("overkill") ? [...has, "overkill"] : has,
   };
+  // Damage that is moved there needs a character that can take it, whatever piercing does (RRG 1.8 "Move", p. 30).
+  if (effect.moveDamageFrom) return !cannotTakeDamage(state, deps, id, [attacker, via], attack);
   // Piercing that would discard the target's tough card affects it whether or not it can take the damage, but only
   // if the damage is dealt at all: "cannot be dealt damage" leaves piercing nothing to act on (RRG 1.8 "Piercing",
   // p. 32; docs/phase7-wave11-scenarios.md §S3.5).
@@ -701,6 +723,7 @@ function effectCanAffect(
   slot: string,
   id: InstanceId,
   context: EffectContext,
+  rest: readonly EffectSpec[],
 ): boolean | undefined {
   if (effect.kind === "moveThreat") {
     // The scheme the threat leaves is the move's source; a slot it only arrives on is not judged.
@@ -708,15 +731,243 @@ function effectCanAffect(
     if (!isSlotRef(from, slot) || refersToSlot(others, slot)) return undefined;
     return canMoveThreatFrom(state, deps, id, context.selfInstanceId, null, context.abilityId ?? null);
   }
+  if (isDamageMove(effect)) {
+    const { moveDamageFrom: from, target: to, ...others } = effect;
+    const leaves = isSlotRef(from, slot);
+    if (leaves === isSlotRef(to, slot) || refersToSlot(others, slot)) return undefined;
+    // An "(attack)" attacks the enemy chosen whether or not there is damage to move to it (Vibranium Suit resolved with
+    // an undamaged hero; FFG ruling 197, May 30, 2024), so its source does not narrow that choice.
+    if (effect.kind === "attack" && !leaves) return attackCanDamage(state, deps, effect, id, context);
+    const before = effectsBefore(rest, effect);
+    return damageMoveCanBeMade(state, deps, effect, before, context, leaves ? { from: id } : { to: id });
+  }
   if (effect.kind === "addCounters") {
     const { target, ...others } = effect;
     if (!isSlotRef(target, slot) || refersToSlot(others, slot)) return undefined;
     return addCountersCanAffect(state, deps, effect, id, context);
   }
   if (!isJudged(effect)) return undefined;
-  const { target, ...rest } = effect;
-  if (!isSlotRef(target, slot) || refersToSlot(rest, slot)) return undefined;
+  const { target, ...others } = effect;
+  if (!isSlotRef(target, slot) || refersToSlot(others, slot)) return undefined;
   return judgedCanAffect(state, deps, effect, id, context);
+}
+
+/**
+ * The effects of `list` that resolve before `effect` on its own path, in order: those before it in its own list and
+ * before each list enclosing it, never another branch's or option's. Null when `effect` is not there exactly once.
+ */
+function effectsBefore(list: readonly EffectSpec[], effect: EffectSpec): readonly EffectSpec[] | null {
+  const paths = (within: readonly EffectSpec[]): (readonly EffectSpec[])[] =>
+    within.flatMap((each, index) => {
+      if (each === effect) return [within.slice(0, index)];
+      return nestedEffects(each)
+        .flatMap(paths)
+        .map((inner) => [...within.slice(0, index), ...inner]);
+    });
+  const found = paths(list);
+  return found.length === 1 ? found[0]! : null;
+}
+
+/** An effect that moves damage: `moveDamage`, or an "(attack)" whose damage is moved (`attack.moveDamageFrom`). */
+type DamageMove =
+  | Extract<EffectSpec, { kind: "moveDamage" }>
+  | (Extract<EffectSpec, { kind: "attack" }> & { readonly moveDamageFrom: TargetRef });
+const isDamageMove = (effect: EffectSpec): effect is DamageMove =>
+  effect.kind === "moveDamage" || (effect.kind === "attack" && effect.moveDamageFrom !== undefined);
+
+/**
+ * Whether this move of damage can be made, as far as can be told now: RRG 1.8 "Move" (p. 30), it needs a source and a
+ * destination, two different characters, the first able to lose the damage (`canMoveDamageFrom`) and the second to take
+ * it. The one answer for the ability (or option) that makes the move and for the choice of either end (`chosen`: the
+ * candidate).
+ *
+ * It is judged before its time only when everything that resolves `before` it, a cost still to pay included
+ * (`EffectContext.costMayChangeMoves`), is known to leave damage, healing and who is in play as they are
+ * (`STILL_EFFECTS`; an earlier move that cannot be made). Otherwise, and when `before` cannot be told (null) or an end
+ * is not known yet, it counts as possible, and is decided as it resolves.
+ */
+function damageMoveCanBeMade(
+  state: GameState,
+  deps: EngineDeps,
+  move: DamageMove,
+  before: readonly EffectSpec[] | null,
+  context: EffectContext,
+  chosen: { readonly from?: InstanceId; readonly to?: InstanceId } = {},
+): boolean {
+  const still = (effect: EffectSpec, index: number): boolean =>
+    STILL_EFFECTS.has(effect.kind) ||
+    (isDamageMove(effect) && !damageMoveCanBeMade(state, deps, effect, before!.slice(0, index), context));
+  if (before === null || context.costMayChangeMoves || !before.every(still)) return true;
+  const attacks = move.kind === "attack";
+  const sources = (
+    chosen.from !== undefined ? [chosen.from] : moveEndCandidates(state, move.moveDamageFrom, before, context)
+  )?.filter((id) => canMoveDamageFrom(state, deps, id, context.selfInstanceId));
+  const toward = attacks ? { ...context, choosingAttackTarget: true as const } : context;
+  const targets = (
+    chosen.to !== undefined ? [chosen.to] : moveEndCandidates(state, move.target, before, toward)
+  )?.filter((id) =>
+    attacks ? attackCanDamage(state, deps, move, id, context) : canMoveDamageTo(state, deps, id, context),
+  );
+  if (!sources || !targets) return sources?.length !== 0 && targets?.length !== 0;
+  return sources.some((from) => targets.some((to) => to !== from));
+}
+
+/**
+ * The effects after which a later move of damage can still be judged as the game stands now: they change no damage, no
+ * healing, who is in play or who can take damage. Kept short on purpose: an effect missing here only means the move is
+ * decided as it resolves. Left out on purpose, here and in `STILL_COSTS`: a card in play that answers one of these with
+ * damage ("Forced Response: After your hero exhausts, take 1 damage"). The move is judged without it.
+ */
+const STILL_EFFECTS: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"]>([
+  "chooseTarget",
+  "chooseCards",
+  "choosePlayer",
+  "chooseDeck",
+  "chooseNumber",
+  "chooseCardType",
+  "draw",
+  "addCounters",
+  "setVar",
+]);
+
+/**
+ * The parts of a cost that do the same (`STILL_EFFECTS`): exhausting, counters, cards in hand, a choice. Not resources:
+ * the cards and abilities that pay can do anything ("take 1 damage → generate a [wild] resource", Grim Resolve 43010;
+ * "after you spend this card, deal 1 damage to the villain", Audacity 21046).
+ */
+const STILL_COSTS: ReadonlySet<string> = new Set<keyof AbilityCost>([
+  "exhaustSelf",
+  "exhaustIdentity",
+  "exhaustCards",
+  "spendCounters",
+  "placeCounters",
+  "discardFromHand",
+  "discardRandomFromHand",
+  "discardRandomFromHandFilter",
+  "chooseTarget",
+  "chooseTargets",
+  "chooseCard",
+  "chooseX",
+]);
+
+/** `EffectContext.costMayChangeMoves` for an ability's printed cost, that of a card being played for it included. */
+function costMayChangeMoves(state: GameState, cost: AbilityCost | undefined, sourceId: InstanceId): boolean {
+  const source = cardOf(state, sourceId);
+  const played = source !== undefined && "cost" in source && !cardsInPlay(state).includes(sourceId);
+  return (played && source.cost !== 0) || !Object.keys(cost ?? {}).every((part) => STILL_COSTS.has(part));
+}
+
+/** `EffectContext.costPicks`. */
+function costPicksOf(
+  state: GameState,
+  deps: EngineDeps,
+  cost: AbilityCost | undefined,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+): Bindings {
+  const choose = cost?.chooseTarget;
+  return {
+    ...Object.fromEntries(
+      inPlayPicksOf(cost).map(({ mode, pick }) => [
+        pick.slot,
+        inPlayCostCandidates(state, deps, sourceId, playerId, mode, pick),
+      ]),
+    ),
+    ...(choose ? { [choose.slot]: chooseTargetCostChoices(state, deps, sourceId, playerId, choose) } : {}),
+  };
+}
+
+/**
+ * Of the cards that match a pick of `sourceId`'s ability cost, those to offer where the ability moves damage from or to
+ * the card picked ("exhaust an ally → move 1 damage from that ally to the villain"): the ones the ability has a target
+ * with (`effectsTargetFault`), so every one of them when it can also do something else. All of them too when none that
+ * `canPay` is one: the ability is then refused for it. The triggering event is not known here (`notKnownYet`).
+ */
+export function pickedToMoveDamage(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  pick: { readonly slot: string; readonly query: TargetQuery },
+  matching: readonly InstanceId[],
+  canPay: (id: InstanceId) => boolean = () => true,
+): readonly InstanceId[] {
+  const card = cardOf(state, sourceId);
+  const definition = [...activeAbilityRefs(state, sourceId, deps), ...(card ? printedAbilityRefs(card) : [])]
+    .map(({ id }) => deps.abilities[id])
+    .find(
+      (ability) =>
+        ability?.cost !== undefined &&
+        [ability.cost.chooseTarget, ...inPlayPicksOf(ability.cost).map((entry) => entry.pick)].some(
+          (own) => own?.slot === pick.slot && own.query === pick.query,
+        ),
+    );
+  if (!definition) return matching;
+  const { effects } = definition;
+  if (!flattenEffects(effects).some((effect) => isDamageMove(effect) && refersToSlot(effect, pick.slot)))
+    return matching;
+  const context = contextBeforePicks(state, deps, definition, sourceId, playerId, null);
+  const serving = matching.filter((id) => {
+    const picked = { ...context, bindings: { ...context.bindings, [pick.slot]: [id] } };
+    return effectsTargetFault(state, deps, effects, picked, playerId, definition.costEffects ?? 0) === null;
+  });
+  return serving.some(canPay) ? serving : matching;
+}
+
+/**
+ * The characters an end of a move of damage could be: the one it names (none when nobody in play is named), or, for a
+ * slot, those the choice that fills it could offer: the last one `before` the move, else a pick of its unpaid cost
+ * (`EffectContext.costPicks`), else what the slot holds now. Null when that cannot be told yet.
+ */
+function moveEndCandidates(
+  state: GameState,
+  end: TargetRef,
+  before: readonly EffectSpec[],
+  context: EffectContext,
+): readonly InstanceId[] | null {
+  if (end.kind !== "slot") return notKnownYet(end, context) ? null : inPlayFirst(state, end, context);
+  const choice = before.filter((effect) => "slot" in effect && effect.slot === end.slot).at(-1);
+  if (choice === undefined) {
+    const picks = context.costPicks?.[end.slot];
+    return picks ?? (context.bindings[end.slot] === undefined ? null : inPlayFirst(state, end, context));
+  }
+  if (choice.kind !== "chooseTarget") return null;
+  // "Another character" leaves out the first one, which the caller does too (`damageMoveCanBeMade`).
+  const { excludeSlots: _narrows, ...query } = choice.query;
+  return notKnownYet(query, context) ? null : selectTargets(state, query, context);
+}
+
+/** Whether `value` reads what is not bound yet, or a triggering event this judgement was not given. */
+const notKnownYet = (value: unknown, context: EffectContext): boolean =>
+  readsBindings(value) || (!context.event && readsEvent(value));
+
+/** The kinds that read the triggering event without "event" opening their name. */
+const READS_EVENT: ReadonlySet<string> = new Set([
+  "defeatExcessDamage",
+  "defeatExcessThreat",
+  "defeatingPlayer",
+  "grantedTo",
+  "attackUsedAtk",
+  "exactlyDefeated",
+  "basicPowerIs",
+  "basicPowerStatIs",
+]);
+
+/** Whether `value` reads the triggering event ("the attacking enemy", "if that attack dealt damage"). */
+function readsEvent(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(readsEvent);
+  if (value === null || typeof value !== "object") return false;
+  const { kind } = value as { readonly kind?: unknown };
+  if (typeof kind === "string" && (kind.startsWith("event") || READS_EVENT.has(kind))) return true;
+  return Object.values(value).some(readsEvent);
+}
+
+/** The character an end of a move of damage names in play: of several, the move takes the first (spec.ts). */
+function inPlayFirst(state: GameState, end: TargetRef, context: EffectContext): readonly InstanceId[] {
+  const inPlay = cardsInPlay(state);
+  return resolveRef(state, end, context)
+    .filter((id) => inPlay.includes(id))
+    .slice(0, 1);
 }
 
 /**
@@ -776,7 +1027,7 @@ export function slotTargetValid(
   let judged = false;
   for (const effect of rest) {
     if (!refersToSlot(effect, slot)) continue;
-    const can = partCanAffect(state, deps, effect, slot, id, context);
+    const can = partCanAffect(state, deps, effect, slot, id, context, rest);
     if (can === true) return true;
     if (can === false) judged = true;
   }
@@ -800,16 +1051,18 @@ function partCanAffect(
   slot: string,
   id: InstanceId,
   context: EffectContext,
+  /** The effects after the choice, where the choice of a move's other end is read (`moveEndCandidates`). */
+  rest: readonly EffectSpec[],
 ): boolean | null {
   if (effect.kind !== "if" && effect.kind !== "then" && effect.kind !== "sentence" && effect.kind !== "chooseOne")
-    return effectCanAffect(state, deps, effect, slot, id, context) ?? true;
+    return effectCanAffect(state, deps, effect, slot, id, context, rest) ?? true;
   // A branch that names the slot some other way than in its condition or its effects is not judged.
   const outside = Object.entries(effect).filter(([key]) => !BRANCH_KEYS.includes(key));
   if (outside.some(([, value]) => refersToSlot(value, slot))) return true;
   let verdict: boolean | null = null;
   for (const inner of nestedEffects(effect).flat()) {
     if (!refersToSlot(inner, slot)) continue;
-    const can = partCanAffect(state, deps, inner, slot, id, context);
+    const can = partCanAffect(state, deps, inner, slot, id, context, rest);
     if (can === true) return true;
     if (can === false) verdict = false;
   }
@@ -1024,7 +1277,7 @@ function branchesThatCouldRun(
   effect: Branching,
 ): { readonly known: boolean; readonly branches: readonly (readonly EffectSpec[])[] } {
   const otherwise = effect.otherwise ?? [];
-  if (readsBindings(effect.condition) || readsPayment(effect.condition))
+  if (notKnownYet(effect.condition, judging.context) || readsPayment(effect.condition))
     return { known: false, branches: [effect.then, otherwise] };
   const holds = evaluate(judging.state, effect.condition, judging.context);
   return { known: true, branches: [holds ? effect.then : otherwise] };
@@ -1071,8 +1324,9 @@ const losesOnlyReadies = (
  *   resolve, so it is judged as it resolves. A choice that reads what the cost binds (a var, a slot: Shield Toss's X)
  *   is judged only as it resolves;
  * - `spent`: its removals of threat with no threat to take (`spentRemovals`), its readies with no card they can ready
- *   (`spentReadies`), each `if` whose every branch that could run is lost (`branchLost`), each "choose one" none of
- *   whose options can be chosen (`noOptionAvailable`), and each `repeatTimes` whose body is lost.
+ *   (`spentReadies`), its moves of damage with no source or destination (`spentDamageMoves`), each `if` whose every
+ *   branch that could run is lost (`branchLost`), each "choose one" none of whose options can be chosen
+ *   (`noOptionAvailable`), and each `repeatTimes` whose body is lost.
  */
 function lostParts(
   judging: Judging,
@@ -1082,7 +1336,11 @@ function lostParts(
   const { state, deps, context, judge } = judging;
   const dead: string[] = [];
   const spent: EffectSpec[] = judge
-    ? [...spentRemovals(state, deps, effects, context), ...spentReadies(state, deps, effects, context)]
+    ? [
+        ...spentRemovals(state, deps, effects, context),
+        ...spentReadies(state, deps, effects, context),
+        ...spentDamageMoves(state, deps, effects, context),
+      ]
     : [];
   let leading = opening ? effects.length : 0;
   for (let index = 0; index < leading; index++) {
@@ -1163,7 +1421,7 @@ function noOptionAvailable(judging: Judging, effect: Extract<EffectSpec, { kind:
   let targetless = false;
   for (const option of effect.options) {
     const condition = option.condition;
-    if (condition && !readsBindings(condition) && !readsPayment(condition)) {
+    if (condition && !notKnownYet(condition, judging.context) && !readsPayment(condition)) {
       if (!evaluate(judging.state, condition, judging.context)) continue;
     }
     if (!optionLacksValidTarget(judging.state, judging.deps, option, judging.context)) return false;
@@ -1209,11 +1467,18 @@ function hasIndependentPart(
   // Whether the card's own move counts, here and in a branch: not once a part outside the branch lost more than a ready.
   const readiesOnly = readiesOnlyOutside && losesOnlyReadies(effects, dead, spent);
   // What a removal of threat with nothing to remove would have bound ("If this removes the last threat …" read from
-  // the removal's own `bind`): an effect reading it is part of that removal, not a part of its own.
+  // the removal's own `bind`), or a move of damage that cannot be made: an effect reading it is part of that effect,
+  // not a part of its own.
   const unbound = [
     ...unboundOutside,
     ...effects.flatMap((effect) => {
-      if (effect.kind !== "removeThreat" && effect.kind !== "thwart" && effect.kind !== "divide") return [];
+      if (
+        effect.kind !== "removeThreat" &&
+        effect.kind !== "thwart" &&
+        effect.kind !== "divide" &&
+        !isDamageMove(effect)
+      )
+        return [];
       if (effect.kind === "divide" && effect.what !== "threat") return [];
       const lost = spent.includes(effect) || dead.some((slot) => refersToSlot(effect, slot));
       return lost && effect.bind !== undefined ? [effect.bind] : [];
@@ -1315,6 +1580,23 @@ function spentReadies(
     return !named.some((id) => canBeReadied(state, deps, id, context.selfInstanceId));
   });
 }
+
+/**
+ * The ability's own moves of damage, an "(attack)"'s included, that can be told now to have no source or no destination
+ * (`damageMoveCanBeMade`): "move 1 damage from your hero to an enemy" with no damage on your hero. Read as
+ * `spentRemovals` reads a removal. An end that names nobody in play ("the attacking enemy" once it is gone) is no
+ * source or destination, as in `spentReadies`.
+ */
+const spentDamageMoves = (
+  state: GameState,
+  deps: EngineDeps,
+  effects: readonly EffectSpec[],
+  context: EffectContext,
+): readonly EffectSpec[] =>
+  effects.filter(
+    (effect, index) =>
+      isDamageMove(effect) && !damageMoveCanBeMade(state, deps, effect, effects.slice(0, index), context),
+  );
 
 /**
  * Whether a point of a division of threat could do anything to this scheme (RRG 1.8 "Target", pp. 42–43): it holds
@@ -1437,6 +1719,21 @@ function abilityContext(
   playerId: PlayerId | null,
   event: TriggerEvent | null,
 ): EffectContext {
+  const context = contextBeforePicks(state, deps, definition, sourceId, playerId, event);
+  // Only a move of damage reads the cost's picks.
+  if (playerId === null || !flattenEffects(definition.effects).some(isDamageMove)) return context;
+  return { ...context, costPicks: costPicksOf(state, deps, definition.cost, sourceId, playerId) };
+}
+
+/** `abilityContext` without `costPicks`, which are read with it (`pickedToMoveDamage`). */
+function contextBeforePicks(
+  state: GameState,
+  deps: EngineDeps,
+  definition: AbilityDefinition,
+  sourceId: InstanceId,
+  playerId: PlayerId | null,
+  event: TriggerEvent | null,
+): EffectContext {
   return {
     selfInstanceId: sourceId,
     controllerId: playerId,
@@ -1454,6 +1751,7 @@ function abilityContext(
     ...(definition.label?.includes("thwart") && playerId !== null ? { thwartLabeled: true } : {}),
     ...(definition.label?.includes("attack") && playerId !== null ? { attackLabeled: true } : {}),
     ...exceptedAbilityOf(state, deps, definition),
+    ...(costMayChangeMoves(state, definition.cost, sourceId) ? { costMayChangeMoves: true as const } : {}),
   };
 }
 
@@ -1556,6 +1854,103 @@ export function openingTargetsOf(
   return { targets: [...new Set(targets)], barred };
 }
 
+/** What an ability that opens by choosing one card in play, or by affecting every card of a kind, could reach now. */
+export interface FirstTargets {
+  readonly targets: readonly InstanceId[];
+  /** True: nothing is chosen, every one of `targets` is affected ("remove 1 threat from each scheme"). */
+  readonly each: boolean;
+  /** Enemies the choice would offer but for what bars the attacker from them. */
+  readonly barred: readonly { readonly instanceId: InstanceId; readonly bar: AttackBar }[];
+  /** Schemes with threat the choice would offer but that threat cannot be removed from now, and what keeps it there. */
+  readonly unremovable: readonly { readonly instanceId: InstanceId; readonly block: RemovalBlock | null }[];
+}
+
+type Removal = Extract<EffectSpec, { kind: "thwart" | "removeThreat" | "moveThreat" }>;
+
+/** What keeps this removal's threat on `id`, judged as the removal itself is (`judgedCanAffect`); null for a cost. */
+function blockOfRemoval(
+  state: GameState,
+  deps: EngineDeps,
+  removal: Removal,
+  id: InstanceId,
+  context: EffectContext,
+): RemovalBlock | null {
+  const ignoreCrisis = removal.kind !== "moveThreat" && removal.ignoreCrisis === true;
+  const abilityId = context.abilityId ?? null;
+  const thwarts = removal.kind === "thwart" || (removal.kind === "removeThreat" && context.thwartLabeled);
+  if (!thwarts) return removalBlockOf(state, deps, id, context.selfInstanceId, ignoreCrisis, abilityId);
+  const named = removal.kind === "thwart" ? removal : undefined;
+  const thwarter = named?.thwarter ?? { kind: "identityOf" as const, player: { kind: "controller" as const } };
+  const thwarterInstanceId = resolveRef(state, thwarter, context)[0];
+  const playerId = context.controllerId;
+  if (!thwarterInstanceId || playerId === null) return null;
+  const ignorePatrol = named?.ignorePatrol === true;
+  const thwart = { thwarterInstanceId, playerId, ignoreCrisis, ignorePatrol, basic: false };
+  return thwartBlockOf(state, deps, { ...thwart, ...(context.abilityId ? { abilityId: context.abilityId } : {}) }, id);
+}
+
+/**
+ * The first thing an ability does once its cost is paid, when that is its controller choosing exactly one card in play
+ * or an attack, thwart, damage or removal on each card of a kind; null for any other ability. An opening `if` is read
+ * as the game stands ("1 threat from a scheme, or from each scheme instead if you have the Aerial trait", Mark V
+ * Helmet 01037), and one that waits on how the cost is paid is not read at all. A cost scripted as leading effects
+ * comes before the choice, so such an ability is left out.
+ */
+export function firstTargetsOf(
+  state: GameState,
+  deps: EngineDeps,
+  definition: AbilityDefinition,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+): FirstTargets | null {
+  if ((definition.costEffects ?? 0) > 0) return null;
+  const context = abilityContext(state, deps, definition, sourceId, playerId, null);
+  let effects = inlineSentences(definition.effects);
+  while (effects[0]?.kind === "if") {
+    const [opening, ...after] = effects as readonly [Branching, ...EffectSpec[]];
+    if (readsBindings(opening.condition) || readsPayment(opening.condition)) return null;
+    const branch = evaluate(state, opening.condition, context) ? opening.then : (opening.otherwise ?? []);
+    effects = branch.length > 0 ? branch : after;
+  }
+  const [first, ...rest] = effects;
+  const isRemoval = (effect: EffectSpec): effect is Removal =>
+    effect.kind === "thwart" || effect.kind === "removeThreat" || effect.kind === "moveThreat";
+  const heldSchemes = (removal: Removal, reachable: readonly InstanceId[], targets: readonly InstanceId[]) =>
+    reachable
+      .filter((id) => !targets.includes(id) && isScheme(state, id) && (getInstance(state, id)?.threat ?? 0) > 0)
+      .map((instanceId) => ({ instanceId, block: blockOfRemoval(state, deps, removal, instanceId, context) }));
+  if (first?.kind === "chooseTarget") {
+    const one = isRequiredChoice(first) && (first.count ?? 1) === 1 && first.chooser.kind === "controller";
+    if (!one || readsBindings(first.query)) return null;
+    const targets = choiceCandidates(state, deps, first, rest, context, true);
+    // Threat moved off a scheme is removed from it (Beat Cop, 10029; RRG 1.8 p. 30).
+    const removal = flattenEffects(rest)
+      .filter(isRemoval)
+      .find((effect) => refersToSlot(effect, first.slot));
+    return {
+      targets,
+      each: false,
+      barred: context.attackLabeled
+        ? (choiceAttackBars(state, deps, context, effects, first) ?? []).flatMap(({ instanceId, bar }) =>
+            bar ? [{ instanceId, bar }] : [],
+          )
+        : [],
+      unremovable: removal
+        ? heldSchemes(removal, choiceCandidates(state, deps, first, rest, context, false), targets)
+        : [],
+    };
+  }
+  const each =
+    first?.kind === "thwart" ||
+    first?.kind === "removeThreat" ||
+    first?.kind === "attack" ||
+    first?.kind === "dealDamage";
+  if (!each || first.target.kind !== "each" || readsBindings(first.target)) return null;
+  const all = resolveRef(state, first.target, context);
+  const targets = all.filter((id) => judgedCanAffect(state, deps, first, id, context));
+  return { targets, each: true, barred: [], unremovable: isRemoval(first) ? heldSchemes(first, all, targets) : [] };
+}
+
 /**
  * `abilityTargetFault` for an effect list read in the context it resolves in: an ability's own effects, or those of
  * one option of a "choose one" (`optionLacksValidTarget`). `costEffects`: how many of the leading effects are the
@@ -1638,8 +2033,12 @@ function inlinedTargetFault(
     flat.some(isCappedSlotPlacement) ||
     // So is a ready: a card that is already ready is no target for it (`canBeReadied`).
     flat.some((effect) => effect.kind === "ready") ||
+    // And a move of damage: a character with no damage is no source for it.
+    flat.some(isDamageMove) ||
     targetsCanBeInvalid(state, deps, playerId);
-  const judging: Judging = { state, deps, context, judge };
+  const paid = effects.slice(0, costEffects);
+  const still = paid.every(({ kind }) => STILL_EFFECTS.has(kind));
+  const judging: Judging = { state, deps, context: still ? context : { ...context, costMayChangeMoves: true }, judge };
   // What follows the printed cost is the effect (RRG 1.8 "Cost", p. 13: "An ability's cost cannot be paid if that
   // ability's effect requires one or more targets and there is not at least one valid target"): a cost scripted as
   // leading effects is no part of it, and its opening choices are read as if the cost had been paid.

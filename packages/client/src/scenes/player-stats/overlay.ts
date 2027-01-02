@@ -13,6 +13,7 @@ import { PictureLeases } from "../../dom/picture-leases.js";
 import { scrollRegionBy } from "../../dom/scroll-region.controller.js";
 import { hostOfScene } from "../../services/screen-host.js";
 import { PlayerStatsState, PlayerStatsStore } from "../../shared/stores/player-stats.store.js";
+import { onLoadedPacksChange } from "../../packs/pack-registry.js";
 import { onSyncApplied } from "../../sync/sync-events.js";
 import { watchSyncChip } from "../../sync/sync-chip-watch.js";
 import { resetHoverCards, type HoverPreview } from "../../ui/card-hover-preview.js";
@@ -117,6 +118,7 @@ export function openStatsOverlay(scene: Phaser.Scene, data: PlayerStatsData): vo
   const offArt = watchStatsArt(scene, { redraw: compose, reload: () => void flow.load() });
   // A sync that brings in games from another device counts them at once.
   offArt.push(onSyncApplied(() => void flow.load()));
+  offArt.push(onLoadedPacksChange(() => void flow.load()));
   const mounted = mountStatsPage(scene, {
     overlay: under !== null,
     pictures,

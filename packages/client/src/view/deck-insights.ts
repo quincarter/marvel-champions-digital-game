@@ -11,13 +11,12 @@
  *
  * Pure: names come in through `StatsNames`.
  */
-import type { CorePlayer } from "@mc/cards";
 import { isCompetitiveSave, type SaveMeta } from "../engine/game-storage.js";
 import type { SeatSummary } from "../engine/game-summary.js";
 import { mergeRoomGames } from "../progression/room-seats.js";
-import { deckKeyOfId, isMySeatIndex } from "./deck-attribution.js";
+import type { AssignedKeys } from "../platform/deck-assignments.js";
+import { isMySeatIndex, rawDeckKeyOfSeat } from "./deck-attribution.js";
 import type { StatsNames } from "./player-stats-model.js";
-import { deckKeyToString } from "./results-history.js";
 
 /** A room game with Cheats on counts for nothing, like an adjusted one (#909). */
 export const isRoomCheatSave = (meta: Pick<SaveMeta, "roomPlay">): boolean => meta.roomPlay?.cheats === true;
@@ -116,19 +115,6 @@ const bump = (counts: Record<string, number>, id: string): void => {
   counts[id] = (counts[id] ?? 0) + 1;
 };
 
-/**
- * The deck key of a seat's config, or null for a saved deck seat from before decks carried ids. `names` (the game's own)
- * says whether an explicit list's id is a precon's (`deckKeyOfId`).
- */
-export function deckKeyOfPlayer(player: CorePlayer, names: Pick<StatsNames, "starterDeck">): DeckKeyString | null {
-  if ("starterDeckId" in player) return `starter:${player.starterDeckId}`;
-  return player.deckId ? deckKeyStringOf(player.deckId, names) : null;
-}
-
-/** `deckId`'s key as a string: the precon's when `names` has a precon of that id, else the saved deck's. */
-export const deckKeyStringOf = (deckId: string, names: Pick<StatsNames, "starterDeck">): DeckKeyString =>
-  deckKeyToString(deckKeyOfId(deckId, (id) => names.starterDeck(id) !== undefined));
-
 function addGame(into: Mutable, won: boolean, lossReason: string | null, seat: SeatSummary | null): void {
   into.games++;
   if (won) into.wins++;
@@ -178,7 +164,7 @@ function pairsOfDeck(games: readonly ReadonlySet<string>[], names: StatsNames): 
 }
 
 /**
- * Each card's most common deck-mates: the number of distinct decks (a deck is one `deckKeyOfPlayer` key, however many
+ * Each card's most common deck-mates: the number of distinct decks (a deck is one `rawDeckKeyOfSeat` key, however many
  * games it was played in) that held both in a single game. Only player-deck cards that are not a hero's own, in at
  * least two decks, and only the top `TOGETHER_KEEP` per card, so the table the screens receive stays small.
  */
@@ -197,7 +183,12 @@ function togetherOf(pairs: TogetherDecks, names: StatsNames): Record<string, Rec
 }
 
 /** Every hero's and every deck's games, from the saved games' rows. */
-export function deckInsightsOf(saves: readonly SaveMeta[], names: StatsNames): DeckInsights {
+export function deckInsightsOf(
+  saves: readonly SaveMeta[],
+  names: StatsNames,
+  /** Games moved to another deck's record (`platform/deck-assignments.ts`). */
+  assigned: AssignedKeys = {},
+): DeckInsights {
   const heroes: Record<string, Mutable> = {};
   const decks: Record<string, Mutable> = {};
   const villains: Record<
@@ -233,14 +224,18 @@ export function deckInsightsOf(saves: readonly SaveMeta[], names: StatsNames): D
           ? (names.forSave?.(meta) ?? names).starterDeck(player.starterDeckId)?.identityCardId
           : player.identityCardId);
       if (identity) addGame((heroes[identity] ??= blank()), won, lossReason, seat);
-      const key = deckKeyOfPlayer(player, names.forSave?.(meta) ?? names);
+      // Games with no deck keep their loose key, which the Showcase built from them reads (#1827).
+      const own = names.forSave?.(meta) ?? names;
+      const raw = rawDeckKeyOfSeat(meta, index, (id) => own.starterDeck(id) !== undefined);
+      const key = (raw === null ? undefined : assigned[raw]) ?? raw;
       if (key) addGame((decks[key] ??= blank()), won, lossReason, seat);
       if (!seat) return;
       const against = (villains[villain] ??= { wins: 0, losses: 0, inWins: {}, inLosses: {} });
       if (won) against.wins++;
       else against.losses++;
       for (const id of seat.deck) bump(won ? against.inWins : against.inLosses, id);
-      const deckKey = key ?? `game:${meta.id}:${index}`;
+      // A loose key is not one deck: its games never count as a single deck's for "often played with".
+      const deckKey = key && !key.startsWith("loose:") ? key : `game:${meta.id}:${index}`;
       const games = deckGames.get(deckKey) ?? [];
       games.push(new Set(seat.deck));
       deckGames.set(deckKey, games);
