@@ -7980,6 +7980,8 @@ export const en = {
   "media.settings.folder.changedAway":
     "Done. New downloads go here. The earlier ones may still be in {path}, and you can delete them yourself.",
   "media.settings.folder.stopped": "Move cancelled. Everything is still in this folder.",
+  "media.settings.folder.busy":
+    "The game is downloading or checking files. Wait until it is done, then choose the folder again.",
   "media.settings.folder.failed":
     "The folder could not be changed, so everything is still as it was. Check the drive, then try again.",
   "media.settings.folder.same": "That folder is already in use.",

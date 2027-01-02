@@ -197,7 +197,7 @@ export function mediaRow(
       remove,
     };
   });
-  press["media:cancel"] = () => void store.cancel();
+  press["media:cancel"] = () => void (moved && store.folder ? store.folder.cancel() : store.cancel());
   // One file with every part, for a device that is offline or on a slow line (#1621).
   press["media:file"] = () => {
     void store
@@ -473,6 +473,8 @@ function folderStatus(outcome: MediaFolderOutcome | null, lang: CardLanguage): s
       return t("media.settings.folder.changedAway", { path: outcome.left });
     case "stopped":
       return t("media.settings.folder.stopped");
+    case "busy":
+      return t("media.settings.folder.busy");
     case "failed":
       return t("media.settings.folder.failed");
   }

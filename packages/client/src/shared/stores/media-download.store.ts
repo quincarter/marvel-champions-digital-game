@@ -204,11 +204,12 @@ export class MediaDownloadStore {
     this.#bridge = bridge;
     this.#packs = packs ?? (bridge ? mediaPacksFor(PART_GROUPS) : []);
     this.folder = bridge?.folder
-      ? new MediaFolderStore(
-          bridge.folder,
-          () => this.#state.get(),
-          (work) => this.#changeFolder(work),
-        )
+      ? new MediaFolderStore(bridge.folder, {
+          state: () => this.#state.get(),
+          busy: () => this.#isBusy(),
+          hold: (work) => this.#changeFolder(work),
+          cancel: () => bridge.cancel(),
+        })
       : null;
   }
 
@@ -364,9 +365,10 @@ export class MediaDownloadStore {
       const next = await this.#bridge.state();
       const last = this.#state.get();
       if (stateKey(next) !== stateKey(last)) this.#state.set(next);
+      this.folder?.follow(next.moving === true);
       // The chosen folder came back (its drive is plugged in again), or went: the game reads its files from there or not.
       if (last && (last.missing === true) !== (next.missing === true)) {
-        if (next.missing) this.folder?.forgetOutcome();
+        if (next.missing) this.folder?.forget();
         await refreshNativeMedia();
       }
       // Busy with something this page did not start (Android's service, a check from before a reload): hear it end.
@@ -391,7 +393,7 @@ export class MediaDownloadStore {
     if (options.replace) this.#forgetAsked();
     if (options.asked) for (const p of this.#wanted(lang, parts, options)) this.#askedFor.set(p.name, partOf(p, lang));
     if (this.repaired.get() !== "repairing") this.#repaired.set(null);
-    this.folder?.forgetOutcome();
+    this.folder?.forget();
     // What the player asks for next replaces what the last file did; a waiting part that goes on by itself (`skip`) does not.
     if (options.fromFile) this.#file.set("adding");
     else if (!options.skip && this.#file.get() !== "adding") this.#file.set(null);
@@ -549,6 +551,8 @@ export class MediaDownloadStore {
     // The player's folder is not there (an unplugged drive): nothing is fetched to another one in its place.
     if (this.#state.get()?.missing) {
       this.#forgetAsked();
+      // Nothing is being added, and the folder's own notice says why.
+      if (options.fromFile) this.#file.set(null);
       return 0;
     }
     // A repair whose packs neither this run nor one behind it carries (the card language changed) is over.
@@ -816,7 +820,7 @@ export class MediaDownloadStore {
   async removeAll(): Promise<"removed" | "partly" | "refused"> {
     const bridge = this.#bridge;
     if (!bridge?.clear) return "refused";
-    if (this.running.get() || this.#starting.get() || this.#removal) {
+    if (this.#isBusy()) {
       this.#removeFailed.set(true);
       return "refused";
     }
@@ -841,7 +845,7 @@ export class MediaDownloadStore {
   async #runRemoval(steps: readonly { readonly name: string; run(): Promise<void> }[]): Promise<boolean> {
     this.#repaired.set(null);
     this.#file.set(null);
-    this.folder?.forgetOutcome();
+    this.folder?.forget();
     return this.#hold(async () => {
       const failed: string[] = [];
       for (const { name, run } of steps) {
@@ -857,9 +861,14 @@ export class MediaDownloadStore {
     });
   }
 
+  /** Something is under way, or about to be, that nothing else may run beside. */
+  #isBusy(): boolean {
+    return this.running.get() || this.#starting.get() || this.#removal !== null;
+  }
+
   /** A change of folder (`folder`), moving the files or not: never beside a download, a check or a removal. */
   async #changeFolder<T>(work: () => Promise<T>): Promise<T> {
-    if (this.running.get() || this.#starting.get() || this.#removal) throw new Error("busy");
+    if (this.#isBusy()) throw new Error("busy");
     this.#repaired.set(null);
     this.#file.set(null);
     this.#removeFailed.set(false);
@@ -902,10 +911,10 @@ export class MediaDownloadStore {
     if (!bridge) return "failed";
     this.#repaired.set(null);
     this.#file.set(null);
-    if (this.running.get() || this.#starting.get() || this.#removal) return this.#repairEnds("failed");
+    if (this.#isBusy()) return this.#repairEnds("failed");
     this.#checking.set(true);
     this.#removeFailed.set(false);
-    this.folder?.forgetOutcome();
+    this.folder?.forget();
     const check = (async (): Promise<boolean> => {
       try {
         const damaged = await bridge.check(this.#packs);
@@ -963,8 +972,7 @@ export class MediaDownloadStore {
     onDone: (parts: ReadonlySet<MediaPart>) => void,
   ): Promise<void> {
     const bridge = this.#bridge;
-    const busy = (): boolean => this.running.get() || this.#starting.get() || this.#removal !== null;
-    if (!bridge || this.#picking || busy()) return;
+    if (!bridge || this.#picking || this.#isBusy()) return;
     const ends = (result: MediaFileResult): void => this.#file.set(result);
     this.#picking = true;
     let picked: readonly string[] | null;
@@ -979,6 +987,8 @@ export class MediaDownloadStore {
     if (picked === null) return;
     this.#repaired.set(null);
     await this.refresh();
+    // The folder went while the dialog was open: its own notice says so, and what it holds can't be told.
+    if (this.#state.get()?.missing) return this.#file.set(null);
     const inFile = new Set(picked.map((sha) => sha.toLowerCase()));
     const known = this.#packs.filter((p) => inFile.has(p.sha256.toLowerCase()) && takes(p));
     if (known.length === 0) return ends("wrongFile");

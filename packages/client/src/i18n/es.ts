@@ -8110,6 +8110,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.folder.changedAway":
     "Listo. Lo que descargues a partir de ahora se guarda aquí. Puede que lo anterior siga en {path}, y puedes borrarlo tú.",
   "media.settings.folder.stopped": "Traslado cancelado. Todo sigue en esta carpeta.",
+  "media.settings.folder.busy":
+    "El juego está descargando o comprobando archivos. Espera a que termine y vuelve a elegir la carpeta.",
   "media.settings.folder.failed":
     "No se ha podido cambiar de carpeta, así que todo sigue como estaba. Comprueba la unidad e inténtalo de nuevo.",
   "media.settings.folder.same": "Esa carpeta ya se está usando.",

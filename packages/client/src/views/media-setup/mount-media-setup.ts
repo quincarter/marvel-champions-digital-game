@@ -43,6 +43,7 @@ let offering = false;
 let stopFinishWatch: (() => void) | null = null;
 let stopRestartWatch: (() => void) | null = null;
 let dropPendingCatchUp: (() => void) | null = null;
+let stopReturnWatch: (() => void) | null = null;
 
 /** Tests only: forget that the flow was offered. */
 export function resetMediaSetupForTests(): void {
@@ -55,6 +56,8 @@ export function resetMediaSetupForTests(): void {
   stopRestartWatch = null;
   dropPendingCatchUp?.();
   dropPendingCatchUp = null;
+  stopReturnWatch?.();
+  stopReturnWatch = null;
   offering = false;
 }
 
@@ -290,6 +293,23 @@ function watchLanguage(store: MediaDownloadStore): void {
 }
 
 /**
+ * Runs `go` when the folder the player chose is back after it was missing (its drive is plugged in again). Not when they
+ * chose another one in its place: what goes there is theirs to start.
+ */
+function watchReturn(store: MediaDownloadStore, go: () => void): () => void {
+  let gone: string | null = null;
+  const look = (): void => {
+    const state = store.mediaState.get();
+    if (!state) return;
+    const back = !state.missing && gone === state.root;
+    gone = state.missing ? state.root : null;
+    if (back) go();
+  };
+  look();
+  return watch(() => store.mediaState.get(), look);
+}
+
+/**
  * Starts the strip, then sends the player to the flow if it is due and Title is up (`current` reads the screen after the
  * checks, not before). Answers whether it did.
  */
@@ -318,16 +338,21 @@ export async function mountMediaSetup(
     watchLanguage(store);
     stopFinishWatch ??= finishWhenCardsIn(store);
   }
-  const decided = store.startDeciding();
-  let due: boolean;
-  try {
-    due = await mediaSetupDueOrCaughtUp(store);
-  } finally {
-    // Whatever came of it, the Title may offer media from here on (`view/media-offer.ts`).
-    decided();
-  }
-  if (!due) return false;
-  return offerAtTitle(store, current, router);
+  const check = async (): Promise<boolean> => {
+    const decided = store.startDeciding();
+    let due: boolean;
+    try {
+      due = await mediaSetupDueOrCaughtUp(store);
+    } finally {
+      // Whatever came of it, the Title may offer media from here on (`view/media-offer.ts`).
+      decided();
+    }
+    if (!due) return false;
+    return offerAtTitle(store, current, router);
+  };
+  // With the folder missing that finds nothing to do; it is done once the folder is back.
+  stopReturnWatch ??= watchReturn(store, () => void check().catch(() => undefined));
+  return check();
 }
 
 /** True only when the first-launch flow is due: a finished player is caught up quietly instead and never sees it. */

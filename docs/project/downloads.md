@@ -68,7 +68,8 @@ The game keeps the pictures and music it downloads (over a gigabyte) apart from 
 touches your saves or settings:
 
 - **Windows, `-setup.exe`**: the uninstaller asks whether to delete them too. An update never does.
-- **Windows, `.msi`**: uninstalling deletes them for the Windows user who uninstalls it. An update never does.
+- **Windows, `.msi`**: uninstalling deletes them for the Windows user who uninstalls it. An update never does. If you
+  cancel the uninstall partway, the game downloads them again.
 - **Linux, `.deb` and `.rpm`**: removing the package deletes them for every user. An update never does.
 - **macOS and `.AppImage`**: these have no uninstaller, so before you delete the app choose **Remove all** in Settings →
   More → Downloaded media. It works on every desktop system. An AppImage that the Linux Steam script installed goes with

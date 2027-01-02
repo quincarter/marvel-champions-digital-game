@@ -95,6 +95,7 @@ function fakeStore(over: {
           useDefault: async () => void calls.folder.push("default"),
           answer: async (move: boolean) => void calls.folder.push(move),
           dismiss: () => void calls.folder.push("keep"),
+          cancel: async () => void calls.folder.push("cancel"),
         }
       : null,
     summary: { get: () => ({ ...IDLE, ...over.summary }) },
@@ -187,7 +188,9 @@ describe("the media folder (#1827)", () => {
     expect(media.progress).toMatchObject({ percent: "25%", fraction: 0.25 });
     expect(media.folder!.disabled).toBe(true);
     item.press["media:cancel"]!();
-    expect(calls.cancel).toBe(1);
+    // The move's own, which leaves a download that waits for it alone.
+    expect(calls.folder).toEqual(["cancel"]);
+    expect(calls.cancel).toBe(0);
   });
 
   it("says why a folder can't be used, and where files were left", () => {
@@ -197,6 +200,7 @@ describe("the media folder (#1827)", () => {
     expect(status({ kind: "moved", left: null })).toBe("Done. Everything was moved here.");
     expect(status({ kind: "away", left: "E:/old" })).toContain("may still be in E:/old");
     expect(status({ kind: "refused", problem: "other", needed: 0 })).toContain("another");
+    expect(status({ kind: "busy" })).toContain("Wait until it is done");
   });
 
   it("has only the ways out while the folder is missing", () => {

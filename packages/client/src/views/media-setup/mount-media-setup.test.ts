@@ -142,6 +142,26 @@ describe("when the media flow is due", () => {
     expect(fake.started).toEqual([]);
   });
 
+  it("does what the launch could not once that folder is back, and nothing when another is chosen (#1827)", async () => {
+    const look = async (state: object) => {
+      fake.state = { installed: [], chosen: true, ...state };
+      stateTick.set(stateTick.get() + 1);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    markSetupFinished(new Set(["cards"]));
+    fake.state = { installed: [], chosen: true, root: "E:/media", missing: true };
+    expect(await mountMediaSetup(() => scene, router(SCENES.title) as never)).toBe(false);
+    await look({ root: "E:/media", missing: true, freeBytes: 1 });
+    expect(fake.started).toEqual([]);
+    await look({ root: "E:/media", missing: false });
+    expect(fake.started).toHaveLength(1);
+    await look({ root: "E:/media", missing: false, freeBytes: 1 });
+    expect(fake.started).toHaveLength(1);
+    await look({ root: "E:/media", missing: true });
+    await look({ root: "C:/media", missing: false });
+    expect(fake.started).toHaveLength(1);
+  });
+
   it("writes no setup record in a build that carries its media, so a later downloading update still sees an updating player", async () => {
     vi.stubGlobal("__MEDIA_BUNDLED__", true);
     localStorage.setItem("mc-settings", "{}");

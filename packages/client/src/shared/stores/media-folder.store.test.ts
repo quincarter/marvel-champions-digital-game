@@ -24,6 +24,11 @@ function desktop(over: Partial<MediaFolderChoice> | null = {}) {
     } as MediaState,
     used: [] as boolean[],
     installs: 0,
+    cancels: 0,
+    /** While the folder dialog is open. */
+    picking: async (): Promise<void> => {},
+    /** A run ended: the shell says so. */
+    finish: (): void => {},
     /** Ends the change under way. */
     end: (_error?: string, _clean?: boolean): void => {},
     report: (_done: number): void => {},
@@ -32,15 +37,15 @@ function desktop(over: Partial<MediaFolderChoice> | null = {}) {
   const bridge: NativeMediaBridge = {
     state: async () => shell.state,
     install: async () => void (shell.installs += 1),
-    cancel: async () => {},
+    cancel: async () => void (shell.cancels += 1),
     remove: async () => {},
     check: async () => [],
     pick: async () => null,
     urlBase: () => "",
     onProgress: async () => () => {},
-    onFinished: async () => () => {},
+    onFinished: async (listener) => ((shell.finish = listener), () => {}),
     folder: {
-      pick: async () => choice,
+      pick: async () => (await shell.picking(), choice),
       toDefault: async () => choice!,
       use: (move) => {
         shell.used.push(move);
@@ -58,7 +63,9 @@ function desktop(over: Partial<MediaFolderChoice> | null = {}) {
       },
     },
   };
-  return { shell, store: new MediaDownloadStore(bridge, [PACK]) };
+  /** What "Add from a file" answers. */
+  const picks = (pick: NativeMediaBridge["pick"]): void => void (bridge.pick = pick);
+  return { shell, picks, store: new MediaDownloadStore(bridge, [PACK]) };
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -167,6 +174,113 @@ describe("the media folder", () => {
     shell.end();
     await leaving;
     expect(store.folder!.outcome.get()).toEqual({ kind: "away", left: "C:/old" });
+  });
+
+  it("has nothing left elsewhere when the missing folder is chosen again where it was", async () => {
+    const { shell, store } = desktop({ asks: false, path: "C:/old" });
+    shell.state = { ...shell.state, installed: [], chosen: true, missing: true };
+    await store.refresh();
+    const again = store.folder!.pick("");
+    await settled();
+    shell.state = { ...shell.state, missing: false };
+    shell.end();
+    await again;
+    expect(store.folder!.outcome.get()).toEqual({ kind: "changed", left: null });
+  });
+
+  it("cancels the move alone: a download that waits for it still starts", async () => {
+    const { shell, store } = desktop();
+    await store.refresh();
+    await store.folder!.pick("");
+    const moving = store.folder!.answer(true);
+    await settled();
+    shell.state = { ...shell.state, installed: [] };
+    const start = store.start("en", new Set(["music"]), { asked: true });
+    await store.folder!.cancel();
+    expect(shell.cancels).toBe(1);
+    shell.end("cancelled");
+    await moving;
+    await start;
+    expect(shell.installs).toBe(1);
+    expect(store.cancelled.get()).toBe(false);
+  });
+
+  it("says to wait when a download began while the dialog was open, or the shell is busy", async () => {
+    for (const asks of [true, false]) {
+      const { shell, store } = desktop({ asks });
+      await store.refresh();
+      shell.state = { ...shell.state, installed: [] };
+      shell.picking = async () => void (await store.start("en", new Set(["music"])));
+      await store.folder!.pick("");
+      expect(store.folder!.outcome.get()).toEqual({ kind: "busy" });
+      expect(store.folder!.asking.get()).toBeNull();
+      expect(shell.used).toEqual([]);
+    }
+    const shells = desktop();
+    await answer(shells, false, "already installing");
+    expect(shells.store.folder!.outcome.get()).toEqual({ kind: "busy" });
+  });
+
+  it("closes the question once a download, a removal or a repair changes what there is to move", async () => {
+    for (const next of ["start", "remove", "repair"] as const) {
+      const { store } = desktop();
+      await store.refresh();
+      await store.folder!.pick("");
+      expect(store.folder!.asking.get()).not.toBeNull();
+      if (next === "start") await store.start("en", new Set(["music"]));
+      else if (next === "remove") await store.remove([PACK.name]);
+      else await store.repair("en");
+      expect(store.folder!.asking.get()).toBeNull();
+    }
+  });
+
+  it("follows a move from before the page reloaded, until it ends", async () => {
+    const { shell, store } = desktop();
+    shell.state = { ...shell.state, running: true, moving: true };
+    await store.refresh();
+    await settled();
+    // The cleanup after a move looks the same and reports nothing: no bar for that one.
+    expect(store.folder!.progress.get()).toBeNull();
+    shell.report(4);
+    expect(store.folder!.progress.get()).toEqual({ done: 4, total: 10 });
+    shell.state = { ...shell.state, running: false, moving: false };
+    shell.finish();
+    await settled();
+    expect(store.folder!.progress.get()).toBeNull();
+    shell.report(5);
+    expect(store.folder!.progress.get()).toBeNull();
+  });
+
+  it("adds no file, and says nothing about one, when the folder goes while its dialog is open", async () => {
+    const add = (d: ReturnType<typeof desktop>) =>
+      d.store.addFromFile(
+        "en",
+        { title: "", filterName: "" },
+        () => true,
+        () => {},
+      );
+    const gone = { installed: [], missing: true, freeBytes: 0 };
+    const during = desktop();
+    await during.store.refresh();
+    during.picks(async () => {
+      during.shell.state = { ...during.shell.state, ...gone };
+      return ["aa"];
+    });
+    await add(during);
+    expect(during.store.fileAdded.get()).toBeNull();
+    // Or right after: the start finds it gone.
+    const after = desktop();
+    after.shell.state = { ...after.shell.state, installed: [] };
+    await after.store.refresh();
+    after.picks(async () => ["aa"]);
+    const look = after.store.refresh.bind(after.store);
+    after.store.refresh = async () => {
+      await look();
+      after.shell.state = { ...after.shell.state, ...gone };
+    };
+    await add(after);
+    expect(after.shell.installs).toBe(0);
+    expect(after.store.fileAdded.get()).toBeNull();
   });
 
   it("moves nothing to a folder without room for it, and still takes the other answer", async () => {
