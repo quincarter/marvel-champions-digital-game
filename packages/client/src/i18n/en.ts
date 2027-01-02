@@ -4404,6 +4404,24 @@ export const en = {
   "settings.frameRate.detailScreen":
     "Runs at the screen's own refresh rate{rate}. A cap saves battery; 30 fps saves the most.",
   "settings.frameRate.detailCapped": "Holds the game to {fps} fps, which saves battery and heat.",
+  "graphicsCheck.title": "Does the picture look right?",
+  "graphicsCheck.body":
+    "The game is now drawing with your graphics card. Look at the cards and their text on the table. If anything looks broken or blank, choose No and the game goes back to the safe way the next time it opens. You can change this later in Settings > Display.",
+  "graphicsCheck.no": "No, turn it off",
+  "graphicsCheck.yes": "Yes, keep it",
+  "settings.hardwareAcceleration.unsaved": "This could not be saved. Check that the game can write to its data folder.",
+  "settings.hardwareAcceleration.reading": "Checking…",
+  "settings.hardwareAcceleration.title": "Hardware acceleration",
+  "settings.hardwareAcceleration.detail":
+    "Draws the game with your graphics card. Turn it off only if the picture is broken: the game gets slower and loses some effects. Takes effect the next time the game opens.",
+  "settings.hardwareAcceleration.detailLinux":
+    "Draws the game window with your graphics card, which is smoother on a big screen. Turn it off if pictures look broken or blank. Steam's Game Mode and the desktop each keep their own choice. Takes effect the next time the game opens.",
+  "settings.hardwareAcceleration.unanswered":
+    "Takes effect the next time the game opens. Over the first table it asks whether the picture looks right. Without an answer it turns itself off again after three starts.",
+  "settings.hardwareAcceleration.failed":
+    "The game went back to the safe way, because it could not draw with this on, was closed before you said the picture looks right, or was closed on the title screen three times in a row. You can turn it on to try again. Takes effect the next time the game opens.",
+  "settings.hardwareAcceleration.fromEnv":
+    "A WEBKIT setting in how the game was started decides this. If you just updated, close the game and open it again. If you set it yourself, remove it to use the switch.",
   "settings.resolution.title": "Resolution",
   "settings.resolution.detailFullscreen":
     "Fullscreen switches your screen to this resolution. Your own comes back when you leave Fullscreen, switch to another app, or quit.",
@@ -4475,6 +4493,21 @@ export const en = {
   "pause.q.stats.detail": "Your record, heroes, villains and the cards you play.",
   "pause.q.adjust.detail": "Fix the table by hand after a bug or a misclick. The game stops counting.",
   "pause.q.music.detail": "What is playing, and the songs you have earned.",
+  "perf.title": "Performance test",
+  "perf.detail": "Measures how smoothly this device draws the table. Takes about half a minute.",
+  "perf.needsGame": "Open a game of your own first. The test measures its table.",
+  "perf.notLoaded": "The test could not be loaded. Check your connection, or reload the game, and try again.",
+  "perf.stopped": "The test stopped early: {reason}",
+  "perf.gameMode": "Game Mode",
+  "perf.copyFailed": "This could not be copied here. Save it as a file, or take a photo of it.",
+  "perf.save": "Save as a file",
+  "perf.run": "Run",
+  "perf.running": "Testing {name}. Your game is not changed.",
+  "perf.withoutCouch": "{name}, Couch mode off",
+  "perf.drawn": "drawn at",
+  "perf.line":
+    "{name}: {fps} fps, 95% within {p95} ms, longest {worst} ms. Rebuild {rebuild} ms, longest frame {rebuildWorst} ms.",
+  "perf.copy": "Copy result",
   "pause.q.report.detail": "Tell us about a bug or a wrong ruling.",
   "pause.q.controls.title": "Controls",
   "pause.q.controls.detail": "Controller buttons, keyboard shortcuts and hints.",
