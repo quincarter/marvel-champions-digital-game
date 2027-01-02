@@ -62,8 +62,7 @@ const SPECS = {
   groot: {},
   hawkeye: {},
   hercules: { marks: true },
-  // He brings his fist down.
-  hulk: { marks: true, upright: true },
+  hulk: { marks: true },
   hulkling: { marks: true },
   "iron-fist": { marks: true },
   "iron-man": { marks: true },

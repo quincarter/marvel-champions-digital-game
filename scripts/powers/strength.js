@@ -58,7 +58,7 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
   blow("hulk", {
     art: "hulk",
     px: [250, 165],
-    way: lunge({ from: [80, -90], to: [14, 20], s: [0.07, 0.4], r: [-0.95, 0.14], arc: 120, pace: 2.8, stay: 300 }),
+    way: lunge({ from: [80, -90], to: [14, 20], s: [0.07, 0.37], r: [-1.1, -0.12], arc: 120, pace: 2.8, stay: 300 }),
     shake: [70, 760],
     behind: RUSH("vec3(.5,.9,.3)", 150) + BOOM(215, "vec3(.5,1.,.25)", "false") + DUST(0.9),
     between: LIT("vec3(.7,1.2,.4)"),
