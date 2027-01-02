@@ -508,8 +508,8 @@ fn end_move(app: &tauri::AppHandle) {
   let _ = app.emit("media-packs-finished", ());
 }
 
-/// `report` hears the bytes moved of the total and answers whether to stop. `cleaning` hears that the files are moved, and
-/// only the old copy is still to be deleted.
+/// `report` hears the bytes moved of the total and answers whether to stop. `cleaning` hears that the files are moved,
+/// and only the old copy is still to be deleted.
 fn change(
   memory: &Memory,
   default: &Path,

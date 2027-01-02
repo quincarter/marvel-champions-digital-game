@@ -362,8 +362,8 @@ pub fn is_running() -> bool {
 #[tauri::command(async)]
 pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
   // Together: a move ends by giving its run back, so this is the folder before it with the move still under way, or the
-  // one after it. Let go before INSTALLED_LOCK, as a removal holds that one while its own run is on, and before anything
-  // slow: closing the window waits for it.
+  // one after it. Let go before INSTALLED_LOCK, as a removal holds that one while its own run is on, and before
+  // anything slow: closing the window waits for it.
   let (run, place) = {
     let run = RUNNING.lock().unwrap();
     (*run, media_folder::place(&app)?)

@@ -431,8 +431,8 @@ PY
 }
 
 if [ "$uninstall" = 1 ]; then
-  # Every folder the game's own record names, for the player to delete: nothing when it names none (they are in the default
-  # one), and in words when it can't be read.
+  # Every folder the game's own record names, for the player to delete: nothing when it names none (they are in the
+  # default one), and in words when it can't be read.
   chosen_folders() {
     python3 - "$data/media-folder.json" << 'PY' 2> /dev/null || echo "the folder you chose for them"
 import json, sys

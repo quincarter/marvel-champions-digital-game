@@ -60,7 +60,7 @@ export class MediaFolderStore {
   /** The folder picked, while the player is asked whether to move what is downloaded, and when they were (`performance.now`). */
   readonly asking = computed(() => this.#asking.get());
   readonly outcome = computed(() => this.#outcome.get());
-  /** The bytes moved so far, while a move runs: a total of 0 until the shell reports, which is when it takes a cancel. */
+  /** The bytes moved so far, while a move runs: a total of 0 until the shell reports, when it takes a cancel. */
   readonly progress = computed(() => this.#progress.get());
 
   /** Opens the system's folder dialog and uses what the player picks, once they answered what to do with the files. */
