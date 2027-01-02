@@ -35,6 +35,14 @@ describe("the front card of a closed stack", () => {
     }
   });
 
+  it("stays as it was where its whole card would not be drawn", () => {
+    const lie = smallTableLie(phone, shape);
+    const asked: number[] = [];
+    const none = (index: number, rect: { width: number }): boolean => asked.push(index, rect.width) < 0;
+    expect(withStackFront(lie, "card", 5 / 7, none)).toBe(lie);
+    expect(asked).toEqual([3, 75]);
+  });
+
   it("changes nothing that is not a stack", () => {
     const lie = layGroup(wide, { ...shape, count: 2, front: 0 });
     expect(lie.mode).toBe("whole");

@@ -23,7 +23,7 @@ import { FAN_MS } from "../../../view/stack-fan.js";
 import type { StackState } from "../../../view/stack-state.js";
 import { swipeEase } from "../../../view/stack-slide.js";
 import { slideKeyOf } from "../slide-tag.js";
-import { CardZoom, readCard, type Anatomy, type Movable } from "./card-zoom.js";
+import { CardZoom, readCard, turnedSince, type Anatomy, type Movable } from "./card-zoom.js";
 
 /** Where a card (or a heading) lies, and how it leans. */
 export interface Pose {
@@ -59,6 +59,8 @@ interface Seen {
   readonly shape: CardShape;
   readonly angle: number;
   readonly plates: ReadonlyMap<string, Rect>;
+  /** What it was drawn with, which may have turned since (`turnedSince`). */
+  readonly anatomy: Anatomy | null;
 }
 
 /** Where a card started from as the cards were set moving, kept however often the table is drawn meanwhile. */
@@ -195,7 +197,9 @@ export class GroupMotion {
     const share = this.#share();
     const starts = this.#willMove(version, still);
     const going = !starts && !still && share < 1;
-    const before = this.#seen;
+    const before = new Map(
+      [...this.#seen].map(([key, seen]) => [key, seen.anatomy ? { ...seen, shape: turnedSince(seen.anatomy) } : seen]),
+    );
     const under = this.#starts;
     const live = this.#moving;
     this.#version = version;
@@ -212,7 +216,8 @@ export class GroupMotion {
     for (const [key, { objects, anatomy, drawn, end }] of cards) {
       const last = before.get(key);
       const start = going ? under.get(key) : last && this.#startOf(key, last, under.get(key), live.get(key), share);
-      if (!start || (going && last && !same(last, end))) continue;
+      // Drawn again on the way, it goes on to wherever its place is by now.
+      if (!start) continue;
       if (!start.was && onlyMoved(start.shape, end.shape) && same(start, end)) continue;
       this.#starts.set(key, start);
       if (objects.length === 0) continue;
@@ -252,7 +257,7 @@ export class GroupMotion {
       const anatomy = card ? readCard(inside as readonly Movable[], rect) : null;
       const shape = anatomy?.shape ?? { window: rect, art: null, turn: 0 };
       const plates = new Map([...(anatomy?.plates ?? [])].map(([name, plate]) => [name, plate.rect]));
-      const end: Seen = { shape, angle, plates };
+      const end: Seen = { shape, angle, plates, anatomy };
       this.#seen.set(key, end);
       cards.set(key, { objects: objects.filter((object) => !object.mask), anatomy, drawn, end });
     };
@@ -280,6 +285,7 @@ export class GroupMotion {
       shape,
       angle: lerp(under.angle, last.angle, share),
       plates: midway?.plates ?? last.plates,
+      anatomy: null,
       was,
       old: midway?.comes ?? 1,
       fresh: back ? (midway?.goes ?? 0) : 0,
@@ -303,13 +309,14 @@ export class GroupMotion {
     const zoom = new CardZoom({ ...start, shape: from }, now, was, looks);
     const lens = zoom.lens(scene);
     // The picture lies under everything, and what the card still says of its old look under what it says now.
+    const foot = drawn ? 0 : Math.min(...objects.map((object) => scene.children.getIndex(object)));
     for (const made of [ghost, lens]) {
       if (!made) continue;
       // `addAt` leaves one that is in the card already, as its old look is, where it was.
       if (drawn) drawn.card.add(made).sendToBack(made);
       else {
         this.#own.add(made);
-        scene.children.moveTo(made, Math.min(...objects.map((object) => scene.children.getIndex(object))));
+        scene.children.moveTo(made, foot);
       }
     }
     return zoom;

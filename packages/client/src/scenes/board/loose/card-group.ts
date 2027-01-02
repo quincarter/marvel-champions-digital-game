@@ -56,6 +56,8 @@ export interface GroupItem {
   readonly tile: Paint;
   /** Lying under its neighbor: `shown` is just wide enough for its number. */
   readonly strip: Paint;
+  /** Whether `whole` draws the whole card in a place of that size; absent where it always does. */
+  readonly hasCard?: (ctx: BoardDrawContext, rect: Rect) => boolean;
   /** What is attached to it, folded into a badge that fans it out. */
   readonly held?: { readonly group: StackGroup; readonly ids: readonly InstanceId[]; readonly usable: boolean };
   /** What lies on the card itself and is pressed there: found with it, by a question too. */
@@ -127,7 +129,13 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   };
   const laid = (front: number): GroupLie => {
     const lying = !opened && place.lie ? place.lie(area, front) : layGroup(area, { ...shape, front });
-    const shown = withStackFront(lying, appSession().settings.stackFront, aspect);
+    const wanted = appSession().settings.stackFront;
+    const shown = withStackFront(
+      lying,
+      wanted,
+      aspect,
+      (index, rect) => items[index]!.hasCard?.({ ...ctx, stackFront: wanted }, rect) ?? true,
+    );
     return place.atEnd ? groupAtEnd(shown, area) : shown;
   };
   const fronts: FrontKey = items.some((item) => (item.group ?? group) !== group) ? "villain" : group;
@@ -262,8 +270,10 @@ function drawCard(
   const { rect, shown, front, look, angle } = card;
   const { id } = item;
   const inPlace = lie.mode === "fan" ? { ...area, y: area.y - 30, height: area.height + 60 } : undefined;
+  const wanted = front && lie.mode === "stack" ? { stackFront: appSession().settings.stackFront } : {};
   const cardCtx: BoardDrawContext = {
     ...ctx,
+    ...wanted,
     ...(drag ? { rowDrag: drag } : {}),
     ...(front ? {} : { covered: true }),
     makeTapTarget: (target, target_, onTap_, own, onHover, clip, modeTap, host) => {
@@ -281,7 +291,7 @@ function drawCard(
   // Moving each object would fight a hit card's shake, which drives its x to 0 (`turnSideways`).
   const face = scene.add.container(-middle.x, -middle.y, scene.children.list.slice(from));
   const box = scene.add.container(middle.x, middle.y, [face]);
-  const ghost = ghostOf(ctx, id, { look, rect, draw: (at) => item[look](at, rect, shown) });
+  const ghost = ghostOf(ctx, id, { look, rect, draw: (at) => item[look]({ ...at, ...wanted }, rect, shown) });
   if (ghost) face.add(ghost);
   box.setAngle(angle);
   nameForSlide(box, id);

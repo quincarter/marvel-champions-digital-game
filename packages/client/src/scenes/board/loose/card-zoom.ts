@@ -50,6 +50,12 @@ function into(lie: Lie, { x, y }: Point): Point {
   return { x: dx * cos + dy * sin, y: dy * cos - dx * sin };
 }
 
+const inside = (lie: Lie, holder: Movable): Lie => ({
+  ...out(lie, holder),
+  turn: lie.turn + holder.rotation,
+  scale: lie.scale * holder.scaleX,
+});
+
 /** `rect` inside `lie`, on the table and straightened about its own middle. */
 function straight(lie: Lie, rect: Rect): Rect {
   const at = out(lie, middleOf(rect));
@@ -63,12 +69,14 @@ interface Leaf {
   readonly lie: Lie;
   x: number;
   y: number;
-  readonly scaleX: number;
-  readonly scaleY: number;
-  readonly alpha: number;
-  /** Where this put it, to notice an object that something else moves meanwhile (a health bar counting down). */
-  put: Point | null;
+  scaleX: number;
+  scaleY: number;
+  alpha: number;
+  /** How this left it, to notice what something else does to it meanwhile (a health bar counting down, a hit's flash). */
+  put: Put | null;
 }
+
+type Put = Pick<Leaf, "x" | "y" | "scaleX" | "scaleY" | "alpha">;
 
 interface Plate {
   readonly rect: Rect;
@@ -78,7 +86,13 @@ interface Plate {
 /** What a card was drawn with. */
 export interface Anatomy {
   readonly shape: CardShape;
-  readonly picture: { readonly image: Phaser.GameObjects.Image; readonly tag: CardPicture } | null;
+  readonly picture: {
+    readonly image: Phaser.GameObjects.Image;
+    readonly tag: CardPicture;
+    /** The containers of its own it lies in, from the outermost, and where they put it when it was read. */
+    readonly holders: readonly Movable[];
+    readonly lie: Lie;
+  } | null;
   readonly plates: ReadonlyMap<string, Plate>;
   /** Its words and marks, which belong to this look of it. */
   readonly rest: readonly Leaf[];
@@ -90,11 +104,11 @@ export function readCard(objects: readonly Movable[], rect: Rect): Anatomy {
   let shape: CardShape = { window: rect, art: null, turn: 0 };
   const hidden = new Set<object>();
   const leaves: Leaf[] = [];
-  const read = (object: Movable, lie: Lie): void => {
+  const read = (object: Movable, lie: Lie, holders: readonly Movable[]): void => {
     const tag = pictureOf(object);
     if (tag && !picture) {
       const image = object as unknown as Phaser.GameObjects.Image;
-      picture = { image, tag };
+      picture = { image, tag, holders, lie };
       for (const part of tag.parts) hidden.add(part);
       const window = straight(lie, tag.window);
       const middle = middleOf(tag.window);
@@ -110,9 +124,8 @@ export function readCard(objects: readonly Movable[], rect: Rect): Anatomy {
       return;
     }
     if (object.list) {
-      const at = out(lie, object);
-      const inner = { ...at, turn: lie.turn + object.rotation, scale: lie.scale * object.scaleX };
-      for (const each of object.list) read(each, inner);
+      const inner = inside(lie, object);
+      for (const each of object.list) read(each, inner, [...holders, object]);
       return;
     }
     // A press zone is where the card ends up from the start.
@@ -120,7 +133,7 @@ export function readCard(objects: readonly Movable[], rect: Rect): Anatomy {
     const { x, y, scaleX, scaleY, alpha = 1 } = object;
     leaves.push({ object, lie, x, y, scaleX, scaleY, alpha, put: null });
   };
-  for (const object of objects) read(object, FLAT);
+  for (const object of objects) read(object, FLAT, []);
   const plates = new Map<string, { rect: Rect; leaves: Leaf[] }>();
   const rest: Leaf[] = [];
   const places = new Map<string, number>();
@@ -141,6 +154,28 @@ export function readCard(objects: readonly Movable[], rect: Rect): Anatomy {
     plates.set(key, plate);
   }
   return { shape, picture, plates, rest };
+}
+
+/** How a card's own containers have carried its picture since it was read: a hit shakes them, exhausting turns them. */
+function carriedSince({ tag, holders, lie }: NonNullable<Anatomy["picture"]>): Lie {
+  const now = holders.reduce(inside, FLAT);
+  const [was, is] = [out(lie, middleOf(tag.window)), out(now, middleOf(tag.window))];
+  return { x: is.x - was.x, y: is.y - was.y, turn: now.turn - lie.turn, scale: now.scale / lie.scale };
+}
+
+/** The shape of a card by now, when it has turned or finished turning since it was drawn. */
+export function turnedSince({ shape, picture }: Pick<Anatomy, "shape" | "picture">): CardShape {
+  if (!picture || picture.holders.length === 0) return shape;
+  const { turn, scale } = carriedSince(picture);
+  if (turn === 0 && scale === 1) return shape;
+  const middle = middleOf(shape.window);
+  const sized = (rect: Rect): Rect => ({
+    x: middle.x + (rect.x - middle.x) * scale,
+    y: middle.y + (rect.y - middle.y) * scale,
+    width: rect.width * scale,
+    height: rect.height * scale,
+  });
+  return { window: sized(shape.window), art: shape.art && sized(shape.art), turn: shape.turn + turn };
 }
 
 const placeOf = (rect: Rect): number => rect.x * 10007 + rect.y;
@@ -205,7 +240,8 @@ export class CardZoom {
     const { picture } = this.#now;
     const was = this.#was?.picture?.tag ?? null;
     if (!picture || !this.#start.shape.art) {
-      if (this.#was?.picture) this.#was.picture.image.setAlpha(0);
+      // No picture to zoom into: the old one goes at once, with the ground it lay on.
+      if (this.#was?.picture) for (const made of partsOf(this.#was.picture)) made.alpha = 0;
       return null;
     }
     const { image: drawn, tag } = picture;
@@ -221,11 +257,7 @@ export class CardZoom {
 
   /** The pictures of the two drawings, which the moving one stands for, with what they lay in. */
   *#pictures(): Iterable<{ alpha: number }> {
-    for (const each of [this.#now, this.#was]) {
-      if (!each?.picture) continue;
-      yield each.picture.image;
-      for (const part of each.picture.tag.parts) yield part as unknown as { alpha: number };
-    }
+    for (const each of [this.#now, this.#was]) if (each?.picture) yield* partsOf(each.picture);
   }
 
   /** The card `share` of the way there, as `now`. */
@@ -234,7 +266,7 @@ export class CardZoom {
     const [loses, gains] = [WORDS[this.#wholes.was ? "whole" : "cut"], WORDS[this.#wholes.now ? "whole" : "cut"]];
     const goes = this.#was ? old * (1 - clampedProgress(share, loses.gone)) : 0;
     const comes = this.#was ? fresh + (1 - fresh) * clampedProgress(share - gains.from, gains.to - gains.from) : 1;
-    if (this.#lens) poseLens(this.#lens, now, { goes, comes });
+    if (this.#lens) poseLens(this.#lens, now, { goes, comes }, carriedSince(this.#now.picture!));
     const plates = new Map<string, Rect>();
     for (const [key, plate] of this.#now.plates) {
       const had = this.#start.plates.get(key);
@@ -282,6 +314,11 @@ export class CardZoom {
   }
 }
 
+function* partsOf({ image, tag }: NonNullable<Anatomy["picture"]>): Iterable<{ alpha: number }> {
+  yield image;
+  for (const part of tag.parts) yield part as unknown as { alpha: number };
+}
+
 const footOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height });
 
 /** The looks that show a cut of the card's art. */
@@ -291,12 +328,14 @@ function poseLens(
   lens: Lens,
   { window, art, turn }: CardShape,
   { goes, comes }: { goes: number; comes: number },
+  carried: Lie,
 ): void {
   const { box, image, under, over, lost, of, was, drawn } = lens;
   if (!box.scene || !art) return;
   const middle = middleOf(window);
   const here: Rect = { x: -window.width / 2, y: -window.height / 2, width: window.width, height: window.height };
-  box.setPosition(middle.x, middle.y).setRotation(turn);
+  box.setPosition(middle.x + carried.x, middle.y + carried.y);
+  box.setRotation(turn + carried.turn).setScale(carried.scale);
   // A card taken off the table while its copy flies (`card-lift.ts`) is off it here too.
   box.setVisible(drawn.visible);
   const scale = art.width / image.width;
@@ -316,26 +355,39 @@ function poseLens(
   if (lost) was?.over?.(lost.clear().setAlpha(goes), here);
 }
 
-/** Takes what something else did to the object since as where it belongs now. */
+/** Takes what something else did to the object since as how it belongs now. */
 function settle(leaf: Leaf): boolean {
   const { object, put } = leaf;
   if (!object.scene) return false;
-  if (put && (Math.abs(object.x - put.x) > 0.01 || Math.abs(object.y - put.y) > 0.01)) {
-    leaf.x = object.x;
-    leaf.y = object.y;
-  }
+  if (!put) return true;
+  const { x, y, scaleX, scaleY, alpha = put.alpha } = object;
+  if (Math.abs(x - put.x) > 0.01 || Math.abs(y - put.y) > 0.01) Object.assign(leaf, { x, y });
+  if (Math.abs(scaleX - put.scaleX) > 1e-4 || Math.abs(scaleY - put.scaleY) > 1e-4)
+    Object.assign(leaf, { scaleX, scaleY });
+  if (alpha !== put.alpha) leaf.alpha = alpha;
   return true;
 }
+
+/** As good as gone, but not 0: what fades out by itself meanwhile (a hit's flash) ends there, and that has to be told. */
+const UNSEEN = 0.001;
 
 function place(leaf: Leaf, at: Point, scale: Point, alpha: number): void {
   const { object, lie } = leaf;
   const { x, y } = into(lie, at);
-  object.x = x;
-  object.y = y;
-  leaf.put = { x, y };
-  object.scaleX = leaf.scaleX * scale.x;
-  object.scaleY = leaf.scaleY * scale.y;
-  if (object.alpha !== undefined) object.alpha = leaf.alpha * alpha;
+  const put: Put = {
+    x,
+    y,
+    scaleX: leaf.scaleX * scale.x,
+    scaleY: leaf.scaleY * scale.y,
+    alpha: leaf.alpha * Math.max(alpha, UNSEEN),
+  };
+  leaf.put = put;
+  leave(object, put);
+}
+
+function leave(object: Movable, { alpha, ...place }: Put): void {
+  Object.assign(object, place);
+  if (object.alpha !== undefined) object.alpha = alpha;
 }
 
 function carryLeaf(leaf: Leaf, { scale, from, to }: ReturnType<typeof carryOf>, alpha: number): void {
@@ -358,6 +410,6 @@ function putPlate(leaf: Leaf, home: Rect, now: Rect, alpha: number): void {
 function home(leaf: Leaf): void {
   if (!settle(leaf)) return;
   const { object, x, y, scaleX, scaleY, alpha } = leaf;
-  Object.assign(object, { x, y, scaleX, scaleY });
-  if (object.alpha !== undefined) object.alpha = alpha;
+  leaf.put = null;
+  leave(object, { x, y, scaleX, scaleY, alpha });
 }

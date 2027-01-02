@@ -1,7 +1,6 @@
 /** How each kind of card is drawn in a group (`card-group.ts`): whole, as a tile of its picture, or as a strip. */
 
 import type { InstanceId } from "@mc/engine";
-import { appSession } from "../../../session.js";
 import { statHue } from "../../../tokens.js";
 import type { ArtSource } from "../../../art/art-source.js";
 import { pipLabel, type CharacterPanel, type SchemePanel } from "../../../view/board-model.js";
@@ -178,6 +177,7 @@ export function schemeItem(scheme: SchemePanel): GroupItem {
   return {
     id,
     whole: (ctx, rect, shown) => paintScheme(ctx, rect, shown, scheme),
+    hasCard: (ctx, rect) => showsWhole(ctx, rect, scheme),
     tile: (ctx, rect) => paintSchemeTile(ctx, rect, scheme),
     strip: (ctx, rect, shown) => {
       paintStrip(ctx, rect, shown, { id, art: scheme.art, dark: false, usable: usableNow(ctx, id) }, () =>
@@ -193,13 +193,13 @@ export function schemeItem(scheme: SchemePanel): GroupItem {
   };
 }
 
-/** A player who asked for the full card gets it smaller too. */
+/** In front of a stack, a player who asked for the full card gets it smaller too. */
 const SCHEME_LEAST = 110;
-const schemeRead = (): number => (appSession().settings.stackFront === "card" ? SCHEME_LEAST : SCHEME_READ);
+const schemeRead = (ctx: BoardDrawContext): number => (ctx.stackFront === "card" ? SCHEME_LEAST : SCHEME_READ);
 
 /** Whether `scheme` is drawn as its whole card there, not as the tile that says more. */
 export const showsWhole = (ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): boolean =>
-  rect.width / rect.height < 2 && rect.width >= schemeRead() && !saysMore(ctx, scheme);
+  rect.width / rect.height < 2 && rect.width >= schemeRead(ctx) && !saysMore(ctx, scheme);
 
 /** A scheme's whole card, or its tile where that says more. */
 export function paintScheme(ctx: BoardDrawContext, rect: Rect, shown: Rect, scheme: SchemePanel): void {
@@ -216,12 +216,17 @@ export function attachmentItem(attachment: CharacterPanel["attachments"][number]
     drawAttachedCard(ctx, rect, attachment, host);
     drawCardMarks(ctx, rect, id);
   };
+  const strip = (ctx: BoardDrawContext, rect: Rect, shown: Rect): void =>
+    drawCardStrip(ctx, rect, shown, id, attachment.art, attachment.exhausted === true, host);
   return {
     id,
     whole: paint,
-    tile: paint,
-    strip: (ctx, rect, shown) =>
-      drawCardStrip(ctx, rect, shown, id, attachment.art, attachment.exhausted === true, host),
+    tile: (ctx, rect, shown) => {
+      if (ctx.stackFront !== "art") return paint(ctx, rect);
+      strip(ctx, rect, shown);
+      drawCardMarks(ctx, rect, id);
+    },
+    strip,
   };
 }
 

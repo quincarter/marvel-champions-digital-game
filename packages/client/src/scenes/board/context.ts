@@ -7,6 +7,7 @@
  * through the controller.
  */
 
+import type { StackFront } from "../../view/stack-front.js";
 import type { ArtSource } from "../../art/art-source.js";
 import type { AreaFanEntry } from "../scheme-fan.js";
 import type { LooseMarks } from "../../view/loose-marks.js";
@@ -411,6 +412,8 @@ export interface BoardDrawContext {
   readonly rowDrag?: RowDrag;
   /** Set while a card lying under another is drawn: what lies on it takes no press of its own. */
   readonly covered?: boolean;
+  /** Set while the front card of a closed stack is drawn: what the player wants to see of it (`view/stack-front.ts`). */
+  readonly stackFront?: StackFront;
   /**
    * The card keyboard/pad focus is on, when the board holds it and it is one of `ids`. Name only cards this draw lays
    * out differently when focused: each is drawn again in full on a focus step (`view/focus-redraw.ts#focusReader`).

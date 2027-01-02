@@ -10,8 +10,16 @@ export type StackFront = (typeof STACK_FRONTS)[number];
 /** A strip takes no more than this of what a narrower front card leaves. */
 const STRIP_MOST = 64;
 
-/** `lie` with its front card as `choice` has it; `aspect` is a card's width for its height. */
-export function withStackFront(lie: GroupLie, choice: StackFront, aspect: number): GroupLie {
+/**
+ * `lie` with its front card as `choice` has it; `aspect` is a card's width for its height. `hasCard`: whether the card at
+ * `index` is drawn whole in a place of that size; one that is not (a scheme with more to say) stays as it was.
+ */
+export function withStackFront(
+  lie: GroupLie,
+  choice: StackFront,
+  aspect: number,
+  hasCard: (index: number, rect: Rect) => boolean = () => true,
+): GroupLie {
   const front = lie.mode === "stack" ? lie.cards.find((card) => card.front) : undefined;
   if (!front) return lie;
   if (choice === "art")
@@ -20,6 +28,7 @@ export function withStackFront(lie: GroupLie, choice: StackFront, aspect: number
   const { rect } = front;
   const width = Math.floor(Math.min(rect.width, rect.height * aspect));
   const height = Math.floor(width / aspect);
+  if (!hasCard(front.index, { ...rect, width, height })) return lie;
   const strips = lie.cards.length - 1;
   const spare = strips > 0 ? (rect.width - width) / strips : 0;
   let x = Math.min(...lie.cards.map(({ shown }) => shown.x));

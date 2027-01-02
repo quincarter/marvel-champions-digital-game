@@ -347,7 +347,7 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
     const { height } = footStripLayout(scheme.subtitle, card.width);
     const note = scheme.perRound && showsWhole(ctx, card, scheme) ? schemeNoteUnder(card, rect, others, height) : null;
     drawBesideGroups(ctx, scheme.instanceId, {
-      look: "whole",
+      look: showsWhole(ctx, card, scheme) ? "whole" : "tile",
       rect: card,
       draw: (at) => {
         paintScheme(at, card, card, scheme);
