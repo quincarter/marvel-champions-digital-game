@@ -3,6 +3,7 @@
  * shaders on a 1100 x 730 canvas. `render.mjs` opens this in a browser and saves each as a sheet of frames. `over` draws
  * the power, `card` what it leaves on the card it hits and `mat` what it leaves on the table, at `t` ms from the hit.
  */
+import { blades } from "./blades.js";
 import { strength } from "./strength.js";
 
 export const W = 1100,
@@ -2019,4 +2020,5 @@ Object.assign(
     return o;
   })(),
 );
-Object.assign(FX3, strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, stand }));
+const KIT = { G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, stand };
+Object.assign(FX3, strength(KIT), blades(KIT));

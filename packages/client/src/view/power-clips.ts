@@ -69,10 +69,14 @@ interface ClipSpec {
 /** Every power there is, by the name of its sheet in `art/powers/`. */
 const SPECS = {
   "ant-man": { marks: true, prints: "card" },
+  "black-panther": { marks: true },
+  "black-widow": { marks: true },
+  "captain-america": { marks: true },
   "captain-marvel": { marks: true },
   // The plates close over his card before anything leaves it.
   colossus: { marks: true, dash: [-290, -40] },
   cyclops: { marks: true },
+  daredevil: { marks: true },
   // He takes his time over a drawing, which then stays up long enough to be read.
   deadpool: {
     marks: true,
@@ -85,8 +89,10 @@ const SPECS = {
       { until: 2250, fps: 3 },
     ],
   },
+  drax: { marks: true },
   drs: {},
   echo: { marks: true },
+  elektra: { marks: true },
   gambit: { marks: true },
   gamora: { marks: true },
   groot: {},
@@ -99,12 +105,17 @@ const SPECS = {
   // She has hold of the card from here on.
   "jessica-jones": { marks: true, onCard: true, dash: [-POWER_LEAD_MS, -340], marksFrom: -310 },
   "luke-cage": { marks: true },
+  // Her portal opens under the card before her sword comes up through it.
+  magik: { marks: true, marksFrom: -250 },
   magneto: {},
   msm: {},
+  nebula: { marks: true },
   "nick-fury": { marks: true },
   phoenix: { marks: true },
+  psylocke: {},
   rogue: { marks: true },
   "she-hulk": { marks: true },
+  shuri: { marks: true },
   spectrum: { marks: true },
   "spider-ham": {},
   "spider-man": { marks: true },
@@ -112,11 +123,14 @@ const SPECS = {
   storm: { marks: true, sky: true, upright: true, stays: true },
   // His hammer is raised over his card, and only then crosses the table.
   thor: { marks: true, upright: true, stands: { x: 207, y: 185 }, dash: [-260, -40] },
+  tigra: { marks: true },
+  valkyrie: { marks: true },
   venom: {},
   // Her first sting lands well before the hit.
   wasp: { marks: true, prints: "figure", dash: [-POWER_LEAD_MS, -300], marksFrom: -300 },
   "winter-soldier": { marks: true },
   wolverine: { marks: true },
+  "x-23": { marks: true },
 } satisfies Record<string, ClipSpec>;
 export type PowerClip = keyof typeof SPECS;
 export const CLIPS: Readonly<Record<PowerClip, ClipSpec>> = SPECS;
@@ -188,12 +202,18 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "01019a", clip: "she-hulk", allies: ["10013", "62021"] },
   // Iron Man
   { identity: "01029a", clip: "iron-man", allies: ["09039", "23002"] },
+  // Black Panther (T'Challa)
+  { identity: "01040a", clip: "black-panther", allies: ["23012", "51002"] },
+  // Captain America (Steve Rogers)
+  { identity: "03001a", clip: "captain-america", allies: ["21011", "54012"] },
   // Hawkeye (Clint Barton)
   { identity: "04001a", clip: "hawkeye", allies: ["01066", "03012", "58013"] },
   // Ms. Marvel
   { identity: "05001a", clip: "msm", allies: ["28002"] },
   // Thor (Odinson)
   { identity: "06001a", clip: "thor", allies: ["25013", "59020"] },
+  // Black Widow
+  { identity: "08001a", clip: "black-widow", allies: ["01075", "54003"] },
   // Doctor Strange
   { identity: "09001a", clip: "drs" },
   // Hulk
@@ -206,10 +226,16 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "16001a", clip: "groot", allies: ["16047"] },
   // Gamora
   { identity: "18001a", clip: "gamora", allies: ["19020", "22002"] },
+  // Drax
+  { identity: "19001a", clip: "drax", allies: ["18019"] },
   // Venom
   { identity: "20001a", clip: "venom", allies: ["22013", "27190"] },
   // Spectrum
   { identity: "21001a", clip: "spectrum", allies: ["53018"] },
+  // Nebula
+  { identity: "22001a", clip: "nebula", allies: ["18002"] },
+  // Valkyrie
+  { identity: "25001a", clip: "valkyrie", allies: ["06012", "62014"] },
   // Spider-Ham
   { identity: "30001a", clip: "spider-ham", allies: ["31021"] },
   // Colossus
@@ -226,24 +252,38 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "37001a", clip: "gambit", allies: ["38003", "48021"] },
   // Rogue
   { identity: "38001a", clip: "rogue", allies: ["37002", "48012"] },
+  // Psylocke
+  { identity: "41001a", clip: "psylocke", allies: ["35013", "42002"] },
+  // X-23
+  { identity: "43001a", clip: "x-23", allies: ["45012"] },
   // Deadpool
   { identity: "44001a", clip: "deadpool", allies: ["40024"] },
+  // Magik
+  { identity: "45030a", clip: "magik", allies: ["32042"] },
   // Magneto
   { identity: "49001a", clip: "magneto", allies: ["32172b"] },
   // Nick Fury
   { identity: "50034a", clip: "nick-fury", allies: ["01084", "08019", "50002"] },
+  // Black Panther (Shuri)
+  { identity: "51001a", clip: "shuri", allies: ["01041"] },
   // Winter Soldier
   { identity: "54001a", clip: "winter-soldier", allies: ["08002", "53035"] },
+  // Tigra
+  { identity: "56001a", clip: "tigra", allies: ["01051"] },
   // Hulkling
   { identity: "56029a", clip: "hulkling" },
   // Hercules
   { identity: "59001a", clip: "hercules", allies: ["06011"] },
+  // Daredevil (Matt Murdock)
+  { identity: "60001a", clip: "daredevil", allies: ["01058", "31014", "60039", "63005"] },
   // Echo
   { identity: "60037a", clip: "echo", allies: ["61038"] },
   // Jessica Jones
   { identity: "61001a", clip: "jessica-jones", allies: ["01059", "62002"] },
   // Luke Cage
   { identity: "62001a", clip: "luke-cage", allies: ["01076", "61003", "64022"] },
+  // Elektra
+  { identity: "63001a", clip: "elektra", allies: ["04100", "60007"] },
   // Iron Fist (Danny Rand)
   { identity: "64001a", clip: "iron-fist", allies: ["09014", "62012"] },
 ];
