@@ -9,6 +9,7 @@ import { withRemovedCardsOutOfDecks, type CampaignChoiceAnswer } from "@mc/engin
 import { POOL_CARDS, POOL_DEPS, POOL_VERSION } from "../content/pool.js";
 import { MemoryCampaignStorage, type CampaignRecord } from "../engine/campaign-storage.js";
 import { projectedCampaignRecord } from "../live/campaign-room.js";
+import type { ListedCards } from "../view/deck-lineage.js";
 import { preconDecks } from "../view/deck-list-model.js";
 import { filedListsOf } from "../view/deck-versions.js";
 import { applyDeckSwaps, replacedIn } from "../view/name-conflicts.js";
@@ -218,7 +219,8 @@ describe("a card replaced as the run is signed (#1827)", () => {
         .sort(),
     );
     const cards = own!.map((id) => ({ cardId: id as never, quantity: 1 }));
-    expect(filedListsOf([{ list: { cards }, removed: [kept.cardId as string] }], [hawkeye])).toEqual([hawkeye]);
+    const game = { list: { cards }, removed: [kept.cardId as string] };
+    expect(filedListsOf<ListedCards>([game], [hawkeye])).toEqual([hawkeye]);
   });
 
   test("a copy the campaign gave of the card that came in stays", async () => {
