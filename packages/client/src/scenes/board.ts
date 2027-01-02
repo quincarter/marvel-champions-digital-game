@@ -1533,7 +1533,8 @@ export class BoardScene extends Phaser.Scene {
     this.#formFanT = 0;
     this.#formFanTween = null;
     const dragTable: AimTable = {
-      view: () => this.#layout?.viewport ?? { x: 0, y: 0, ...this.scale.gameSize },
+      view: () =>
+        this.#layout?.viewport ?? { x: 0, y: 0, width: this.scale.gameSize.width, height: this.scale.gameSize.height },
       labels: () => this.#labelRoom(),
       rectOf: (id) => this.#shownRect(id),
       shapeOf: (id) => this.#frame.sideShapes.get(id),

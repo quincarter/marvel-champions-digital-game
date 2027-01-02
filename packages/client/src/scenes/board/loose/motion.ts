@@ -50,7 +50,7 @@ import {
   throwPoses,
   type EventThrow,
 } from "../../../view/loose-throw.js";
-import { numberPop } from "../../../view/number-pop.js";
+import { numberPop, numberSpot } from "../../../view/number-pop.js";
 import { LUNGE_TIMES, lungePoses, lungeReach, type LungeKind } from "../../../view/loose-lunge.js";
 import { isPhoneBar } from "../../../view/loose-online.js";
 import {
@@ -1064,10 +1064,16 @@ export class LooseMotion {
     for (const place of this.#placers) place(this.#clock.at);
   }
 
+  /** The whole screen. Its size is read by name: Phaser's `Size` has getters, which a spread leaves behind. */
+  #screen(): Rect {
+    const { width, height } = this.#scene.scale.gameSize;
+    return { x: 0, y: 0, width, height };
+  }
+
   #special(still: boolean): SpecialDraw {
     return {
       scene: this.#scene,
-      window: this.#window ?? { x: 0, y: 0, ...this.#scene.scale.gameSize },
+      window: this.#window ?? this.#screen(),
       still,
       phone: isPhoneBar(this.#formFactor),
       seat: this.#landing?.model?.perspectiveId ?? null,
@@ -1543,11 +1549,22 @@ export class LooseMotion {
     this.#placers.push((now) => played.place(clipTime(act, now)));
   }
 
+  /** Where the blow on `target` comes from: who lunged at it, or the card thrown at it or played on it. */
+  #striker(target: InstanceId): Point | null {
+    for (const act of this.#plan!.acts) {
+      if (act.kind !== "power" && act.kind !== "lunge" && act.kind !== "throw") continue;
+      if (act.target !== target && !(act.kind === "power" && act.also.includes(target))) continue;
+      const rect = this.#rects.get(act.card);
+      if (rect) return centerOf(rect);
+    }
+    return null;
+  }
+
   #burst(act: Extract<MotionAct, { kind: "burst" }>, still: boolean): void {
     const rect = this.#struck(act.target)?.rect;
     if (!rect) return;
     const scene = this.#scene;
-    const radius = Math.max(30, Math.min(74, Math.min(rect.width, rect.height) * 0.4));
+    const radius = Math.max(30, Math.min(74, Math.min(rect.width, rect.height) * 0.3));
     const points = Array.from({ length: 22 }, (_, i) => {
       const r = i % 2 === 0 ? radius : radius * 0.68;
       const a = (Math.PI * 2 * i) / 22;
@@ -1570,7 +1587,8 @@ export class LooseMotion {
       fitText(label, Math.max(radius * 2.2, rect.width), size);
       return label;
     });
-    const at = centerOf(rect);
+    const half = { width: Math.max(radius * 1.2, ...words.map((word) => word.width / 2)), height: radius };
+    const at = numberSpot(rect, this.#striker(act.target), half, this.#screen());
     const box = this.#add(scene.add.container(at.x, at.y, [star, ...words]).setDepth(998));
     this.#placers.push((now) => {
       box.setVisible(now >= act.start && now < act.end);

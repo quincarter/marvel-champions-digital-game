@@ -1365,11 +1365,16 @@ describe("a hit on a villain who fills a side of the table", () => {
       bursts.push(made.state);
       return made;
     };
+    const text = () => {
+      const made = drawn();
+      Object.assign(made, { width: 40 });
+      return made;
+    };
     const scene = {
       time: { now: 0 },
       input: { on: () => undefined, off: () => undefined, activePointer: { isDown: false } },
       scale: { gameSize: { width: 1440, height: 900 } },
-      add: { graphics: drawn, container, image: drawn, text: drawn },
+      add: { graphics: drawn, container, image: drawn, text },
       tweens: { add: () => ({ remove: () => undefined }), killTweensOf: () => undefined },
     };
     const motion = new LooseMotion(scene as never, () => undefined);
@@ -1384,14 +1389,18 @@ describe("a hit on a villain who fills a side of the table", () => {
     return bursts.find((each) => each.depth === 998)!;
   }
 
-  it("lands on the box they are left with when the blow costs them the side, not on who has it now", () => {
+  it("is numbered on the box they are left with when the blow costs them the side, not on who has it now", () => {
     const box = new Map([["minion", { x: 600, y: 100, width: 100, height: 60 }]]);
     const at = burstAt({ sideShapes: new Map(), hitRects: box } as unknown as BoardFrame);
-    expect(at).toMatchObject({ x: 650, y: 130 });
+    expect(at).toMatchObject({ x: 692, y: 100 });
   });
 
-  it("lands where they stood while they keep it", () => {
-    expect(burstAt({})).toMatchObject({ x: 1250, y: 150 });
+  it("is numbered where they stood while they keep it", () => {
+    const at = burstAt({});
+    // Its top corner away from the ally who struck, clear of the blow on its middle and inside the screen.
+    expect(at.x).toBeGreaterThan(1340);
+    expect(at.x).toBeLessThan(1400);
+    expect(at.y).toBeLessThan(80);
   });
 });
 

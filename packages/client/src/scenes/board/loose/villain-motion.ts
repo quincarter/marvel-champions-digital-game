@@ -51,7 +51,7 @@ import {
   type VillainTone,
 } from "../../../view/loose-villain-motion.js";
 import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
-import { numberPop } from "../../../view/number-pop.js";
+import { numberPop, numberSpot } from "../../../view/number-pop.js";
 import { pileKey, type BoardFrame } from "../context.js";
 import { focusKey } from "../selection.js";
 
@@ -471,7 +471,11 @@ export class VillainMotion {
     if (act.kind === "discard") return this.#discard(act, running, frame);
     const target = this.#rect(frame, act.target, running);
     if (!target) return;
-    if (act.kind === "burst") return this.#burst(act, startedAt, target, still, running.slots.get(act) ?? 0);
+    if (act.kind === "burst") {
+      const blow = running.plan.acts.find((each) => each.kind === "lunge" && each.target === act.target);
+      const from = blow?.kind === "lunge" ? this.#rect(frame, blow.card, running) : null;
+      return this.#burst(act, startedAt, target, from, still, running.slots.get(act) ?? 0);
+    }
     const from = this.#rect(frame, act.card, running);
     const game = getInstance(this.#game!, act.card) ? this.#game : running.before;
     const spot = frame.characterCards.get(act.card);
@@ -747,11 +751,12 @@ export class VillainMotion {
     act: Extract<TimedVillainAct, { kind: "burst" }>,
     startedAt: number,
     rect: Rect,
+    from: Rect | null,
     still: boolean,
     slot: number,
   ): void {
     const scene = this.#scene;
-    const radius = Math.max(30, Math.min(64, Math.min(rect.width, rect.height) * 0.4));
+    const radius = Math.max(30, Math.min(64, Math.min(rect.width, rect.height) * 0.3));
     const points = Array.from({ length: 22 }, (_, i) => {
       const r = i % 2 === 0 ? radius : radius * 0.68;
       const a = (Math.PI * 2 * i) / 22;
@@ -770,7 +775,8 @@ export class VillainMotion {
       })
       .setOrigin(0.5);
     fitText(number, radius * 2, radius * 0.75);
-    const at = centerOf(rect);
+    const half = { width: Math.max(radius * 1.2, number.width / 2), height: radius };
+    const at = this.#window ? numberSpot(rect, from, half, this.#window) : centerOf(rect);
     const y = this.#window ? burstY(at.y, radius, radius * 1.4, slot, this.#window) : at.y;
     const burst = this.#add(scene.add.container(at.x, y, [star, number]).setDepth(DEPTH + 2));
     this.#placers.push((now) => {

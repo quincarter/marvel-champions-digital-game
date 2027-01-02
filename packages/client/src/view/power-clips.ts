@@ -695,7 +695,8 @@ export interface ClipPlace {
 }
 
 const MOST_TURN = Math.PI / 3;
-const MOST_HIT = 0.36;
+/** The most of the table's height what is hit takes up: one who fills a side of the table is a card on it. */
+export const MOST_HIT = 0.36;
 const REACH = Math.hypot(HIT.x - FIGURE.x, HIT.y - FIGURE.y);
 /**
  * How far to the side of the hit one who stands beside it reaches, in a frame's own pixels: their body, and Deadpool's
