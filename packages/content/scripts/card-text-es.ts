@@ -16,6 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { toPlainText } from "./marvelcdb/text.ts";
+import { sideless } from "./spanish-name.ts";
 
 interface RawCard {
   readonly code: string;
@@ -205,15 +206,6 @@ const SPANISH_TEXT_CORRECTIONS: readonly (readonly [string, string, string])[] =
   ["27088a", "oblligada", "obligada"],
   ["45062a", "Muestra Acervo genético Plan secundario", "muestra el Plan secundario Acervo genético"],
 ];
-
-/**
- * The name without the side letter MarvelCDB's Spanish puts on some double-sided cards ("Fuerza Fénix A", "Avalancha B"):
- * neither the card nor the English name has it.
- */
-const sideless = (name: string, code: string, english: string): string => {
-  const side = ` ${code.slice(-1).toUpperCase()}`;
-  return /[ab]$/.test(code) && name.endsWith(side) && !english.endsWith(side) ? name.slice(0, -2) : name;
-};
 
 /**
  * MarvelCDB marks a trait in rules text `[[Trait]]`, which ingestion prints as the bare word; its Spanish sometimes loses

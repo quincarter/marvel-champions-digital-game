@@ -30,7 +30,6 @@ export interface SpanishWords {
 
 /** The generated and hand-written Spanish tables the words come from, besides the cards' text. */
 export interface SpanishTables {
-  readonly traits: Readonly<Record<string, string>>;
   readonly glossary: Readonly<Record<string, GlossaryTextEs>>;
   /** Pack names by the English one. */
   readonly sets: Readonly<Record<string, string>>;
@@ -46,12 +45,11 @@ export const spanishSearchReady = (lang: CardLanguage): boolean =>
 /** Brings in the Spanish tables; tests inject their own. */
 type TablesImporter = () => Promise<SpanishTables>;
 const importTables: TablesImporter = async () => {
-  const [traits, glossary, sets] = await Promise.all([
-    import("../content/trait-names-es.js"),
+  const [glossary, sets] = await Promise.all([
     import("../content/glossary-es.js"),
     import("../content/set-names-es.js"),
   ]);
-  return { traits: traits.TRAIT_NAMES_ES, glossary: glossary.GLOSSARY_ES, sets: sets.PACK_NAMES_ES };
+  return { glossary: glossary.GLOSSARY_ES, sets: sets.PACK_NAMES_ES };
 };
 
 /**
@@ -153,13 +151,8 @@ function aspectWordsOf(card: AnyCard): readonly string[] {
   return aspect === "basic" ? [...words, "Básica"] : words;
 }
 
-/** The hand-written Spanish trait and the printed cards' one: either finds the card. A trait with neither keeps its English. */
-function traitWordsOf(trait: string): readonly string[] {
-  const hand = localizedTraitOf(trait, "es");
-  const printed = tables?.traits[trait.toUpperCase()];
-  const words = [...new Set([hand, printed].filter((word): word is string => !!word))];
-  return words.length > 0 ? words : [trait];
-}
+/** The Spanish trait; one with no Spanish word keeps its English. */
+const traitWordsOf = (trait: string): readonly string[] => [localizedTraitOf(trait, "es") ?? trait];
 
 const keywordWordsOf = (keyword: KeywordInstance): readonly string[] => {
   const name = keywordNameOf(keyword);

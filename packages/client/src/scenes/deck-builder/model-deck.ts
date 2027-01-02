@@ -173,7 +173,7 @@ function legalityLine(state: BuilderState): LegalityModel {
   const extra = !neutral && !checking && verdict ? switchedOffLine(state, verdict.ok) : { text: "", blocked: false };
   // Not the verdict's own notes: read from the deck as it stands, so they don't wait for the check or blink with it.
   const warnings = [
-    ...(state.deck ? deckAllyNeedLines(state.deck, allyNeedEnvNow()) : []),
+    ...(state.deck ? deckAllyNeedLines(state.deck, allyNeedEnvNow(state.lifts())) : []),
     ...(!neutral && !checking && verdict?.warnings?.length ? warningLinesOf(state, verdict.warnings) : []),
   ];
   return {
@@ -295,7 +295,7 @@ export function chartsModel(state: BuilderState, deck: Deck): DeckChartsModel {
 /** "Your deck": every line (none folded into "+ N more"), each with its own "-" while the deck can be edited. */
 export function deckListModel(state: BuilderState, deck: Deck, reviewInBar: boolean): DeckListModel {
   const frozen = state.campaignModel?.editingDisabled ?? false;
-  const needEnv = allyNeedEnvNow();
+  const needEnv = allyNeedEnvNow(state.lifts());
   const needOf = (entry: DeckListEntry): string | null => {
     const card = needEnv.cardsById.get(entry.cardId as string);
     return card ? allyNeedMark(card, deck, needEnv) : null;

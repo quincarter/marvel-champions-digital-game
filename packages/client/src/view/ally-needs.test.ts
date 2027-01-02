@@ -65,6 +65,9 @@ describe("allyNeedsOf on the real card pool", () => {
     ["21005", "form", ["energy"]],
     ["26003", "form", ["Intangible", "Dense"]],
     ["50036", "form", ["suit"]],
+    // "Play only if your identity has the Avenger trait" is card data, not an ability (Stinger, Pete Wisdom).
+    ["12014", "identityTrait", ["AVENGER"]],
+    ["41018", "identityTrait", ["X-FORCE"]],
   ])("%s in another hero's deck needs %s %j", (id, kind, names) => {
     expect(needs(id, deck(NEBULA, [id]))).toMatchObject([{ kind, names }]);
   });
@@ -91,14 +94,37 @@ describe("allyNeedsOf on the real card pool", () => {
     for (const hero of ["Ant-Man", "Wasp"]) expect(needs("13002", deck(heroNamed(hero), ["13002"])), hero).toEqual([]);
   });
 
-  it("takes either trait of an 'or', and a card of the deck that gives one: Honorary X-Men for Colossus", () => {
+  it("takes either trait of an 'or': Mutant or X-Men for Colossus", () => {
     expect(needs("32048", deck(SPIDER_MAN, ["32048"]))).toMatchObject([
       { kind: "identityTrait", names: ["MUTANT", "X-MEN"] },
     ]);
     // Cable is X-Force and Mutant, Cyclops X-Men.
     for (const hero of ["Cable", "Cyclops"]) expect(needs("32048", deck(heroNamed(hero))), hero).toEqual([]);
-    const honorary = POOL_CARDS.find((card) => card.name === "Honorary X-Men")!.id as string;
-    expect(needs("32048", deck(SPIDER_MAN, ["32048", honorary]))).toEqual([]);
+  });
+
+  it.each([
+    // Each needs the trait it gives, or gives it only to a character with one of them already.
+    ["33035", "Honorary X-Men"],
+    ["42032", "X-Force Recruit"],
+    ["49037", "Children of the Atom"],
+  ])("does not count %s, %s, which Spider-Man cannot use", (giver) => {
+    expect(needs("42011", deck(SPIDER_MAN, ["42011", giver]))).toMatchObject([{ names: ["X-FORCE", "X-MEN"] }]);
+  });
+
+  it("counts a card giving the trait to a hero who can use it: Warrior of the Great Web needs a 'Spider' title", () => {
+    const warrior = ["27017", "30029"];
+    expect(needs("27017", deck(heroNamed("Spider-Woman"), warrior))).toEqual([]);
+    expect(needs("27017", deck(NEBULA, warrior))).toHaveLength(1);
+    // Sky Cycle makes an ally Aerial, never the hero; Captain Marvel's own Cosmic Flight does.
+    const aerial = packAlly(ifThen({ kind: "hasTrait", of: YOU, trait: "AERIAL" }));
+    expect(allyNeedsOf(aerial.card, deck(NEBULA, ["04015"]), aerial.env)).toHaveLength(1);
+    expect(allyNeedsOf(aerial.card, deck(heroNamed("Captain Marvel")), aerial.env)).toEqual([]);
+  });
+
+  it("asks for a Web-Warrior card to play one that needs another: not itself, and not for a Web-Warrior hero", () => {
+    expect(needs("27017", deck(NEBULA, ["27017"]))).toMatchObject([{ kind: "ownCards", names: ["WEB-WARRIOR"] }]);
+    expect(needs("27017", deck(NEBULA, ["27017", "27010"]))).toEqual([]);
+    expect(needs("27017", deck(heroNamed("Ghost-Spider"), ["27017"]))).toEqual([]);
   });
 
   it("asks nothing of a hero who only lacks an exemption: Gilgamesh's extra cost for those who are no Eternal", () => {
@@ -127,7 +153,7 @@ describe("allyNeedsOf on a community pack's cards", () => {
 
   it("counts a form card of that name in the deck or the hero's own set, on either face, of the same type", () => {
     expect(withForm(form({}), ["x.t.02"])).toEqual([]);
-    expect(withForm(form({ aspect: `hero:${NEBULA}`, name: "Solid" }), [])).toEqual([]);
+    expect(withForm(form({ aspect: `hero:${NEBULA}` }), [])).toEqual([]);
     expect(withForm(form({}), [])).toMatchObject([{ kind: "form" }]);
     const suit = [{ name: "form", formType: "suit" }];
     expect(withForm(form({ keywords: suit, flipSide: undefined }), ["x.t.02"])).toMatchObject([{ kind: "form" }]);
@@ -140,6 +166,45 @@ describe("allyNeedsOf on a community pack's cards", () => {
     expect(allyNeedsOf(either.card, deck(NEBULA), either.env)).toMatchObject([{ names: ["ATTORNEY"] }]);
     const alliesOnly = attorney(["ally"]);
     expect(allyNeedsOf(alliesOnly.card, deck(heroNamed("She-Hulk")), alliesOnly.env)).toHaveLength(1);
+  });
+
+  it("reads an 'or' as one need any part meets, and as none when a part asks nothing of the deck", () => {
+    const inPlay = (name: string) => ({
+      kind: "exists",
+      query: { categories: ["ally", "identity"], titled: { names: [name] } },
+    });
+    const either = packAlly(ifThen({ kind: "or", of: [inPlay("X-23"), inPlay("Thor")] }));
+    expect(allyNeedsOf(either.card, deck(heroNamed("Thor")), either.env)).toEqual([]);
+    expect(allyNeedsOf(either.card, deck(NEBULA), either.env)).toMatchObject([
+      { kind: "character", names: ["X-23", "Thor"] },
+    ]);
+    const open = packAlly(ifThen({ kind: "or", of: [inPlay("X-23"), { kind: "form", form: "hero" }] }));
+    expect(allyNeedsOf(open.card, deck(NEBULA), open.env)).toEqual([]);
+  });
+
+  it("reads the identity's traits from the printing the deck plays", () => {
+    const withPrinting = (id: string, traits: readonly string[]) => {
+      const main = cardsById.get(id)!;
+      if (main.type !== "hero_identity") throw new Error(id);
+      const printing = {
+        id: "x.p.01",
+        name: "Other",
+        hero: { ...main.hero, traits },
+        alterEgo: { id: "x.p.01b", traits },
+      };
+      const printed = { ...main, alternatePrintings: [printing] };
+      return { ...env, cardsById: new Map([...cardsById, [id, printed as unknown as AnyCard]]) };
+    };
+    const other = { identityPrinting: cardId("x.p.01") };
+    const wolverine = heroNamed("Wolverine");
+    expect(allyNeedsOf(ally("32048"), deck(SPIDER_MAN, [], other), withPrinting(SPIDER_MAN, ["MUTANT"]))).toEqual([]);
+    expect(allyNeedsOf(ally("32048"), deck(wolverine, [], other), withPrinting(wolverine, ["SPY"]))).toHaveLength(1);
+  });
+
+  it("leaves a trait a pack setting lifts alone: on, it is not asked for; off, the deck check says so itself", () => {
+    const lifted = { "12014": ["identityTrait"] as const };
+    for (const lifts of [{ on: lifted }, { off: lifted }])
+      expect(allyNeedsOf(ally("12014"), deck(NEBULA), { ...env, lifts })).toEqual([]);
   });
 
   it("does not read a 'not' as a need", () => {
@@ -189,7 +254,11 @@ describe("the words", () => {
       "Honey Badger looks for X-23, who isn't in this deck. That part of the card works only if X-23 is at the table.",
     ]);
     expect(allyNeedLines(ally("06002"), deck(NEBULA), env)[0]).toContain("looks for Thor or Odinson,");
-    expect(allyNeedLines(ally("51002"), deck(NEBULA), env)[0]).toContain("Black Panther cards among your own");
+    expect(allyNeedLines(ally("51002"), deck(NEBULA), env)[0]).toContain(
+      "needs another Black Panther card of your own",
+    );
+    // She is a Web-Warrior card herself, so "none" would be false.
+    expect(allyNeedMark(ally("27048"), deck(NEBULA, ["27048"]), env)).toBe("No other Web-Warrior cards in this deck");
     expect(allyNeedLines(ally("50036"), deck(NEBULA), env)[0]).toContain("looks for your suit form,");
     expect(allyNeedLines(ally("13002"), deck(NEBULA), env)).toEqual([
       "Ant-Man asks for an identity with the Giant or Tiny trait, and this deck's hero doesn't have it.",
@@ -220,7 +289,7 @@ describe("the words", () => {
       expect(mark("32032")).toBe("Este héroe no tiene la forma Sólida o En fase");
       expect(mark("34003")).toBe("No está en este mazo: Fuerza Fénix");
       expect(mark("21005")).toBe("Este héroe no tiene la forma de energía");
-      expect(mark("32048")).toBe("Este héroe no tiene el rasgo Mutante o X-Men");
+      expect(mark("32048")).toBe("Este héroe no tiene el rasgo Mutante o Patrulla-X");
     } finally {
       useEnglish();
     }
@@ -261,12 +330,26 @@ describe("the words", () => {
       [
         "06002 Lady Sif",
         "13002 Ant-Man",
+        "16019 Rocket Raccoon",
+        "16047 Groot",
+        "18019 Drax",
+        "19020 Gamora",
         "21005 Blue Marvel",
         "21065 Martinex",
         "26003 Vivian",
         "25003 Annabelle Riggs",
+        "27017 Spider-Man",
+        "27048 Ghost-Spider",
+        "28010 The Locust",
+        "29033 Bombshell",
+        "29034 Wasp",
+        "29035 Pinpoint",
         "30002 Captain Americat",
+        "30020 Scarlet Spider",
+        "30021 SP//dr",
         "31003 VEN#m",
+        "31021 Spider-Ham",
+        "31022 Spider-Man",
         "32032 Lockheed",
         "32048 Colossus",
         "33002 Phoenix",
@@ -274,11 +357,18 @@ describe("the words", () => {
         "34003 Cyclops",
         "34021 Storm",
         "35021 Colossus",
+        "35033 Longshot",
+        "38012 Armor",
+        "41018 Pete Wisdom",
         "42002 Psylocke",
         "42011 Elixir",
         "43003 Honey Badger",
         "45021 Marrow",
+        "45042 Tempus",
         "46003 Snow Clone",
+        "46013 Glob",
+        "46019 Shadowcat",
+        "47018 Synch",
         "48002 Daytripper",
         "49021 White Queen",
         "49033 Surge",

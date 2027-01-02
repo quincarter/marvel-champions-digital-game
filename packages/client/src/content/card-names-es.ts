@@ -1020,7 +1020,7 @@ export const CARD_NAMES_ES: Readonly<Record<string, string>> = {
   "33034": "Retenido",
   "33035": "Miembro honorario de la Patrulla-X",
   "34001a": "Fénix",
-  "34002a": "Fuerza Fénix A",
+  "34002a": "Fuerza Fénix",
   "34003": "Cíclope",
   "34004": "La Sala Blanca",
   "34005": "Traje de Fénix",
