@@ -36,8 +36,8 @@ test("a Team-Up's label and what it waits for, with the Spanish printed names", 
   expect(pair!.label).toBe("Gambit and Rogue");
   useSpanish();
   await loadCardText("es");
-  expect(ringLabel({ label: pair!.label, missing: [] })).toBe("Equipo activo: Gambito y Pícara");
-  expect(ringLabel({ label: pair!.label, missing: ["Rogue"] })).toBe(
+  expect(ringLabel({ label: pair!.label, playable: true, needsHero: [] })).toBe("Equipo activo: Gambito y Pícara");
+  expect(ringLabel({ label: pair!.label, playable: false, needsHero: ["Rogue"] })).toBe(
     "Equipo: Gambito y Pícara (necesita a Pícara en forma de héroe)",
   );
   const missing = { name: "Rogue", by: "", inPlay: false, showing: false };
