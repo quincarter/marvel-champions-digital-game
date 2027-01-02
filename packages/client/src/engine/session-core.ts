@@ -36,7 +36,13 @@ import {
   poolViewOfPacks,
   type PlayableScenarioOptions,
 } from "../content/pool.js";
-import { packsOwningContent, seatsWithPackDecks, type PackRuntime } from "../packs/pack-runtime.js";
+import {
+  packsOwningContent,
+  poolWithPacks,
+  seatsWithPackDecks,
+  withHouseRuleTraits,
+  type PackRuntime,
+} from "../packs/pack-runtime.js";
 import { scenarioWithPacks } from "@mc/mod-sdk/game";
 import {
   applyCommand,
@@ -323,7 +329,8 @@ const scenarioFor = (config: SessionConfig) => {
   const view = viewOf(config);
   // A pack's own scenario, or a pack's modular set at any scenario, goes through the SDK's builder, which knows the
   // packs' scenario and encounter set records; every other game takes the base builder exactly as before.
-  const build = usesPackContent(config, view.packs)
+  const packContent = usesPackContent(config, view.packs);
+  const build = packContent
     ? (id: string, options: PlayableScenarioOptions) => scenarioWithPacks(id, options, view.packs)
     : buildScenario;
   const scenarioBuilt = build(config.scenarioId, {
@@ -354,9 +361,17 @@ const scenarioFor = (config: SessionConfig) => {
   });
   // Modular sets beyond the scenario's count (the house rule, #761) are built by the scenario builder (`houseModularSetIds`).
   const built = scenarioBuilt;
-  // The packs' cards join the game's pool after the builder, which knows only the base game's cards. They ride with
-  // the config (`SessionConfig.packs`), so this worker needs no packs of its own and a resume rebuilds the same pool.
-  const setup = view.packs.length > 0 ? { ...built, cards: view.cards } : built;
+  // The packs' cards join the pool the builder made, never replace it: a builder may put a card of its own there (a
+  // Civil War side's gathered main scheme, whose stages the setup names by index; #1877). The SDK's builder has already
+  // added them, so only the house rules' traits are left. They ride with the config (`SessionConfig.packs`), so this
+  // worker needs no packs of its own and a resume rebuilds the same pool.
+  const setup =
+    view.packs.length === 0
+      ? built
+      : {
+          ...built,
+          cards: packContent ? withHouseRuleTraits(built.cards, view.packs) : poolWithPacks(built.cards, view.packs),
+        };
   const seated = config.outsideFacts
     ? {
         ...setup,
