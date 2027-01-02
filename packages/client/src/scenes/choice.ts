@@ -6116,14 +6116,14 @@ export class ChoiceOverlay extends Phaser.Scene {
         // The table's log open beside the peek: Escape / B shuts it first, as on the table (issue #1514). The decision
         // comes back with it when opening the log is what stepped the sheet aside (`decisionAfterLogShut`).
         if (this.#peekingAt !== null && this.#boardScene()?.tableLogOpen()) {
-          this.#ring.pressedBack();
+          this.#ring.pressedBack(Date.now());
           this.#boardScene()?.toggleLog();
           break;
         }
         // Then the banner's Back, and that press doubled does no more.
         if (this.#ring.justBack(Date.now())) break;
         if (this.#peekingAt !== null && this.#bannerOnly) {
-          this.#ring.pressedBack();
+          this.#ring.pressedBack(Date.now());
           this.#peekPresses.get("peek-back")?.();
           break;
         }
@@ -6334,7 +6334,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       return;
     }
     if (this.#focus?.kind === "peek") {
-      if (this.#focus.control === "peek-back") this.#ring.pressedBack();
+      if (this.#focus.control === "peek-back") this.#ring.pressedBack(Date.now());
       this.#peekPresses.get(this.#focus.control)?.();
       return;
     }

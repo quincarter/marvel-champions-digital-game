@@ -54,7 +54,7 @@ describe("the ring of a question asked on the table", () => {
     ring.place(1000);
     ring.peeked(null);
     expect(ring.press(2000), "Back").toBe("stop");
-    ring.pressedBack();
+    ring.pressedBack(2000);
     expect(ring.back(2000)).toEqual(card);
     expect(ring.press(2001)).toBe("none");
     expect(ring.press(2000 + INLINE_ARM_MS)).toBe("stop");
@@ -62,7 +62,7 @@ describe("the ring of a question asked on the table", () => {
 
   test("a doubled A on Back is held off with no stop to go back to as well", () => {
     ring.peeked(null);
-    ring.pressedBack();
+    ring.pressedBack(2000);
     expect(ring.back(2000)).toBeNull();
     // Drawn again with nothing in focus: still held off.
     ring.back(2100);
@@ -72,7 +72,7 @@ describe("the ring of a question asked on the table", () => {
 
   test("so is a doubled Enter on Back, while the Peek key and a click leave Enter free", () => {
     ring.peeked(card);
-    ring.pressedBack();
+    ring.pressedBack(2000);
     ring.back(2000);
     expect(ring.press(2001)).toBe("none");
     ring.reset();
@@ -83,11 +83,26 @@ describe("the ring of a question asked on the table", () => {
 
   test("a doubled B on the banner goes back, and does no more", () => {
     ring.peeked(card);
-    ring.pressedBack();
+    ring.pressedBack(2000);
     ring.back(2000);
     ring.place(2000);
     expect(ring.justBack(2001)).toBe(true);
     expect(ring.justBack(2000 + INLINE_ARM_MS)).toBe(false);
+  });
+
+  test("the banner drawn again as the log beside it shuts does not forget the press", () => {
+    ring.peeked(card);
+    ring.pressedBack(2000);
+    ring.peeked(null);
+    ring.back(2050);
+    expect(ring.justBack(2051)).toBe(true);
+    // One that only shut the log is not what ends the look later.
+    ring.reset();
+    ring.peeked(card);
+    ring.pressedBack(2000);
+    ring.peeked(null);
+    ring.back(9000);
+    expect(ring.justBack(9001)).toBe(false);
   });
 
   test("a place the question chose is not the player's to go back to", () => {
