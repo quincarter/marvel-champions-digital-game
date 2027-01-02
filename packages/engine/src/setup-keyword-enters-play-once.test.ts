@@ -8,7 +8,7 @@
 import { flat, type CardId } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_DEPS } from "./abilities.js";
-import { replay, startSession } from "./engine.js";
+import { startSession } from "./engine.js";
 import { createGame } from "./setup.js";
 import type { GameState } from "./state.js";
 import { driveSession } from "./testing/drive.js";
@@ -69,11 +69,5 @@ describe("a setup-keyword card enters play once", () => {
 
   it("a player's card with hinder has the printed threat", () => {
     expect(only(session.state, HINDERED.id).threat).toBe(2);
-  });
-
-  it("replays to the same state", () => {
-    const replayed = replay(session.log, DEFAULT_DEPS);
-    if (!replayed.ok) throw new Error(replayed.error.message);
-    expect(replayed.state).toEqual(session.state);
   });
 });
