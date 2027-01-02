@@ -228,17 +228,12 @@ describe("where a clip lies", () => {
     expect((["magik", "deadpool", "iron-man"] as const).map(needed)).toEqual([true, true, false]);
   });
 
-  it("opens Magik's portal no wider for a whole side of the table than any other marks", () => {
-    // All of Face-off's, and a villain's part of one that two share.
-    for (const side of [
-      { x: 1120, y: 60, width: 318, height: 837 },
-      { x: 1516, y: 60, width: 404, height: 802 },
-    ]) {
-      const [magik, other] = (["magik", "iron-man"] as const).map((clip) =>
-        placeMarks(clip, { x: 60, y: 700 }, side, table),
-      );
-      expect(magik?.scale).toBe(other?.scale);
-    }
+  it("opens Magik's portal round a card, and no wider than any other marks on a side of the table", () => {
+    // A villain's part of Face-off's side on a laptop, when two share it, has the shape of a card.
+    const part = { x: 1000, y: 60, width: 338, height: 514 };
+    const scale = (clip: PowerClip, side: boolean) => placeMarks(clip, { x: 60, y: 700 }, part, table, side).scale;
+    expect(scale("magik", false)).toBeCloseTo(514 / 174);
+    expect(scale("magik", true)).toBe(scale("iron-man", true));
   });
 
   it.each([
@@ -247,17 +242,29 @@ describe("where a clip lies", () => {
     "black-panther",
     "black-widow",
     "captain-america",
+    "daredevil",
+    "gamora",
     "nebula",
     "shuri",
     "tigra",
     "valkyrie",
+    "wolverine",
     "x-23",
-  ] as const)("leaves the marks of %s where her blows land", (clip) => {
+  ] as const)("leaves the marks of %s where the blows land", (clip) => {
     const from = { x: 130, y: 700 };
     const far = { x: 1200, y: 100, width: 90, height: 130 };
     const marks = placeMarks(clip, from, far, table);
     expect(marks).toEqual(placeClip(clip, from, far, table).power);
     expect(marks.scale).toBeGreaterThan(placeMarks("iron-man", from, far, table).scale);
+  });
+
+  it("comes down at the size of the cracks it makes, from near and far", () => {
+    for (const from of [
+      { x: 620, y: 400 },
+      { x: 60, y: 860 },
+    ])
+      for (const clip of ["drax", "thor"] as const)
+        expect(placeClip(clip, from, target, table).power).toEqual(placeMarks(clip, from, target, table));
   });
 
   it("leaves its marks upright on the target, and a boot's print as the boot came down", () => {

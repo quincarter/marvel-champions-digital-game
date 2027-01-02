@@ -209,7 +209,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             "shuc",
             SHOTS.map(
               ([q, x, y]) =>
-                `scorch(b,p,G+vec2(${x}.,${y}.),34.*eo(P(${q}.,${q + 90}.))+.01,exp(-max(t-${q}.,0.)/340.),${ON}*step(${q}.,t)*.8,${BLUE});` +
+                `scorch(b,p,G+vec2(${x}.,${y}.),34.*eo(P(${q}.,${q + 90}.))+.01,
+                  exp(-max(t-${q}.,0.)/340.),${ON}*step(${q}.,t)*.8,${BLUE});` +
                 rake(mark, 3, 17, q, [x - 40, y + 26], [x + 42, y - 28], { col: BLUE, w: 6, hot: 340 }),
             ).join(""),
             t,
@@ -227,7 +228,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
                 float on=P(-430.,-90.)*(1.-P(230.,380.));
                 b+=gather(p,uQ.xy,P(-460.,-80.)*.99,${BLUE})*on;
                 b+=flare(p,uQ.xy,20.+16.*on,${BLUE},on*.95);
-                for(int i=0;i<3;i++)b+=bolt(p,uQ.xy,uQ.xy+vec2(cos(float(i)*2.1+floor(t/50.)),sin(float(i)*2.1+floor(t/50.)))*46.,
+                for(int i=0;i<3;i++)b+=bolt(p,uQ.xy,
+                      uQ.xy+vec2(cos(float(i)*2.1+floor(t/50.)),sin(float(i)*2.1+floor(t/50.)))*46.,
                   float(i)*3.,16.,1.,${BLUE})*on*.4;
               }` +
             SHOTS.map(
@@ -244,7 +246,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
                       float u=clamp(-v.x/74.,0.,1.),wd=8.5*pow(u,.55)*(1.-.75*u);
                       float h=abs(v.y-16.*u*u+4.)-wd;
                       float in_=smoothstep(1.5,-1.5,h)*step(v.x,0.)*step(-74.,v.x);
-                      b+=(mix(${BLUE},vec3(1.3),smoothstep(0.,-5.,h))*in_*1.3+${BLUE}*exp(-max(h,0.)/9.)*smoothstep(-130.,-20.,v.x)
+                      b+=(mix(${BLUE},vec3(1.3),smoothstep(0.,-5.,h))*in_*1.3
+                        +${BLUE}*exp(-max(h,0.)/9.)*smoothstep(-130.,-20.,v.x)
                         *smoothstep(14.,0.,v.x)*.45)*f;
                     }
                   }
@@ -253,7 +256,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             SHOTS.map(
               ([q, x, y], i) => SPARKS(q, i + 1, BLUE, 210, [x, y]) + RING(q, `(G+${at2([x, y])})`, BLUE, 105, 4, 300),
             ).join("") +
-            `{float r=length(p-G);b+=${BLUE}*exp(-r/80.)*(exp(-max(t,0.)/110.)*step(0.,t)+.7*exp(-abs(t-220.)/60.))*.6;}`,
+            `{float r=length(p-G);
+              b+=${BLUE}*exp(-r/80.)*(exp(-max(t,0.)/110.)*step(0.,t)+.7*exp(-abs(t-220.)/60.))*.6;}`,
           t,
           { art: "shuri", pin: pn, at: S.at, al: S.al(t), q: [...hand, 0, 0] },
         );
@@ -312,9 +316,11 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
               if(t>0.)for(int i=0;i<22;i++){
                 float f=float(i),q=s-.115*floor(f/5.5),a=-3.1416*h1(f),v=90.+190.*h1(f+.3);
                 if(q<0.)continue;
-                vec2 c=G+vec2((h1(f+.6)-.5)*120.,(h1(f+.8)-.5)*120.)+vec2(cos(a),sin(a))*v*(1.-exp(-q*4.))+vec2(0.,210.*q*q);
+                vec2 c=G+vec2((h1(f+.6)-.5)*120.,(h1(f+.8)-.5)*120.)
+                  +vec2(cos(a),sin(a))*v*(1.-exp(-q*4.))+vec2(0.,210.*q*q);
                 vec2 d=(p-c)*rot(f+q*6.);
-                ov(b,mix(vec3(.9,.88,.8),vec3(.55,.5,.45),h1(f+.1)),smoothstep(1.,0.,length(d/vec2(7.,1.6))-.4)*(1.-P(650.,950.)));
+                ov(b,mix(vec3(.9,.88,.8),vec3(.55,.5,.45),h1(f+.1)),
+                  smoothstep(1.,0.,length(d/vec2(7.,1.6))-.4)*(1.-P(650.,950.)));
               }` +
             FLASH("vec3(1.3,1.,.7)"),
           t,
@@ -377,7 +383,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
           if (q0 < -400 || t > 520) continue;
           G2(
             "nebg",
-            `vec4 a=artB(p);b+=${ARC}*a.a*uAl*(.35+.65*step(.5,ns(vec2(p.y*.12,floor(t/34.)))))*(.4+dot(a.rgb,vec3(.4)));`,
+            `vec4 a=artB(p);
+              b+=${ARC}*a.a*uAl*(.35+.65*step(.5,ns(vec2(p.y*.12,floor(t/34.)))))*(.4+dot(a.rgb,vec3(.4)));`,
             t,
             { art: "nebula", pin: pn, at: (q) => at(q - late), al: way.al(q0) * (0.16 + 0.12 * i) },
           );
@@ -549,7 +556,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
                 vec2 d=(p-c)*rot(f*2.+sin(q*4.+f)*.8);
                 float l=24.+10.*h1(f+.9),x=d.x/l+.5;
                 d.y+=7.*sq(x-.3);
-                float w=7.5*pow(clamp(x*1.05,0.,1.),.55)*pow(clamp(1.-x,0.,1.),.38)*(1.-.16*step(.86,ns(vec2(d.x*.5+d.y*.35,f))));
+                float w=7.5*pow(clamp(x*1.05,0.,1.),.55)*pow(clamp(1.-x,0.,1.),.38)
+                  *(1.-.16*step(.86,ns(vec2(d.x*.5+d.y*.35,f))));
                 float in_=step(.04,x)*step(x,1.),f_=1.-P(900.,1240.);
                 vec3 m=mix(vec3(.97,.98,1.),vec3(.62,.7,.9),step(0.,d.y)*.6+.25*ns(vec2(d.x*.9+abs(d.y)*.9,f)));
                 ov(b,vec3(.16,.2,.34),smoothstep(w+1.8,w+.2,abs(d.y))*in_*f_*.8);
@@ -638,7 +646,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             `elkf${i}`,
             SPARKS(hit, i + 1, "vec3(1.,.5,.45)", 230, to) +
               RING(hit, `(G+${at2(to)})`, "vec3(1.,.3,.3)", 90, 3, 280) +
-              `{float r=length(p-G-${at2(to)});b+=vec3(1.5,1.2,1.1)*exp(-r*r/1300.)*exp(-max(t-${hit}.,0.)/40.)*step(${hit}.,t)*.7;}`,
+              `{float r=length(p-G-${at2(to)});
+                b+=vec3(1.5,1.2,1.1)*exp(-r*r/1300.)*exp(-max(t-${hit}.,0.)/40.)*step(${hit}.,t)*.7;}`,
             t,
           );
         }
@@ -657,7 +666,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
         float on=${on};
         vec2 d=(p-${c})/vec2(1.,${sq});
         float an=atan(d.y,d.x),r=length(d),R=${R}.*eo(on);
-        float fl=fbm(vec2(cos(an),sin(an))*2.+vec2(0.,r*.018-t*.0032)),n=fbm(d*.018+vec2(cos(t*.0012),sin(t*.0012))*2.+fl);
+        float fl=fbm(vec2(cos(an),sin(an))*2.+vec2(0.,r*.018-t*.0032)),
+          n=fbm(d*.018+vec2(cos(t*.0012),sin(t*.0012))*2.+fl);
         float in_=smoothstep(R+34.*fl,R*.55,r)*step(.01,on)*smoothstep(R*${fx(from[0])},R*${fx(from[1])},r);
         vec3 f=mix(vec3(1.,.36,.03),vec3(1.,.86,.38),smoothstep(.3,.75,n+.35*smoothstep(R,0.,r)));
         ov(b,f*(.62+.75*n),in_*.94*min(1.,on*3.));
@@ -889,13 +899,17 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
               // where it has been
               vec2 g=seg(p,uQ.xy,uQ.zw);
               b+=vec3(1.2,.3,.25)*exp(-g.x*g.x/90.)*(1.-g.y)*.45*step(1.,length(uQ.xy-uQ.zw));
-              vec2 d=(p-uQ.xy)*rot(uK1);
-              float L=35.,w=6.2,e=length(vec2(max(abs(d.x)-L,0.),d.y))-w,y=d.y/w;
-              ov(b,vec3(.03,0.,0.),smoothstep(3.,.5,e)*uK2);
-              vec3 m=vec3(.82,.07,.08)*(1.1-.6*y*y-.35*y)+vec3(.9,.6,.6)*exp(-sq((y+.45)*5.))*.6;
-              m=mix(m,vec3(.86,.84,.82)*(1.1-.6*y*y),step(L-7.,abs(d.x))*step(abs(d.x),L-2.)+step(abs(d.x),2.));
-              m*=.8+.2*step(.3,fract(d.x*.14));
-              ov(b,m,smoothstep(.5,-.9,e)*uK2);
+              // blurred as it spins: sharp, two frames would show two clubs
+              vec4 club=vec4(0);
+              for(int i=0;i<=NOW;i++){
+                vec2 d=(p-uX[i].xy)*rot(uX[i].w);
+                float L=35.,w=6.2,e=length(vec2(max(abs(d.x)-L,0.),d.y))-w,y=d.y/w;
+                vec3 m=vec3(.82,.07,.08)*(1.1-.6*y*y-.35*y)+vec3(.9,.6,.6)*exp(-sq((y+.45)*5.))*.6;
+                m=mix(m,vec3(.86,.84,.82)*(1.1-.6*y*y),step(L-7.,abs(d.x))*step(abs(d.x),L-2.)+step(abs(d.x),2.));
+                m=mix(vec3(.03,0.,0.),m*(.8+.2*step(.3,fract(d.x*.14))),smoothstep(.5,-.9,e));
+                club+=vec4(m,1.)*smoothstep(3.,.5,e);
+              }
+              if(club.a>0.)ov(b,club.rgb/club.a,club.a/float(NOW+1)*uK2);
             }` +
             PATH([0, 0])
               .slice(1, 3)
@@ -909,7 +923,17 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             SPARKS(0, 1, "vec3(1.,.6,.4)", 270, [24, 8]) +
             FLASH("vec3(1.5,1.,.9)"),
           t,
-          { q: [cx, cy, bx, by], k1: Math.min(330, Math.max(-430, t)) / 34, k2: S.al(t) },
+          {
+            q: [cx, cy, bx, by],
+            k2: S.al(t),
+            art: "dd",
+            pin: pn,
+            al: 0,
+            at: (q) => {
+              const [x, y] = along(q, path, 92);
+              return { x, y, s: 1, r: Math.min(330, Math.max(-430, q)) / 34 };
+            },
+          },
         );
       },
     };
@@ -945,7 +969,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             `dent(b,p,G+vec2(0.,6.),44.*eo(P(0.,60.)),8.,${ON}*.8);` +
               STINGS.map(
                 ([x, y], i) =>
-                  `if(t>${360 + i * 60}.)scorch(b,p,G+vec2(${x}.,${y}.),25.,exp(-(t-${360 + i * 60}.)/420.),${ON},${BITE});`,
+                  `if(t>${360 + i * 60}.)scorch(b,p,G+vec2(${x}.,${y}.),25.,
+                    exp(-(t-${360 + i * 60}.)/420.),${ON},${BITE});`,
               ).join(""),
             t,
           );
@@ -983,7 +1008,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
                     if(q<130.)b+=bolt(p,h,e,${i * 7 + 2}.,34.,2.,${BITE})*1.1*(1.-q/130.);
                     for(int i=0;i<4;i++){
                       float a=float(i)*1.6+floor(t/42.)*1.9;
-                      b+=bolt(p,e,e+vec2(cos(a),sin(a))*(60.+50.*h1(float(i)+floor(t/42.))),float(i)*3.,28.,1.2,${BITE})*f*.6;
+                      b+=bolt(p,e,e+vec2(cos(a),sin(a))*(60.+50.*h1(float(i)+floor(t/42.))),
+                        float(i)*3.,28.,1.2,${BITE})*f*.6;
                     }
                     b+=flare(p,e,26.,${BITE},f*f);
                   }
@@ -1045,7 +1071,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
               // red, white and blue after it
               vec2 g=seg(p,uQ.xy,uQ.zw),d=normalize(uQ.xy-uQ.zw+.01);
               float y=dot(p-uQ.xy,vec2(-d.y,d.x)),f=(1.-g.y)*uAl*uK2;
-              b+=(vec3(1.,.2,.2)*exp(-sq((y-20.)/11.))+vec3(.9)*exp(-sq(y/11.))+vec3(.25,.45,1.2)*exp(-sq((y+20.)/11.)))*f*.5
+              b+=(vec3(1.,.2,.2)*exp(-sq((y-20.)/11.))+vec3(.9)*exp(-sq(y/11.))
+                +vec3(.25,.45,1.2)*exp(-sq((y+20.)/11.)))*f*.5
                 *smoothstep(40.,0.,g.x);
               // the disc lies over as it spins
               vec2 c=uQ.xy,w=(p-c)*rot(-.32);

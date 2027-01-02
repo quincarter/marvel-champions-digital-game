@@ -193,6 +193,8 @@ export function powerReady(scene: Phaser.Scene, clip: PowerClip): boolean {
 export interface Marked {
   readonly rect: Rect;
   readonly until: number | null;
+  /** It is a side of the table, or a villain's part of one. */
+  readonly side?: boolean | undefined;
 }
 
 /** What a quad shows now: nothing while `frames` is null. */
@@ -224,8 +226,8 @@ export function playPower(
       sheet.layer === "marks"
         ? marked
             .filter(({ rect }) => marksFit(clip, rect))
-            .map(({ rect, until }) => ({
-              at: placeMarks(clip, from, rect, table),
+            .map(({ rect, until, side }) => ({
+              at: placeMarks(clip, from, rect, table, side),
               until,
               within: CLIPS[clip].prints && rect,
             }))

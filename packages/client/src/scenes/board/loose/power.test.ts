@@ -276,6 +276,7 @@ describe("the sheets of the powers", () => {
     size: number;
     visible: boolean;
     scale: number[];
+    turned: number;
     uniforms: () => Record<string, unknown>;
   }
   const drawing = () => {
@@ -296,13 +297,14 @@ describe("the sheets of the powers", () => {
             size: rest[2] as number,
             visible: true,
             scale: [] as number[],
+            turned: 0,
             uniforms: () => {
               const all: Record<string, unknown> = {};
               config.setupUniforms((name, value) => void (all[name] = value));
               return all;
             },
             setOrigin: () => quad,
-            setRotation: () => quad,
+            setRotation: (by: number) => ((quad.turned = by), quad),
             setPosition: (x: number, y: number) => ((quad.at = [x, y]), quad),
             setScale: (x: number, y: number) => ((quad.scale = [x, y]), quad),
             setVisible: (on: boolean) => ((quad.visible = on), quad),
@@ -348,11 +350,13 @@ describe("the sheets of the powers", () => {
       const [figure, marks] = drawn.map((quad) => quad.uniforms());
       expect(marks!.uHalf).toEqual([60, 87]);
       expect((figure!.uHalf as number[])[0]).toBeGreaterThan(1440);
-      // How far to the right and down the table one of a frame's own pixels is.
-      const [right, down] = drawn[1]!.scale;
-      const [xx, xy, yx, yy] = marks!.uTurn as [number, number, number, number];
-      expect(Math.hypot(xx, yx)).toBeCloseTo(Math.abs(right! * 0.5));
-      expect(xx * yy - xy * yx).toBeCloseTo(right! * down! * 0.25);
+      // A step across a frame and one down it, as the turned quad lays them on the table.
+      const { scale, turned } = drawn[1]!;
+      const [across, down] = [scale[0]! * 0.5, scale[1]! * 0.5];
+      const [cos, sin] = [Math.cos(turned), Math.sin(turned)];
+      expect(Math.abs(turned)).toBeGreaterThan(0.1);
+      for (const [i, value] of [cos * across, -sin * down, sin * across, cos * down].entries())
+        expect((marks!.uTurn as number[])[i]).toBeCloseTo(value);
     }
   });
 

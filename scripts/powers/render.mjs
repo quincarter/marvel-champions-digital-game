@@ -57,7 +57,7 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 await fs.mkdir(out, { recursive: true });
 
 /** In the page: one layer of an effect as a WebP sheet, and whether solid paint reaches the edge of a frame. */
-async function renderLayer({ name, layer, times, after, sheet, share }) {
+async function renderLayer({ name, layer, times, after, sheet, share, turned }) {
   const { c, x, W, H, G, FX3, loadArt } = await import("/effects.js");
   window.loaded ??= fetch("/cut/meta.json")
     .then((reply) => reply.json())
@@ -86,7 +86,9 @@ async function renderLayer({ name, layer, times, after, sheet, share }) {
         after.getContext("2d").drawImage(c, 0, 0);
         x.drawImage(before, 0, 0);
         x.beginPath();
-        x.rect(card.x, card.y, card.width, card.height);
+        // One that is turned is cut off at the card's edges on the table: what may lie within those, from close by.
+        if (turned) x.arc(G.x, G.y, Math.hypot(card.width, card.height) / 2 / 0.7, 0, Math.PI * 2);
+        else x.rect(card.x, card.y, card.width, card.height);
         x.clip();
         x.drawImage(after, 0, 0);
       }
@@ -164,6 +166,7 @@ try {
           after: powerAfterMs(name),
           sheet: SHEET,
           share,
+          turned: CLIPS[name].prints !== undefined,
         });
         if ((made !== null) !== sheets.has(layer)) throw new Error(`${name}: CLIPS is wrong about its ${layer}`);
         if (!made) continue;

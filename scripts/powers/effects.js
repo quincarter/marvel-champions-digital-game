@@ -718,7 +718,7 @@ void gouge(inout vec3 b,vec2 p,vec2 a,vec2 c,float w,float pr,float hot,vec3 col
   ov(b,vec3(0),smoothstep(2.1,.9,abs(r))*.4*al);
   b+=vec3(.9)*smoothstep(.5,0.,abs(r-1.15))*.55*al;
   ov(b,mix(vec3(.015,.014,.018),vec3(.16,.14,.14),smoothstep(-.2,1.,r)*ns(p*.3)),in_*al);
-  b+=col*hot*(exp(-r*r*3.)*1.4+exp(-abs(y)/16.)*.3)*al;
+  b+=col*hot*(exp(-r*r*3.)*1.4+exp(-abs(y)/16.)*.3*bow)*al;
 }
 // bullet hole
 void hole(inout vec3 b,vec2 p,vec2 c,float s,float seed){

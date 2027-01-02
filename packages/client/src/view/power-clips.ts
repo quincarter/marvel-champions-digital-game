@@ -56,7 +56,7 @@ interface ClipSpec {
   readonly around?: true;
   /** It has weather over what it hits: a sheet of its own, `<name>-sky`. */
   readonly sky?: true;
-  /** It comes down from above, so it is never turned. */
+  /** It comes down from above, so it is never turned, and just the size of its marks: what it cracks is under it. */
   readonly upright?: true;
   /**
    * It draws its marks by hand, so it lies just as they do: upright and at their size, or the pen would miss them. It
@@ -86,7 +86,18 @@ const SPECS = {
   "ant-man": { marks: true, prints: "card" },
   "black-panther": { marks: true, prints: "figure", pace: BUSY },
   "black-widow": { marks: true, prints: "figure", pace: BUSY },
-  "captain-america": { marks: true, prints: "figure", pace: BUSY },
+  "captain-america": {
+    marks: true,
+    prints: "figure",
+    // He is out of his card at once, waits, and throws.
+    pace: [
+      { until: -340, fps: 46 },
+      { until: -240, fps: 12 },
+      { until: 60, fps: 50 },
+      { until: 690, fps: 35 },
+      { until: USUAL_AFTER_MS, fps: 13 },
+    ],
+  },
   "captain-marvel": { marks: true },
   // The plates close over his card before anything leaves it.
   colossus: { marks: true, dash: [-290, -40] },
@@ -94,6 +105,7 @@ const SPECS = {
   // The club leaves his hand then, and what it bounces off holds still.
   daredevil: {
     marks: true,
+    prints: "figure",
     dash: [-POWER_LEAD_MS, -430],
     // It spins through the air from there until he has it back.
     pace: [
@@ -114,7 +126,6 @@ const SPECS = {
       { until: 2250, fps: 3 },
     ],
   },
-  // He drops straight onto it, so his knives and the cracks round it agree.
   drax: { marks: true, upright: true, stands: { x: 250, y: 175 }, dash: [-440, -100] },
   drs: {},
   echo: { marks: true },
@@ -141,7 +152,16 @@ const SPECS = {
   psylocke: {},
   rogue: { marks: true },
   "she-hulk": { marks: true },
-  shuri: { marks: true, prints: "figure" },
+  shuri: {
+    marks: true,
+    prints: "figure",
+    // Her third shot lands 220 ms after the first, and its ring takes as long again.
+    pace: [
+      { until: -200, fps: 28 },
+      { until: 690, fps: 44 },
+      { until: USUAL_AFTER_MS, fps: 12 },
+    ],
+  },
   spectrum: { marks: true },
   "spider-ham": {},
   "spider-man": { marks: true },
@@ -442,7 +462,9 @@ export function placeClip(
   }
   const scale = beside
     ? Math.min(full, Math.max(x, table.width - x) / BODY_BESIDE)
-    : clamp(Math.hypot(x - from.x, y - from.y) / REACH, full * 0.7, full * 1.5);
+    : upright
+      ? full
+      : clamp(Math.hypot(x - from.x, y - from.y) / REACH, full * 0.7, full * 1.5);
   const turn =
     upright || beside ? 0 : clamp(Math.atan2(y - from.y, Math.abs(x - from.x)) - DRAWN_TURN, -MOST_TURN, MOST_TURN);
   const far = Math.hypot(HIT.x - across, HIT.y - up) * scale;
@@ -455,12 +477,14 @@ export function placeClip(
   };
 }
 
-/** Lays what a clip leaves on `target`, one of those it hit: upright, or as the figure that printed it. */
-export function placeMarks(clip: PowerClip, from: Point, target: Rect, table: Size): ClipPlace {
+/**
+ * Lays what a clip leaves on `target`, one of those it hit: upright, or as the figure that printed it. A `side` of the
+ * table is no card, and too large to go round.
+ */
+export function placeMarks(clip: PowerClip, from: Point, target: Rect, table: Size, side = false): ClipPlace {
   const { power } = placeClip(clip, from, target, table);
   const { draws, prints, onCard, around } = CLIPS[clip];
-  // A side of the table, or a villain's part of one, is narrower than any card, and too large to go round.
-  const whole = onCard || (around && target.width / target.height > 0.65);
+  const whole = onCard || (around && !side);
   return {
     x: target.x + target.width / 2,
     y: target.y + target.height / 2,

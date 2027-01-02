@@ -1519,7 +1519,8 @@ export class LooseMotion {
     const marked = [act.target, ...act.also].flatMap((id) => {
       const rect = this.#struck(id);
       const falls = this.#plan!.acts.find((each) => each.kind === "defeat" && each.card === id);
-      return rect ? [{ rect, until: falls?.kind === "defeat" ? falls.lift - act.hit : null }] : [];
+      const until = falls?.kind === "defeat" ? falls.lift - act.hit : null;
+      return rect ? [{ rect, until, side: this.#frame?.sideShapes.has(id) }] : [];
     });
     return { from: centerOf(source), target, marked };
   }
