@@ -9,6 +9,7 @@ import {
   waitFor,
   warnedInBox,
 } from "../../helpers.js";
+import { ringArmed } from "../../overlay-helpers.js";
 import { PAD, glyphIn, installPad, padHold, padTap, padWake } from "../../pad-e2e-helpers.js";
 import { installWave6Helpers } from "../../wave6-helpers-a.js";
 import { gameFacts } from "../../wave6-helpers-b.js";
@@ -64,6 +65,7 @@ async function turn(page: Page, hands: Hands): Promise<void> {
   await hands.go(`card:${room}`);
   await hands.select();
   await waitFor(() => focusRect(page, "cancel"), "the payment is open");
+  await ringArmed(page);
   await settle(page);
   // Another card of the hand pays the 1 it costs.
   const [payer] = (await facts(page)).hand.filter((id) => id !== room);

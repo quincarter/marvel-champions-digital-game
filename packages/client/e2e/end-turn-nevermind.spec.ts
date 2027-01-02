@@ -11,6 +11,7 @@ import {
   waitFor,
 } from "./helpers.js";
 import { villainDebugRect } from "./overlay-helpers.js";
+import { installPad, padTap } from "./pad-e2e-helpers.js";
 import { installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
 import { declineMulligans, openApp, startGame } from "./wave6-helpers-b.js";
 import { boardUp, facts, press } from "./x-men-helpers.js";
@@ -22,63 +23,8 @@ import { boardUp, facts, press } from "./x-men-helpers.js";
  * next hero's turn. Once START is pressed the window is gone.
  */
 
-const PAD_ID = "Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)";
 const B = 1;
 const RIGHT = 15;
-
-async function installPad(page: Page): Promise<void> {
-  await page.addInitScript((id) => {
-    const pad = {
-      connected: true,
-      id,
-      index: 0,
-      mapping: "standard",
-      timestamp: 0,
-      buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
-      axes: [0, 0, 0, 0],
-    };
-    (window as unknown as { __fakePad: unknown }).__fakePad = pad;
-    Object.defineProperty(navigator, "getGamepads", {
-      value: () => {
-        pad.timestamp = performance.now();
-        return [pad];
-      },
-      configurable: true,
-    });
-  }, PAD_ID);
-}
-
-const frames = (page: Page, count: number): Promise<void> =>
-  page.evaluate(
-    (n) =>
-      new Promise<void>((resolve) => {
-        let seen = 0;
-        const tick = (): void => {
-          seen += 1;
-          if (seen >= n) resolve();
-          else requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      }),
-    count,
-  );
-
-async function padTap(page: Page, index: number): Promise<void> {
-  const set = (down: boolean): Promise<void> =>
-    page.evaluate(
-      ([i, on]) => {
-        const pad = (window as unknown as { __fakePad: { buttons: unknown[] } }).__fakePad;
-        pad.buttons[i as number] = { pressed: on as boolean, touched: on as boolean, value: on ? 1 : 0 };
-      },
-      [index, down] as const,
-    );
-  await set(true);
-  await page.waitForFunction((i) => navigator.getGamepads()[0]?.buttons[i]?.pressed === true, index);
-  await frames(page, 8);
-  await set(false);
-  await page.waitForFunction((i) => navigator.getGamepads()[0]?.buttons[i]?.pressed === false, index);
-  await frames(page, 8);
-}
 
 const store = <T>(page: Page, read: (s: any) => T): Promise<T> =>
   page.evaluate(async (source) => {

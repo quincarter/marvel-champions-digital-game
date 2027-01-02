@@ -113,13 +113,14 @@ function devRoundDebriefData(isFinal: boolean): RoundDebriefData {
 }
 
 /**
- * Plays `finish` once the Board has been created: its walkthrough only collects the beats it was mounted for, and on a
- * slow load a fixed wait ran the villain phase before that, leaving the question with no phase panel.
+ * Plays `finish` `pauseMs` after the Board has been created, however long that takes: its walkthrough only collects the
+ * beats it was mounted for, and on a slow load a fixed wait ran the villain phase before that, leaving the question with
+ * no phase panel.
  */
-function onceBoardIsUp(finish: () => Promise<void>): void {
+function onceBoardIsUp(finish: () => Promise<void>, pauseMs = 1500): void {
   const up = (window as unknown as { __mcBoardDebug?: unknown }).__mcBoardDebug !== undefined;
-  if (up) window.setTimeout(() => void finish(), 1500);
-  else window.setTimeout(() => onceBoardIsUp(finish), 100);
+  if (up) window.setTimeout(() => void finish(), pauseMs);
+  else window.setTimeout(() => onceBoardIsUp(finish, pauseMs), 100);
 }
 
 export async function devScreenJump(): Promise<{ readonly key: string; readonly data?: object } | null> {
@@ -911,7 +912,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     setSeatGameUp(true);
     const { startDevSurgeGame } = await import("../store/dev-order-surge-game.js");
     const finish = await startDevSurgeGame();
-    window.setTimeout(() => void finish(), 1500);
+    onceBoardIsUp(finish);
     return { key: SCENES.board, data: {} };
   }
   // `?screen=online`: Play online.
@@ -1424,7 +1425,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       const { PERIL_CONFIG, playToPeril } = await import("../store/dev-peril-game.js");
       await store.start(PERIL_CONFIG);
       // As with the villain-decision jump: the walkthrough only collects beats while Board is mounted.
-      window.setTimeout(() => void playToPeril(store), 1500);
+      onceBoardIsUp(() => playToPeril(store));
     }
     return { key: SCENES.board, data: {} };
   }
@@ -1580,12 +1581,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     const { store } = appSession();
     const finish = gameRunning(store) ? null : await startPromptClarityGame(store, params.get("fixture")!);
     // As with the threat window: the walkthrough only collects beats while Board is mounted, so this waits for it.
-    const mounted = (): boolean => Boolean((window as { __mcBoardDebug?: unknown }).__mcBoardDebug);
-    const poll = window.setInterval(() => {
-      if (!mounted()) return;
-      window.clearInterval(poll);
-      void finish?.();
-    }, 250);
+    if (finish) onceBoardIsUp(finish, 0);
     return { key: SCENES.board, data: {} };
   }
 
@@ -1776,7 +1772,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     const { startDevSurgeGame } = await import("../store/dev-order-surge-game.js");
     const finish = await startDevSurgeGame();
     // The walkthrough only collects beats while Board is mounted: the turn ends once it is up.
-    if (params.get("delay") !== "manual") window.setTimeout(() => void finish(), Number(params.get("delay")) || 1500);
+    if (params.get("delay") !== "manual") onceBoardIsUp(finish, Number(params.get("delay")) || undefined);
     return { key: SCENES.board, data: {} };
   }
 
@@ -2025,7 +2021,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     const finish = await startDevBoostInterruptGame(Number(params.get("seed")) || 1);
     // The villain phase starts a command or two before the window, and the walkthrough only collects beats while
     // Board is mounted: those last commands run once Board is up.
-    window.setTimeout(() => void finish(), 1500);
+    onceBoardIsUp(finish);
     return { key: SCENES.board, data: {} };
   }
 
@@ -2034,7 +2030,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   if (screen === "villain-threat-interrupt") {
     const finish = await startDevThreatInterruptGame();
     // As with the boost window: the walkthrough only collects beats while Board is mounted.
-    window.setTimeout(() => void finish(), 1500);
+    onceBoardIsUp(finish);
     return { key: SCENES.board, data: {} };
   }
 
@@ -2046,7 +2042,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     const { startDevEnergyBarrierGame } = await import("../store/dev-energy-barrier-game.js");
     const { store } = appSession();
     const finish = gameRunning(store) ? async () => {} : await startDevEnergyBarrierGame(store);
-    window.setTimeout(() => void finish(), 1500);
+    onceBoardIsUp(finish);
     return { key: SCENES.board, data: {} };
   }
   if (screen === "villain-damage-interrupt") {
@@ -2054,7 +2050,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     const { store } = appSession();
     const finish = gameRunning(store) ? async () => {} : await startDamageInterruptGame(store);
     // As with the threat window: the walkthrough only collects beats while Board is mounted.
-    window.setTimeout(() => void finish(), 1500);
+    onceBoardIsUp(finish);
     return { key: SCENES.board, data: {} };
   }
 
@@ -2072,7 +2068,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   if (screen === "villain-decision") {
     const finish = await startDevVillainDecisionGame();
     // As with the boost window: the walkthrough only collects beats while Board is mounted.
-    window.setTimeout(() => void finish(), 1500);
+    onceBoardIsUp(finish);
     return { key: SCENES.board, data: {} };
   }
 
@@ -2083,7 +2079,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     const { startCardAttackDevGame } = await import("../store/dev-card-attack-game.js");
     if (!gameRunning(store)) {
       const finish = await startCardAttackDevGame(store);
-      window.setTimeout(() => void finish(), 1500);
+      onceBoardIsUp(finish);
     }
     return { key: SCENES.board, data: {} };
   }
@@ -2096,7 +2092,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     if (!gameRunning(store)) {
       const hero = params.get("form") !== "alter-ego";
       const finish = await startCardAttackDevGame(store, BOOST_SPOTLIGHT_DEV_CONFIG, hero);
-      window.setTimeout(() => void finish(), 1500);
+      onceBoardIsUp(finish);
     }
     return { key: SCENES.board, data: {} };
   }
@@ -2107,7 +2103,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     const { store } = appSession();
     const { startDefendAlliesGame } = await import("../store/dev-defend-allies-game.js");
     const finish = gameRunning(store) ? null : await startDefendAlliesGame(store);
-    if (finish) window.setTimeout(() => void finish(), 1500);
+    if (finish) onceBoardIsUp(finish);
     return { key: SCENES.board, data: {} };
   }
 

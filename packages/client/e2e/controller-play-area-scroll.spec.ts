@@ -3,7 +3,7 @@ import { settle } from "./helpers.js";
 import { installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
 import { declineMulligans, hook, openApp, startGame } from "./wave6-helpers-b.js";
 import { shot } from "./wave7-screens-helpers.js";
-import { setAxis } from "./pad-e2e-helpers.js";
+import { frames, installPad, padTap, setAxis } from "./pad-e2e-helpers.js";
 
 /**
  * A board full of supports and allies, played with a controller alone (a Discord report, 2026-10-28): the play area row
@@ -12,69 +12,10 @@ import { setAxis } from "./pad-e2e-helpers.js";
  * in, and a sideways push of the right stick scrolls the row from anywhere on the table.
  */
 
-const PAD_ID = "Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)";
 const UP = 12;
 const LEFT = 14;
 const RIGHT = 15;
 const RIGHT_STICK_X = 2;
-
-async function installPad(page: Page): Promise<void> {
-  await page.addInitScript((id) => {
-    const pad = {
-      connected: true,
-      id,
-      index: 0,
-      mapping: "standard",
-      timestamp: 0,
-      buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
-      axes: [0, 0, 0, 0],
-    };
-    (window as unknown as { __fakePad: unknown }).__fakePad = pad;
-    Object.defineProperty(navigator, "getGamepads", {
-      value: () => {
-        pad.timestamp = performance.now();
-        return [pad];
-      },
-      configurable: true,
-    });
-  }, PAD_ID);
-}
-
-/** Waits for `count` drawn frames, so the game has stepped over what the page just changed. */
-const frames = (page: Page, count: number): Promise<void> =>
-  page.evaluate(
-    (n) =>
-      new Promise<void>((resolve) => {
-        let seen = 0;
-        const tick = (): void => {
-          seen += 1;
-          if (seen >= n) resolve();
-          else requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      }),
-    count,
-  );
-
-async function setButton(page: Page, index: number, down: boolean): Promise<void> {
-  await page.evaluate(
-    ([i, on]) => {
-      const pad = (window as unknown as { __fakePad: { buttons: unknown[] } }).__fakePad;
-      pad.buttons[i as number] = { pressed: on as boolean, touched: on as boolean, value: on ? 1 : 0 };
-    },
-    [index, down] as const,
-  );
-}
-
-/** One press of a pad button: down until the page reads it and the game has stepped, then up and stepped again. */
-async function padTap(page: Page, index: number): Promise<void> {
-  await setButton(page, index, true);
-  await page.waitForFunction((i) => navigator.getGamepads()[0]?.buttons[i]?.pressed === true, index);
-  await frames(page, 8);
-  await setButton(page, index, false);
-  await page.waitForFunction((i) => navigator.getGamepads()[0]?.buttons[i]?.pressed === false, index);
-  await frames(page, 8);
-}
 
 const board = <T>(page: Page, method: string, ...args: unknown[]): Promise<T | null> =>
   hook<T>(page, "__mcBoardDebug", method, ...args);

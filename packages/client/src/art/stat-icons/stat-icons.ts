@@ -52,6 +52,10 @@ export function statIconsReady(scene: Phaser.Scene, onReady: () => void): boolea
   return false;
 }
 
+/** Test/diagnostic hook: the sheet has been asked for and is not in yet. */
+export const statIconsLoading = (textures: Phaser.Textures.TextureManager): boolean =>
+  loading.has(textures) && !textures.exists(TEXTURE);
+
 /** One picture off the sheet, its top left corner at 0,0. Only after `statIconsReady` said yes. */
 export function addStatIcon(scene: Phaser.Scene, frame: StatIconFrame): Phaser.GameObjects.Image {
   return scene.add.image(0, 0, TEXTURE, frame).setOrigin(0, 0).setName(`icon:${frame}`);

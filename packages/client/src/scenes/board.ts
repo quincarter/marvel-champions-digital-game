@@ -75,6 +75,8 @@ import type { VillainPhaseLaunchData, VillainPhaseOverlay } from "./villain-phas
 import { NO_REFILL, trackRefill, type EndOfTurnDraws, type RefillTracker } from "../view/villain-end-of-turn.js";
 import { arrivalConcerns, cardArt, type CardArt } from "../art/card-art.js";
 import { appSession, holdGameArt } from "../session.js";
+import { burstsSettled } from "../art/printed-bursts.js";
+import { statIconsLoading } from "../art/stat-icons/stat-icons.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
 import { activeReplay, enterReplay, leaveReplay } from "../replay/replay-mode.js";
 import {
@@ -1953,6 +1955,8 @@ export class BoardScene extends Phaser.Scene {
       (window as unknown as { __mcBoardDebug?: unknown }).__mcBoardDebug = {
         focusRect: (key: string) => this.#frame.focusRects.get(key) ?? null,
         focusRingShown: () => this.#focusRing !== null,
+        // The stat icons and a scan's printed stats come in on their own and draw the table again too.
+        artSettled: () => this.#art.settled && burstsSettled() && !statIconsLoading(this.textures),
         legendRect: () => this.#hints.legendAt,
         logTickerRect: () => this.#logTickerRect,
         // Whether the table takes game input now (`view/board-read-only.ts`).

@@ -301,7 +301,9 @@ test("a seated guest's Concede frees the seat and stays a watch", async ({ brows
     await waitForScene(phone.page, "PauseOverlay");
     await clickStop(phone.page, "concede", "PauseOverlay");
     await clickStop(phone.page, "concede-confirm-yes", "PauseOverlay");
-    await waitForLine(phone.page, /^Captain Marvel has no player/, "the table, watched");
+    await waitForLine(phone.page, /^Captain Marvel has no player/, "the seat given up");
+    // The seat's own table stays up, its End turn greyed, until the watch is ready to take its place.
+    await waitForLine(phone.page, /^Watching a replay/, "the table, watched");
     // The watch must not take the player back to the seat they have just left.
     await phone.page.waitForTimeout(2500);
     await waitForLine(phone.page, /^Captain Marvel has no player/, "still watching");
