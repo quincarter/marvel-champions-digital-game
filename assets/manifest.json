@@ -351,12 +351,12 @@
       "name": "art-powers",
       "group": "art",
       "dir": "art/powers",
-      "tag": "art-powers-9c190d73eb26",
+      "tag": "art-powers-6a68188f488d",
       "file": "art-powers.zip",
-      "size": 52131556,
-      "sha256": "9c190d73eb2693f9b05e7788beeb70313a3144099b7d69e144f67eb372ebd6e1",
-      "contents": "b6155ef3c898aa396d2b5bcdbd8552cea31308932fb6c9d08c58451525959ae3",
-      "files": 61
+      "size": 69083824,
+      "sha256": "6a68188f488d17c6acaf11e5bc248b6e4a6ff93072654ab3857eb3032da64a76",
+      "contents": "10a6d78f42bf8ad7085a850ce427a64da1505c359237d858352bfa05de762f66",
+      "files": 86
     },
     {
       "name": "art-scenarios",
