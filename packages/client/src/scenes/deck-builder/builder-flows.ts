@@ -7,6 +7,7 @@ import { heroSwitchOffersOf, type CampaignLog } from "@mc/engine";
 import { campaignCardsById } from "../../content/campaign-pool.js";
 import { cardDisplayName } from "../../view/hero-names.js";
 import { campaignService, deckStorage } from "../../session.js";
+import type { CampaignRecord } from "../../engine/campaign-storage.js";
 import { noteDeckFeat } from "../../progression/deck-feats.js";
 import { refreshUnlocks } from "../../progression/progression.js";
 import { touch } from "../../view/deck-builder-model.js";
@@ -148,28 +149,38 @@ function switchTaken(record: Pick<CampaignLog, "seats">, seatNumber: number, ide
   return card ? cardDisplayName(card) : identityCardId;
 }
 
+/** Ends a write that did not go through: the builder answers again, and its status line says why. */
+function refuse({ state, compose }: BuilderHost, status: string): void {
+  state.busy = false;
+  state.status = status;
+  compose();
+}
+
+/** The run as it is stored now; null, with the builder told why, when it is gone or cannot be read. */
+async function loadRun(host: BuilderHost, runId: string): Promise<CampaignRecord | null> {
+  try {
+    const record = await campaignService().load(runId);
+    if (!record) refuse(host, t("deckBuilder.campaignGone"));
+    return record;
+  } catch (error) {
+    console.error(error);
+    refuse(host, t("deckBuilder.saveFailed"));
+    return null;
+  }
+}
+
 /**
  * Between-issue save (`scenes/campaign/deck-edit.ts`): reloads the run fresh rather than trusting whatever record
  * `deck-edit.ts` happened to load before handing off, so a save can never write over a run that changed under it.
  */
 async function saveCampaignDeck(host: BuilderHost, campaign: DeckBuilderCampaignData, deck: Deck): Promise<void> {
   const { state, screen } = host;
-  const record = await campaignService().load(campaign.runId);
-  if (!record) {
-    state.busy = false;
-    state.status = t("deckBuilder.campaignGone");
-    host.compose();
-    return;
-  }
+  const record = await loadRun(host, campaign.runId);
+  if (!record) return;
   // Another seat switched to (or plays) a matching hero since this switch was offered: the engine refuses it (RRG 1.8
   // "Unique Icon", p. 45), so say so in words rather than with the engine's own refusal.
   const taken = campaign.switchTo ? switchTaken(record, campaign.seatNumber, campaign.switchTo) : null;
-  if (taken !== null) {
-    state.busy = false;
-    state.status = t("deckBuilder.heroSwitchTaken", { name: taken });
-    host.compose();
-    return;
-  }
+  if (taken !== null) return refuse(host, t("deckBuilder.heroSwitchTaken", { name: taken }));
   try {
     // A reward a load left out (the draft had cut it) stays out, even where the loaded deck holds its own copy of the title.
     const { seatNumber, grants } = campaign;
@@ -178,10 +189,7 @@ async function saveCampaignDeck(host: BuilderHost, campaign: DeckBuilderCampaign
     // With nothing loaded it is an edit of the deck the seat already plays, whose id the run keeps (issue #1655).
     else await campaignService().setSeatDeck(record, seatNumber, deck, grants, undefined, from ?? undefined);
   } catch (error) {
-    state.busy = false;
-    state.status = error instanceof Error ? error.message : t("deckBuilder.saveFailed");
-    host.compose();
-    return;
+    return refuse(host, error instanceof Error ? error.message : t("deckBuilder.saveFailed"));
   }
   state.busy = false;
   // The seat's deck is written either way; only a builder still up goes back (a host bound to its visit: never the next one).
@@ -219,7 +227,12 @@ export async function saveDeck(host: BuilderHost): Promise<void> {
   const saved = touch(copied ? settledCopy(state, state.deck) : state.deck, new Date().toISOString());
   // A deck already in your decks saved again is a change to it; a new one is a deck built (achievements).
   const resaved = state.savedDeck !== null;
-  await deckStorage().put(saved);
+  try {
+    await deckStorage().put(saved);
+  } catch (error) {
+    console.error(error);
+    return refuse(host, t("deckBuilder.saveFailed"));
+  }
   if (noteDeckFeat(resaved ? "edited" : "built")) void refreshUnlocks().catch(() => false);
   state.deck = saved;
   if (!resaved) state.savedFirstHere = true;
@@ -243,20 +256,12 @@ export async function toggleReward(host: BuilderHost, cardId: CardId, included: 
   if (state.busy || !campaign || !deck || state.campaignModel?.editingDisabled) return;
   state.busy = true;
   host.compose();
-  const record = await campaignService().load(campaign.runId);
-  if (!record) {
-    state.busy = false;
-    state.status = t("deckBuilder.campaignGone");
-    host.compose();
-    return;
-  }
+  const record = await loadRun(host, campaign.runId);
+  if (!record) return;
   try {
     await campaignService().setSeatRewardIncluded(record, campaign.seatNumber, cardId, included);
   } catch (error) {
-    state.busy = false;
-    state.status = error instanceof Error ? error.message : t("deckBuilder.rewardFailed");
-    host.compose();
-    return;
+    return refuse(host, error instanceof Error ? error.message : t("deckBuilder.rewardFailed"));
   }
   const edit = setRewardIncluded(deck, campaign.grants, cardId, included);
   // A reward a load left out and the player put back is theirs now: undo no longer takes that mark back.

@@ -2,6 +2,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { CardId, Deck, DeckId } from "@mc/content";
 import type { BuilderHost } from "./builder-host.js";
 import type { RecordFacts } from "./builder-state.js";
+import { t } from "../../i18n/translate.js";
 
 const put = vi.hoisted(() => vi.fn<(deck: Deck) => Promise<void>>(() => Promise.resolve()));
 vi.mock("../../session.js", async (original) => ({
@@ -129,6 +130,21 @@ test("a Save waiting for the games holds Back, and takes the newest count of the
   expect(put.mock.calls[0]![0].lineage).toMatchObject({ from: [{ at: 501 }] });
   goBack(host);
   expect(leave).toHaveBeenCalledOnce();
+});
+
+test("a Save storage refuses says so, and Save and Back work again", async () => {
+  const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const { state, host } = hostOf(copyOf(2));
+  const leave = vi.fn();
+  Object.assign(host, { screen: { leave } });
+  put.mockRejectedValueOnce(new Error("disk full"));
+  await saveDeck(host);
+  expect(state).toMatchObject({ busy: false, savedDeck: null, status: t("deckBuilder.saveFailed") });
+  await saveDeck(host);
+  expect(state.savedDeck).not.toBeNull();
+  goBack(host);
+  expect(leave).toHaveBeenCalledOnce();
+  errors.mockRestore();
 });
 
 test("with no card changed the row says what it was copied from, or that the printing is another", () => {
