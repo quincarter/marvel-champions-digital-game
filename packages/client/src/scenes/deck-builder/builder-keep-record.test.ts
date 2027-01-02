@@ -7,6 +7,7 @@ const put = vi.hoisted(() => vi.fn<(deck: Deck) => Promise<void>>(() => Promise.
 vi.mock("../../session.js", async (original) => ({
   ...(await original<typeof import("../../session.js")>()),
   deckStorage: () => ({ put }),
+  appSession: () => ({ settings: { houseRulesDefault: [] } }),
 }));
 vi.mock("../../progression/deck-feats.js", () => ({ noteDeckFeat: () => false }));
 
@@ -38,13 +39,16 @@ function hostOf(deck: Deck, facts: RecordFacts | null = FACTS) {
   const state = new BuilderState();
   state.deck = deck;
   state.recordFacts = facts;
+  const readRecordFacts = vi.fn();
   const host = {
     state,
+    readRecordFacts,
+    resetPool: () => undefined,
     compose: () => undefined,
     overlayUp: () => false,
     setDeck: (next: Deck) => void (state.deck = next),
   } as unknown as BuilderHost;
-  return { state, host };
+  return { state, host, readRecordFacts };
 }
 beforeEach(() => put.mockClear());
 
@@ -96,6 +100,22 @@ test("the row is there again after it was turned off on a played copy of another
   expect(keepRecordModel(state, state.deck!)!.keep).toBe(true);
   new BuilderActions(host).handle({ type: "keep-record", keep: false });
   expect(keepRecordModel(state, state.deck!)!.keep).toBe(false);
+});
+
+test("a new deck from a precon reads its facts as it begins, and follows the changes past its first Save", async () => {
+  const { state, host, readRecordFacts } = hostOf(copyOf(2), { ...FACTS, started: true });
+  const actions = new BuilderActions(host);
+  actions.handle({ type: "pick-hero", id: "01001a" } as never);
+  actions.handle({ type: "start", id: "core-spider-man-justice" } as never);
+  expect(readRecordFacts).toHaveBeenCalledOnce();
+  // The facts of whatever deck was there before are not this one's.
+  expect(state.recordFacts).toBeNull();
+  await saveDeck(host);
+  expect(put.mock.calls[0]![0].lineage!.keep).toBe(true);
+  // Saved, but never played: seven cards out later it is another deck, even with the games unread.
+  state.deck = { ...state.deck!, cards: state.deck!.cards.slice(7) };
+  await saveDeck(host);
+  expect(put.mock.calls[1]![0].lineage!.keep).toBe(false);
 });
 
 test("no row without games to carry on, or on a deck that is no copy", () => {

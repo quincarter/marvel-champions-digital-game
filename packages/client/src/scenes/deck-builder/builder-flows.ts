@@ -187,9 +187,9 @@ async function saveCampaignDeck(host: BuilderHost, campaign: DeckBuilderCampaign
 }
 
 /** A copy as Save stores it: with its record's answer, and dated after every game its parent has here (#1827). */
-function settledCopy({ recordFacts, savedDeck }: BuilderHost["state"], deck: Deck): Deck {
-  // The games could not be read: a deck saved before may have been played, so its answer stands.
-  const settled = settleLineage(deck, recordFacts?.started ?? savedDeck !== null);
+function settledCopy({ recordFacts, savedDeck, savedFirstHere }: BuilderHost["state"], deck: Deck): Deck {
+  // The games could not be read: a deck saved before this visit may have been played, so its answer stands.
+  const settled = settleLineage(deck, recordFacts?.started ?? (savedDeck !== null && !savedFirstHere));
   return savedDeck ? settled : redated(settled, recordFacts?.parentNewestStart ?? null);
 }
 
@@ -211,6 +211,7 @@ export async function saveDeck(host: BuilderHost): Promise<void> {
   await deckStorage().put(saved);
   if (noteDeckFeat(resaved ? "edited" : "built")) void refreshUnlocks().catch(() => false);
   state.deck = saved;
+  if (!resaved) state.savedFirstHere = true;
   state.savedDeck = saved;
   state.savedDeckId = saved.id as string;
   state.leaveArmed = false;

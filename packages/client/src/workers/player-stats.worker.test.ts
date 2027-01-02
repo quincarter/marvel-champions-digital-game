@@ -42,6 +42,13 @@ test("a fold that throws is answered as failed, so the client can work it out it
   expect(answers).toEqual([{ failed: true }]);
 });
 
+test("an insights request with the precons there are is answered with every deck's record too (#1827)", async () => {
+  await self.onmessage!({ data: { saves: [], kind: "insights" } });
+  await self.onmessage!({ data: { saves: [], kind: "insights", precons: ["pre"] } });
+  expect(answers[0]).not.toHaveProperty("results");
+  expect(answers[1]).toMatchObject({ insights: { decks: {} }, results: { decks: [] } });
+});
+
 test("a history request is answered with that deck's history alone (#1827)", async () => {
   const history = { key: "custom:d1", assigned: {}, carried: {}, keep: false, now: null, from: [] };
   await self.onmessage!({ data: { saves: [], history } });

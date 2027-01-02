@@ -76,6 +76,8 @@ export class BuilderState {
   savedDeckId: string | null = null;
   /** The deck as storage holds it (null while it was never saved): what "unsaved changes" and Delete compare against. */
   savedDeck: Deck | null = null;
+  /** `savedDeck` was first saved in this visit, so no game can have been played with it yet. */
+  savedFirstHere = false;
   /** Back was pressed once with unsaved changes: the next press leaves without saving. */
   leaveArmed = false;
   /** Delete was pressed once: the next press deletes the saved deck. */

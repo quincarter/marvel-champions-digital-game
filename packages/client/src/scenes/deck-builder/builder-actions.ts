@@ -314,6 +314,10 @@ export class BuilderActions {
     state.startFor = null;
     state.deck = newBuilderDeck(identity, starter);
     state.savedDeck = null;
+    state.savedFirstHere = false;
+    state.recordFacts = null;
+    state.recordFactsRead = null;
+    this.#host.readRecordFacts();
     this.#host.resetPool();
     this.#host.compose();
   }

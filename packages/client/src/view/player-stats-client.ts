@@ -1,9 +1,9 @@
 /**
  * The main-thread side of the stats worker: one request (the saved games' rows and what to fold them into), one answer,
- * then the worker is ended. Three folds: the Stats screen's rows (`loadPlayerStats`) and the deck-building insights the
- * deck builder and the Decks screen read (`loadDeckInsights`, `view/deck-insights.ts`), and one deck's history
- * (`loadDeckHistory`, `view/deck-history.ts`). Where there is no `Worker`
- * (Vitest, a browser that refuses one), or the worker fails, the same fold runs here.
+ * then the worker is ended. Three folds: the Stats screen's rows (`loadPlayerStats`), the deck-building insights the deck
+ * builder reads (`loadDeckInsights`, `view/deck-insights.ts`), which the Decks screen takes with every deck's record
+ * (`loadDeckCounts`, `view/results-history.ts`), and one deck's history (`loadDeckHistory`, `view/deck-history.ts`).
+ * Where there is no `Worker` (Vitest, a browser that refuses one), or the worker fails, the same fold runs here.
  */
 import type { SaveMeta } from "../engine/game-storage.js";
 import { recordLinksNow } from "./assigned-decks-now.js";
@@ -11,6 +11,7 @@ import { NO_LINKS, type RecordLinks } from "./deck-lineage.js";
 import type { DeckHistory, DeckHistoryQuery } from "./deck-history.js";
 import type { DeckInsights } from "./deck-insights.js";
 import type { PlayerStats, StatsFilter } from "./player-stats-model.js";
+import type { ResultsHistory } from "./results-history.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import type { PackDesigners } from "./player-stats-names.js";
 import { artLanguageNow } from "../art/art-source.js";
@@ -21,6 +22,8 @@ export interface StatsRequest {
   readonly saves: readonly SaveMeta[];
   /** Absent: the Stats screen's rows. */
   readonly kind?: "stats" | "insights";
+  /** With "insights": the precons there are, which asks for every deck's record too. */
+  readonly precons?: readonly string[];
   /** The Stats screen's filter chips. */
   readonly filter?: StatsFilter;
   /** The installed packs' designers, for a saved pack that predates keeping its authors (issue #937). */
@@ -35,7 +38,7 @@ export interface StatsRequest {
 
 export type StatsResponse =
   | { readonly stats: PlayerStats }
-  | { readonly insights: DeckInsights }
+  | { readonly insights: DeckInsights; readonly results?: ResultsHistory }
   | { readonly history: DeckHistory }
   /** The fold threw: `ask` finds neither answer and works it out on this thread. */
   | { readonly failed: true };
@@ -150,6 +153,42 @@ export function loadDeckInsights(
       { saves, kind: "insights", links },
       (response) => ("insights" in response ? response.insights : undefined),
       () => insightsHere(saves, links),
+      factory,
+    ),
+  );
+}
+
+export interface DeckCounts {
+  readonly insights: DeckInsights;
+  readonly results: ResultsHistory;
+}
+
+async function countsHere(
+  saves: readonly SaveMeta[],
+  precons: readonly string[],
+  links: RecordLinks,
+): Promise<DeckCounts> {
+  const [insights, { resultsHistoryOf }] = await Promise.all([
+    insightsHere(saves, links),
+    import("./results-history.js"),
+  ]);
+  return { insights, results: resultsHistoryOf(saves, (id) => precons.includes(id), links) };
+}
+
+/** The Decks screen's numbers: the insights and every deck's record. `precons` are the precon ids there are. */
+export function loadDeckCounts(
+  saves: readonly SaveMeta[],
+  precons: readonly string[],
+  factory: StatsWorkerFactory = spawnStatsWorker,
+): Promise<DeckCounts> {
+  return recordLinksNow().then((links) =>
+    ask(
+      { saves, kind: "insights", precons, links },
+      (response) =>
+        "insights" in response && response.results
+          ? { insights: response.insights, results: response.results }
+          : undefined,
+      () => countsHere(saves, precons, links),
       factory,
     ),
   );

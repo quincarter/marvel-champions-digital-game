@@ -386,24 +386,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       );
     };
     readInsights();
-    const readRecordFacts = (): void => {
-      const copy = state.deck;
-      if (state.campaign || !copy || !lineageOf(copy)) return;
-      state.recordFactsRead = readDeckHistory(historyKeyOf(copy), copy).then(
-        ({ history, parentName }) => {
-          if (!alive() || state.deck?.id !== copy.id) return;
-          state.recordFacts = {
-            started: history.started,
-            carried: history.carried.games,
-            parentName: parentName ?? "",
-            parentNewestStart: history.parentNewestStart,
-          };
-          compose();
-        },
-        () => undefined,
-      );
-    };
-    readRecordFacts();
+    host.readRecordFacts();
 
     this.#measure();
     const resize = new ResizeObserver(() => this.#measure());
@@ -420,7 +403,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     const recount = (): void => {
       if (!alive()) return;
       readInsights();
-      readRecordFacts();
+      host.readRecordFacts();
       compose();
     };
     visit.add(onLoadedPacksChange(recount));
@@ -483,6 +466,23 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
           state.status = null;
         }
         compose();
+      },
+      readRecordFacts: () => {
+        const copy = state.deck;
+        if (state.campaign || !copy || !lineageOf(copy)) return;
+        state.recordFactsRead = readDeckHistory(historyKeyOf(copy), copy).then(
+          ({ history, parentName }) => {
+            if (!visit.alive || state.deck?.id !== copy.id) return;
+            state.recordFacts = {
+              started: history.started,
+              carried: history.carried.games,
+              parentName: parentName ?? "",
+              parentNewestStart: history.parentNewestStart,
+            };
+            compose();
+          },
+          () => undefined,
+        );
       },
       showsGames: () => (this.#layout() === "wide" ? state.railTab === "games" : state.tab === "games"),
       rememberView: () =>

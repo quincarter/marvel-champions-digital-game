@@ -23,6 +23,7 @@ import { deckRowIndexOf, type DeckOption } from "../../view/deck-list-model.js";
 import { deckListChips, nextDeckList } from "../../view/deck-list-open.js";
 import { deckStatusOf } from "../../view/deck-status.js";
 import { cardTitleOf, deckMetaCandidates } from "../../view/deck-title.js";
+import { carriedNameOf } from "../../view/ancestor-name.js";
 import { lineageOf } from "../../view/deck-lineage.js";
 import { deckKeyToString, shownRecordOf } from "../../view/results-history.js";
 import { deckSourcesOf, heroAspectsOf } from "../../view/roster-filter.js";
@@ -142,10 +143,23 @@ export function deckRowModel({ st, row, width, rowHeight }: RowInput): McDeckRow
   const shown = record && shownRecordOf(record);
   const played = shown && shown.wins + shown.losses > 0 ? shown : null;
   const carried = record && record.carried.wins + record.carried.losses;
-  const nearest = lineageOf(option.deck)?.from[0];
-  const parent =
-    (st.savedDecks ?? []).find((deck) => `custom:${deck.id}` === nearest?.key)?.name ?? nearest?.name ?? "";
-  const showRecord = selected && !row.offer;
+  const line = lineageOf(option.deck);
+  const savedOf = (key: string) => (st.savedDecks ?? []).find((deck) => deckKeyToString(deckKeyOf(deck)) === key);
+  const foot = (): string | null => {
+    if (!record || !shown || shown.gamesPlayed === 0)
+      return st.counting ? t("stats.history.reading") : st.history ? t("decks.neverPlayed") : null;
+    const tally = { wins: shown.wins, losses: shown.losses };
+    return [
+      record.gamesPlayed > 0
+        ? t("decks.record", {
+            date: record.lastPlayedAt ? new Date(record.lastPlayedAt).toLocaleDateString() : "—",
+            ...tally,
+          })
+        : t("decks.recordUnplayed", tally),
+      ...(carried && line ? [tPlural("stats.deckRow.carried", carried, { name: carriedNameOf(line, savedOf) })] : []),
+    ].join(" · ");
+  };
+  const footLine = selected && !row.offer ? foot() : null;
   const source: PictureSource = {
     src: picture.src,
     ...(picture.retry !== undefined ? { retry: picture.retry } : {}),
@@ -181,23 +195,7 @@ export function deckRowModel({ st, row, width, rowHeight }: RowInput): McDeckRow
         ink: css(stamp.ink),
       })),
       ...(!selected && !row.offer && played ? { badge: `${played.wins}–${played.losses}` } : {}),
-      ...(showRecord
-        ? {
-            foot:
-              record && shown && shown.gamesPlayed > 0
-                ? [
-                    record.gamesPlayed > 0
-                      ? t("decks.record", {
-                          date: record.lastPlayedAt ? new Date(record.lastPlayedAt).toLocaleDateString() : "—",
-                          wins: shown.wins,
-                          losses: shown.losses,
-                        })
-                      : t("decks.recordUnplayed", { wins: shown.wins, losses: shown.losses }),
-                    ...(carried ? [tPlural("stats.deckRow.carried", carried, { name: parent })] : []),
-                  ].join(" · ")
-                : t("decks.neverPlayed"),
-          }
-        : {}),
+      ...(footLine === null ? {} : { foot: footLine }),
       selected,
       alert: illegal,
       dim: locked && !selected,

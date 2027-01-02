@@ -4,8 +4,6 @@ import "../mc-decks-page/mc-decks-page.js";
 import type { McDecksPage } from "../mc-decks-page/McDecksPage.js";
 import type { DecksEvent } from "../../../components/decks/decks.types.js";
 import { currentStarterDecks } from "../../../content/pool.js";
-import { carriesOf } from "../../../view/deck-lineage.js";
-import { liveDecksOf } from "../../../view/live-decks.js";
 import { poolSourceOf, poolSpecOf } from "../../../content/pool-spec.js";
 import { artLanguageNow } from "../../../art/art-source.js";
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
@@ -38,9 +36,7 @@ import { CardPoolSearch } from "../../../view/card-pool-search.js";
 import { freshDeckVisit, keepDecksView, readLastDeckList, takeDecksView } from "../../../view/deck-list-open.js";
 import { DeckSearchClient, POOL_WORKER_IDLE_MS } from "../../../view/deck-search-client.js";
 import { PoolClient } from "../../../view/pool-client.js";
-import { loadDeckInsights } from "../../../view/player-stats-client.js";
-import { readDeckAssignments, resolveDeckAssignments } from "../../../platform/deck-assignments.js";
-import { resultsHistoryOf } from "../../../view/results-history.js";
+import { loadDeckCounts, type DeckCounts } from "../../../view/player-stats-client.js";
 import { installFocusHooks, revealStopIn } from "../../../services/focus/focus-hooks.js";
 import { decksFocusHandlers, decksStopsOf, type DecksStops } from "./decks-route-focus.js";
 
@@ -220,6 +216,7 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     this.#book = new DecksBook(st, { queueRebuild, rebuild, isActive: alive });
     this.#actions = new DecksActions(host, st, this.#book, {
       rebuild,
+      recount: () => recount(),
       focusKey: (key) => {
         if (visit.alive) this.#pendingFocus = key;
       },
@@ -247,66 +244,62 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
       this.#fade?.out(duration, { r, g, b });
     camera.on("camerafadeoutstart", fadeOut);
     visit.add(() => camera.off("camerafadeoutstart", fadeOut));
-    // The saves, kept so that a pack loading after them can count its precons' games (a reload on this page).
+    // The saves, kept so that a pack or a deck that comes after them can change whose record they count in.
     let saves: readonly SaveMeta[] | null = null;
-    const foldHistory = (): void => {
-      if (!saves) return;
-      const precons = new Set(currentStarterDecks().map((deck) => deck.id as string));
-      const isLive = liveDecksOf(st.savedDecks ?? [], [...precons]);
-      const stored = readDeckAssignments();
-      st.history = resultsHistoryOf(saves, (id) => precons.has(id), {
-        assigned: resolveDeckAssignments(stored, isLive),
-        carries: carriesOf(st.savedDecks ?? [], stored, isLive),
-      });
-    };
     // Each read is numbered: one asked for again makes an older one still running stale.
-    const folds = latestOnly();
+    const counts = latestOnly();
     const deckReads = latestOnly();
     const saveReads = latestOnly();
-    const readInsights = (listed: readonly SaveMeta[]): void => {
-      const isLatest = folds.next();
-      visit.then(
-        loadDeckInsights(listed),
-        (insights) => {
-          if (!alive() || !isLatest()) return;
-          st.insights = insights;
-          queueRebuild();
-        },
-        () => undefined,
-      );
+    // Every deck's record and what its games say, counted in the stats worker, which reads the decks there are itself.
+    const recount = (): void => {
+      if (!alive() || !saves) return;
+      const isLatest = counts.next();
+      st.counting = true;
+      const counted = (answer: DeckCounts | null): void => {
+        if (!alive() || !isLatest()) return;
+        st.counting = false;
+        if (answer) {
+          st.insights = answer.insights;
+          st.history = answer.results;
+        }
+        queueRebuild();
+      };
+      const precons = currentStarterDecks().map((deck) => deck.id as string);
+      visit.then(loadDeckCounts(saves, precons), counted, () => counted(null));
     };
     const readDecks = (): void => {
       const isLatest = deckReads.next();
       visit.then(deckStorage().list(), (decks) => {
         if (!alive() || !isLatest()) return;
         st.savedDecks = decks;
-        // The saves may have been read first: games moved to a deck are counted once the decks are known (#1827).
-        foldHistory();
         queueRebuild();
       });
     };
     const readSaves = (): void => {
       const isLatest = saveReads.next();
+      st.counting = true;
       visit.then(
         appSession().store.listSaves(),
         (listed) => {
           if (!alive() || !isLatest()) return;
           saves = listed;
-          foldHistory();
-          queueRebuild();
-          readInsights(listed);
+          recount();
         },
-        () => undefined,
+        () => {
+          if (!alive() || !isLatest()) return;
+          st.counting = false;
+          queueRebuild();
+        },
       );
     };
-    // A pack loaded or removed can change which deck moved games count in (#1827).
-    const recount = (): void => {
-      if (!alive()) return;
-      foldHistory();
-      if (saves) readInsights(saves);
-      rebuild();
-    };
-    visit.add(onLoadedPacksChange(recount));
+    // A pack loaded or removed can change which deck games count in (#1827).
+    visit.add(
+      onLoadedPacksChange(() => {
+        if (!alive()) return;
+        recount();
+        rebuild();
+      }),
+    );
     // A sync brings in games and decks too: both are read again before they are counted.
     visit.add(
       onSyncApplied(() => {

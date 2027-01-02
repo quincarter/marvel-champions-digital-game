@@ -15,7 +15,8 @@ import { duplicateDeck } from "../../view/deck-builder-model.js";
 import { historyKeyOf } from "../../view/deck-history.js";
 import { redated } from "../../view/deck-lineage.js";
 import { deckDisplayName } from "../../view/deck-names.js";
-import { deckKeyToString, shownRecordOf } from "../../view/results-history.js";
+import { deckKeyToString, shownRecordOf, type DeckRecord } from "../../view/results-history.js";
+import { unnamedDeckTitle } from "../../view/unnamed-deck-title.js";
 import { addCommunityDeck, communityCredit, type CommunityOffer } from "../../view/community-decks-model.js";
 import type { DecksBook } from "./decks-book.js";
 import type { DecksState } from "./decks-state.js";
@@ -26,6 +27,8 @@ export interface DecksWriter {
   readonly book: DecksBook;
   readonly screen: ScreenHost;
   rebuild(): void;
+  /** Counts the games again: a deck that came or went changes whose record they are in (#1827). */
+  recount(): void;
 }
 
 interface Write {
@@ -105,6 +108,7 @@ async function exec(w: DecksWriter, op: Write): Promise<void> {
   }
   if (!screen.alive()) return;
   st.savedDecks = decks;
+  w.recount();
   op.done();
   w.rebuild();
 }
@@ -144,21 +148,28 @@ function saveNew(w: DecksWriter, copy: Deck, failed: string, status: () => strin
   });
 }
 
+const recordOf = (st: DecksState, deck: Deck): DeckRecord | undefined =>
+  st.history?.decks.find((record) => deckKeyToString(record.key) === historyKeyOf(deck));
+
+/** `copy` of `deck`, dated after every game `deck` has here (#1827). */
+const datedCopy = (st: DecksState, deck: Deck, copy: Deck): Deck =>
+  redated(copy, recordOf(st, deck)?.newestStart ?? null);
+
 /** Saves a copy of `deck` under a free name. */
 export function duplicateSavedDeck(w: DecksWriter, deck: Deck): Promise<void> {
   const { st } = w;
   if (st.busy) return Promise.resolve();
   const names = st.savedDecks.map((saved) => saved.name);
-  const record = st.history?.decks.find((r) => deckKeyToString(r.key) === historyKeyOf(deck));
-  const copy = redated(
-    duplicateDeck(deck, crypto.randomUUID(), new Date().toISOString(), names),
-    record?.newestStart ?? null,
-  );
+  const copy = datedCopy(st, deck, duplicateDeck(deck, crypto.randomUUID(), new Date().toISOString(), names));
+  const record = recordOf(st, deck);
   const shown = record && shownRecordOf(record);
   const games = shown ? shown.wins + shown.losses : 0;
   return saveNew(w, copy, t("decks.duplicateFailed"), () =>
     games > 0
-      ? tPlural("decks.duplicatedKept", games, { name: copy.name, deck: deckDisplayName(deck, artLanguageNow()) })
+      ? tPlural("decks.duplicatedKept", games, {
+          name: copy.name,
+          deck: deckDisplayName(deck, artLanguageNow()).trim() || unnamedDeckTitle(deck),
+        })
       : t("decks.duplicated", { name: copy.name }),
   );
 }
@@ -167,12 +178,13 @@ export function duplicateSavedDeck(w: DecksWriter, deck: Deck): Promise<void> {
 export function addCommunityCopy(w: DecksWriter, offer: CommunityOffer): Promise<void> {
   const { st } = w;
   if (st.busy) return Promise.resolve();
-  const copy = addCommunityDeck(offer.entry, {
+  const added = addCommunityDeck(offer.entry, {
     poolVersion: POOL_VERSION,
     now: () => new Date().toISOString(),
     newId: () => crypto.randomUUID(),
     existingNames: st.savedDecks.map((deck) => deck.name),
   });
+  const copy = datedCopy(st, offer.option.deck, added);
   return saveNew(w, copy, t("decks.addFailed"), () =>
     t("decks.community.added", { name: copy.name, credit: communityCredit(offer.entry) }),
   );

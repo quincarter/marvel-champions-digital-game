@@ -90,7 +90,10 @@ export class DecksState {
   /** The leases this screen holds on its mounted card and hero pictures (`dom/picture-leases.ts`). */
   readonly pictures = new PictureLeases();
   activeTab: DecksTab = "decks";
+  /** Every deck's record, counted in the stats worker with `insights`; null until it answers, or when it can't. */
   history: ResultsHistory | null = null;
+  /** A count of the games is on its way: a deck with no record yet may still get one. */
+  counting = false;
   /** What each deck finished games say (`view/deck-insights.ts`), folded in the stats worker; null until it answers. */
   insights: DeckInsights | null = null;
   /** The villain the games pane reads your winning decks against (a stepper); null: the most faced. */
