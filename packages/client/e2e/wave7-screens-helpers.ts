@@ -10,6 +10,7 @@ import {
   settle,
   tapAt,
   waitFor,
+  warnedInBox,
 } from "./helpers.js";
 import { visibleTexts } from "./wave6-helpers-a.js";
 import { hook, openApp, type Rect } from "./wave6-helpers-b.js";
@@ -261,7 +262,9 @@ export async function endTurnThrough(
   while (Date.now() - start < timeoutMs) {
     const scenes = await screens(page);
     if (scenes.includes("GameOver")) return null;
-    if (scenes.includes("EndTurnConfirmOverlay")) {
+    if (await warnedInBox(page)) {
+      await pressFocus(page, phone, "bar:0");
+    } else if (scenes.includes("EndTurnConfirmOverlay")) {
       const rect = await page.evaluate(
         () =>
           (window as unknown as { __mcEndTurnConfirmDebug?: { endRect(): Rect } }).__mcEndTurnConfirmDebug?.endRect() ??

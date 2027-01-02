@@ -144,7 +144,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
     drawOwnCards(ctx, cards, beside.tiles.slice(0, cards.length), look, model.perspectiveId);
     drawCountedTiles(ctx, beside.tiles.slice(cards.length), counted);
   }
-  const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
+  const paying = payingCards((ctx.handAsk?.hand?.payment ?? ctx.controller.paymentView())?.tableSources ?? []);
   const draw = (place: GearPlace<PlayGroup>, heading?: Rect): void => {
     const { group, rect: area } = place;
     const panels = groups.get(group)!;

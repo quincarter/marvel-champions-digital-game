@@ -53,6 +53,10 @@ export interface Travel {
   readonly picture?: ArtSource;
   /** What it flies as when `picture` turns out to have no file: its back. */
   readonly spare?: ArtSource;
+  /** It lay face up over the table (`view/found-cards.ts`): it flies as itself, from the size it lay at. */
+  readonly shown?: true;
+  /** What it has turned into by the end: the back of a card going facedown again. */
+  readonly turnsTo?: ArtSource;
   /** The card's own face, when the scene already has it cached — the ghost draws the scan instead of a plain parchment rectangle. Null falls back to the rectangle, the same as before this existed. */
   readonly art: ArtSource | null;
 }
@@ -77,7 +81,7 @@ function isHidden(zone: ZoneId): boolean {
 }
 
 /** A stable string for one zone, so "did this card actually change zone" is a plain comparison. */
-function zoneKey(zone: ZoneId): string {
+export function zoneKey(zone: ZoneId): string {
   switch (zone.kind) {
     case "hand":
     case "deck":
@@ -92,6 +96,12 @@ function zoneKey(zone: ZoneId): string {
     case "attachment":
     case "boost":
       return `${zone.kind}:${zone.hostInstanceId}`;
+    case "separateDeck":
+    case "separateDiscard":
+      return `${zone.kind}:${zone.playerId}:${zone.name}`;
+    case "scenarioDeck":
+    case "scenarioDiscard":
+      return `${zone.kind}:${zone.name}`;
     default:
       return zone.kind;
   }
@@ -138,6 +148,7 @@ export function travelsFrom(
   anchorBefore: (instanceId: InstanceId, zone: ZoneId) => Rect | null,
   anchorAfter: (instanceId: InstanceId, zone: ZoneId) => Rect | null,
   artOf: (instanceId: InstanceId) => ArtSource | null,
+  shown: (instanceId: InstanceId) => boolean = () => false,
 ): readonly Travel[] {
   const travels: Travel[] = [];
   events.forEach((event, index) => {
@@ -159,12 +170,14 @@ export function travelsFrom(
       to,
       delayMs: 0,
       draw: isDraw(event.from, event.to),
+      ...(shown(event.instanceId) ? { shown: true as const } : {}),
       facedown: event.to.kind === "dealtEncounter",
       art: event.to.kind === "dealtEncounter" ? null : artOf(event.instanceId),
     });
   });
   // Deal the draws, and the facedown encounter deals, one after another, in the order the engine made them.
-  const draws = travels.filter((travel) => travel.draw || travel.facedown);
+  // One that lay over the table is not dealt: it leaves with the rest, or its place would stand empty meanwhile.
+  const draws = travels.filter((travel) => (travel.draw && !travel.shown) || travel.facedown);
   const gap = draws.length > 1 ? Math.min(DRAW_STAGGER_MS, DRAW_SPREAD_MAX_MS / (draws.length - 1)) : 0;
   return travels.map((travel) => {
     const order = draws.indexOf(travel);
@@ -209,6 +222,19 @@ export interface LooseLook {
   readonly character: boolean;
 }
 
+/** The parts of a `LooseLook` a card's state decides. `facedownAs` is null, not absent, on a card lying faceup. */
+export function flightOf(
+  type: string | undefined,
+  held: { readonly ownerId: string | null; readonly facedownAs?: unknown } | undefined,
+): Pick<LooseLook, "facedown" | "encounter" | "character"> {
+  const facedown = (held?.facedownAs ?? null) !== null;
+  return {
+    facedown,
+    encounter: held?.ownerId === null || type === "treachery" || type === "minion",
+    character: type === "ally" || type === "minion" || facedown,
+  };
+}
+
 /** Where a card's face is not for reading: it goes there as its back. */
 const FACEDOWN_ZONES = new Set<ZoneId["kind"]>([
   "deck",
@@ -247,17 +273,30 @@ export function looseTravels(
     if (from.kind === "boost" && table.spotlit(travel.instanceId)) return [];
     const look = lookOf(travel.instanceId);
     if (table.replaying && look.character && IN_PLAY.has(from.kind) && BEATEN_TO.has(to.kind)) return [];
-    // While the phase replays, a card off the encounter deck or a boost card may be one the rail has not turned over.
-    const unturned = table.replaying && (from.kind === "boost" || (look.encounter && UNREVEALED.has(from.kind)));
+    // While the phase replays, a card off the encounter deck or a boost card may be one the rail has not turned over,
+    // unless it just lay faceup over the table.
+    const unturned =
+      !travel.shown && table.replaying && (from.kind === "boost" || (look.encounter && UNREVEALED.has(from.kind)));
     const facedown =
       unturned ||
-      travel.draw ||
+      (travel.draw && !travel.shown) ||
       look.facedown ||
       FACEDOWN_ZONES.has(to.kind) ||
       (to.kind === "hand" && to.playerId !== table.seat);
     const picture = facedown ? look.back : (look.face ?? look.back);
     return [{ ...travel, picture, spare: look.back }];
   });
+}
+
+/**
+ * Where a card that lay sideways over the table lands: on `to` itself where that is a sideways card's place, else still
+ * sideways and as wide as `upright`, the card-sized part of `to`.
+ */
+export function sidewaysOn(to: Rect, lay: Rect, upright: Rect): Rect {
+  const wide = lay.width / lay.height;
+  if (Math.abs(to.width / to.height - wide) < 0.25) return to;
+  const height = upright.width / wide;
+  return { ...upright, y: upright.y + (upright.height - height) / 2, height };
 }
 
 /** `rect` as a card no taller than `maxHeight`, about its middle: a panel or a side is not a card. */

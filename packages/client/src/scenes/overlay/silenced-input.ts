@@ -81,6 +81,23 @@ export function lockInput(scene: InputScene): SilencedInput {
   return { scene };
 }
 
+let holders = 0;
+
+/**
+ * Keeps every bound keyboard and pad action from every scene, one that starts later included (the Performance test,
+ * while a villain phase goes on under it). `inputOwnedElsewhere` reads it for every binding. Returns the release.
+ */
+export function holdAllInput(): () => void {
+  let held = true;
+  holders += 1;
+  return () => {
+    if (held) holders -= 1;
+    held = false;
+  };
+}
+
+export const allInputHeld = (): boolean => holders > 0;
+
 /** Whether any lease holds the scene's input off now. */
 export function inputLocked(scene: InputScene): boolean {
   return holds.has(scene);

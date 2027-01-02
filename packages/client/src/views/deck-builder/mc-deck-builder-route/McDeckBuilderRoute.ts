@@ -14,6 +14,8 @@ import { visitFrame } from "../../../dom/visit-frame.js";
 import { PictureLeases } from "../../../dom/picture-leases.js";
 import { onArtChange, onLanguageChange } from "../../../language-change.js";
 import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
+import { onSyncApplied } from "../../../sync/sync-events.js";
+import { latestOnly } from "../../../view/latest-only.js";
 import { deckBuilderView, rememberDeckBuilderView } from "../../../platform/deck-builder-view.js";
 import { isStartAbandoned } from "../../../router/cancelled-starts.js";
 import { McRoutePage } from "../../../router/route-page.js";
@@ -364,17 +366,23 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       },
       compose,
     );
-    visit.then(
-      appSession()
-        .store.listSaves()
-        .then((saves) => loadDeckInsights(saves)),
-      (insights) => {
-        if (!alive()) return;
-        state.insights = insights;
-        if (host.showsGames()) compose();
-      },
-      () => undefined,
-    );
+    // A fold asked for again makes an older one still running stale.
+    const folds = latestOnly();
+    const readInsights = (): void => {
+      const isLatest = folds.next();
+      visit.then(
+        appSession()
+          .store.listSaves()
+          .then((saves) => loadDeckInsights(saves)),
+        (insights) => {
+          if (!alive() || !isLatest()) return;
+          state.insights = insights;
+          if (host.showsGames()) compose();
+        },
+        () => undefined,
+      );
+    };
+    readInsights();
 
     this.#measure();
     const resize = new ResizeObserver(() => this.#measure());
@@ -387,7 +395,14 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     camera.on("camerafadeoutstart", fadeOut);
     visit.add(() => camera.off("camerafadeoutstart", fadeOut));
     // Installed packs load after boot; a picture whose source changed (the card language, a pack's art arriving) is a new URL.
-    visit.add(onLoadedPacksChange(() => alive() && compose()));
+    // The games' insights too: which deck moved games count in follows the packs and what a sync brings (#1827).
+    const recount = (): void => {
+      if (!alive()) return;
+      readInsights();
+      compose();
+    };
+    visit.add(onLoadedPacksChange(recount));
+    visit.add(onSyncApplied(recount));
     visit.add(onArtChange(() => alive() && compose()));
     visit.add(onLanguageChange(() => alive() && compose()));
     // After an overlay closes the page is live again and reads its stops again.

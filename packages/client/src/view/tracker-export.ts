@@ -35,6 +35,7 @@ import { isAdjustedSave, isCompetitiveSave, type SaveMeta } from "../engine/game
 import { CLIENT_VERSION } from "../version.js";
 import {
   isPastGame,
+  type AssignedDeckNames,
   pastGameRowsOf,
   type PastGameNames,
   type PastGameReason,
@@ -69,6 +70,8 @@ export interface TrackerExportNames extends PastGameNames {
 }
 
 export interface TrackerExportInput {
+  /** The deck a seat's game was moved to (#1827). */
+  readonly assignedDeck?: AssignedDeckNames;
   readonly saves: readonly SaveMeta[];
   readonly names: TrackerExportNames;
   /** A saved deck's MarvelCDB link by `deckId`, for the decks imported from MarvelCDB (`marvelcdbLinksOf`). */
@@ -138,6 +141,8 @@ export async function runTrackerExport(args: {
   readonly saves: readonly SaveMeta[];
   readonly names: TrackerExportNames;
   readonly listDecks: () => Promise<Parameters<typeof marvelcdbLinksOf>[0]>;
+  /** The names of the games moved to a deck (#1827), so a row names the deck Past games does. */
+  readonly assignedDeck?: () => Promise<AssignedDeckNames | undefined>;
   readonly isCurrent: () => boolean;
   readonly deliver: (csv: string, fileName: string) => Promise<unknown>;
   readonly now: () => number;
@@ -148,9 +153,15 @@ export async function runTrackerExport(args: {
   } catch (cause) {
     console.warn("MC Tracker export: no decklist links", cause);
   }
+  const assignedDeck = await args.assignedDeck?.();
   // Back pressed while the deck store was pending: no save dialog or share sheet over another screen.
   if (!args.isCurrent()) return { kind: "left" };
-  const rows = trackerRowsOf({ saves: args.saves, names: args.names, deckLinks: marvelcdbLinksOf(decks) });
+  const rows = trackerRowsOf({
+    saves: args.saves,
+    names: args.names,
+    deckLinks: marvelcdbLinksOf(decks),
+    ...(assignedDeck ? { assignedDeck } : {}),
+  });
   if (rows.length === 0) return { kind: "none" };
   await args.deliver(trackerCsvOfRows(rows), trackerFileNameOf(args.now()));
   return { kind: "done", games: rows.length };
@@ -255,7 +266,8 @@ function rowOf(row: PastGameRow, input: TrackerExportInput): TrackerExportRow {
       seat.aspects.join("; "),
       "Yes",
       seat.deckName ?? "",
-      (deckId ? input.deckLinks?.get(deckId) : undefined) ?? "",
+      // The link of the deck the row names: a moved game's is its deck's, blank with none (a precon, a built deck).
+      input.deckLinks?.get(seat.movedTo ?? deckId ?? "") ?? "",
     );
   }
   const notes = [
@@ -291,7 +303,7 @@ export function trackerRowsOf(input: TrackerExportInput): readonly TrackerExport
   const finished = input.saves.filter(
     (save) => isPastGame(save, input.appVersion) && !isAdjustedSave(save) && !isCompetitiveSave(save),
   );
-  return pastGameRowsOf(finished, input.names, "all", input.appVersion)
+  return pastGameRowsOf(finished, input.names, "all", input.appVersion, "", input.assignedDeck)
     .filter((row) => row.result === "won" || row.result === "lost")
     .reverse()
     .map((row) => rowOf(row, input));

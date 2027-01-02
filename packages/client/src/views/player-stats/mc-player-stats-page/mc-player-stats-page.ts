@@ -12,6 +12,7 @@ import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValu
 import { ThemeStyles } from "@mc/ui";
 import { isBarOwnPress } from "../../../dom/top-bar-press.js";
 import type { StatsMode } from "../../../components/player-stats/shared/stats-events.types.js";
+import "../../../components/player-stats/mc-stats-assign/mc-stats-assign.js";
 import "../../../components/player-stats/mc-stats-credited/mc-stats-credited.js";
 import "../../../components/player-stats/mc-stats-matchup-legend/mc-stats-matchup-legend.js";
 import "../../../components/player-stats/mc-stats-source-switch/mc-stats-source-switch.js";
@@ -73,6 +74,7 @@ export class McPlayerStatsPage extends LitElement implements McPlayerStatsPagePr
 
   /** The popup's scrolling body while it is open: the pad's stick and paging move it, not the list under it. */
   get moreScroller(): HTMLElement | null {
+    if (this.model?.assign) return this.renderRoot.querySelector("mc-stats-assign")?.scroller ?? null;
     return this.more ? (this.renderRoot.querySelector("mc-stats-histogram")?.scroller ?? null) : null;
   }
 
@@ -82,6 +84,9 @@ export class McPlayerStatsPage extends LitElement implements McPlayerStatsPagePr
   }
 
   protected override updated(changed: PropertyValues): void {
+    // The assign question brings its own stops in and takes the page's out, and back.
+    if (changed.has("model") && changed.get("model")?.assign !== this.model?.assign)
+      this.dispatchEvent(new CustomEvent(STATS_RENDERED, { bubbles: true, composed: true }));
     if (!changed.has("moreId")) return;
     // The popup brought its own focus stops in, and took the page's out: the route reads them again.
     this.dispatchEvent(new CustomEvent(STATS_RENDERED, { bubbles: true, composed: true }));
@@ -131,8 +136,10 @@ export class McPlayerStatsPage extends LitElement implements McPlayerStatsPagePr
     if (!model) return nothing;
     const head = model.header;
     const more = this.more;
+    const assign = model.assign ?? null;
+    const held = more !== null || assign !== null;
     return html`<mc-top-bar
-        ?inert=${more !== null}
+        ?inert=${held}
         ?compact=${this.mode === "phone"}
         .heading=${head.title}
         .backLabel=${head.backLabel}
@@ -159,7 +166,7 @@ export class McPlayerStatsPage extends LitElement implements McPlayerStatsPagePr
             : nothing
         }
       </mc-top-bar>
-      <div class="body" ?inert=${more !== null}>
+      <div class="body" ?inert=${held}>
         ${
           head.sync
             ? html`<mc-sync-chip
@@ -200,7 +207,8 @@ export class McPlayerStatsPage extends LitElement implements McPlayerStatsPagePr
               }}
             ></mc-stats-histogram>`
           : nothing
-      }`;
+      }
+      ${assign ? html`<mc-stats-assign .model=${assign}></mc-stats-assign>` : nothing}`;
   }
 }
 

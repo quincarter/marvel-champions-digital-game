@@ -259,12 +259,17 @@ describe("the volumes (#243)", () => {
 });
 
 describe("the Screen section (#320)", () => {
-  test("it sits on the Display tab before Animation and display, with Render resolution then Frame rate", () => {
+  test("it sits on the Display tab before Animation and display, with Render resolution, Frame rate and Hardware acceleration", () => {
     const display = settingsTabsOf({ guideRowIds, cardHover: false, screenSettings: true }).find(
       (t) => t.id === "display",
     )!;
     expect(display.sections.map((s) => s.id)).toEqual(["screen", "motion"]);
-    expect(display.sections[0]!.items).toEqual(["render-scale", "frame-rate"]);
+    expect(display.sections[0]!.items).toEqual([
+      "render-scale",
+      "frame-rate",
+      "hardware-acceleration",
+      "performance-test",
+    ]);
   });
 
   test("in the desktop app it follows the Window section", () => {

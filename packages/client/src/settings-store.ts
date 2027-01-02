@@ -68,6 +68,7 @@ export type SettingsOverrides = Partial<Settings>;
 const BOOLEAN_FIELDS = [
   "reducedMotion",
   "largeCardText",
+  "hardwareAcceleration",
   "darkMode",
   "customUnlocked",
   "sound",
