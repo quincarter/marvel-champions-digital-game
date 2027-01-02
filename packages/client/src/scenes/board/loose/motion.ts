@@ -13,6 +13,7 @@ import { CardLift, cardSlot, type Slot } from "../card-lift.js";
 import Phaser from "phaser";
 import {
   cardOf,
+  cardsInPlay,
   currentName,
   getInstance,
   traitsOf,
@@ -79,6 +80,7 @@ import { keepDiscardPile } from "../../../view/held-piles.js";
 import { pileKey, type BoardFrame } from "../context.js";
 import { characterCardFlight } from "./character-card-flight.js";
 import { slidOut } from "../../../view/character-card.js";
+import type { WhenStill } from "../../../art/pictures.js";
 import { playPower, powerReady, readyPowers, releasePowers, type Marked } from "./power.js";
 import { drawCampaign } from "./motion-campaign.js";
 import { isHitSound, NOTHING_OPEN, shareSounds, type MotionCue, type OpenSounds } from "../../../view/motion-sounds.js";
@@ -89,6 +91,18 @@ import { struckFlash, struckFlashAlpha, struckShakeX } from "./struck.js";
 
 /** A part of the motion that is put back by hand, with no tween of its own to remove. */
 const NO_TWEEN = { remove: () => undefined };
+
+/** What a picture waiting to land has to know of this frame (`LooseMotion.tick`). */
+export interface TableFrame {
+  /** Nothing else on screen moves. */
+  readonly still: boolean;
+  /** No finger is down, and no other motion plays on the table. */
+  readonly free: boolean;
+  /** A scene opens, or has still to, which can be a whole decision away: a still frame is as good as any. */
+  readonly opening: boolean;
+  /** The table was built on this frame already, which is enough to do. The next one takes the picture. */
+  readonly drew: boolean;
+}
 
 /** What the Board last drew, as a command lands on it. */
 export interface LooseLanding {
@@ -108,6 +122,8 @@ const CONTEXT_EVENTS = ["losewebgl", "restorewebgl"] as const;
  * shows, so the one long frame does not read as a press that did nothing.
  */
 const BUILD_AFTER_MS = 120;
+/** How long a picture waits for a still table while nothing but the table's own small effects move. */
+const LONGEST_WAIT_MS = 1000;
 /**
  * How long before its hit a lunge's card is about to set off (`#lunge`): the new table is built by then, whatever the
  * store. A thwart leans sooner than an attack.
@@ -274,6 +290,7 @@ export class LooseMotion {
   attach(): void {
     this.#scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.reset();
+      // Every picture still waiting for a frame gives up its place.
       releasePowers(this.#scene);
     });
   }
@@ -281,6 +298,23 @@ export class LooseMotion {
   get running(): boolean {
     return this.#plan !== null;
   }
+
+  readonly #untilStill: (() => void)[] = [];
+  /** Since when one of them could have gone, had the table been still. */
+  #waitedFrom: number | null = null;
+  /**
+   * Calls back on a frame when nothing moves (`tick`), one caller a frame so two large pictures never share one.
+   * Actions that cut each other short leave no such frame: a picture that comes in meanwhile waits for the last.
+   * Beside something that never rests, such as the ring round a target, they land `LONGEST_WAIT_MS` apart: on a slow
+   * screen it is different in every frame.
+   */
+  readonly #whenStill: WhenStill = (go) => {
+    this.#untilStill.push(go);
+    return () => {
+      const at = this.#untilStill.indexOf(go);
+      if (at >= 0) this.#untilStill.splice(at, 1);
+    };
+  };
 
   /** True while the Board is to draw the table as it was. */
   get holding(): boolean {
@@ -451,6 +485,10 @@ export class LooseMotion {
       },
       onSide: (id) => landing.frame.sideShapes.has(id),
       seat: landing.model?.perspectiveId ?? null,
+      // A defeated villain's place is drawn as an empty one even while he is still in play.
+      inPlay: (id) =>
+        cardsInPlay(game).includes(id) &&
+        !game.villains.some((villain) => villain.instanceId === id && villain.defeated),
       deckOf: (id) => {
         const home = getInstance(game, id)?.home;
         return home?.kind === "separateDeck" ? home.name : null;
@@ -657,16 +695,18 @@ export class LooseMotion {
   }
 
   /** A press still down keeps the draw, and what waits, for after its release: it finds the control it went down on. */
-  #pay(): void {
-    if (this.#scene.input.activePointer.isDown) return;
-    if (this.#owed) {
+  #pay(): boolean {
+    if (this.#scene.input.activePointer.isDown) return false;
+    const owed = this.#owed;
+    if (owed) {
       this.#owed = false;
       this.redraw();
     }
     const then = this.#then;
-    if (!then || this.#plan) return;
+    if (!then || this.#plan) return owed;
     this.#then = null;
     then();
+    return true;
   }
 
   reset(): void {
@@ -717,9 +757,22 @@ export class LooseMotion {
     this.finish();
   }
 
+  #landOne({ still, free, opening, drew }: TableFrame): void {
+    if (!free || this.#untilStill.length === 0 || (opening && !still)) {
+      this.#waitedFrom = null;
+      return;
+    }
+    const { now } = this.#scene.time;
+    this.#waitedFrom ??= now;
+    if (drew || (!still && now - this.#waitedFrom < LONGEST_WAIT_MS)) return;
+    this.#waitedFrom = null;
+    this.#untilStill.shift()!();
+  }
+
   /** Once a frame: moves what is drawn, fires what is due and meets the plan's moments. */
-  tick(): void {
-    this.#pay();
+  tick(frame: TableFrame): void {
+    const paid = this.#pay();
+    this.#landOne({ ...frame, free: frame.free && !this.#plan, drew: frame.drew || paid });
     const plan = this.#plan;
     if (!plan) return;
     const shown = this.#clock.at;
@@ -734,7 +787,8 @@ export class LooseMotion {
       const owed = this.#stage !== "showing" || this.#deferred;
       this.#drop();
       this.#owed ||= owed;
-      return this.#pay();
+      this.#pay();
+      return;
     }
     let draw = false;
     while (this.#moments.length > 0 && this.#moments[0]! <= at) {
@@ -1059,7 +1113,7 @@ export class LooseMotion {
     else {
       const playing =
         this.#plan?.acts.flatMap((act) => (act.kind === "power" && this.#plays(act) ? act.clip : [])) ?? [];
-      readyPowers(this.#scene, game, seat, playing);
+      readyPowers(this.#scene, game, seat, playing, this.#whenStill);
     }
     const player = game.players.find((each) => each.playerId === seat);
     if (!player) return;

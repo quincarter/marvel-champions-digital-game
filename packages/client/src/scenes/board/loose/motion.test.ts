@@ -1,3 +1,4 @@
+import type { WhenStill } from "../../../art/pictures.js";
 import type { GameEvent, GameState, InstanceId } from "@mc/engine";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { BoardModel } from "../../../view/board-model.js";
@@ -9,13 +10,20 @@ import { LooseMotion } from "./motion.js";
 import { bindPile } from "../bind-pile.js";
 import { encounterPilesOf } from "../../../view/loose-piles.js";
 
+/** A frame on which nothing moves but the motion itself. */
+const RESTING = { still: true, free: true, opening: false, drew: false };
+
 const session = vi.hoisted(() => ({ reducedMotion: false }));
 const printed = vi.hoisted(() => ({ traits: [] as string[] }));
 /** Every card shape filled: an empty place is the one filled right where a card lies. */
 const filled = vi.hoisted(() => [] as { x: number; y: number }[]);
 
 vi.mock("phaser", () => ({
-  default: { Input: { Events: { POINTER_DOWN: "pointerdown" } }, Math: { Vector2: class {} } },
+  default: {
+    Scenes: { Events: { SHUTDOWN: "shutdown" } },
+    Input: { Events: { POINTER_DOWN: "pointerdown" } },
+    Math: { Vector2: class {} },
+  },
 }));
 const powers = vi.hoisted(() => ({
   powerReady: vi.fn(() => false),
@@ -89,13 +97,13 @@ vi.mock("../../../view/board-model.js", () => ({
 
 /** Frames up to `ms` of the scene's time: one long step would only move the motion's clock by its cap. */
 function play(clock: { now: number }, motion: LooseMotion, ms: number): void {
-  if (motion.debug().at === 0) motion.tick();
+  if (motion.debug().at === 0) motion.tick(RESTING);
   while (clock.now + 16 < ms) {
     clock.now += 16;
-    motion.tick();
+    motion.tick(RESTING);
   }
   clock.now = ms;
-  motion.tick();
+  motion.tick(RESTING);
 }
 
 afterEach(() => {
@@ -141,16 +149,16 @@ describe("loose card motion on the scene's clock", () => {
   it("starts its clock on the first frame after the command, however long landing it took", () => {
     land();
     clock.now = 900;
-    motion.tick();
+    motion.tick(RESTING);
     expect(motion.debug().at).toBe(0);
     expect(motion.holding).toBe(true);
   });
 
   it("moves on by no more than a step in a long frame, so nothing is skipped", () => {
     land();
-    motion.tick();
+    motion.tick(RESTING);
     clock.now = 600;
-    motion.tick();
+    motion.tick(RESTING);
     expect(motion.debug().at).toBe(50);
     expect(motion.holding).toBe(true);
   });
@@ -161,7 +169,7 @@ describe("loose card motion on the scene's clock", () => {
     const plan = land()!;
     for (let now = 0; now <= 40_000; now += 400) {
       clock.now = now;
-      motion.tick();
+      motion.tick(RESTING);
     }
     expect(cues).toEqual(plan.cues.map((cue) => cue.at));
     expect(motion.running).toBe(false);
@@ -279,6 +287,8 @@ describe("loose card motion on the scene's clock", () => {
 
   it("keeps the draw and the waiting sheet for the release of the press that ended it", () => {
     const sheet = vi.fn<() => void>();
+    const picture = vi.fn<() => void>();
+    motion.preload({ ...game, players: [] }, "p1" as never);
     land();
     motion.wait(sheet);
     pointer.isDown = true;
@@ -286,10 +296,15 @@ describe("loose card motion on the scene's clock", () => {
     at(10);
     expect(redraw).not.toHaveBeenCalled();
     expect(sheet).not.toHaveBeenCalled();
+    (powers.readyPowers.mock.lastCall![4] as WhenStill)(picture);
     pointer.isDown = false;
     at(20);
     expect(redraw).toHaveBeenCalledTimes(1);
     expect(sheet).toHaveBeenCalledTimes(1);
+    // That frame built the whole table: a power's picture leaves it alone, and comes in on the next.
+    expect(picture).not.toHaveBeenCalled();
+    at(30);
+    expect(picture).toHaveBeenCalledTimes(1);
   });
 
   it("has nothing wait for a fade under reduced motion", () => {
@@ -460,6 +475,7 @@ describe("a second deck's card in flight", () => {
       return object;
     };
     const scene = {
+      events: { once: () => undefined },
       time: clock,
       input: { on: () => undefined, off: () => undefined, activePointer: { isDown: false } },
       scale: { gameSize: { width: 1180, height: 820 } },
@@ -712,6 +728,37 @@ describe("a second deck's card in flight", () => {
       }
     });
 
+    it("draws with Deadpool on a minion whose When Defeated asks something, and not on one gone from the table", () => {
+      powers.powerReady.mockReturnValue(true);
+      const beaten = [...events, { type: "characterDefeated", instanceId: "minion" }] as unknown as GameEvent[];
+      const deadpool = (playArea: string[], villains: object[] = []): GameState =>
+        ({
+          ...game,
+          instances: { ...game.instances, ally: { ...game.instances["ally" as InstanceId], cardId: "40024" } },
+          cardPool: { ...game.cardPool, "40024": { type: "ally" } },
+          villains,
+          mainScheme: { instanceId: "scheme" },
+          gameAreas: [],
+          villainArea: [],
+          players: [{ ...game.players[0], playArea }],
+        }) as unknown as GameState;
+      // A defeated villain's place is drawn as an empty one while his own question is open.
+      const villain = { instanceId: "minion", defeated: true, leavesAfterWhenDefeated: true };
+      const after = [deadpool(["ally", "minion"]), deadpool(["ally"]), deadpool(["ally"], [villain])];
+      const drawn = after.map((now) => {
+        const { motion } = table();
+        motion.land(beaten, now, {
+          frame: attacking(art()),
+          model: before,
+          game: deadpool(["ally", "minion"]),
+        });
+        const acts = motion.lastPlan!.acts.filter((act) => act.kind === "power");
+        motion.finish();
+        return acts.length;
+      });
+      expect(drawn).toEqual([1, 0, 0]);
+    });
+
     it("keeps its power on the place it set out for, though the blow costs the villain their side of the table", () => {
       powers.playPower.mockClear();
       powers.readyPowers.mockClear();
@@ -722,7 +769,13 @@ describe("a second deck's card in flight", () => {
       motion.land(events, hawkeye, { frame, model: before, game: hawkeye });
       // Ready before it is first drawn: its sheet is not let go, whatever became of the ally.
       motion.preload({ ...hawkeye, players: [] }, "p1" as never);
-      expect(powers.readyPowers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "p1", ["hawkeye"]);
+      expect(powers.readyPowers).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        "p1",
+        ["hawkeye"],
+        expect.any(Function),
+      );
       powers.powerReady.mockReturnValue(false);
       motion.render(frame);
       const small = new Map([["minion", { x: 600, y: 100, width: 100, height: 60 }]]);
@@ -742,7 +795,79 @@ describe("a second deck's card in flight", () => {
       expect(targets).toEqual([deckBox, deckBox]);
       // And its sheet is held until it is over.
       motion.preload({ ...hawkeye, players: [] }, "p1" as never);
-      expect(powers.readyPowers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "p1", ["hawkeye"]);
+      expect(powers.readyPowers).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        "p1",
+        ["hawkeye"],
+        expect.any(Function),
+      );
+    });
+
+    it("has sheets land one by one where a pulsing ring never rests, but not while something else moves", () => {
+      const { motion, clock } = table();
+      motion.attach();
+      const landed: string[] = [];
+      motion.preload({ ...hawkeye, players: [] }, "p1" as never);
+      const whenStill = powers.readyPowers.mock.lastCall![4] as WhenStill;
+      whenStill(() => landed.push("first"));
+      // One given up costs the next no wait.
+      whenStill(() => landed.push("given up"))();
+      whenStill(() => landed.push("third"));
+      const after = (ms: number, free: boolean, opening = false): string[] => {
+        for (const end = clock.now + ms; clock.now < end; clock.now += 33)
+          motion.tick({ still: false, free, opening, drew: false });
+        return landed;
+      };
+      expect(after(3000, false)).toEqual([]);
+      expect(after(3000, true, true)).toEqual([]);
+      expect(after(900, true)).toEqual([]);
+      expect(after(200, true)).toEqual(["first"]);
+      expect(after(800, true)).toEqual(["first"]);
+      // A frame that built the table is passed over, and the wait goes on.
+      motion.tick({ ...RESTING, still: false, drew: true });
+      expect(after(300, true)).toEqual(["first", "third"]);
+      // A scene that waits for a decision before it opens holds nothing back on a table that stands still.
+      whenStill(() => landed.push("mulligan"));
+      motion.tick({ ...RESTING, opening: true, drew: true });
+      expect(landed).toEqual(["first", "third"]);
+      motion.tick({ ...RESTING, opening: true });
+      expect(landed).toEqual(["first", "third", "mulligan"]);
+    });
+
+    it("has a sheet land once nothing moves", () => {
+      const { motion } = table();
+      motion.attach();
+      const frame = attacking(art());
+      const landed: string[] = [];
+      const ask = (sheet: string): void => {
+        motion.preload({ ...hawkeye, players: [] }, "p1" as never);
+        const whenStill = powers.readyPowers.mock.lastCall![4] as WhenStill;
+        whenStill(() => landed.push(sheet));
+      };
+      const land = (): unknown => motion.land(events, hawkeye, { frame, model: before, game: hawkeye });
+      const tick = (still = true): void => motion.tick({ ...RESTING, still });
+      land();
+      ask("first");
+      ask("second");
+      tick();
+      // The next action cuts this one short: still moving.
+      land();
+      tick();
+      motion.finish();
+      tick(false);
+      expect(landed).toEqual([]);
+      tick();
+      expect(landed).toEqual(["first"]);
+      tick();
+      expect(landed).toEqual(["first", "second"]);
+      // Undone, it waits for the next still frame like any other.
+      land();
+      ask("undone");
+      motion.reset();
+      expect(landed).not.toContain("undone");
+      tick();
+      expect(landed).toContain("undone");
     });
 
     it("carries a card on to the scheme it thwarts while its power goes for the enemy it also hurts", () => {
@@ -831,7 +956,13 @@ describe("a second deck's card in flight", () => {
       ]);
       // It could not be drawn as it began: not tried again halfway through, nor does its sheet push out one that is ready.
       motion.preload({ ...hawkeye, players: [] }, "p1" as never);
-      expect(powers.readyPowers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "p1", []);
+      expect(powers.readyPowers).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        "p1",
+        [],
+        expect.any(Function),
+      );
       motion.render(frame);
       expect(powers.playPower).toHaveBeenCalledTimes(1);
     });

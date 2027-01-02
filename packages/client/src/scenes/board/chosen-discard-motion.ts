@@ -60,6 +60,11 @@ export class ChosenDiscardMotion {
     this.#seen = new Map();
   }
 
+  get playing(): boolean {
+    const startedAt = this.#entries[0]?.startedAt ?? null;
+    return startedAt !== null && this.#scene.time.now - startedAt < CHOSEN_DISCARD.total;
+  }
+
   /**
    * A press ends the one playing, with its pile as it now is. One still waiting for the table stays: the press that
    * gets the villain phase on to where it can be shown must not lose it. True when there was one playing.

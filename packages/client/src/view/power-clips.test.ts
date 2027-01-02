@@ -6,11 +6,13 @@ import {
   clipsOf,
   clipTime,
   dashLeft,
-  FRAME_TIMES,
+  FRAMES,
+  frameTimes,
   framesAt,
   placeClip,
+  HIT,
   placeMarks,
-  POWER_AFTER_MS,
+  powerAfterMs,
   POWER_LEAD_MS,
   powerClip,
   SHEET,
@@ -74,6 +76,8 @@ describe("the clip of a power", () => {
   it("falls back to the hero's usual one, and asks for a single card's own last", () => {
     expect([usualClip("spider-man-kick"), usualClip("thor")]).toEqual(["spider-man", "thor"]);
     expect(clipsOf(["01001a", "06001a"])).toEqual(["spider-man", "thor", "spider-man-kick"]);
+    // In hand, it is asked for before whoever comes after it.
+    expect(clipsOf(["01001a", "01005", "06001a"])).toEqual(["spider-man", "spider-man-kick", "thor"]);
   });
 
   it("is an ally's own, never the hero's", () => {
@@ -87,31 +91,43 @@ describe("the clip of a power", () => {
   });
 
   it("moves with every draw of the screen, however often that is, and ends on time", () => {
-    for (const hz of [18, 60, 120, 180]) {
+    for (const [clip, hz] of [
+      ["thor", 18],
+      ["thor", 60],
+      ["thor", 120],
+      ["thor", 180],
+      ["deadpool", 60],
+      ["deadpool", 180],
+    ] as const) {
       const shown: number[] = [];
-      for (let t = -POWER_LEAD_MS; t <= POWER_AFTER_MS; t += 1000 / hz) {
-        const { frame, next, mix } = framesAt(t)!;
+      for (let t = -POWER_LEAD_MS; t <= powerAfterMs(clip); t += 1000 / hz) {
+        const { frame, next, mix } = framesAt(clip, t)!;
         expect(next - frame).toBeLessThanOrEqual(1);
         shown.push(frame + mix * (next - frame));
       }
-      const moving = shown.filter((at) => at < FRAME_TIMES.length - 1);
+      const moving = shown.filter((at) => at < FRAMES - 1);
       expect(
         moving.every((at, i) => i === 0 || at > moving[i - 1]!),
-        `${hz} Hz`,
+        `${clip} at ${hz} Hz`,
       ).toBe(true);
+      expect(framesAt(clip, -POWER_LEAD_MS - 1)).toBeNull();
+      expect(framesAt(clip, powerAfterMs(clip) + 1)).toBeNull();
     }
-    expect(framesAt(-POWER_LEAD_MS - 1)).toBeNull();
-    expect(framesAt(POWER_AFTER_MS + 1)).toBeNull();
+  });
+
+  it("has as many frames as its sheet, at every pace", () => {
+    for (const clip of Object.keys(CLIPS) as PowerClip[]) expect(frameTimes(clip), clip).toHaveLength(FRAMES);
   });
 
   it("fits a sheet no side of which passes 4096, the most some phones can draw", () => {
-    expect(Math.ceil(FRAME_TIMES.length / SHEET.columns) * SHEET.frameHeight).toBeLessThanOrEqual(4096);
+    expect(Math.ceil(FRAMES / SHEET.columns) * SHEET.frameHeight).toBeLessThanOrEqual(4096);
   });
 });
 
 describe("where a clip lies", () => {
   const target = { x: 400, y: 100, width: 120, height: 174 };
   const middle = { x: 460, y: 187 };
+  const table = { width: 1440, height: 900 };
   /** Where the figure stands on the table: 120, 250 in the frame, whose hit point is 456.6, 130.8. */
   const figure = ({ power }: ReturnType<typeof placeClip>, px = 120, py = 250): { x: number; y: number } => {
     const dx = (px - 456.6) * power.scale * (power.flip ? -1 : 1);
@@ -125,7 +141,7 @@ describe("where a clip lies", () => {
     ["the lower right", { x: 790, y: 320 }],
     ["the same row", { x: 120, y: 187 }],
   ])("lands on the target and comes from a card at %s", (_, from) => {
-    const placed = placeClip("iron-man", from, target, 900);
+    const placed = placeClip("iron-man", from, target, table);
     expect(placed.power).toMatchObject(middle);
     expect(figure(placed).x).toBeCloseTo(from.x, 0);
     expect(figure(placed).y).toBeCloseTo(from.y, 0);
@@ -140,7 +156,7 @@ describe("where a clip lies", () => {
     it.each(Object.keys(CLIPS) as PowerClip[])(
       "%s comes out of its card, and stands on the screen to strike",
       (clip) => {
-        const placed = placeClip(clip, from, far, height);
+        const placed = placeClip(clip, from, far, { width, height });
         const { x, y } = CLIPS[clip].stands ?? { x: 120, y: 250 };
         const stands = figure(placed, x, y);
         const at = (t: number) => ({
@@ -166,24 +182,74 @@ describe("where a clip lies", () => {
     expect(clipTime({ start: 260, hit: 820 }, 540)).toBe(-280);
   });
 
-  it("leaves its marks upright on the target", () => {
-    expect(placeMarks({ x: 790, y: 320 }, target, 900)).toEqual({ ...middle, rotation: 0, scale: 1, flip: true });
+  it.each([
+    ["a phone, the villain above", { x: 195, y: 620 }, { x: 190, y: 10, width: 86, height: 120 }],
+    ["a minion across the table", { x: 130, y: 700 }, { x: 800, y: 100, width: 90, height: 130 }],
+  ])("lays who draws by hand just as the drawing, and who lifts a card just as the card, on %s", (_, from, on) => {
+    for (const clip of ["deadpool", "jessica-jones"] as const)
+      expect(placeClip(clip, from, on, table).power).toEqual(placeMarks(clip, from, on, table));
+  });
+
+  // His back comes as far out as 217 in the frame as he strikes, and his swords further.
+  it.each([
+    ["the first of two minions", { width: 390, height: 844 }, { x: 12, y: 258, width: 154, height: 127 }],
+    ["the second", { width: 412, height: 924 }, { x: 120, y: 280, width: 102, height: 142 }],
+    ["a minion on a tablet", { width: 768, height: 1024 }, { x: 28, y: 251, width: 245, height: 129 }],
+    ["a minion on the right", { width: 390, height: 844 }, { x: 201, y: 325, width: 183, height: 256 }],
+  ])("puts Deadpool on the side with room for him: %s", (_, size, minion) => {
+    const placed = placeClip("deadpool", { x: 60, y: size.height - 220 }, minion, size);
+    const { x } = figure(placed, 217, 225);
+    expect(x).toBeGreaterThan(-1);
+    expect(x).toBeLessThan(size.width + 1);
+    expect(placeMarks("deadpool", { x: 60, y: size.height - 220 }, minion, size)).toEqual(placed.power);
+  });
+
+  it("has Deadpool change sides before his sword would be cut off, not only his body", () => {
+    const from = { x: 20, y: 800 };
+    const beside = (reach: number) => {
+      const minion = { x: 0, y: 100, width: 140, height: 200 };
+      const x = reach * placeMarks("iron-man", from, minion, table).scale - minion.width / 2;
+      return placeClip("deadpool", from, { ...minion, x }, table).power.flip;
+    };
+    expect(beside(310)).toBe(false);
+    expect(beside(270)).toBe(true);
+  });
+
+  it("sizes the marks that lift a card to that card, however large it is", () => {
+    const card = { x: 400, y: 60, width: 325, height: 455 };
+    expect(placeMarks("jessica-jones", { x: 60, y: 700 }, card, table).scale * HIT.height).toBeCloseTo(card.height);
+  });
+
+  it("burns where Wasp's stings land, however far she reaches", () => {
+    const from = { x: 130, y: 700 };
+    const far = { x: 1200, y: 100, width: 90, height: 130 };
+    const marks = placeMarks("wasp", from, far, table);
+    expect(marks).toEqual(placeClip("wasp", from, far, table).power);
+    expect(marks.scale).toBeGreaterThan(placeMarks("iron-man", from, far, table).scale);
+  });
+
+  it("leaves its marks upright on the target, and a boot's print as the boot came down", () => {
+    const from = { x: 790, y: 320 };
+    expect(placeMarks("iron-man", from, target, table)).toEqual({ ...middle, rotation: 0, scale: 1, flip: true });
+    const { rotation } = placeClip("ant-man", from, target, table).power;
+    expect(rotation).not.toBe(0);
+    expect(placeMarks("ant-man", from, target, table)).toEqual({ ...middle, rotation, scale: 1, flip: true });
   });
 
   it("breaks a storm over what it hits, however far away she is", () => {
-    const { sky } = placeClip("storm", { x: 100, y: 800 }, target, 900);
+    const { sky } = placeClip("storm", { x: 100, y: 800 }, target, table);
     expect(sky).toMatchObject({ ...middle, rotation: 0 });
   });
 
   it("does not turn what comes from the sky", () => {
-    expect(placeClip("thor", { x: 460, y: 700 }, target, 900).power.rotation).toBe(0);
+    expect(placeClip("thor", { x: 460, y: 700 }, target, table).power.rotation).toBe(0);
   });
 
   it("keeps near the size it has for a card over a villain who fills a side", () => {
     const side = { x: 900, y: 0, width: 600, height: 900 };
     const from = { x: 100, y: 800 };
-    const { power } = placeClip("iron-man", from, side, 900);
+    const { power } = placeClip("iron-man", from, side, table);
     expect(power.scale * SHEET.frameHeight).toBeLessThan(1250);
-    expect(placeMarks(from, side, 900).scale * SHEET.frameHeight).toBeLessThan(1040);
+    expect(placeMarks("iron-man", from, side, table).scale * SHEET.frameHeight).toBeLessThan(1040);
   });
 });

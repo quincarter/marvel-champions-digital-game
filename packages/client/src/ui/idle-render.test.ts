@@ -1,5 +1,8 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import type Phaser from "phaser";
 import {
+  frameStill,
+  installIdleRender,
   padSignature,
   RenderCheck,
   signature,
@@ -187,4 +190,46 @@ describe("RenderCheck", () => {
       expect(drawn.slice(5 + length + 14).some(Boolean)).toBe(false);
     }
   });
+});
+
+test("a frame is still when it looks like the one before, and not while anything on screen moves", () => {
+  const listeners = { addEventListener: () => undefined };
+  vi.stubGlobal("document", listeners);
+  const on = { on: () => undefined, emit: () => undefined };
+  const moving = card() as { x: number };
+  const settings = { key: "Board", visible: true, status: 5 };
+  const game = {
+    isBooted: true,
+    events: on,
+    textures: on,
+    scale: on,
+    canvas: listeners,
+    renderer: { gl: {}, preRender: () => undefined, postRender: () => undefined },
+    scene: {
+      scenes: [{ sys: { settings, displayList: { list: [moving] } } }],
+      update: () => undefined,
+      render: () => undefined,
+    },
+    step: (_time: number, _delta: number): void => undefined,
+  };
+  const phaser = {
+    GameObjects: { Text: { prototype: {} } },
+    Textures: { DynamicTexture: { prototype: {} }, Events: {} },
+    Scale: { Events: {} },
+    Core: { Events: {} },
+  };
+  installIdleRender(game as unknown as Phaser.Game, phaser as unknown as typeof Phaser, "");
+  vi.unstubAllGlobals();
+  let time = 0;
+  const frames = (count: number, by = 0): boolean => {
+    for (let i = 0; i < count; i++) {
+      moving.x += by;
+      game.step((time += 16), 16);
+    }
+    return frameStill();
+  };
+  expect(frames(5)).toBe(true);
+  // A hand scrolled by a finger, with no one telling the check.
+  for (let i = 0; i < 30; i++) expect(frames(1, 3)).toBe(false);
+  expect(frames(20)).toBe(true);
 });

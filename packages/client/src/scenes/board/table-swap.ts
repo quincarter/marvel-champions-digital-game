@@ -89,20 +89,20 @@ export class TableSwap {
   };
 
   /** True while a switch can be seen. */
-  get #playing(): boolean {
+  get playing(): boolean {
     if (this.#fading || this.#slide.running) return true;
     return this.#finish !== null && performance.now() - this.#enteredAt < this.#lasts;
   }
 
   /** Draws now, or once a switch under way is over: for what can wait (card art arriving), and would cut it short. */
   drawWhenStill(draw: () => void): void {
-    if (this.#playing) this.#waiting = draw;
+    if (this.playing) this.#waiting = draw;
     else draw();
   }
 
   /** A press while a switch can be seen ends it. True where it did: the press is spent on that. */
   press(): boolean {
-    if (!this.#playing) return false;
+    if (!this.playing) return false;
     this.settle();
     return true;
   }
@@ -113,8 +113,8 @@ export class TableSwap {
       this.#slide.pose();
       markRenderDirty();
     }
-    if ((this.#old || this.#finish) && !this.#playing) this.#over();
-    if (!this.#waiting || this.#playing) return;
+    if ((this.#old || this.#finish) && !this.playing) this.#over();
+    if (!this.#waiting || this.playing) return;
     const draw = this.#waiting;
     this.#waiting = null;
     draw();
@@ -169,7 +169,7 @@ export class TableSwap {
    */
   async peek(open: () => void): Promise<void> {
     const layout = currentTableLayout();
-    if (!layout.opensPeek || this.#playing || this.#host.reducedMotion()) return open();
+    if (!layout.opensPeek || this.playing || this.#host.reducedMotion()) return open();
     const pick = this.#latest;
     const stops = this.#stops;
     const { scene } = this.#host;

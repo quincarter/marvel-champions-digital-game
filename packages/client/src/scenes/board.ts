@@ -132,6 +132,7 @@ import {
 } from "../replay/replay-inspect.js";
 import type { ReplayHost } from "../replay/replay-host.js";
 import { accent, dotGrid, hit, signal, surface, typeRole } from "../tokens.js";
+import { frameStill } from "../ui/idle-render.js";
 import { addPressShield } from "../ui/press-shield.js";
 import { cssOf, textStyle } from "../ui/theme.js";
 import { McButton, McSelectionRing, McTabs, fitTight, paintDotGrid } from "../ui/widgets.js";
@@ -1255,7 +1256,15 @@ export class BoardScene extends Phaser.Scene {
       }
     }
     this.#swap.update();
-    this.#motion.loose.tick();
+    // A finger that rests on a card it holds moves nothing, and is about to.
+    const moving = this.#swap.playing || this.#villainMotion?.running || this.#motion.moving;
+    this.#motion.loose.tick({
+      still: frameStill(),
+      free: !this.input.activePointer.isDown && !moving,
+      opening: this.#scenery?.opening ?? false,
+      drew: this.#drewTable,
+    });
+    this.#drewTable = false;
     this.#aim?.tick();
     this.#pull?.tick();
     // A layout picked anywhere (Table view, Settings, another device) plays the same switch here.
@@ -2107,6 +2116,7 @@ export class BoardScene extends Phaser.Scene {
         // The last motion planned for loose cards, and whether it is still playing (#659).
         looseMotion: () => this.#motion.loose.debug(),
         openingTurn: () => this.#motion.debugOpeningTurn(),
+        tableSwapping: () => this.#swap.playing,
         // The arrow a hero, an ally, an upgrade or a support is being dragged by, and what it says (#1341).
         dragAim: () => this.#aim?.debug() ?? null,
         // The card being pulled out of the hand, and what letting go would do (#1800).
@@ -3470,12 +3480,16 @@ export class BoardScene extends Phaser.Scene {
     return padded;
   }
 
+  /** The table was drawn since the last frame's tick of the motion. */
+  #drewTable = false;
+
   /** False where the draw was put off. */
   #draw(): boolean {
     // A row scrolled by `#viewHeldChange` asks for a draw from inside this one.
     if (this.#revealing) return false;
     // While cards move nothing builds the table: the draw is made as the motion ends (`board/loose/motion.ts`).
     if (this.#villainReplay === null && this.#motion.loose.defer()) return false;
+    this.#drewTable = true;
     this.#drawnInput = inputSignature(inputDevice());
     this.#fullAsks.clear();
     this.#art.tableDrawing();
@@ -7394,7 +7408,7 @@ export class BoardScene extends Phaser.Scene {
     return tableLayoutFor(appSession().settings, appSession().store.state.game, roomState());
   }
 
-  /** A decision, and Game Over, wait out a card's motion on loose cards, which is never longer than its cap. */
+  /** A decision, and Game Over, wait out a card's motion on loose cards, which always ends. */
   #sheetWaitsForMotion(state: SessionState): boolean {
     if (!state.game?.pendingChoice && !this.#choiceOpen) return false;
     if (!this.#motion.loose.wait(() => this.#afterMotion())) return false;

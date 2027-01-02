@@ -345,6 +345,58 @@ describe("ensureBakedPictureLoaded reuses a copy already in (#713)", () => {
   });
 });
 
+test("a picture that waits for a quiet moment is uploaded then, and not before", async () => {
+  const textures = new FakeTextures();
+  let over = (): void => undefined;
+  let ready = 0;
+  ensurePictureLoaded(
+    new FakeScene(textures).asScene,
+    PIC,
+    () => ready++,
+    (go) => ((over = go), () => undefined),
+  );
+  FakeImage.all[0]!.onload?.();
+  await settled();
+  expect(textures.added).toEqual([]);
+  over();
+  await settled();
+  expect(textures.added).toEqual([PIC.key]);
+  expect(ready).toBe(1);
+});
+
+test("one let go while it waits is forgotten at once, and holds no other picture's news back", async () => {
+  const textures = new FakeTextures();
+  const scene = new FakeScene(textures).asScene;
+  const other = { ...PIC, key: "other", url: "other.webp" };
+  let over = (): void => undefined;
+  let gaveUp = 0;
+  const whenStill = (go: () => void) => ((over = go), () => void gaveUp++);
+  const told: string[] = [];
+  const ask = (): void => void ensurePictureLoaded(scene, PIC, () => told.push("waited"), whenStill);
+  ask();
+  FakeImage.all[0]!.onload?.();
+  await settled();
+  ensurePictureLoaded(scene, other, () => told.push("other"));
+  FakeImage.all[1]!.onload?.();
+  await settled();
+  expect(told).toEqual(["other"]);
+  const first = over;
+  releasePicture(scene, PIC.key);
+  // Nor does it keep its place in the queue.
+  expect(gaveUp).toBe(1);
+  // Asked for again, it is loaded again: the first one's quiet moment brings nothing in.
+  ask();
+  expect(FakeImage.all).toHaveLength(3);
+  first();
+  await settled();
+  expect(textures.added).toEqual(["other"]);
+  FakeImage.all[2]!.onload?.();
+  await settled();
+  over();
+  await settled();
+  expect(textures.added).toEqual(["other", PIC.key]);
+});
+
 describe("releasePicture", () => {
   /** A scene that knows the others on its manager, each with the objects it draws. */
   function table(textures: FakeTextures, ...drawn: string[][]): FakeScene[] {

@@ -281,6 +281,13 @@ export function markRenderDirty(): void {
   dirtyFrames = DIRTY_FRAMES;
 }
 
+let still = true;
+/**
+ * Whether the last frame looked just like the one before it, so nothing on screen was on the move: the moment for work
+ * that holds the page for longer than a frame. Always true where no frame is compared (`?redraw=always`).
+ */
+export const frameStill = (): boolean => still;
+
 /** Who is moving something right now (`holdRenderCheck`). */
 let moving = 0;
 
@@ -435,7 +442,8 @@ export function installIdleRender(target: Phaser.Game, phaser: typeof Phaser, se
       // (#631): the first frame after these takes it again.
       const same = check.unchanged(() => frameSignature(() => scenesOf(game)));
       const snapshotWanted = Boolean(renderer.snapshotState?.callback);
-      const unchanged = same && dirtyFrames === 0 && !snapshotWanted;
+      still = same && dirtyFrames === 0;
+      const unchanged = still && !snapshotWanted;
       if (unchanged && time - lastDrawn < MAX_IDLE_MS) {
         // `SceneManager#update` raises `isProcessing` and only its `render` lowers it; left up, every `scene.add`
         // between frames would wait in the manager's queue.

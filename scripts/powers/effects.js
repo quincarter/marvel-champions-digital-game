@@ -3,6 +3,8 @@
  * shaders on a 1100 x 730 canvas. `render.mjs` opens this in a browser and saves each as a sheet of frames. `over` draws
  * the power, `card` what it leaves on the card it hits and `mat` what it leaves on the table, at `t` ms from the hit.
  */
+import { strength } from "./strength.js";
+
 export const W = 1100,
   H = 730;
 /** The middle of what is hit, and where the card that used it is. */
@@ -734,6 +736,31 @@ void hole(inout vec3 b,vec2 p,vec2 c,float s,float seed){
   ov(b,vec3(.05,.04,.035),smoothstep(R+13.,R,rr)*.4);
   ov(b,vec3(.008),smoothstep(R+.8,R-1.2,rr));
   b+=vec3(1.5,.6,.15)*exp(-abs(rr-R)/2.)*exp(-s*7.)*1.4;
+}
+float sq(float x){return x*x;}
+// a blow's dent: a bowl lit from above, creased outwards
+void dent(inout vec3 b,vec2 p,vec2 c,float R,float seed,float a){
+  vec2 d=p-c;
+  float r=(length(d)+(fbm(p*.03+c)-.5)*R*.45)/R,an=atan(d.y,d.x);
+  if(r>2.6||a<=0.)return;
+  float li=dot(normalize(d+.01),vec2(.5,.86)),wall=smoothstep(1.08,.8,r)*smoothstep(.25,.75,r);
+  ov(b,vec3(.015,.015,.025),(smoothstep(1.,.1,r)*mix(.85,.55,min(1.,R/60.))+wall*max(0.,-li)*.5)*a);
+  b+=wall*max(0.,li)*.5*a;
+  float cr=0.;
+  for(int i=0;i<11;i++){
+    float f=float(i)+seed*17.,g=TAU*(float(i)+.75*h1(f))/11.,l=R*(1.05+1.35*h1(f+.5)*min(1.,R/60.));
+    vec2 e=vec2(cos(g),sin(g));
+    float x=dot(d,e),y=dot(d,vec2(-e.y,e.x))+(ns(vec2(x*.07,f))-.5)*13.*min(1.,R/60.);
+    cr=max(cr,smoothstep(3.4*min(1.,R/60.)*(1.-x/l)+.5,.2,abs(y))*step(R*.35,x)*step(x,l));
+  }
+  ov(b,vec3(.02),cr*.9*a);
+}
+// a leaf of beaten gold from c along an: coverage, and how lit
+float leaf(vec2 p,vec2 c,float an,float l,float w,out float lit){
+  vec2 q=(p-c)*rot(an);
+  float x=q.x/l,W=w*pow(max(0.,sin(3.1416*clamp(x,0.,1.))),.7)*(1.15-.5*x);
+  lit=.55+.5*sign(q.y)*-.6+.35*exp(-abs(q.y)*1.2)+.25*ns(q*.3);
+  return x<0.||x>1.?0.:smoothstep(W,W-1.6,abs(q.y));
 }
 // painted figure with warp already applied by art()
 float ring(float d,float r,float w){float e=abs(d-r);return exp(-e*e/(w*w))+.3*exp(-e/(w*4.));}
@@ -1992,3 +2019,4 @@ Object.assign(
     return o;
   })(),
 );
+Object.assign(FX3, strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, stand }));

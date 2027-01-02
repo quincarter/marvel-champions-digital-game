@@ -15,7 +15,7 @@
 import fs from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
-import { CLIPS, FRAME_TIMES, HIT, sheetsOf, SHEET } from "../../packages/client/src/view/power-clips.ts";
+import { CLIPS, frameTimes, HIT, powerAfterMs, sheetsOf, SHEET } from "../../packages/client/src/view/power-clips.ts";
 import { launch } from "../lib/table-shots.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
@@ -43,7 +43,7 @@ const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, "http://localhost").pathname;
   const file = url.startsWith("/cut/")
     ? path.join(out, "cut", path.basename(url))
-    : path.join(import.meta.dirname, "effects.js");
+    : path.join(import.meta.dirname, path.basename(url) || "effects.js");
   response.setHeader("content-type", url === "/" ? TYPES[".html"] : (TYPES[path.extname(file)] ?? "text/plain"));
   if (url === "/") return response.end("<!doctype html>");
   try {
@@ -57,7 +57,7 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 await fs.mkdir(out, { recursive: true });
 
 /** In the page: one layer of an effect as a WebP sheet, and whether solid paint reaches the edge of a frame. */
-async function renderLayer({ name, layer, times, sheet, share }) {
+async function renderLayer({ name, layer, times, after, sheet, share }) {
   const { c, x, W, H, G, FX3, loadArt } = await import("/effects.js");
   window.loaded ??= fetch("/cut/meta.json")
     .then((reply) => reply.json())
@@ -115,7 +115,7 @@ async function renderLayer({ name, layer, times, sheet, share }) {
       const edge = Math.min(px, W - 1 - px, py, H - 1 - py);
       // Nothing solid may run out of the frame: it would be cut off over the open table.
       if (layer !== "sky" && edge < 8 && through < 25) cut += 1;
-      const shown = Math.min(1, edge / fade) * Math.min(1, (1108 - t) / 210);
+      const shown = Math.min(1, edge / fade) * Math.min(1, (after + 8 - t) / 210);
       for (let k = 0; k < 3; k += 1) image.data[i + k] = (black[i + k] * 255) / alpha;
       image.data[i + 3] = alpha * shown * (2 - shown);
     }
@@ -157,7 +157,14 @@ try {
       const sheets = new Map(sheetsOf(name).map(({ layer, ...sheet }) => [layer, sheet]));
       for (const layer of ["over", "sky", "marks"]) {
         const { name: sheetName, share } = sheets.get(layer) ?? { share: 0.1 };
-        const made = await page.evaluate(renderLayer, { name, layer, times: FRAME_TIMES, sheet: SHEET, share });
+        const made = await page.evaluate(renderLayer, {
+          name,
+          layer,
+          times: frameTimes(name),
+          after: powerAfterMs(name),
+          sheet: SHEET,
+          share,
+        });
         if ((made !== null) !== sheets.has(layer)) throw new Error(`${name}: CLIPS is wrong about its ${layer}`);
         if (!made) continue;
         const file = `${sheetName}.webp`;
