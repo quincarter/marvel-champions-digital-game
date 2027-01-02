@@ -5,9 +5,10 @@
  *   python scripts/powers/cut.py
  *   node scripts/powers/render.mjs [names, thor,storm]
  *
- * An effect has up to three layers: `over` (the figure and its power), `sky` (weather over the whole table) and `mat` and
- * `card` (the marks it leaves). It can say how far in from the frame's edge a layer fades out (`fade`, `skyFade`, `marksFade`,
- * in the canvas's pixels) and how hard it is compressed (`quality`: the busiest lose nothing to see at 0.62).
+ * An effect has up to three layers: `over` (the figure and its power), `sky` (weather over the whole table) and
+ * `mat` and `card` (the marks it leaves). It can say how far in from the frame's edge a layer fades out (`fade`,
+ * `skyFade`, `marksFade`, in the canvas's pixels) and how hard it is compressed (`quality`: the busiest lose nothing to
+ * see at 0.62).
  *
  * Each frame is drawn over black and over white, and what the two differ by is how see-through it is. The sheets go to
  * `.media/powers/`; copy them to `incoming/art/powers/` for a pull request.

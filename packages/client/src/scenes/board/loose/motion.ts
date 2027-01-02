@@ -1481,6 +1481,12 @@ export class LooseMotion {
     return offSide ?? this.#rects.get(id);
   }
 
+  /** Whether `#struck` gives a side of the table: one the blow took off the table is still hit on the side they had. */
+  #struckSide(id: InstanceId): boolean {
+    const now = this.#frame;
+    return now?.hitRects.has(id) ? now.sideShapes.has(id) : this.#sided.has(id);
+  }
+
   /** It is being played, or its sheet is ready for when it is. */
   #plays(act: Extract<MotionAct, { kind: "power" }>): boolean {
     return this.#aimed.has(act) || (!this.#missed.has(act) && powerReady(this.#scene, act.clip));
@@ -1520,7 +1526,7 @@ export class LooseMotion {
       const rect = this.#struck(id);
       const falls = this.#plan!.acts.find((each) => each.kind === "defeat" && each.card === id);
       const until = falls?.kind === "defeat" ? falls.lift - act.hit : null;
-      return rect ? [{ rect, until, side: this.#frame?.sideShapes.has(id) }] : [];
+      return rect ? [{ rect, until, side: this.#struckSide(id) }] : [];
     });
     return { from: centerOf(source), target, marked };
   }

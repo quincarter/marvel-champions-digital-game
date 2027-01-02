@@ -38,6 +38,8 @@ const STEADY: Pace = [
   { until: 690, fps: 44 },
   { until: USUAL_AFTER_MS, fps: 12 },
 ];
+/** The way there of one who first shows as they leap (`leap` in `scripts/powers/blades.js`). */
+const LEAP = [-440, -100] as const;
 /** In a frame's own pixels: the middle of what is hit, how tall that is, and where the figure stands. */
 export const HIT = { x: 456.6, y: 130.8, height: 174 } as const;
 const FIGURE = { x: 120, y: 250 } as const;
@@ -90,8 +92,8 @@ interface ClipSpec {
 /** Every power there is, by the name of its sheet in `art/powers/`. */
 const SPECS = {
   "ant-man": { marks: true, prints: "card" },
-  "black-panther": { marks: true, prints: "figure", pace: BUSY },
-  "black-widow": { marks: true, prints: "figure", pace: BUSY },
+  "black-panther": { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
+  "black-widow": { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
   "captain-america": {
     marks: true,
     prints: "figure",
@@ -132,7 +134,7 @@ const SPECS = {
       { until: 2250, fps: 3 },
     ],
   },
-  drax: { marks: true, upright: true, stands: { x: 250, y: 175 }, dash: [-440, -100] },
+  drax: { marks: true, upright: true, stands: { x: 250, y: 175 }, dash: LEAP },
   drs: {},
   echo: { marks: true },
   elektra: { marks: true, prints: "figure", pace: STEADY },
@@ -152,10 +154,10 @@ const SPECS = {
   magik: { marks: true, around: true, marksFrom: -250 },
   magneto: {},
   msm: {},
-  nebula: { marks: true, prints: "figure", pace: BUSY },
+  nebula: { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
   "nick-fury": { marks: true },
   phoenix: { marks: true },
-  psylocke: {},
+  psylocke: { dash: [-400, -100] },
   rogue: { marks: true },
   "she-hulk": { marks: true },
   // Her third shot lands 220 ms after the first, and its ring takes as long again.
@@ -167,14 +169,14 @@ const SPECS = {
   storm: { marks: true, sky: true, upright: true, stays: true },
   // His hammer is raised over his card, and only then crosses the table.
   thor: { marks: true, upright: true, stands: { x: 207, y: 185 }, dash: [-260, -40] },
-  tigra: { marks: true, prints: "figure", pace: BUSY },
+  tigra: { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
   valkyrie: { marks: true, prints: "figure", pace: STEADY },
   venom: {},
   // Her first sting lands well before the hit.
   wasp: { marks: true, prints: "figure", dash: [-POWER_LEAD_MS, -300], marksFrom: -300 },
   "winter-soldier": { marks: true },
   wolverine: { marks: true, prints: "figure" },
-  "x-23": { marks: true, prints: "figure", pace: BUSY },
+  "x-23": { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
 } satisfies Record<string, ClipSpec>;
 export type PowerClip = keyof typeof SPECS;
 export const CLIPS: Readonly<Record<PowerClip, ClipSpec>> = SPECS;

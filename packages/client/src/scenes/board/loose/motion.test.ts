@@ -944,6 +944,18 @@ describe("a second deck's card in flight", () => {
       ]);
     });
 
+    it("still marks a side as one when the blow takes its villain off the table", () => {
+      powers.powerReady.mockReturnValue(true);
+      powers.playPower.mockClear();
+      const { motion } = table();
+      const placed = attacking(art());
+      const sided = { ...placed, sideShapes: new Map([["minion", []]]) } as unknown as BoardFrame;
+      motion.land(events, hawkeye, { frame: sided, model: before, game: hawkeye });
+      motion.render({ ...placed, hitRects: new Map() } as unknown as BoardFrame);
+      const marked = (powers.playPower.mock.calls[0] as unknown[])[4];
+      expect(marked).toEqual([{ rect: deckBox, until: null, side: true }]);
+    });
+
     it("sends its power from where the card is when it sets out", () => {
       powers.powerReady.mockReturnValue(true);
       powers.playPower.mockClear();
