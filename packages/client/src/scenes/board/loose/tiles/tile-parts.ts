@@ -182,12 +182,14 @@ export function drawTilePlate(
 
 /** Places for cards on a plate, a card back's blue in each one taken. */
 export function drawPlateSlots(scene: Phaser.Scene, at: Rect, slots: PlateSlots, alpha = 1): void {
+  const from = drawnSoFar(scene);
   drawTilePlate(scene, at, "", "note", alpha);
   const g = scene.add.graphics();
   slotRects(at, slots).forEach(({ x, y, width, height }, index) => {
     if (index < slots.filled) g.fillStyle(statHue.thw.hex, alpha).fillRect(x, y, width, height);
     g.lineStyle(1, surface.paper.hex, (index < slots.filled ? 1 : 0.6) * alpha).strokeRect(x, y, width, height);
   });
+  plateSince(scene, from, "slots", at);
 }
 
 /** A count in a gold disc: the counters on a card. */

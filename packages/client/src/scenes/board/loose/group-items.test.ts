@@ -38,7 +38,11 @@ beforeEach(() => void drawn.splice(0));
 const at = (stackFront?: BoardDrawContext["stackFront"]) =>
   ({
     stackFront,
-    controller: { refusedAbilityLines: (id: string) => (id === "refused" ? ["Can't use"] : []) },
+    controller: {
+      abilityLine: (id: string) => (id === "usable" ? "Use it" : null),
+      formLockedAbilityLine: (id: string) => (id === "locked" ? "Alter-Ego only" : null),
+      refusedAbilityLines: (id: string) => (id === "refused" ? ["Can't use"] : []),
+    },
   }) as unknown as BoardDrawContext;
 
 it("draws a scheme's whole card smaller in front of a stack whose player asked for it, unless its tile says more", () => {
@@ -74,7 +78,7 @@ it("keeps the tile of an attachment whose words would cover a small whole card, 
 
 it("keeps the tile in front of a stack where the whole card is too low to show what is attached to it", () => {
   const item = (attachments: object[]) =>
-    playItem({ instanceId: "p", attachments, hp: null } as unknown as CharacterPanel, undefined);
+    playItem({ instanceId: "p", counters: [], attachments, hp: null } as unknown as CharacterPanel, undefined);
   const low = { x: 0, y: 0, width: 53, height: 75 };
   expect(item([{ instanceId: "u" }]).cramped!(low, at())).toBe(true);
   expect(item([{ instanceId: "u" }]).cramped!({ ...low, height: 90 }, at())).toBe(false);
@@ -96,9 +100,29 @@ it("says the Hazard or Crisis of a scheme over its whole card where that is too 
   expect(said(200, 143)).toEqual([]);
 });
 
+it("says on a small whole scheme that it can be used, and keeps the tile of one only the other form can use", () => {
+  const scheme = (instanceId: string) =>
+    schemeItem({ instanceId, tuckedCount: 0, counters: [], crisis: true } as unknown as SchemePanel);
+  const small = { x: 0, y: 0, width: 66, height: 47 };
+  drawn.splice(0);
+  scheme("usable").whole(at("card"), small, small);
+  expect(drawn.filter(([name]) => name === "plate").map((plate) => plate[2])).toEqual(["▶", "Crisis"]);
+  expect(scheme("locked").hasCard(at("card"), small)).toBe(false);
+  expect(scheme("locked").hasCard(at("card"), { ...small, width: 200, height: 143 })).toBe(true);
+});
+
+it("keeps the tile of a card whose counters would cover the sign that it can be used", () => {
+  const cramped = (count: number, height: number) =>
+    playItem(
+      { instanceId: "p", attachments: [], hp: null, counters: Array(count).fill({ name: "web", count: 1 }) } as never,
+      undefined,
+    ).cramped!({ x: 0, y: 0, width: height * 0.7, height }, at());
+  expect([cramped(1, 45), cramped(1, 58), cramped(2, 58), cramped(2, 90)]).toEqual([true, false, true, false]);
+});
+
 it("keeps the tile of a card whose notes would cover a small whole card", () => {
   const note = (own: object) =>
-    playItem({ instanceId: "p", attachments: [], hp: null, ...own } as never, undefined).cramped!;
+    playItem({ instanceId: "p", counters: [], attachments: [], hp: null, ...own } as never, undefined).cramped!;
   const small = { x: 0, y: 0, width: 41, height: 58 };
   expect(note({})(small, at())).toBe(false);
   expect(note({ damageNote: "3/8" })(small, at())).toBe(true);
@@ -116,7 +140,7 @@ it("keeps the tile of a minion whose counters would be words over a small whole 
 });
 
 it("keeps the tile where the whole card is too low to say it can be used", () => {
-  const support = { instanceId: "p", attachments: [], hp: null } as unknown as CharacterPanel;
+  const support = { instanceId: "p", counters: [], attachments: [], hp: null } as unknown as CharacterPanel;
   expect(playItem(support, undefined).cramped!({ x: 0, y: 0, width: 25, height: 35 }, at())).toBe(true);
   expect(playItem(support, undefined).cramped!({ x: 0, y: 0, width: 36, height: 50 }, at())).toBe(false);
 });

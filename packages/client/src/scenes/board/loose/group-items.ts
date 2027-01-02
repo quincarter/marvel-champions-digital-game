@@ -57,6 +57,10 @@ const hidesMuch = (ctx: BoardDrawContext, panel: CharacterPanel, rect: Rect): bo
   (panel.hp !== null && rect.height <= STATS_ABOVE) ||
   (rect.height < ATTACHMENTS_FROM && hasNotes(ctx, panel));
 
+/** Its counters' badges, down from its top corner, reach the sign at its foot that it can be used. */
+const badgesCover = ({ counters }: CharacterPanel, rect: Rect): boolean =>
+  counters.length > 0 && rect.height < Math.min(ATTACHMENTS_FROM, 3 + counters.length * 31 + 19);
+
 /** What a whole card says in strips of words, which would cover a small one. */
 const hasNotes = (ctx: BoardDrawContext, panel: CharacterPanel): boolean =>
   panel.tuckedCount > 0 ||
@@ -214,10 +218,17 @@ export function schemeItem(scheme: SchemePanel): GroupItem {
 /** Whether `scheme` is drawn as its whole card there, not as the tile that says more: at any size in front of a stack
  * whose player asked for the full card. */
 export const showsWhole = (ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): boolean =>
-  rect.width / rect.height < 2 && (ctx.stackFront === "card" || rect.width >= SCHEME_READ) && !saysMore(ctx, scheme);
+  rect.width / rect.height < 2 &&
+  // A small one has no room for the line that only the other form can use it.
+  (rect.width >= SCHEME_READ || (ctx.stackFront === "card" && !lockedToForm(ctx, scheme.instanceId))) &&
+  !saysMore(ctx, scheme);
+
+const lockedToForm = ({ controller }: BoardDrawContext, id: InstanceId): boolean =>
+  controller.abilityLine(id) === null && Boolean(controller.formLockedAbilityLine(id));
 
 const urgentPlates = (scheme: SchemePanel) => schemePlates(scheme, { usable: false, locked: null, marks: [] });
 const URGENT = { top: 4, height: 15, step: 17 };
+const USABLE_SIGN = 18;
 
 /** The most urgent thing a scheme says (Crisis, Hazard), at the top of what shows of its strip. */
 function drawUrgent(ctx: BoardDrawContext, rect: Rect, shown: Rect, scheme: SchemePanel): void {
@@ -234,13 +245,19 @@ function drawUrgent(ctx: BoardDrawContext, rect: Rect, shown: Rect, scheme: Sche
 function drawIcons(ctx: BoardDrawContext, rect: Rect, shown: Rect, scheme: SchemePanel): void {
   // The whole card says on its own that it is about to be completed.
   const plates = urgentPlates(scheme).filter(({ words }) => words !== t("scheme.tile.danger"));
+  const usable = ctx.controller.abilityLine(scheme.instanceId) !== null;
+  // In the other corner, so a low card still says its icons.
+  if (usable) {
+    const at = { x: shown.x + 2, y: rect.y + URGENT.top, width: USABLE_SIGN, height: URGENT.height };
+    drawTilePlate(ctx.scene, at, "▶", "ability");
+  }
   const room = shown.width - 4;
   const foot = rect.height - THREAT_FOOT;
   plates.forEach((said, index) => {
     const top = URGENT.top + index * URGENT.step;
     if (index > 0 && top + URGENT.height > foot) return;
     const words = said.short ?? said.words;
-    const width = Math.min(room, plateWidth(words));
+    const width = Math.min(room - (usable && index === 0 ? USABLE_SIGN + 2 : 0), plateWidth(words));
     const at = { x: shown.x + 2 + room - width, y: rect.y + top, width, height: URGENT.height };
     drawTilePlate(ctx.scene, at, words, said.tone);
   });
@@ -305,7 +322,8 @@ export function playItem(panel: CharacterPanel, pays: PaymentSourceView | undefi
     id,
     hasCard: () => true,
     // What is attached to a card this low is not drawn on it, and could not be pressed either.
-    cramped: (rect, at) => hidesMuch(at, panel, rect) || (holds.length > 0 && rect.height < ATTACHMENTS_FROM),
+    cramped: (rect, at) =>
+      hidesMuch(at, panel, rect) || badgesCover(panel, rect) || (holds.length > 0 && rect.height < ATTACHMENTS_FROM),
     ...(holds.length > 0 ? { holds } : {}),
     whole: (ctx, rect, shown) => {
       let foot = footed;

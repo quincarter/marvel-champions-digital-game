@@ -38,9 +38,10 @@ function asCard(
   const { list } = ctx.scene.children;
   const from = list.length;
   draw(ctx);
+  // Before its drawing is noted: what it still shows of its old look leaves the table with it.
+  looseLook(ctx, id, { look, cut: true, rect, draw });
   slidesAs(ctx.scene, from, id);
   ctx.frame.inPlay.set(id, list.slice(from));
-  looseLook(ctx, id, { look, cut: true, rect, draw });
 }
 
 function drawEach(

@@ -350,11 +350,12 @@ function drawLane(
       drawPayMark(ctx, at, pays, foot);
       ctx.frame.paysInRow.add(pays.instanceId);
     }
-    ownArt(ctx.frame, ctx.scene, id, front);
-    if (stack.under.length === 0) ctx.frame.inPlay.set(id, ctx.scene.children.list.slice(from));
+    // Before its drawing is noted: what it still shows of its old look leaves the table with it.
     const shift = at.x - entry.slot.x;
     const draw = (again: BoardDrawContext): void => void drawPlayCard(again, at, stack, entry, shift);
     looseLook(ctx, id, { look: "whole", cut: false, rect: at, draw });
+    ownArt(ctx.frame, ctx.scene, id, front);
+    if (stack.under.length === 0) ctx.frame.inPlay.set(id, ctx.scene.children.list.slice(from));
     // A copy under the top card is found where its stack lies.
     for (const panel of stack.under) {
       ctx.frame.hitRects.set(panel.instanceId, at);

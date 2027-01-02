@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { CharacterPanel } from "../../view/board-model.js";
 import { drawCharacter, drawDefeatFlash, drawStatusClearFlash, stampFade } from "./character-panel.js";
 import type { BoardDrawContext } from "./context.js";
+import { ComicBar } from "./loose/comic-bar.js";
+import { drawPlateSlots } from "./loose/tiles/tile-parts.js";
 import { counterKey, isGlow, isStamp, pictureOf, plateOf, tagPlate } from "./loose/card-parts.js";
 import { minionItem } from "./loose/group-items.js";
 import { drawCounterBadges } from "./loose/play-area.js";
@@ -252,6 +254,34 @@ describe("what a card is told apart into, to be moved as one", () => {
     const [small, large] = [words(58), words(160)];
     expect(small).toEqual({ edged: true, signed: true, worded: false });
     expect(large).toEqual({ edged: false, signed: false, worded: true });
+  });
+
+  it("has one plate for a status or Retaliate on a whole card and on a strip", () => {
+    const { ctx, list } = table();
+    const marked = { ...panel("a"), statuses: [{ status: "stunned", count: 1 }], retaliate: 1 };
+    drawCharacter(ctx, rect, marked as never, { shape: "card" });
+    const keys = list.map((one) => plateOf(one as object)?.key);
+    expect(keys).toContain("stunned");
+    expect(keys).toContain("retaliate");
+  });
+
+  it("keeps the boxes of a plate of places on that plate", () => {
+    const { ctx, list } = table();
+    const at = { x: 0, y: 0, width: 60, height: 15 };
+    drawPlateSlots(ctx.scene, at, { filled: 1, of: 3 });
+    expect(new Set(list.map((one) => plateOf(one as object)?.key)).size).toBe(1);
+  });
+
+  it("has the reading beside a bar for a plate where it stands, apart from the bar", () => {
+    const { ctx, list } = table();
+    const [bar, words] = [
+      { ...rect, height: 18 },
+      { ...rect, x: rect.x + rect.width, width: 30, height: 18 },
+    ];
+    new ComicBar(ctx.scene, bar, { fill: 0, alpha: 1, edge: { color: 0, width: 1 } }, words);
+    const places = list.map((one) => plateOf(one as object)?.at);
+    expect(places[0]).toBe(bar);
+    expect(places.slice(1).every((place) => place === words)).toBe(true);
   });
 
   it("has the red stripe of a count that loses the game for a plate, to narrow with the card", () => {

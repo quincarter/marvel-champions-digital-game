@@ -78,3 +78,11 @@ it("notes how a loose tile is drawn, for a group that opens beside it", () => {
   drawCountedTiles(ctx, [at], [gaze]);
   expect(looseLook).toHaveBeenCalledWith(ctx, "gaze", expect.objectContaining({ look: "tile", cut: true, rect: at }));
 });
+
+it("takes what is left of a card's old look off the table with it", () => {
+  const { list } = ctx.scene.children;
+  looseLook.mockImplementationOnce(() => void list.push("its old look" as never));
+  drawCountedTiles(ctx, [at], [gaze]);
+  expect(ctx.frame.inPlay.get("gaze" as never)).toContain("its old look");
+  list.splice(0);
+});

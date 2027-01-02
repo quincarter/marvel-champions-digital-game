@@ -83,14 +83,15 @@ export class ComicBar {
     this.#type = barType(words.height);
     const { big, rest, word, comic } = this.#type;
     this.graphics = scene.add.graphics();
-    const asBar = <T extends object>(made: T): T => {
-      tagPlate([made], "bar", rect);
+    tagPlate([this.graphics], "bar", rect);
+    // A reading beside its bar is a plate of its own, and the one a strip's reading becomes.
+    const read = <T extends object>(made: T): T => {
+      tagPlate([made], "bar", words);
       return made;
     };
-    asBar(this.graphics);
     const face = comic ? typeRole.stat : typeRole.rowTitle;
     const text = (size: number, type = face): Phaser.GameObjects.Text =>
-      asBar(
+      read(
         scene.add
           .text(0, 0, "", { ...textStyle({ ...type, size, letterSpacing: 0.5 }, surface.paperOnInk.hex, look.alpha) })
           .setOrigin(0, 0)

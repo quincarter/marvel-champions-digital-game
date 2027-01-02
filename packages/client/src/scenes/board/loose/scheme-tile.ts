@@ -87,6 +87,7 @@ export function drawThreatBarIn(
   if (beside) {
     const box = scene.add.graphics();
     skewPath(box.fillStyle(surface.inkOnHue.hex, 1), beside, beside.y + beside.height / 2).fillPath();
+    tagPlate([box], "bar", beside);
   }
   const drawn = new ComicBar(scene, bar, { fill: looseBarFill(scheme), alpha: 1, edge }, beside ?? bar);
   const paint = (threat: number): void =>

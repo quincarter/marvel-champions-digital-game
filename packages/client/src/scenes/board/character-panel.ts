@@ -30,7 +30,7 @@ import { countTween, ownTween } from "../../ui/bound-tween.js";
 import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { drawArt, type ArtFit } from "../../art/card-art.js";
-import { tagCard, tagGlow, tagPictureOver, tagStamp, tagDark } from "./loose/card-parts.js";
+import { drawnSoFar, plateSince, tagCard, tagGlow, tagPictureOver, tagStamp, tagDark } from "./loose/card-parts.js";
 import { drawTilePlate } from "./loose/tiles/tile-parts.js";
 import type { ArtSource } from "../../art/art-source.js";
 import {
@@ -1811,6 +1811,8 @@ function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel
         fontSize: `${fontPx}px`,
       })
       .setOrigin(0.5);
+    // The same mark a strip has under its attack (`loose/group-items.ts`).
+    plateSince(scene, firstDrawn, status, pip);
 
     if (ghost) {
       stampFade(scene, firstDrawn, pip, ghost, "out");
@@ -2000,6 +2002,7 @@ export function drawMoreBox(scene: Phaser.Scene, rect: Rect, count: number, dim:
 
 /** The Retaliate badge: a hero-red plate with an ink edge and the word's initial and number in the stat face. */
 function drawRetaliateChip(scene: Phaser.Scene, chip: Rect, words: string, fontPx: number, dim: number): void {
+  const from = drawnSoFar(scene);
   const g = scene.add.graphics();
   g.fillStyle(accent.heroRed.hex, dim).fillRect(chip.x, chip.y, chip.width, chip.height);
   g.lineStyle(2.5, surface.paper.hex, dim).strokeRect(chip.x, chip.y, chip.width, chip.height);
@@ -2010,6 +2013,7 @@ function drawRetaliateChip(scene: Phaser.Scene, chip: Rect, words: string, fontP
     })
     .setOrigin(0.5)
     .setName("combat-retaliate-chip");
+  plateSince(scene, from, "retaliate", chip);
 }
 
 /**
