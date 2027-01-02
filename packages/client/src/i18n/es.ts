@@ -4491,6 +4491,25 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.frameRate.detailScreen":
     "Va a la frecuencia de refresco propia de la pantalla{rate}. Un límite ahorra batería; 30 fps es lo que más ahorra.",
   "settings.frameRate.detailCapped": "Limita el juego a {fps} fps, lo que ahorra batería y calor.",
+  "graphicsCheck.title": "¿Se ve bien la imagen?",
+  "graphicsCheck.body":
+    "Ahora el juego dibuja con tu tarjeta gráfica. Mira las cartas de la mesa y su texto. Si algo se ve mal o en blanco, elige No y el juego volverá al modo seguro la próxima vez que lo abras. Puedes cambiarlo después en Opciones > Pantalla.",
+  "graphicsCheck.no": "No, desactivar",
+  "graphicsCheck.yes": "Sí, dejarlo",
+  "settings.hardwareAcceleration.unsaved":
+    "No se pudo guardar. Comprueba que el juego pueda escribir en su carpeta de datos.",
+  "settings.hardwareAcceleration.reading": "Comprobando…",
+  "settings.hardwareAcceleration.title": "Aceleración por hardware",
+  "settings.hardwareAcceleration.detail":
+    "Dibuja el juego con tu tarjeta gráfica. Desactívala solo si la imagen se ve mal: el juego irá más lento y perderá algunos efectos. Se aplica la próxima vez que abras el juego.",
+  "settings.hardwareAcceleration.detailLinux":
+    "Dibuja la ventana del juego con tu tarjeta gráfica, lo que la hace más fluida en una pantalla grande. Desactívala si las imágenes se ven mal o en blanco. El modo Juego de Steam y el escritorio guardan cada uno su propia elección. Se aplica la próxima vez que abras el juego.",
+  "settings.hardwareAcceleration.unanswered":
+    "Se aplica la próxima vez que abras el juego. En la primera mesa te preguntará si la imagen se ve bien. Sin respuesta, se desactiva sola después de abrir el juego tres veces.",
+  "settings.hardwareAcceleration.failed":
+    "El juego volvió al modo seguro porque no pudo dibujar con esto activado, se cerró antes de que dijeras que la imagen se ve bien o se cerró tres veces seguidas en la pantalla de título. Puedes activarlo para probar otra vez. Se aplica la próxima vez que abras el juego.",
+  "settings.hardwareAcceleration.fromEnv":
+    "Una opción WEBKIT con la que se inició el juego decide esto. Si acabas de actualizar, cierra el juego y ábrelo otra vez. Si la pusiste tú, quítala para usar el interruptor.",
   "settings.resolution.title": "Resolución",
   "settings.resolution.detailFullscreen":
     "Pantalla completa cambia tu pantalla a esta resolución. La tuya vuelve al salir de Pantalla completa, cambiar a otra aplicación o salir del juego.",
@@ -4564,6 +4583,21 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "pause.q.stats.detail": "Tu historial, héroes, villanos y las cartas que juegas.",
   "pause.q.adjust.detail": "Arregla la mesa a mano tras un fallo o un clic erróneo. La partida deja de contar.",
   "pause.q.music.detail": "Lo que suena y las canciones que has ganado.",
+  "perf.title": "Prueba de rendimiento",
+  "perf.detail": "Mide con qué fluidez dibuja la mesa este dispositivo. Tarda alrededor de medio minuto.",
+  "perf.needsGame": "Abre antes una partida tuya. La prueba mide su mesa.",
+  "perf.notLoaded": "No se pudo cargar la prueba. Comprueba la conexión, o recarga el juego, e inténtalo de nuevo.",
+  "perf.stopped": "La prueba se detuvo antes de tiempo: {reason}",
+  "perf.gameMode": "modo Juego",
+  "perf.copyFailed": "Aquí no se pudo copiar. Guárdalo en un archivo o hazle una foto.",
+  "perf.save": "Guardar en un archivo",
+  "perf.run": "Iniciar",
+  "perf.running": "Probando {name}. Tu partida no cambia.",
+  "perf.withoutCouch": "{name}, sin Modo sofá",
+  "perf.drawn": "dibujado a",
+  "perf.line":
+    "{name}: {fps} fps, el 95 % en {p95} ms, el más largo {worst} ms. Redibujar {rebuild} ms, fotograma más largo {rebuildWorst} ms.",
+  "perf.copy": "Copiar resultado",
   "pause.q.report.detail": "Cuéntanos un fallo o una regla mal aplicada.",
   "pause.q.controls.title": "Controles",
   "pause.q.controls.detail": "Botones del mando, atajos de teclado y ayudas.",

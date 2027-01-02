@@ -39,6 +39,8 @@ export type SettingsItemId =
   | "couch-mode"
   | "render-scale"
   | "frame-rate"
+  | "hardware-acceleration"
+  | "performance-test"
   | "steam-deck"
   | "power-saving"
   | "villain-auto"
@@ -249,7 +251,7 @@ export function settingsSectionsOf(input: {
           {
             id: "screen",
             title: t("settings.section.screen"),
-            items: ["render-scale", "frame-rate"],
+            items: ["render-scale", "frame-rate", "hardware-acceleration", "performance-test"],
           } satisfies SettingsSection,
         ]
       : []),
