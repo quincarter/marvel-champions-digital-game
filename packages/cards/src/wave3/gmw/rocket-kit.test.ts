@@ -231,6 +231,35 @@ describe("Rocket Raccoon kit", () => {
     expect(playerOf(attacked, P1).hand.length).toBe(handBefore);
   });
 
+  it('"Murdered You!" and Schadenfreude: an upgrade attached to an ally is not you (RRG 1.8 "Upgrade", p. 46)', () => {
+    const { state: withLauncher, id: launcher } = playFromHand(runWave3(rocketVsRhino(), toHero()), "16037", 3);
+    const { state: withBug, id: bug } = playFromHand(withLauncher, "16040", 2);
+    const stocked = moveToHand(withBug, P1, "16030", "16031", "16033").state; // cards to pay with
+    const { state: withSchaden } = playFromHand(stocked, "16032", 2);
+    const identity = identityOf(withSchaden);
+    const hurt = patchInstance(withSchaden, identity, { damage: 6 });
+    const { state: ready, id: minion } = withEngagedMinion(hurt, 2);
+    const fire = (state: GameState) =>
+      settle(
+        runWave3(state, use(P1, launcher, "16037.rocket-launcher-action")),
+        accepting("16029a.murdered-you"),
+        undefined,
+        WAVE3_DEPS,
+      );
+    const handBefore = playerOf(ready, P1).hand.length;
+
+    const own = fire(ready);
+    expect(inst(own, identity).damage).toBe(6 - 2 - 2); // the villain and the minion
+    expect(playerOf(own, P1).hand.length).toBe(handBefore + 1);
+
+    // The same launcher attached to Bug, as Power Gloves would be to an Avenger ally.
+    const onBug = patchInstance(patchInstance(ready, launcher, { attachedTo: bug }), bug, { attachments: [launcher] });
+    const allys = fire(onBug);
+    expect(cardsInPlay(allys)).not.toContain(minion);
+    expect(inst(allys, identity).damage).toBe(6);
+    expect(playerOf(allys, P1).hand.length).toBe(handBefore);
+  });
+
   it("Tinkering: Alter-Ego Action, discard a tech upgrade you control to draw 2 cards (limit once per round)", () => {
     const { state: withBattery } = playFromHand(rocketVsRhino(), "16034", 1); // Battery Pack, a [TECH] upgrade
     const identity = identityOf(withBattery);

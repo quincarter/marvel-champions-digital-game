@@ -2655,8 +2655,8 @@ export const PLAYED_SCHEMES_RESULT = "threatRemovedFromSchemes";
  * amount dealt beyond the target's remaining hit points, before anything that changes the damage taken (a constant
  * reduction, a tough status card, a prevention; `excessAsDealtOf`, `resolve/event.ts`, which says what "dealt" is in
  * each case). Beside `excessDealt`, which despite its name is the excess of the damage **taken**, the value overkill
- * spills (RRG 1.8 "Overkill", p. 31) and the one every "excess damage" ability reads unless the owner has ruled its
- * card counts the damage dealt (February 8, 2026 - Ruling 2; owner answer 31B, docs/phase7-wave10.md §4.0). Absent
+ * spills (RRG 1.8 "Overkill", p. 31) and the one every ability that counts excess damage reads. This one answers
+ * whether any was dealt ("Murdered You!", "exactly defeated"; FFG ruling August 3, 2026 (6)). Absent
  * (read as 0) when the amount dealt did not exceed the remaining hit points.
  */
 export const EXCESS_AS_DEALT_RESULT = "excessAsDealt";

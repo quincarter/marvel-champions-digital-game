@@ -3744,8 +3744,8 @@ export const on = {
       readonly defeats?: boolean;
       readonly damages?: boolean;
       /**
-       * An attack that dealt excess damage, its `excessDealt` result: the value overkill would spill (RRG 1.8 "Overkill",
-       * p. 31; `resolve/event.ts` `excessDamageOf`). No built-in card reads it; kept for community packs. "After **you
+       * An attack that dealt excess damage, its `excessDealt` result: the value overkill would spill (RRG 1.8
+       * "Overkill", p. 31; `resolve/event.ts` `excessDamageOf`). No built-in card reads it; kept for community packs. "After **you
        * deal** excess damage" names no attack: `on.youDealDamage(…, { excess: true })` (issue #1889).
        */
       readonly excessDamage?: boolean;

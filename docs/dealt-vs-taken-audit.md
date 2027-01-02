@@ -61,7 +61,8 @@ real cards `packages/cards/src/wave7/rulings-2026-10-06-part2.qa.test.ts` sectio
 | 43036  | Front Line Specialist    | After your identity takes damage from an enemy attack                                     | taken   | No                                                                                                           |
 | 44034  | Involuntary Procedures   | After Deadpool takes any amount of damage                                                 | taken   | No                                                                                                           |
 
-Counts: 3 dealt, 19 taken (18 cards, Avengers Tower on both sides), 3 changed.
+Counts: 4 dealt, 19 taken (18 cards, Avengers Tower on both sides). Three changed with this ruling; "Murdered You!"
+joined the list later (issue #1889).
 
 Not changed, and worth a look by whoever owns the cards: three "takes" responses read the event's `amount` inside
 their effect, which is the damage left after the interrupts and not reduced by a constant or a cap. Counterattack 08030
