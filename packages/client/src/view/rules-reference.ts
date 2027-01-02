@@ -43,6 +43,7 @@ import { queryScoreOf } from "./deck-search.js";
 import type { AnyCard, KeywordInstance, KeywordName } from "@mc/content";
 import { GLOSSARY_ENTRIES, glossaryEntry, type GlossaryEntry, type GlossaryId, type GlossarySource } from "@mc/content";
 import { iconGlyphOf } from "./icon-glyphs.js";
+import type { StatusName } from "./log-lines.js";
 import { originNoteOf } from "./new-in-box-model.js";
 import { ASPECT_CARD_DEFINITION } from "./resource-limit.js";
 import { artLanguageNow } from "../art/art-source.js";
@@ -52,11 +53,13 @@ import {
   getInstance,
   iconsOn,
   keywordsOf,
+  STATUS_NAMES,
+  STATUS_RULES,
+  statusesHeld,
   type CardIcon,
   type EngineDeps,
   type GameState,
   type InstanceId,
-  type StatusCounts,
 } from "@mc/engine";
 
 /**
@@ -190,6 +193,59 @@ function conceptEntries(): readonly RulesEntry[] {
 }
 
 /**
+ * Weakened, Empowered and the Buff and Debuff traits (issue #1827 §5.4 and §5.5), written here because no official
+ * card or rules document has them yet: PREVIEW wording from Core Set 2, as `@mc/engine`'s `statuses.ts` reads it. Move
+ * them into `@mc/content`'s glossary, with their real sources, once the box is out.
+ */
+const PREVIEW_CITE = "Preview wording from Core Set 2";
+const PREVIEW_SOURCES: readonly { readonly id: string; readonly name: string; readonly definition: string }[] = [
+  {
+    id: "weakened",
+    name: "Weakened",
+    definition:
+      "A Debuff status card. When this character activates, it gets −1 to that activation, then discards this card. When this character would be empowered, it discards this card instead.",
+  },
+  {
+    id: "empowered",
+    name: "Empowered",
+    definition:
+      "A Buff status card. When this character activates, it gets +1 to that activation, then discards this card. When this character would be weakened, it discards this card instead.",
+  },
+  {
+    id: "buff",
+    name: "Buff",
+    definition:
+      "A trait on status cards that help their character: Tough and Empowered. A card that names a Buff means any of them.",
+  },
+  {
+    id: "debuff",
+    name: "Debuff",
+    definition:
+      "A trait on status cards that hinder their character: Stunned, Confused and Weakened. A card that names a Debuff means any of them.",
+  },
+];
+
+/** The preview entries with one of `ids` (all four by default), in the player's language. */
+export function previewEntries(
+  ids: ReadonlySet<string> | null = null,
+  cardRefs: ReadonlyMap<string, readonly RulesCardRef[]> = new Map(),
+): readonly RulesEntry[] {
+  return PREVIEW_SOURCES.filter((source) => !ids || ids.has(source.id)).map((source) => {
+    const words = wordsOf(source.id, source);
+    return {
+      id: source.id,
+      displayName: words.name,
+      definition: words.definition,
+      citeLabel: PREVIEW_CITE,
+      playerCiteLabel: t("rules.cite.preview"),
+      unverified: true,
+      cardRefs: cardRefs.get(source.id) ?? [],
+      ...(words.englishName ? { englishName: words.englishName } : {}),
+    };
+  });
+}
+
+/**
  * Joins `sources` into one label. Several RRG pages collapse into one "RRG 1.8 pp. 26, 32" (in the order given, at the
  * first page's position) so a wave 6 entry that rests on three RRG entries doesn't spend a whole line repeating "RRG 1.8".
  * `flagged` adds the implementer-facing "(not in this repo)" to an insert source.
@@ -273,10 +329,15 @@ function toRulesEntry(entry: GlossaryEntry, cardRefs: readonly RulesCardRef[] = 
   };
 }
 
-/** Every instance id "on the table" right now: identities, play areas, the villain area, the main scheme, and whatever is attached to or boosted onto any of those. */
+/**
+ * Every instance id "on the table" right now: identities, play areas, villains, the villain area, the main scheme, and
+ * whatever is attached to or boosted onto any of those.
+ */
 function tableInstanceIds(state: GameState): readonly InstanceId[] {
   const seats = state.players.flatMap((player) => [player.identity.instanceId, ...player.playArea]);
-  const base = [...seats, ...state.villainArea, state.mainScheme.instanceId];
+  // A villain has its own place in the state, outside the villain area; a defeated stage is out of play.
+  const villains = state.villains.filter((v) => !v.defeated || v.defeatedInPlay).map((v) => v.instanceId);
+  const base = [...seats, ...villains, ...state.villainArea, state.mainScheme.instanceId];
   const withHosted = new Set<InstanceId>(base);
   for (const id of base) {
     const instance = getInstance(state, id);
@@ -334,13 +395,13 @@ function tableAssociationsOf(
   deps: EngineDeps,
 ): {
   readonly keywords: ReadonlyMap<KeywordName, readonly RulesCardRef[]>;
-  readonly statuses: ReadonlyMap<keyof StatusCounts, readonly RulesCardRef[]>;
+  readonly statuses: ReadonlyMap<StatusName, readonly RulesCardRef[]>;
   readonly aspectCard: readonly RulesCardRef[];
   readonly icons: ReadonlyMap<GlossaryId, readonly RulesCardRef[]>;
 } {
   const keywordRefs = new Map<KeywordName, RulesCardRef[]>();
   const iconRefs = new Map<GlossaryId, RulesCardRef[]>();
-  const statusRefs = new Map<keyof StatusCounts, RulesCardRef[]>();
+  const statusRefs = new Map<StatusName, RulesCardRef[]>();
   const aspectCardRefs: RulesCardRef[] = [];
   for (const id of tableInstanceIds(state)) {
     const instance = getInstance(state, id);
@@ -364,8 +425,8 @@ function tableAssociationsOf(
       list.push(ref);
       iconRefs.set(glossaryId, list);
     }
-    for (const status of ["stunned", "confused", "tough"] as const) {
-      if (instance.statuses[status] <= 0) continue;
+    for (const status of STATUS_NAMES) {
+      if (statusesHeld(instance.statuses, status) <= 0) continue;
       const list = statusRefs.get(status) ?? [];
       list.push(ref);
       statusRefs.set(status, list);
@@ -477,8 +538,14 @@ export function rulesGlossaryOf(
     if (entry) entries.push(toRulesEntry(entry, refs));
   }
   for (const [status, refs] of assoc.statuses) {
-    const entry = glossaryEntry(status);
+    const entry = glossaryEntry(status as GlossaryId);
     if (entry) entries.push(toRulesEntry(entry, refs));
+  }
+  // The preview statuses on the table, and the two traits with them: nothing at all in a game without one.
+  const preview = [...assoc.statuses].filter(([status]) => STATUS_RULES[status].preview);
+  if (preview.length > 0) {
+    const ids = new Set<string>([...preview.map(([status]) => status), "buff", "debuff"]);
+    entries.push(...previewEntries(ids, new Map(preview)));
   }
   for (const [id, refs] of assoc.icons) {
     const entry = glossaryEntry(id);
@@ -520,16 +587,19 @@ export function rulesGlossaryPoolOf(pool: readonly AnyCard[], query = ""): reado
       ),
     ),
   );
-  entries.push(...tableStateEntries());
+  entries.push(...tableStateEntries(), ...previewEntries());
   entries.sort((a, b) => a.displayName.localeCompare(b.displayName));
   return filterByQuery(entries, query);
 }
 
 /** Every glossary entry `@mc/content` and this module know about, with no card associations — kept for the existing "does the flagged conflict survive" test; a screen wanting cards too should use `rulesGlossaryPoolOf`. */
 export function everyGlossaryEntry(): readonly RulesEntry[] {
-  return [...GLOSSARY_ENTRIES.map((entry) => toRulesEntry(entry)), aspectCardEntry([]), ...tableStateEntries()].sort(
-    (a, b) => a.displayName.localeCompare(b.displayName),
-  );
+  return [
+    ...GLOSSARY_ENTRIES.map((entry) => toRulesEntry(entry)),
+    aspectCardEntry([]),
+    ...tableStateEntries(),
+    ...previewEntries(),
+  ].sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
 export interface VillainPhaseStep {

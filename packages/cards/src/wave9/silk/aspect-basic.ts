@@ -34,6 +34,7 @@ import {
   moveCards,
   on,
   option,
+  discardPreviewStatusOptions,
   preventDamage,
   query,
   removeStatus,
@@ -175,6 +176,7 @@ export const SILK_ASPECT_BASIC: AbilityRegistry = defineAbilities({
         removeStatus(yourIdentity, "tough"),
       ),
       option("Do not discard a status card"),
+      ...discardPreviewStatusOptions(yourIdentity),
     ),
   ),
 

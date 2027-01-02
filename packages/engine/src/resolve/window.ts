@@ -1,5 +1,6 @@
 /** Timing windows: ordering, choosing, paying for and resolving triggered abilities. */
 
+import { applyActivationStatuses } from "./activation-statuses.js";
 import { pushUsingAfterWould } from "./villainous.js";
 import { displayNameOf } from "../visibility.js";
 import {
@@ -832,7 +833,8 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     frame.timing === "interrupt" &&
     frame.eventFrameId !== null &&
     frame.earlyOptional === undefined &&
-    pushUsingAfterWould(ctx, frame.eventFrameId)
+    // The activating character's weakened or empowered card first: a status card goes ahead of every ability.
+    (applyActivationStatuses(ctx, frame.eventFrameId) || pushUsingAfterWould(ctx, frame.eventFrameId))
   )
     return;
   if (!would && tierIndex === 0 && frame.earlyOptional === undefined && offerEarlyOptional(ctx, frame)) return;

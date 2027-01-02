@@ -64,6 +64,7 @@ export const PROBE_FIELDS: { readonly [K in keyof Required<GameState>]: "game" |
   pendingLeftPlay: "game",
   pendingUnattached: "game",
   pendingStatusPlaced: "game",
+  keptOpposedStatuses: "game",
   pendingDeckDiscards: "game",
   pendingTuckedDiscards: "game",
   pendingHandDiscards: "game",

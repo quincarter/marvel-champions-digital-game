@@ -25,6 +25,7 @@ import type {
   StatModifierSpec,
   StatName,
   StatusName,
+  StatusTrait,
   TargetCategory,
   TargetQuery,
   TargetRef,
@@ -1200,7 +1201,7 @@ export const defeatedWithoutThreat = (
  * card whose ability or constant places it). A card already held stays. (`RuleSpec cannotHaveStatus`.)
  */
 export const cannotHaveStatus = (
-  statuses: readonly ("stunned" | "confused" | "tough")[],
+  statuses: readonly StatusName[],
   opts: { readonly target?: TargetQuery; readonly from?: TargetQuery; readonly while?: Predicate } = {},
 ): ConstantPart =>
   rule({
@@ -1532,6 +1533,20 @@ export const youAre = (
     status,
     ...(options.while ? { while: options.while } : {}),
   });
+/**
+ * PREVIEW (Core 2's Buff and Debuff traits, issue #1827; check against the printed cards): declares a pack's own
+ * status, kept as `counterType` counters on the characters that have it, a Buff or a Debuff. Sentinel's Exposed is
+ * `constant(statusCounter("exposed", "debuff"))` on both faces of the identity that brings it. While the rule is in
+ * play `withStatusTrait`, `statusTraitCount`, `discardBuff` and `discardDebuff` read each counter as one status card of
+ * that kind. `name`: what a choice among statuses calls it (default: the counter type, capitalized). `RuleSpec
+ * statusCounter`.
+ */
+export const statusCounter = (
+  counterType: string,
+  trait: StatusTrait,
+  opts: { readonly name?: string } = {},
+): ConstantPart =>
+  rule({ kind: "statusCounter", counterType, trait, ...(opts.name !== undefined ? { name: opts.name } : {}) });
 /**
  * "Increase all damage Venom takes by 1" (Bell Tower's Ringing side, `sm` 27076b; docs/phase7-wave5.md §3.8):
  * `constant(increaseDamageTaken(query("villain", { name: "Venom" }), 1))`. Once per damage event (§4 Q7), summed with

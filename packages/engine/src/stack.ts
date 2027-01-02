@@ -1,5 +1,5 @@
 import type { AbilityId, CardId } from "@mc/content";
-import type { AbilitySource } from "./abilities.js";
+import type { AbilityRegistry, AbilitySource } from "./abilities.js";
 import type { CostChoices } from "./commands.js";
 import type { EncounterDeckId, FrameId, InstanceId, PlayerId } from "./ids.js";
 import type { LastingEffect } from "./lasting.js";
@@ -392,6 +392,29 @@ export type StackFrame =
        * window; cleared as it is pushed (`pushUsingAfterWould`).
        */
       readonly usingAfterWould?: Extract<TriggerEvent, { kind: "basicPowerUsing" }>;
+      /**
+       * On an activation's own event: a weakened or empowered card was given to its character once the "would" tier had
+       * passed, so the cards it holds now wait for its next activation (`GIVEN_UNDER_WAY_WAITS`, `statuses.ts`;
+       * recorded by `giveStatus`). Any card it held before that was spent by then. A divided basic power's shares are
+       * one activation, so its first share records that its turn has come whether or not a card was held
+       * (`applyActivationStatuses`), and hands it on if it is cancelled (`passFirstShareOn`, `passThwartTurnOn`).
+       */
+      readonly activationStatusWaits?: true;
+      /**
+       * On a divided basic thwart's share after the first: the shares before it were cancelled, so it stands in the
+       * first's place for the status cards (`passThwartTurnOn`). A divided attack's share loses its `dividedFollower`.
+       */
+      readonly takesFirstShare?: true;
+      /**
+       * On an attack resolved against a further enemy (`EffectSpec resolveAttackAgainst`): the frame of the attack it
+       * is, by `attackFrameIdOf`. One use of a basic power with it (`sharesOfOneUse`). Absent on an older save.
+       */
+      readonly additionalOf?: FrameId;
+      /**
+       * On an enemy's attack: the part of `vars.atkBonus` its weakened or empowered card gave. Only this part goes on
+       * to the same attack resolved against other players (`giveStatusBonusToResolution`).
+       */
+      readonly statusBonus?: number;
       /**
        * Events whose *response* window was deferred to the end of this activation: RRG 1.8 "Defend, Defense" (p. 16),
        * "Abilities that trigger after a character defends an attack resolve after that attack ends." Only an
@@ -1722,7 +1745,7 @@ export function currentActivationFrameId(stack: readonly StackFrame[]): FrameId 
 
 /**
  * The frame a basic power's use is, "for this use" (docs/phase7-wave2.md §17.4): its own `attack` / `thwart` event, or
- * the enemy attack a basic defense answers (`currentActivationFrameId`), on the stack beneath the power's
+ * the attack a basic defense answers (`defendedActivationFrameId`), on the stack beneath the power's
  * `basicPowerUsing` window. A basic recovery is neither an attack nor an activation: its use is its own `basicRecovery`
  * event (docs/phase7-wave6.md §3.40), which reads REC as it applies, never an attack further down.
  */
@@ -1731,11 +1754,77 @@ export function basicPowerUseFrameId(
   power: BasicPowerName,
   characterId: InstanceId,
 ): FrameId | null {
+  if (power === "defense") return defendedActivationFrameId(stack);
   if (power !== "recover") return currentActivationFrameId(stack);
   const recovery = stack.find(
     (f) => f.kind === "event" && f.event.kind === "basicRecovery" && f.event.characterInstanceId === characterId,
   );
   return recovery?.frameId ?? null;
+}
+
+/** The events that are a use of a basic power or another activation: each has stats of its own "for this use". */
+const USE_EVENTS: ReadonlySet<string> = new Set([
+  "attack",
+  "thwart",
+  "basicRecovery",
+  "enemyAttack",
+  "enemyScheme",
+  "enemyAttacksEnemy",
+]);
+/** The effects that make an attack or thwart, reading its amount before its event is on the stack. */
+const USE_EFFECTS: ReadonlySet<string> = new Set(["attack", "thwart"]);
+
+type EventFrame = Extract<StackFrame, { kind: "event" }>;
+
+/**
+ * The frame that stands for the whole attack an event frame is part of: the attack a further resolution is of
+ * (`additionalOf`), a divided one's leader, or the frame itself.
+ */
+export const attackFrameIdOf = (frame: EventFrame): FrameId =>
+  frame.additionalOf ?? frame.dividedAttackLeader ?? frame.frameId;
+
+/**
+ * Whether two event frames are one use: shares of one divided basic attack (`dividedAttackLeader`) or thwart
+ * (`dividedAmong`), or an attack and its resolution against a further enemy (`additionalOf`). Told by the frame, never
+ * by the attacker alone, who may make another attack inside this one.
+ */
+function sharesOfOneUse(a: EventFrame, b: EventFrame): boolean {
+  if (attackFrameIdOf(a) === attackFrameIdOf(b)) return true;
+  if (a.event.kind !== "thwart" || b.event.kind !== "thwart" || a.event.dividedAmong === undefined) return false;
+  return (
+    a.event.thwarterInstanceId === b.event.thwarterInstanceId &&
+    a.event.dividedAmong.join() === b.event.dividedAmong?.join()
+  );
+}
+
+/** Whether two frames are one use of a basic power: the same event, or parts of one (`sharesOfOneUse`). */
+export function isSameUse(stack: readonly StackFrame[], a: FrameId, b: FrameId): boolean {
+  if (a === b) return true;
+  const [first, second] = [a, b].map((id) => stack.find((f) => f.frameId === id));
+  return first?.kind === "event" && second?.kind === "event" && sharesOfOneUse(first, second);
+}
+
+/**
+ * Whether the use of a basic power the event frame `useFrameId` is (`basicPowerUseFrameId`) is the innermost attack,
+ * thwart, defense or recovery resolving: what "+N to that power for this use" counts for. False while another one
+ * resolves inside it: another basic power, an enemy's attack, or an "(attack)" or "(thwart)" ability, which "is
+ * considered to be an attack made by that player's identity" (RRG 1.8 "Labeled Ability", p. 26) of its own, whether its
+ * event is yet to be made, resolving or waiting for the ability. The shares of a divided basic power are one use, and
+ * so are the resolutions of one attack against further enemies (Thor 25013, Two-Gun Kid 56010).
+ */
+export function useIsInnermost(stack: readonly StackFrame[], useFrameId: FrameId, abilities: AbilityRegistry): boolean {
+  for (const frame of stack) {
+    if (frame.frameId === useFrameId) return true;
+    if (frame.kind === "effects") {
+      const label = frame.abilityId === undefined ? undefined : abilities[frame.abilityId]?.label;
+      if (label?.includes("attack") || label?.includes("thwart")) return false;
+      // The effect being carried out: the cursor has moved past it by then.
+      if (USE_EFFECTS.has(frame.effects[frame.cursor - 1]?.kind ?? "")) return false;
+    }
+    if (frame.kind !== "event" || !USE_EVENTS.has(frame.event.kind) || awaitingAbility(frame)) continue;
+    return stack.some((f) => f.frameId === useFrameId && f.kind === "event" && sharesOfOneUse(f, frame));
+  }
+  return true;
 }
 
 /**

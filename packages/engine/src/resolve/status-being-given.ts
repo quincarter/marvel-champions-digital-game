@@ -8,14 +8,16 @@
 import type { EngineDeps } from "../abilities.js";
 import { COST_NOT_PAID_VAR } from "../cost-damage.js";
 import type { Ctx } from "../ctx.js";
-import { giveStatus, type StatusGiver } from "../effects.js";
+import { discardOpposingStatus, giveStatus, opposingStatusHeld, type StatusGiver } from "../effects.js";
 import type { FrameId, InstanceId } from "../ids.js";
 import { canTakeStatus } from "../keywords.js";
+import { statusesHeld } from "../statuses.js";
 import { getInstance } from "../query.js";
 import { cardsInPlay } from "../select.js";
 import type { StatusName } from "../spec.js";
 import type { TriggerEvent } from "../trigger-events.js";
 import { addFrameVars, pushEvents } from "./frames.js";
+import { announceStatusDiscarded } from "./status-discarded.js";
 import { markPreThenUnresolved } from "./then.js";
 import { heard } from "./triggers.js";
 
@@ -95,6 +97,23 @@ export function giveStatusesAsCost(
   giveInOrder(ctx, cards, by, costFor ? { costFor } : {});
 }
 
+/** Whether `givenOpposite` would replace this give: for a waiting one, asked as its window would open. */
+export const givesAgainstOpposite = (ctx: Ctx, event: BeingGiven): boolean =>
+  opposingStatusHeld(ctx.state, event.instanceId, event.status) !== null &&
+  canTakeStatus(ctx.state, event.instanceId, event.status, ctx.deps, event.sourceInstanceId);
+
+/**
+ * The character holds the opposite of the card it would be given (weakened and empowered, `statuses.ts`): that one is
+ * discarded instead, so this give was not made (`statusGiveNotMade`). True when it was replaced that way.
+ */
+export function givenOpposite(ctx: Ctx, event: BeingGiven): boolean {
+  const discarded = discardOpposingStatus(ctx, event.instanceId, event.status, event.sourceInstanceId);
+  if (discarded.length === 0) return false;
+  statusGiveNotMade(ctx, event);
+  announceStatusDiscarded(ctx, discarded);
+  return true;
+}
+
 type GiveMarks = Pick<BeingGiven, "countOn" | "givingFrameId" | "costFor">;
 
 function giveInOrder(
@@ -118,6 +137,9 @@ function giveInOrder(
       ...marks,
       ...(room ? {} : { noRoom: true as const }),
     };
+    // A status card's "discard this card instead" comes before any ability's interrupt to the give ("Status card
+    // abilities have timing priority over all conflicting triggered abilities", RRG 1.8 "Status Cards", p. 41).
+    if (waiting.length === 0 && givenOpposite(ctx, event)) continue;
     const waits =
       waiting.length > 0 ||
       (listens && (room || holdsAllItCan(ctx, instanceId, status)) && heard(ctx.state, ctx.deps, event));
@@ -141,7 +163,7 @@ function giveInOrder(
  * character that already holds one. Either way the character "already has" one, which is all the card's text reads.
  */
 function holdsAllItCan(ctx: Ctx, instanceId: InstanceId, status: StatusName): boolean {
-  const held = getInstance(ctx.state, instanceId)?.statuses[status] ?? 0;
+  const held = statusesHeld(getInstance(ctx.state, instanceId)?.statuses, status);
   return held > 0 && cardsInPlay(ctx.state).includes(instanceId);
 }
 
@@ -174,6 +196,7 @@ export function applyStatusBeingGiven(ctx: Ctx, event: BeingGiven): boolean {
     playerId: event.playerId,
     ...(event.replacing ? { replacing: true as const } : {}),
   };
+  if (givenOpposite(ctx, event)) return false;
   if (!giveStatus(ctx, event.instanceId, event.status, by)) {
     statusGiveNotMade(ctx, event);
     return false;

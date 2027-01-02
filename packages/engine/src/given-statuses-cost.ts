@@ -24,13 +24,14 @@ import type { AbilityCost, EngineDeps } from "./abilities.js";
 import { type Ctx, setFrame } from "./ctx.js";
 import { staysThroughVulnerable } from "./effects.js";
 import type { FrameId, InstanceId, PlayerId } from "./ids.js";
-import { hasKeyword, statusCapacity } from "./keywords.js";
+import { hasKeyword, isVulnerableStatus, statusCapacity } from "./keywords.js";
 import { getInstance } from "./query.js";
 import type { Frame } from "./resolve/frames.js";
 import { giveStatusesAsCost } from "./resolve/status-being-given.js";
 import { cardsInPlay, categoriesOf, resolveRef, type EffectContext } from "./select.js";
 import type { EffectSpec, StatusName, TargetRef } from "./spec.js";
 import type { GameState } from "./state.js";
+import { STATUS_NAMES, STATUS_RULES, statusesHeld } from "./statuses.js";
 
 type GivenStatus = { readonly status: StatusName; readonly to: TargetRef };
 
@@ -121,7 +122,16 @@ export function givenStatusesTogetherFault(
       if (!instance || !categoriesOf(state, id).includes("character") || discarded.has(id)) {
         return { code: "no_valid_target", message: `${id} cannot be given a ${status} status card` };
       }
-      const counts = held.get(id) ?? { ...instance.statuses };
+      const counts =
+        held.get(id) ??
+        (Object.fromEntries(STATUS_NAMES.map((name) => [name, statusesHeld(instance.statuses, name)])) as Record<
+          StatusName,
+          number
+        >);
+      // The opposite card would be discarded instead (`effects.ts` `giveStatus`), so this one could not be given.
+      const { opposes } = STATUS_RULES[status];
+      if (opposes && counts[opposes] > 0)
+        return { code: "no_valid_target", message: `${id} cannot be given a ${status} status card` };
       if (counts[status] >= statusCapacity(state, id, status, deps, sourceId)) {
         return { code: "no_valid_target", message: `${id} cannot be given another ${status} status card` };
       }
@@ -130,7 +140,8 @@ export function givenStatusesTogetherFault(
       // RRG 1.8 "Vulnerable" (p. 48), with steady's second card (`statusActive`); the discard is only attempted, and
       // fails on a character that cannot leave play (RRG 1.8 "Discard", p. 16; "'Cannot'", p. 11).
       const needed = hasKeyword(state, id, "steady", deps) ? 2 : 1;
-      const vulnerable = status !== "tough" && hasKeyword(state, id, "vulnerable", deps) && counts[status] >= needed;
+      const vulnerable =
+        isVulnerableStatus(status) && hasKeyword(state, id, "vulnerable", deps) && counts[status] >= needed;
       if (vulnerable && !staysThroughVulnerable(state, deps, id)) discarded.add(id);
     }
   }
