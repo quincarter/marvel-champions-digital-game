@@ -68,7 +68,7 @@ function titleIn(name: string, env: AllyNeedWordsEnv): string {
   return name;
 }
 
-/** "BLACK PANTHER" → "Black Panther": the catalog's trait, else the title where a card has it, else the English trait. */
+/** "BLACK PANTHER" → "Black Panther": the catalog's trait, else a card's title, else the English trait. */
 const traitIn = (trait: string, env: AllyNeedWordsEnv): string =>
   localizedTraitOf(trait, env.lang) ?? titleIn(traitWord(trait, "en"), env);
 
@@ -112,7 +112,7 @@ export function allyNeedMark(ally: AnyCard, deck: Deck, env: AllyNeedWordsEnv): 
 const NAMED = 2;
 
 /**
- * The deck's note: one ally's own sentence, or one line naming several (each says what it lacks by its own mark), so the
+ * The deck's note: one ally's own sentence, or one line naming several (each has its own mark for what it lacks), so the
  * deck list keeps its room however many there are; the allies that can't be played at all have a line of their own.
  * Reads every ally in the deck, then Cameo's planned one.
  */
