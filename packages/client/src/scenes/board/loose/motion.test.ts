@@ -722,7 +722,13 @@ describe("a second deck's card in flight", () => {
       motion.land(events, hawkeye, { frame, model: before, game: hawkeye });
       // Ready before it is first drawn: its sheet is not let go, whatever became of the ally.
       motion.preload({ ...hawkeye, players: [] }, "p1" as never);
-      expect(powers.readyPowers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "p1", ["hawkeye"]);
+      expect(powers.readyPowers).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        "p1",
+        ["hawkeye"],
+        expect.any(Function),
+      );
       powers.powerReady.mockReturnValue(false);
       motion.render(frame);
       const small = new Map([["minion", { x: 600, y: 100, width: 100, height: 60 }]]);
@@ -742,7 +748,42 @@ describe("a second deck's card in flight", () => {
       expect(targets).toEqual([deckBox, deckBox]);
       // And its sheet is held until it is over.
       motion.preload({ ...hawkeye, players: [] }, "p1" as never);
-      expect(powers.readyPowers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "p1", ["hawkeye"]);
+      expect(powers.readyPowers).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        "p1",
+        ["hawkeye"],
+        expect.any(Function),
+      );
+    });
+
+    it("has a sheet land once nothing moves, on a table that closes too", async () => {
+      const { motion } = table();
+      const frame = attacking(art());
+      const landed: string[] = [];
+      const ask = (sheet: string): void => {
+        motion.preload({ ...hawkeye, players: [] }, "p1" as never);
+        const quiet = powers.readyPowers.mock.lastCall![4] as () => Promise<void>;
+        void quiet().then(() => landed.push(sheet));
+      };
+      const ticks = async (): Promise<void> => {
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+      };
+      for (const [sheet, end] of [
+        ["finished", () => motion.finish()],
+        ["closed", () => motion.reset()],
+      ] as const) {
+        motion.land(events, hawkeye, { frame, model: before, game: hawkeye });
+        ask(sheet);
+        await ticks();
+        expect(landed).not.toContain(sheet);
+        end();
+        await ticks();
+        expect(landed).toContain(sheet);
+      }
+      ask("still");
+      await ticks();
+      expect(landed).toContain("still");
     });
 
     it("carries a card on to the scheme it thwarts while its power goes for the enemy it also hurts", () => {
@@ -831,7 +872,13 @@ describe("a second deck's card in flight", () => {
       ]);
       // It could not be drawn as it began: not tried again halfway through, nor does its sheet push out one that is ready.
       motion.preload({ ...hawkeye, players: [] }, "p1" as never);
-      expect(powers.readyPowers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "p1", []);
+      expect(powers.readyPowers).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        "p1",
+        [],
+        expect.any(Function),
+      );
       motion.render(frame);
       expect(powers.playPower).toHaveBeenCalledTimes(1);
     });

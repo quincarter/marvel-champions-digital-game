@@ -50,7 +50,7 @@ const ROWS = Math.ceil(FRAME_TIMES.length / SHEET.columns);
 interface Kept {
   readonly key: string;
   readonly bytes: number;
-  readonly load: (scene: Phaser.Scene) => void;
+  readonly load: (scene: Phaser.Scene, quiet: () => Promise<void>) => void;
 }
 
 function keptSheet({ name, share }: ClipSheet): Kept | null {
@@ -63,27 +63,28 @@ function keptSheet({ name, share }: ClipSheet): Kept | null {
     return {
       key: bakedKeyOf(sheet, slot, false),
       bytes: side * side * 4,
-      load: (scene) => void ensureBakedPictureLoaded(scene, sheet, slot, false, landed.get(scene)!),
+      load: (scene, quiet) => void ensureBakedPictureLoaded(scene, sheet, slot, false, landed.get(scene)!, quiet),
     };
   }
   return {
     key: sheet.key,
     bytes: SHEET.frameWidth * SHEET.columns * SHEET.frameHeight * ROWS * 4 * share ** 2,
-    load: (scene) => void ensurePictureLoaded(scene, sheet, landed.get(scene)!),
+    load: (scene, quiet) => void ensurePictureLoaded(scene, sheet, landed.get(scene)!, quiet),
   };
 }
 
 /**
  * Has ready everyone's powers and their allies', as far as this device's budget goes, and lets go of any other. What is
  * `playing` comes first, whatever became of who uses it, then what whoever is looked at and whose turn it is can do next
- * (themselves, a card of theirs being played or in hand, their allies), then the rest. One still on its way when it is
- * wanted is simply not played.
+ * (themselves, a card being played, one of theirs in hand, their allies), then the rest. One still on its way when it
+ * is wanted is simply not played. Each lands once `quiet` resolves, when nothing on the table moves.
  */
 export function readyPowers(
   scene: Phaser.Scene,
   game: GameState,
   perspectiveId: PlayerId | null,
   playing: readonly PowerClip[] = [],
+  quiet: () => Promise<void> = () => Promise.resolve(),
 ): void {
   // The plain canvas renderer has no shaders to draw them with.
   if (!("gl" in scene.renderer)) return;
@@ -94,7 +95,8 @@ export function readyPowers(
   const others = game.players.filter((player) => !near.includes(player));
   const ids = [
     ...near.map((player) => player.identity.instanceId),
-    ...near.flatMap((player) => [...player.resolving, ...player.hand]),
+    ...game.players.flatMap((player) => player.resolving),
+    ...near.flatMap((player) => player.hand),
     ...near.flatMap((player) => player.playArea),
     ...others.map((player) => player.identity.instanceId),
     ...others.flatMap((player) => player.playArea),
@@ -126,7 +128,7 @@ export function readyPowers(
       onPictureLoadFailed((key) => void missed.add(key)),
     );
   }
-  for (const sheet of sheets) sheet.load(scene);
+  for (const sheet of sheets) sheet.load(scene, quiet);
   warm(scene);
 }
 

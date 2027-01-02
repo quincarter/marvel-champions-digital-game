@@ -345,6 +345,26 @@ describe("ensureBakedPictureLoaded reuses a copy already in (#713)", () => {
   });
 });
 
+test("a picture that waits for a quiet moment is uploaded then, and not before", async () => {
+  const textures = new FakeTextures();
+  let over = (): void => undefined;
+  const quiet = new Promise<void>((resolve) => (over = resolve));
+  let ready = 0;
+  ensurePictureLoaded(
+    new FakeScene(textures).asScene,
+    PIC,
+    () => ready++,
+    () => quiet,
+  );
+  FakeImage.all[0]!.onload?.();
+  await settled();
+  expect(textures.added).toEqual([]);
+  over();
+  await settled();
+  expect(textures.added).toEqual([PIC.key]);
+  expect(ready).toBe(1);
+});
+
 describe("releasePicture", () => {
   /** A scene that knows the others on its manager, each with the objects it draws. */
   function table(textures: FakeTextures, ...drawn: string[][]): FakeScene[] {

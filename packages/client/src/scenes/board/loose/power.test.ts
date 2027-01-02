@@ -94,10 +94,10 @@ describe("the sheets of the powers", () => {
 
   it("has the power of a card in hand, or being played, before the other heroes' on a phone", () => {
     vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 10)", maxTouchPoints: 5 });
-    install("spider-man", "spider-man-marks", "spider-man-kick", "msm", "drs");
+    install("spider-man", "spider-man-marks", "spider-man-kick", "msm", "drs", "wolverine");
     const baked = (): string[] => pictures.ensureBakedPictureLoaded.mock.calls.map(([, { key }]) => key.slice(11));
-    const spiderMan = { hand: [] as string[], resolving: [] as string[] };
-    const draw = (): void => {
+    const spiderMan = { hand: [] as string[], resolving: [] as string[], playArea: [] as string[], turn: "p1" };
+    const draw = (seat = p1): void => {
       pictures.ensureBakedPictureLoaded.mockClear();
       const player = (id: string) => ({
         playerId: id,
@@ -107,19 +107,22 @@ describe("the sheets of the powers", () => {
         resolving: [],
       });
       const players = [{ ...player("p1"), ...spiderMan }, player("p2"), player("p3")];
-      const cards = { p1: "01001a", p2: "05001a", p3: "09001a", kick: "01005" };
+      const cards = { p1: "01001a", p2: "05001a", p3: "09001a", kick: "01005", ally: "32041" };
       const instances = Object.fromEntries(Object.entries(cards).map(([id, cardId]) => [id, { cardId }]));
-      readyPowers(scene, { ...game("p1"), players, instances } as unknown as GameState, p1);
+      readyPowers(scene, { ...game(spiderMan.turn), players, instances } as unknown as GameState, seat);
     };
     draw();
     expect(baked()).toEqual(["spider-man", "spider-man-marks", "msm", "drs"]);
     spiderMan.hand = ["kick"];
     draw();
     expect(baked()).toEqual(["spider-man", "spider-man-marks", "spider-man-kick", "msm"]);
-    spiderMan.hand = [];
-    spiderMan.resolving = ["kick"];
+    spiderMan.playArea = ["ally"];
     draw();
-    expect(baked()).toContain("spider-man-kick");
+    expect(baked()).toEqual(["spider-man", "spider-man-marks", "spider-man-kick", "wolverine"]);
+    // Played by someone else than the hero looked at and the one whose turn it is.
+    Object.assign(spiderMan, { hand: [], resolving: ["kick"], turn: "p3" });
+    draw("p2" as PlayerId);
+    expect(baked().slice(0, 3)).toEqual(["msm", "drs", "spider-man-kick"]);
   });
 
   it("keeps the power being played though the ally who used it is gone", () => {

@@ -282,6 +282,12 @@ export class LooseMotion {
     return this.#plan !== null;
   }
 
+  readonly #untilOver: (() => void)[] = [];
+  /** Resolves once nothing moves. */
+  readonly #quiet = async (): Promise<void> => {
+    while (this.#plan) await new Promise<void>((over) => this.#untilOver.push(over));
+  };
+
   /** True while the Board is to draw the table as it was. */
   get holding(): boolean {
     return !this.#released && !this.pictured;
@@ -694,6 +700,7 @@ export class LooseMotion {
     this.#deferred = false;
     this.#timed = false;
     this.#plan = null;
+    for (const over of this.#untilOver.splice(0)) over();
     this.#landing = null;
     this.#game = null;
     this.#before = null;
@@ -1059,7 +1066,7 @@ export class LooseMotion {
     else {
       const playing =
         this.#plan?.acts.flatMap((act) => (act.kind === "power" && this.#plays(act) ? act.clip : [])) ?? [];
-      readyPowers(this.#scene, game, seat, playing);
+      readyPowers(this.#scene, game, seat, playing, this.#quiet);
     }
     const player = game.players.find((each) => each.playerId === seat);
     if (!player) return;

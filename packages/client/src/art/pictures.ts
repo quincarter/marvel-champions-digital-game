@@ -101,17 +101,23 @@ export function isPictureSettled(scene: Phaser.Scene, key: string): boolean {
   return textures.exists(key) || !(inFlight.get(textures)?.has(key) ?? false);
 }
 
-export function ensurePictureLoaded(scene: Phaser.Scene, picture: Picture, onReady: () => void): string | null {
+/** `quiet`, when given, is waited for before the upload: a picture this large can hold the page for a tenth of a second. */
+export function ensurePictureLoaded(
+  scene: Phaser.Scene,
+  picture: Picture,
+  onReady: () => void,
+  quiet?: () => Promise<void>,
+): string | null {
   const url = resolveArtUrl(picture.url);
   if (url === null) return null;
-  return ensureTextureLoaded(scene, picture.key, () => decodedPicture(url), onReady);
+  return ensureTextureLoaded(scene, picture.key, () => decodedPicture(url), onReady, quiet);
 }
 
 /**
  * `ensurePictureLoaded` for a copy of the picture baked for the slot it is drawn in (`graySlotOf`, device pixels),
  * off the main thread (`art/picture-bake-client.ts`): scaled to that size (issue #722), so a small tile doesn't upload
  * a 2400 x 3600 picture, and gray when `gray` (issue #716), so a locked tile draws without a filter re-rendering it
- * every frame. Returns the baked texture's key (`bakedKeyOf`).
+ * every frame. Returns the baked texture's key (`bakedKeyOf`). `quiet` is as for `ensurePictureLoaded`.
  */
 export function ensureBakedPictureLoaded(
   scene: Phaser.Scene,
@@ -119,6 +125,7 @@ export function ensureBakedPictureLoaded(
   slot: Size,
   gray: boolean,
   onReady: () => void,
+  quiet?: () => Promise<void>,
 ): string | null {
   const exact = bakedKeyOf(picture, slot, gray);
   if (!scene.textures.exists(exact)) {
@@ -130,7 +137,7 @@ export function ensureBakedPictureLoaded(
   }
   const url = resolveArtUrl(picture.url);
   if (url === null) return null;
-  return ensureTextureLoaded(scene, exact, () => decodedBakedPicture(url, slot, gray), onReady);
+  return ensureTextureLoaded(scene, exact, () => decodedBakedPicture(url, slot, gray), onReady, quiet);
 }
 
 /** The key of a copy of `picture` already loaded that covers `slot`: a larger bucket's, or (in color) the original. */
@@ -156,6 +163,7 @@ function ensureTextureLoaded(
   key: string,
   decode: () => Promise<HTMLImageElement | HTMLCanvasElement | null>,
   onReady: () => void,
+  quiet?: () => Promise<void>,
 ): string | null {
   const textures = scene.textures;
   if (textures.exists(key)) return key;
@@ -181,7 +189,8 @@ function ensureTextureLoaded(
     notify(textures, loads, source ? waiters : []);
     if (!source) for (const listener of [...failureListeners]) listener(key);
   };
-  decode().then(settle, () => settle(null));
+  const decoded = quiet ? decode().then((source) => quiet().then(() => source)) : decode();
+  decoded.then(settle, () => settle(null));
   return null;
 }
 
