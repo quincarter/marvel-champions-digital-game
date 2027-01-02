@@ -48,15 +48,22 @@ describe("the ring of a question asked on the table", () => {
     expect(ring.press(2000 + INLINE_ARM_MS)).toBe("stop");
   });
 
-  test("a doubled A on Back is held off with no stop to go back to as well, and by no key", () => {
+  test("a doubled A on Back is held off with no stop to go back to as well", () => {
     ring.peeked(null);
     expect(ring.back(true, 2000)).toBeNull();
     // Drawn again with nothing in focus: still held off.
     ring.back(true, 2100);
     ring.place(null);
     expect(ring.press(2001)).toBe("none");
+  });
+
+  test("so is a doubled Enter on Back, while the Peek key and a click leave Enter free", () => {
+    ring.peeked(card);
+    ring.pressedBack();
+    ring.back(false, 2000);
+    expect(ring.press(2001)).toBe("none");
     ring.reset();
-    ring.peeked(null);
+    ring.peeked(card);
     ring.back(false, 2000);
     expect(ring.press(2001)).toBe("stop");
   });

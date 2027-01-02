@@ -6085,6 +6085,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       }
       case "activate":
         if (ignoreActivate(source, this.#revealKeyDown)) break;
+        // Hero cards still to set off take no press: the ring, and its wait, come with them.
+        if (this.#question.waiting()) break;
         // A second press of the A that raised the question is not its answer (`inlinePressAnswers` has the pointer's).
         {
           const press = this.#ring.press(Date.now());
@@ -6309,7 +6311,15 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   /** Enter on the focused control means exactly what a tap on it means — including nothing, for a Confirm that isn't ready. */
   #activate(choice: PendingChoice, byKey = false): void {
+    const [first] = this.#route;
+    if (!this.#focus && first?.kind === "peek") {
+      // Nothing took the press, as with a log that has no card name in view: the ring comes to Back.
+      this.#focus = first;
+      this.#ringFocus();
+      return;
+    }
     if (this.#focus?.kind === "peek") {
+      if (this.#focus.control === "peek-back") this.#ring.pressedBack();
       this.#peekPresses.get(this.#focus.control)?.();
       return;
     }

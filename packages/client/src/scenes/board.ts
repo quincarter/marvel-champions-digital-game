@@ -4073,7 +4073,7 @@ export class BoardScene extends Phaser.Scene {
     // The box is sized once the cards are placed; until then its row is claimed, so the bar under it says nothing.
     if (layout.targetFoot && (this.#tableAsk?.panel || this.#picksCharacter()))
       this.#frame.promptBox = layout.targetFoot.box;
-    // A box that spread over the ringed card takes the ring to its first button.
+    // A box that spread over the ringed card takes the ring to an answer, or by touch to its first button.
     if (this.#frame.promptBox && this.#focus?.kind === "card") {
       const first = this.#frame.barStops.findIndex((stop) => stop.enabled);
       if (first >= 0 && this.#underPromptBox(this.#focus.instanceId))

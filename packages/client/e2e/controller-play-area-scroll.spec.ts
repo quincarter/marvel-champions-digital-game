@@ -142,7 +142,8 @@ test("a controller walks and scrolls a full play area row", async ({ page }, inf
     await frames(page, 4);
   };
   await pushed(1, end.maxScroll);
-  expect((await focusedKey(page)) ?? "card:padp-", "no ring on the hand").toMatch(/^card:padp-/);
+  const after = await focusedKey(page);
+  expect(after === null || after.startsWith("card:padp-"), `no ring on the hand (${after})`).toBe(true);
   await pushed(-1, 0);
 
   // Focus off the row (up onto the villain side): a sideways push of the right stick still scrolls it.
