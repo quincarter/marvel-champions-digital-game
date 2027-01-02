@@ -151,7 +151,10 @@ const plateColors = (tone: PlateTone): { readonly fill: number; readonly ink: nu
   return { fill: statusHue[tone].hex, ink: statusInk[tone] };
 };
 
-/** A plate of words on a tile, leaning as the bars do; a row of icons stands straight. */
+/**
+ * A plate of words on a tile, leaning as the bars do; a row of icons stands straight. `about` is what it says something
+ * of, where a strip says that in fewer words: one plate, which slides from there.
+ */
 export function drawTilePlate(
   scene: Phaser.Scene,
   at: Rect,
@@ -159,6 +162,7 @@ export function drawTilePlate(
   tone: PlateTone,
   alpha = 1,
   size = 10,
+  about = tone in statusInk ? tone : `${tone}:${words}`,
 ): void {
   const { fill, ink } = plateColors(tone);
   const from = drawnSoFar(scene);
@@ -173,7 +177,7 @@ export function drawTilePlate(
   const trim = tone !== "icons" && tone in statusTrim ? statusTrimOf(tone as PipStatus, at, 1.5) : null;
   if (trim) skewPath(g.lineStyle(1.5, trim.color, alpha), trim.rect, middle).strokePath();
   drawSmallWords(scene, at, words, ink, tone === "icons" ? 11 : size, alpha, tone === "icons");
-  plateSince(scene, from, `${tone}:${words}`, at);
+  plateSince(scene, from, about, at);
 }
 
 /** Places for cards on a plate, a card back's blue in each one taken. */

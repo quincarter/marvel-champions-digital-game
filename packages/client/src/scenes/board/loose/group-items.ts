@@ -12,7 +12,7 @@ import { schemePlates } from "../../../view/scheme-plates.js";
 import { attachmentPanel } from "../../../view/tile-panels.js";
 import type { PlateTone } from "../../../view/tile-plates.js";
 import type { PaymentSourceView } from "../../../view/payment-model.js";
-import { ATTACHMENTS_FROM, drawCharacter, isOwed, STATS_ABOVE, STRIPS_FROM } from "../character-panel.js";
+import { ATTACHMENTS_FROM, drawCharacter, isOwed, needsWords, STATS_ABOVE, STRIPS_FROM } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawPayMark } from "../hand.js";
 import { drawStatChip } from "../stat-chip.js";
@@ -70,15 +70,15 @@ function drawNumbers(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: Char
 /** Tough, stunned, confused and retaliate on a covered minion, under its attack: what an attack on it has to know. */
 function drawMarks(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: CharacterPanel): void {
   const retaliate = retaliateBadge(panel, true);
-  const marks: { readonly words: string; readonly tone: PlateTone }[] = [
+  const marks: { readonly words: string; readonly tone: PlateTone; readonly about?: string }[] = [
     ...panel.statuses.map((pip) => ({ words: pipLabel(pip), tone: pip.status })),
-    ...(retaliate ? [{ words: retaliate, tone: "danger" as const }] : []),
+    ...(retaliate ? [{ words: retaliate, tone: "danger" as const, about: "retaliate" }] : []),
   ];
   const across = Math.max(1, Math.floor((shown.width - 2) / MARK.step));
-  marks.forEach(({ words, tone }, index) => {
+  marks.forEach(({ words, tone, about }, index) => {
     const x = shown.x + 1 + (index % across) * MARK.step;
     const y = rect.y + 21 + Math.floor(index / across) * (MARK.height + 2);
-    drawTilePlate(ctx.scene, { x, y, width: MARK.width, height: MARK.height }, words, tone);
+    drawTilePlate(ctx.scene, { x, y, width: MARK.width, height: MARK.height }, words, tone, 1, undefined, about);
   });
 }
 
@@ -224,7 +224,10 @@ export function attachmentItem(attachment: CharacterPanel["attachments"][number]
   return {
     id,
     hasCard: () => true,
+    cramped: (rect, ctx) =>
+      rect.height < ATTACHMENTS_FROM && (attachment.tuckedCount > 0 || needsWords(ctx, attachment)),
     whole: paint,
+    wholeAsTile: (ctx) => ctx.stackFront !== "art",
     tile: (ctx, rect) => {
       if (ctx.stackFront !== "art") return paint(ctx, rect);
       const { panel, lead, losing } = attachmentPanel(attachment, isOwed(ctx, attachment));

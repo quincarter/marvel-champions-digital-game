@@ -25,6 +25,8 @@ export type PlateTone = "ability" | "danger" | "good" | "note" | "keyword" | "ic
 
 export interface TonedPlate extends TilePlate {
   readonly tone: PlateTone;
+  /** What it says something of, where a covered card says that in other words. */
+  readonly about?: string;
   /** The plate stands for the cards tucked here: a press opens them. */
   readonly tucked?: true;
   /** It speaks for this attached card: a press is that card's. */
@@ -113,7 +115,15 @@ export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly T
   // The gold edge says so too; the sign keeps it from resting on colour alone.
   if (facts.usable) add("▶", USABLE_RANK, "ability");
   const narrow = facts.width < 100;
-  add(retaliateBadge(panel, narrow), 5, "keyword", narrow);
+  const retaliate = retaliateBadge(panel, narrow);
+  if (retaliate)
+    plates.push({
+      words: retaliate,
+      rank: 5,
+      tone: "keyword",
+      about: "retaliate",
+      ...(narrow ? { abridged: true } : {}),
+    });
   for (const keyword of activeKeywords(panel)) add(keywordWord(keyword), 5, "keyword");
   add(panel.damageNote, 5, "danger");
   add(threatNote(panel.threat), 5, "danger");

@@ -198,11 +198,11 @@ function drawPlates(
   dim: number,
 ): void {
   const { scene } = ctx;
-  plates.forEach(({ words, short, tone }, index) => {
+  plates.forEach(({ words, short, tone, about }, index) => {
     const at = plan.plates[index];
     if (!at) return;
     const from = scene.children.list.length;
-    drawTilePlate(scene, at, plan.shortened ? (short ?? words) : words, tone, dim);
+    drawTilePlate(scene, at, plan.shortened ? (short ?? words) : words, tone, dim, undefined, about);
     // A plate that names an attached card stands for it, until that card has landed there.
     const { attached } = plates[index]!;
     if (attached) ownArt(ctx.frame, scene, attached, from);

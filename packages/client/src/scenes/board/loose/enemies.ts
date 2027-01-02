@@ -241,7 +241,7 @@ export function drawAttachedFan(
   });
   const items = host.attachments.map((each) => ({
     ...attachmentItem(each, host.instanceId),
-    ...(tileOf ? { tile: tileOf(each) } : {}),
+    ...(tileOf ? { tile: tileOf(each), wholeAsTile: () => false } : {}),
   }));
   drawCardGroup(ctx, items, {
     group,

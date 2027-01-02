@@ -4,6 +4,7 @@ import type { CharacterPanel } from "../../view/board-model.js";
 import { drawCharacter, drawDefeatFlash, drawStatusClearFlash, stampFade } from "./character-panel.js";
 import type { BoardDrawContext } from "./context.js";
 import { counterKey, isGlow, isStamp, pictureOf, plateOf, tagPlate } from "./loose/card-parts.js";
+import { minionItem } from "./loose/group-items.js";
 import { drawCounterBadges } from "./loose/play-area.js";
 import { drawTilePicture, paintWholeScheme } from "./loose/scheme-tile.js";
 import { paintCardFace } from "./loose/stacks.js";
@@ -217,6 +218,21 @@ describe("what a card is told apart into, to be moved as one", () => {
       expect(drawArt.mock.calls[0]![2]).toMatchObject({ width });
     },
   );
+
+  it("has one plate for a status and for Retaliate, in the words of a strip and of a tile", () => {
+    const minion = { ...panel("m"), retaliate: 1, statuses: [{ status: "stunned", count: 1 }] } as CharacterPanel;
+    const keys = (paint: (ctx: BoardDrawContext) => void) => {
+      const { ctx, list } = table();
+      paint(ctx);
+      return list.map((one) => plateOf(one as object)?.key);
+    };
+    const tile = keys((ctx) => void drawPictureTile(ctx, { ...rect, width: 200 }, minion));
+    const strip = keys((ctx) => minionItem(ctx, minion).strip(ctx, rect, { ...rect, width: 60 }));
+    for (const key of ["stunned", "retaliate"]) {
+      expect(tile).toContain(key);
+      expect(strip).toContain(key);
+    }
+  });
 
   it("has the red stripe of a count that loses the game for a plate, to narrow with the card", () => {
     const { ctx, list } = table();

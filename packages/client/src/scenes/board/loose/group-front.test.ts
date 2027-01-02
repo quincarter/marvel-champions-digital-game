@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { StackState, type StackGroup } from "../../../view/stack-state.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawCardGroup, type GroupItem, type GroupPlace } from "./card-group.js";
+import { GroupMotion } from "./group-motion.js";
 
 vi.mock("phaser", () => ({ default: {}, BlendModes: {} }));
 vi.mock("../../../ui/hold-target.js", () => ({ bindDragSurface: () => {} }));
@@ -160,6 +161,13 @@ describe("the player's look for the front card of a stack", () => {
     const drawn = looks("card", { hasCard: (ctx) => asked.push(ctx.stackFront) < 0 });
     expect(drawn.a).toBe("tile card");
     expect(asked[0]).toBe("card");
+  });
+
+  it("moves as the whole card where its tile is drawn as that", () => {
+    const noted = vi.spyOn(GroupMotion.prototype, "looks");
+    looks("card", { cramped: () => true, wholeAsTile: () => true });
+    expect(noted.mock.calls.find(([id]) => id === "a")![1]).toMatchObject({ look: "whole", cut: false });
+    noted.mockRestore();
   });
 
   it("leaves a card that would hide something on it as it was", () => {

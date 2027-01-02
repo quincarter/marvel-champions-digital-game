@@ -185,13 +185,14 @@ function drawExtras(
   const host = cards.find((entry) => entry.host)?.host;
   const items = cards.map((entry): GroupItem => {
     const chip = chips.find((one) => one.instanceId === entry.id);
-    const whole = chip && host ? attachmentItem(chip, host).whole : entry.paint;
+    const attached = chip && host ? attachmentItem(chip, host) : null;
     return {
       id: entry.id,
       // A stack both groups share: what is attached to the villain has him as its host.
       ...(group === "attached" && !entry.host ? { group: "environments" as const } : {}),
-      whole,
-      hasCard: () => whole !== entry.paint,
+      whole: attached?.whole ?? entry.paint,
+      hasCard: () => attached !== null,
+      ...(attached?.cramped ? { cramped: attached.cramped } : {}),
       tile: entry.paint,
       strip: (stripCtx, at, shown) =>
         paintStrip(stripCtx, at, shown, {

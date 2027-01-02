@@ -59,7 +59,9 @@ export interface GroupItem {
   /** Whether `whole` draws the whole printed card in a place of that size, not a tile of it. */
   readonly hasCard: (ctx: BoardDrawContext, rect: Rect) => boolean;
   /** Whether the whole card has no room there for something the tile shows: in front of a stack it stays the tile. */
-  readonly cramped?: (rect: Rect) => boolean;
+  readonly cramped?: (rect: Rect, ctx: BoardDrawContext) => boolean;
+  /** Whether `tile` draws the whole printed card as well, so that going from one to the other only changes its size. */
+  readonly wholeAsTile?: (ctx: BoardDrawContext) => boolean;
   /** What is attached to it, folded into a badge that fans it out. */
   readonly held?: { readonly group: StackGroup; readonly ids: readonly InstanceId[]; readonly usable: boolean };
   /** What lies on the card itself and is pressed there: found with it, by a question too. */
@@ -134,7 +136,8 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
     const wanted = appSession().settings.stackFront;
     const shown = withStackFront(lying, wanted, aspect, (index, rect) => {
       const { hasCard, cramped } = items[index]!;
-      return hasCard({ ...ctx, stackFront: wanted }, rect) && !cramped?.(rect);
+      const asked = { ...ctx, stackFront: wanted };
+      return hasCard(asked, rect) && !cramped?.(rect, asked);
     });
     return place.atEnd ? groupAtEnd(shown, area) : shown;
   };
@@ -292,7 +295,8 @@ function drawCard(
   const face = scene.add.container(-middle.x, -middle.y, scene.children.list.slice(from));
   const box = scene.add.container(middle.x, middle.y, [face]);
   // A card that is not drawn whole there (a scheme with more to say) says what its tile says.
-  const drawnAs = look === "whole" && !item.hasCard(cardCtx, rect) ? "tile" : look;
+  const tiled = look === "whole" && !item.hasCard(cardCtx, rect);
+  const drawnAs = tiled ? "tile" : look === "tile" && item.wholeAsTile?.(cardCtx) ? "whole" : look;
   const ghost = ghostOf(ctx, id, {
     look: drawnAs,
     cut: drawnAs !== "whole",

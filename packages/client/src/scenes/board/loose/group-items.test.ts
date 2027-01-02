@@ -15,6 +15,7 @@ vi.mock("../character-panel.js", () => ({
   STRIPS_FROM: 40,
   drawCharacter: () => {},
   isOwed: () => false,
+  needsWords: (_ctx: unknown, chip: { exhausted?: boolean }) => chip.exhausted === true,
 }));
 vi.mock("../hand.js", () => ({ drawPayMark: () => {} }));
 vi.mock("../stat-chip.js", () => ({ drawStatChip: () => {} }));
@@ -53,25 +54,36 @@ it("shows an attachment as zoomed-in art with what it has to say, where the play
   expect(drawn[1]![3]).toMatchObject({ host: "villain" });
 });
 
+it("keeps the tile of an attachment whose words would cover a small whole card, and only then", () => {
+  const item = (chip: object) => attachmentItem({ tuckedCount: 0, ...chip } as never, "villain" as never);
+  const small = { x: 0, y: 0, width: 28, height: 39 };
+  expect(item({}).cramped!(small, at("card"))).toBe(false);
+  expect(item({ exhausted: true }).cramped!(small, at("card"))).toBe(true);
+  expect(item({ tuckedCount: 1 }).cramped!(small, at("card"))).toBe(true);
+  expect(item({ exhausted: true }).cramped!({ ...small, width: 80, height: 112 }, at("card"))).toBe(false);
+  expect(item({}).wholeAsTile!(at())).toBe(true);
+  expect(item({}).wholeAsTile!(at("art"))).toBe(false);
+});
+
 it("keeps the tile in front of a stack where the whole card is too low to show what is attached to it", () => {
   const item = (attachments: object[]) =>
     playItem({ instanceId: "p", attachments, hp: null } as unknown as CharacterPanel, undefined);
   const low = { x: 0, y: 0, width: 53, height: 75 };
-  expect(item([{ instanceId: "u" }]).cramped!(low)).toBe(true);
-  expect(item([{ instanceId: "u" }]).cramped!({ ...low, height: 90 })).toBe(false);
-  expect(item([]).cramped!(low)).toBe(false);
+  expect(item([{ instanceId: "u" }]).cramped!(low, at())).toBe(true);
+  expect(item([{ instanceId: "u" }]).cramped!({ ...low, height: 90 }, at())).toBe(false);
+  expect(item([]).cramped!(low, at())).toBe(false);
 });
 
 it("keeps the tile where the whole card is too low to say it can be used", () => {
   const support = { instanceId: "p", attachments: [], hp: null } as unknown as CharacterPanel;
-  expect(playItem(support, undefined).cramped!({ x: 0, y: 0, width: 25, height: 35 })).toBe(true);
-  expect(playItem(support, undefined).cramped!({ x: 0, y: 0, width: 36, height: 50 })).toBe(false);
+  expect(playItem(support, undefined).cramped!({ x: 0, y: 0, width: 25, height: 35 }, at())).toBe(true);
+  expect(playItem(support, undefined).cramped!({ x: 0, y: 0, width: 36, height: 50 }, at())).toBe(false);
 });
 
 it("keeps the tile of a card with health where its whole card is too low to say it", () => {
   const ally = { instanceId: "p", attachments: [], hp: { current: 1, max: 3 } } as unknown as CharacterPanel;
   for (const item of [playItem(ally, undefined), minionItem({} as BoardDrawContext, ally)]) {
-    expect(item.cramped!({ x: 0, y: 0, width: 36, height: 50 })).toBe(true);
-    expect(item.cramped!({ x: 0, y: 0, width: 53, height: 75 })).toBe(false);
+    expect(item.cramped!({ x: 0, y: 0, width: 36, height: 50 }, at())).toBe(true);
+    expect(item.cramped!({ x: 0, y: 0, width: 53, height: 75 }, at())).toBe(false);
   }
 });

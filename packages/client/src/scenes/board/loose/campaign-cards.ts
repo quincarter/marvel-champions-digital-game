@@ -111,7 +111,7 @@ function paintCounted(
     const y = at.y + at.height - COUNT_HEIGHT - 4;
     const plate = { x: shown.x + 3, y, width: shown.width - 6, height: COUNT_HEIGHT };
     const words = strip && plateWidth(mark.words) > plate.width ? shortCount(chip) : mark.words;
-    drawTilePlate(scene, plate, words, toneOf(mark));
+    drawTilePlate(scene, plate, words, toneOf(mark), 1, undefined, COUNT);
     return picture;
   });
 }
@@ -128,6 +128,9 @@ export const countedItem = (card: CountedCard): GroupItem => ({
   tile: (ctx, at) => drawCountedTile(ctx, card, at),
   strip: (ctx, at, shown) => paintCounted(ctx, card, at, shown, { usable: true, strip: true }),
 });
+
+/** The plate with its count, in as many words as there is room for. */
+const COUNT = "count";
 
 /** The narrowest a tile's name goes on one line. */
 const ONE_LINE = 90;
@@ -154,7 +157,7 @@ function drawCountedTile(ctx: BoardDrawContext, { chip, mark }: CountedCard, at:
     drawTileName(scene, { rect: words, lines }, name, false);
     const width = Math.min(words.width, plateWidth(mark.words) + 4);
     const plate = { x: at.x + at.width - EDGE - width, y: at.y + EDGE, width, height: COUNT_HEIGHT };
-    drawTilePlate(scene, plate, mark.words, toneOf(mark));
+    drawTilePlate(scene, plate, mark.words, toneOf(mark), 1, undefined, COUNT);
     return picture;
   });
 }
