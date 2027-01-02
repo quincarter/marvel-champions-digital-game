@@ -30,7 +30,7 @@ import {
   statusesHeld,
 } from "@mc/engine";
 import { languageNow, listAnd, t } from "../i18n/translate.js";
-import { refusalWords, wrongFormWords } from "./card-refusal.js";
+import { refusalWords } from "./card-refusal.js";
 import { traitLabelOf } from "./deck-builder-model.js";
 import { handTagWord, noTargetTag, unpayableTag, type HandTag } from "./hand-reason.js";
 import { legalEntriesOf } from "./highlights.js";
@@ -169,17 +169,14 @@ function tagOf(reason: string, message: string): HandTag {
 
 /** Why the hand card cannot be played, in the app's language. */
 function refusedWords(input: FactsInput): string {
-  const { model, legal, instanceId, state, viewerId } = input;
+  const { model, legal, instanceId } = input;
   const message = model.status.message;
   if (!legal || (legal.kind !== "turn" && legal.kind !== "notYourTurn")) return message;
   const refused = legal.illegal.find(
     (each) => each.action.kind === "playCard" && each.action.instanceId === instanceId,
   );
   if (!refused) return message;
-  // A card the player's form rules out is worded here: the engine's sentence is an English log line.
-  const form = refused.reason === "wrong_form" ? wrongFormWords(state, viewerId, instanceId) : null;
-  if (form) return form;
-  // A sentence the model already worded (a card that bars the attack) stands.
+  // A sentence the model already worded (a card that bars the attack, the form a card needs) stands.
   if (!message.startsWith(refused.message)) return message;
   return refusalWords(message, handTagWord(tagOf(refused.reason, refused.message)), null);
 }
