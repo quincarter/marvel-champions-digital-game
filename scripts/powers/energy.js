@@ -561,21 +561,21 @@ export function energy(kit) {
       Array.from({ length: n }, (_, i) => ({
         q: from + i * every,
         to: [
-          -68 + (136 * i) / (n - 1) + ((i * 37) % 13) - 6,
-          spread[1] - (spread[0] * i) / (n - 1) + ((i * 53) % 29) - 14,
+          -50 + (100 * i) / (n - 1) + ((i * 37) % 13) - 6,
+          spread[1] - (spread[0] * i) / (n - 1) + ((i * 53) % 21) - 10,
         ],
         i,
       }));
     // the shoulder gun, and the one on his wrist with it
-    const SHOULDER = burst(11, -385, 27, [96, 44]),
-      ARM = burst(5, -357, 54, [-40, -30]);
+    const SHOULDER = burst(11, -385, 27, [72, 33]),
+      ARM = burst(5, -357, 54, [-30, -22]);
     // Four go off one after another; the fifth sticks in the card, sputters, and then goes off for all of them
     const MISSILES = [
-      [-50, 56],
-      [-30, -54],
-      [6, 52],
-      [38, -56],
-      [4, -6],
+      [-42, 48],
+      [-26, -46],
+      [5, 44],
+      [32, -48],
+      [3, -5],
     ].map((to, i) => ({ to, go: -400 + i * 52, hit: i < 4 ? -140 + i * 60 : 190, i, dud: i === 4 }));
     const BLAST = 540;
     const S = stand(292, 416, 0.238, { d: 170, out: 690, r: -0.06 });
@@ -1263,13 +1263,13 @@ export function energy(kit) {
     `;
     // Where on the card each ribbon comes out
     const FROM = [
-      [-62, -96],
-      [48, -112],
-      [78, -34],
-      [22, 8],
-      [-66, 22],
-      [68, 78],
-      [-34, 104],
+      [-38, -60],
+      [30, -69],
+      [48, -21],
+      [14, 5],
+      [-41, 14],
+      [42, 48],
+      [-21, 64],
     ];
     const S = stand(550, 228, 0.205, { d: 240, out: 560, r: -0.26 });
     const at = (q) => {

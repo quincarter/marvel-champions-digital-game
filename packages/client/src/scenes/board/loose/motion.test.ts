@@ -1421,6 +1421,22 @@ describe("a hit on a villain who fills a side of the table", () => {
     ]);
     expect(at).toMatchObject({ x: 450, y: 100 });
   });
+
+  it("is numbered away from where Deadpool stands, who changes sides when his own has no room", () => {
+    const his = {
+      ...game,
+      instances: { ...game.instances, ally: { ...game.instances["ally"], cardId: "40024" } },
+      cardPool: { ...game.cardPool, "40024": { type: "ally" } },
+    } as unknown as GameState;
+    const places: [string, object][] = [
+      ["ally", { x: 0, y: 600, width: 60, height: 84 }],
+      ["minion", { x: 60, y: 100, width: 100, height: 140 }],
+    ];
+    expect(burstAt({}, events, his, places).x).toBe(160);
+    powers.powerReady.mockReturnValue(true);
+    powers.playPower.mockReturnValue({ quads: [], place: () => undefined });
+    expect(burstAt({}, events, his, places).x).toBeLessThan(100);
+  });
 });
 
 describe("a press during a step of the villain phase", () => {

@@ -19,7 +19,7 @@ import {
   SPEND_MS,
 } from "./loose-throw.js";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
-import { POWER_LEAD_MS, powerAfterMs, powerExtraMs, powerHoldsMs, type PowerClip } from "./power-clips.js";
+import { CLIPS, POWER_LEAD_MS, powerAfterMs, powerExtraMs, powerHoldsMs, type PowerClip } from "./power-clips.js";
 import type { CampaignChange } from "./loose-campaign-changes.js";
 import { planCampaignMotion, stillCampaign, type CampaignAct } from "./loose-campaign-motion.js";
 import {
@@ -437,7 +437,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     const [struck, ...also] = act.damaged.filter((target) => card(target).role === "enemy");
     const power = struck !== undefined ? (input.power?.(act.card) ?? null) : null;
     // A drawing to be read would be drawn on the bare table, or on who has just come in: the blow is the lunge alone.
-    const clip = power && powerHoldsMs(power) > 0 && act.damaged.some((target) => gone.has(target)) ? null : power;
+    const clip = power && CLIPS[power].draws && act.damaged.some((target) => gone.has(target)) ? null : power;
     // One the cap would cut short is left out. One longer than most may run past it by that much.
     const room = LOOSE_MOTION_CAP_MS + (clip ? powerExtraMs(clip) : 0);
     if (struck !== undefined && clip && next.hit + powerAfterMs(clip) <= room) {
@@ -558,7 +558,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
       out.find((each) => each.kind === "burst" && each.target === event.instanceId)?.start;
     // With its blow in an earlier command (a response came between), it goes at once.
     const byDrop = out.some((each) => each.kind === "lunge" && each.dropped && each.hit === struck);
-    // What a power draws on it is read first.
+    // What a power draws on it is read first, and who still touches it is done.
     const held = out.flatMap((each) =>
       each.kind === "power" && [each.target, ...each.also].includes(event.instanceId)
         ? [each.hit + powerHoldsMs(each.clip)]

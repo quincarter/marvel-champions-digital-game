@@ -836,7 +836,7 @@ export function strength({
                   P(${q - 30}.,${q + 40}.)*1.1,exp(-max(t-${q}.,0.)/220.),vec3(1.,.5,.4),1.);`,
             ).join("") +
               `
-                // a round head, two eyes, a grin and a heart, big enough to be seen round the damage's number
+                // a round head, two eyes, a grin and a heart, large enough to be read on a phone
                 {
                   vec2 w=(p+(vec2(ns(p*.06),ns(p*.06+9.))-.5)*7.-G)/1.35;
                   float d=9e3,k=P(${FACE[0]}.,${FACE[1]}.);
@@ -997,13 +997,13 @@ export function strength({
     const STOP = [490, 268];
     // the dents, each where and when and how big; the first is the one the hit falls on
     const DENTS = [
-      [0, 0, 2, 47],
-      [90, -50, -88, 25],
-      [150, 54, -46, 27],
-      [210, -46, 66, 26],
-      [265, 46, 96, 23],
-      [320, 22, -110, 21],
-      [370, -64, -14, 20],
+      [0, 0, 1, 47],
+      [90, -35, -62, 25],
+      [150, 38, -32, 27],
+      [210, -32, 46, 26],
+      [265, 32, 67, 23],
+      [320, 15, -77, 21],
+      [370, -45, -10, 20],
     ];
     // where his afterimages hang round it, how each leans, and when he passes
     const GHOSTS = [
@@ -1280,9 +1280,9 @@ export function strength({
     // Redwing: its beak, its size and its lean. It comes up, hangs with its wings spread, pecks three times, holding
     // at each, hangs again with what it tore off, and goes the way he went
     const PECKS = [
-      [540, 2, 62],
-      [660, -42, 84],
-      [780, 44, 98],
+      [540, 2, 50],
+      [660, -34, 58],
+      [780, 36, 62],
     ];
     const SIZE = 0.64;
     const FLOCK = [

@@ -59,7 +59,7 @@ python scripts/powers/outline.py 06012 "115 165 185 160 …" # the outline throu
 | Move     | What it is                                             | In `SPECS` (`power-clips.ts`)                                                    |
 | -------- | ------------------------------------------------------ | -------------------------------------------------------------------------------- |
 | `strike` | leaps out, cuts or punches one or more times           | `{ marks: true, prints: "figure", dash: LEAP }`, `pace: BUSY` with several blows |
-| `shoot`  | leans out, aims, fires a `beam`, `bullet`s or a `bolt` | `{ marks: true }`                                                                |
+| `shoot`  | leans out, aims, fires a `beam`, `bullet`s or a `bolt` | `{ marks: true }`, with `prints: "figure"` when a shot lands beside the middle   |
 | `toss`   | throws a thing that bounces and may come back          | `{ marks: true, prints: "figure" }`                                              |
 | `slam`   | comes down on it, and the table cracks                 | `{ marks: true, upright: true, stands: { x: 250, y: 175 }, dash: LEAP }`         |
 
@@ -112,7 +112,9 @@ lands it harder, Domino's shot misses and comes back off the table's edge. Hang 
 it matters: one who is blurred from the first frame to the last is never seen.
 
 `prints` turns the marks: with the `"figure"` when they follow its stroke, with the `"card"` when they belong to it;
-leave it out for a round hole or a scorch.
+leave it out for a round hole or a scorch in the middle. The whole picture is turned toward the target and up to 1.5
+times as large as the card, so a mark beside the middle needs `"figure"` too, or the shot lands next to it. Keep such
+marks within 70 of the middle, or they end up off the card.
 
 Add the clip to `SPECS` and the character to `CHARACTERS` in `packages/client/src/view/power-clips.ts`, with every ally
 card of theirs (a test names those left out). `node scripts/powers/render.mjs --look <name>` shows ten moments in a few
@@ -126,8 +128,10 @@ seconds: go round until it looks right there before rendering.
 - **A straight edge at the card.** What `card` draws is cut off at a card's edges, and `mat` leaves the card out. On a
   villain who fills a side of the table there is no card there, so a glow cut off shows as a box. Let it fade out inside.
 - **Off the card.** What touches the card goes in `card`, and is turned with the figure by `prints`. Left in `over`, it
-  hangs in the air when a beaten card lifts off, 560 ms after the hit. Nothing in `over` may seem fixed to the card later
-  than that.
+  hangs in the air when a beaten card lifts off, 560 ms after the hit. When something has to touch the card later, say
+  until when the card stays: `holds: 960` in `SPECS`, 150 ms after the last touch. Film it with `--minion` to see.
+- **Under the number.** For about 650 ms after the hit the damage is shown on the card's top corner, on the far side from
+  the hero. Keep what must be seen just then out of that corner.
 - **Popping up.** The first frame is at -560: nothing may be there yet. They go as a whole, with what they hold.
 - **A pale ghost.** A glow over the whole figure washes it out above the cards behind. Keep the painting's own darks, and
   light only the edge.

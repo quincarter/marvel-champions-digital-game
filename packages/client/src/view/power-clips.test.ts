@@ -180,14 +180,12 @@ describe("where a clip lies", () => {
   });
 
   // Until its dash is over the whole picture is off to the side, so an earlier shot would land on the table instead.
-  it.each((Object.keys(CLIPS) as PowerClip[]).filter((clip) => CLIPS[clip].marksFrom !== undefined))(
-    "%s is there before it first touches the card",
-    (clip) => {
-      // Magik's portal opens under the card by itself, before she comes.
-      if (clip === "magik") return;
-      expect(dashLeft(clip, CLIPS[clip].marksFrom ?? 0)).toBe(0);
-    },
-  );
+  // Magik's portal opens under the card by itself, before she comes.
+  it.each(
+    (Object.keys(CLIPS) as PowerClip[]).filter((clip) => clip !== "magik" && CLIPS[clip].marksFrom !== undefined),
+  )("%s is there before it first touches the card", (clip) => {
+    expect(dashLeft(clip, CLIPS[clip].marksFrom ?? 0)).toBe(0);
+  });
 
   it("runs its lead-in faster when there is less time for it, so a dropped hero's figure still sets out from the card", () => {
     const dropped = { start: 100, hit: 431 };

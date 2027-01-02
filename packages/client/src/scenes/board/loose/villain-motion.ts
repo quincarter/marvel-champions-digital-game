@@ -51,7 +51,7 @@ import {
   type VillainTone,
 } from "../../../view/loose-villain-motion.js";
 import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
-import { numberPop, numberSpot } from "../../../view/number-pop.js";
+import { comesFromRight, numberPop, numberSpot } from "../../../view/number-pop.js";
 import { pileKey, type BoardFrame } from "../context.js";
 import { focusKey } from "../selection.js";
 
@@ -779,7 +779,7 @@ export class VillainMotion {
       .setOrigin(0.5);
     fitText(number, radius * 2, radius * 0.75);
     const half = { width: Math.max(radius * 1.2, number.width / 2), height: radius };
-    const at = this.#window ? numberSpot(rect, from, half, this.#window) : centerOf(rect);
+    const at = this.#window ? numberSpot(rect, comesFromRight(rect, from), half, this.#window) : centerOf(rect);
     const y = this.#window ? burstY(at.y, radius, radius * 1.4, slot, this.#window) : at.y;
     const burst = this.#add(scene.add.container(at.x, y, [star, number]).setDepth(DEPTH + 2));
     this.#placers.push((now) => {

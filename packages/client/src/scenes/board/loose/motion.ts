@@ -50,7 +50,7 @@ import {
   throwPoses,
   type EventThrow,
 } from "../../../view/loose-throw.js";
-import { numberPop, numberSpot } from "../../../view/number-pop.js";
+import { comesFromRight, numberPop, numberSpot } from "../../../view/number-pop.js";
 import { LUNGE_TIMES, lungePoses, lungeReach, type LungeKind } from "../../../view/loose-lunge.js";
 import { isPhoneBar } from "../../../view/loose-online.js";
 import {
@@ -70,7 +70,7 @@ import type { Place } from "../../../view/loose-motion-special.js";
 import { MotionClock } from "../../../view/motion-clock.js";
 import { clampedProgress, cubicBezier, easeBoth, lerp } from "../../../view/motion-math.js";
 import { fitsPictures } from "../../../view/motion-picture-rules.js";
-import { clipTime, powerClip, usualClip } from "../../../view/power-clips.js";
+import { clipTime, placeClip, powerClip, usualClip } from "../../../view/power-clips.js";
 import { handArrivalsFrom } from "../../../view/travel.js";
 import { closingBoxes } from "./closing-boxes.js";
 import { STONE_DECK } from "../../../view/loose-campaign-changes.js";
@@ -1562,6 +1562,17 @@ export class LooseMotion {
     return (blow && this.#source(blow.card)) ?? null;
   }
 
+  /** Whether that blow comes from the right: a power that plays may stand on the other side than its card, for room. */
+  #fromRight(burst: Extract<MotionAct, { kind: "burst" }>, rect: Rect): boolean {
+    for (const act of this.#plan!.acts) {
+      if (act.kind !== "power" || act.hit !== burst.start || ![act.target, ...act.also].includes(burst.target))
+        continue;
+      const aim = this.#missed.has(act) ? null : (this.#aimed.get(act) ?? this.#course(act));
+      if (aim) return placeClip(act.clip, aim.from, aim.target, this.#scene.scale.gameSize).power.flip;
+    }
+    return comesFromRight(rect, this.#striker(burst));
+  }
+
   #burst(act: Extract<MotionAct, { kind: "burst" }>, still: boolean): void {
     const rect = this.#struck(act.target)?.rect;
     if (!rect) return;
@@ -1576,7 +1587,7 @@ export class LooseMotion {
     star.fillStyle(TONE[act.tone], 1).fillPoints(points, true);
     star.lineStyle(3, surface.ink.hex, 1).strokePoints(points, true, true);
     const words = act.texts.map((text, index) => {
-      const size = index === 0 ? radius * 0.72 : radius * 0.32;
+      const size = index === 0 ? radius * 0.72 : radius * 0.43;
       const label = scene.add
         .text(0, 0, text, {
           ...textStyle(typeRole.stat, surface.paper.hex),
@@ -1585,12 +1596,12 @@ export class LooseMotion {
           strokeThickness: 5,
         })
         .setOrigin(0.5);
-      label.setY(index === 0 ? 0 : radius * 0.5 + (index - 1) * size);
+      label.setY(index === 0 ? 0 : radius * 0.58 + (index - 1) * size);
       fitText(label, Math.max(radius * 2.2, rect.width), size);
       return label;
     });
     const half = { width: Math.max(radius * 1.2, ...words.map((word) => word.width / 2)), height: radius };
-    const at = numberSpot(rect, this.#striker(act), half, this.#screen());
+    const at = numberSpot(rect, this.#fromRight(act, rect), half, this.#window ?? this.#screen());
     const box = this.#add(scene.add.container(at.x, at.y, [star, ...words]).setDepth(998));
     this.#placers.push((now) => {
       box.setVisible(now >= act.start && now < act.end);

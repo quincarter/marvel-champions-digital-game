@@ -210,3 +210,47 @@ describe("a card of the table that is hit", () => {
       expect([onBar!.toFixed(3), inBox, other]).toEqual([dx!.toFixed(3), 0, 0]);
   });
 });
+
+describe("the number on who the villain hits", () => {
+  const over = { x: 0, y: 0, width: 1440, height: 900 };
+  const hero = { x: 600, y: 300, width: 100, height: 140 };
+  /** Where the number bursts when the villain lies at `x`. */
+  const burstFrom = (x: number): number => {
+    const made = (): object =>
+      new Proxy({ width: 40 }, { get: (from, key) => (key in from ? from.width : () => made()) }) as never;
+    const spots: number[] = [];
+    const container = (at: number) => {
+      spots.push(at);
+      return made();
+    };
+    const drawing = { ...scene, scale: { gameSize: over }, add: { graphics: made, text: made, container } };
+    const motion = new VillainMotion(drawing as never);
+    const plan = planVillainMotion({
+      activation: { enemy: "rhino" as InstanceId, target: "hero" as InstanceId, tone: "damage" },
+      floats: [{ anchor: "hero", text: "-2", tone: "damage" } as never],
+      dealt: [],
+      opening: false,
+      still: false,
+    })!;
+    const places = new Map([
+      ["rhino", { x, y: 600, width: 100, height: 140 }],
+      ["hero", hero],
+    ]);
+    const empty = new Map();
+    const others = ["focusRects", "pileRects", "characterCards", "sideShapes", "cardArt", "inPlay"].map((each) => [
+      each,
+      empty,
+    ]);
+    const table = { ...Object.fromEntries(others), hitRects: places } as never;
+    motion.render(table, {} as never, over);
+    motion.land({ ...plan, acts: plan.acts.filter((act) => act.kind === "burst" || act.kind === "lunge") }, landed);
+    motion.render(table, {} as never, over);
+    return spots.at(-1)!;
+  };
+  const landed = { model: null, game: null };
+
+  it("is on the corner away from the villain", () => {
+    expect(burstFrom(50)).toBe(700);
+    expect(burstFrom(1250)).toBe(600);
+  });
+});

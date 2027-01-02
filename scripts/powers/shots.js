@@ -49,12 +49,12 @@ export function shots(kit) {
     const OUT = 800;
     const AIM = [0, -8];
     const DOTS = [
-      [-68, -96],
-      [62, -104],
-      [70, 34],
-      [-72, 40],
-      [36, 104],
-      [-34, 112],
+      [-42, -60],
+      [38, -64],
+      [43, 21],
+      [-45, 25],
+      [22, 64],
+      [-21, 69],
     ];
     const seen = (i) => 110 + i * 62;
     const arrives = (i) => 560 + i * 34;
@@ -786,10 +786,10 @@ export function shots(kit) {
       SPARK_C = COLOURS[2],
       WIND_C = COLOURS[3];
     const QUARTERS = [
-      [-46, -74],
-      [48, -72],
-      [-48, 76],
-      [46, 74],
+      [-33, -53],
+      [35, -52],
+      [-35, 55],
+      [33, 53],
     ];
     const S = stand(306, 402, 0.272, { d: 190, out: 780 });
     const at = (q) => {
