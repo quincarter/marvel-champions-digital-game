@@ -29,7 +29,15 @@ describe("the ring of a question asked on the table", () => {
     ring.place(0);
     // A controller picked up by the very press that uncovered it is no exception.
     ring.pickedUp();
-    ring.uncovered(5000);
+    ring.uncovered(true, 5000);
+    expect(ring.press(5001)).toBe("none");
+  });
+
+  test("so it does on a stop the player went to, for a controller alone", () => {
+    ring.stepped();
+    ring.uncovered(false, 5000);
+    expect(ring.press(5001)).toBe("stop");
+    ring.uncovered(true, 5000);
     expect(ring.press(5001)).toBe("none");
   });
 

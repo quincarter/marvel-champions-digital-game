@@ -19,7 +19,7 @@ export class AskedRing {
   #before: ChoiceFocusTarget | null = null;
   /** A press of A or Enter on the banner's Back is what ends the look. */
   #pressedBack = false;
-  /** When that press, or a controller's Peek button, brought the question back: doubled, it is not for the question. */
+  /** When a press brought the question back from there, or from under another screen: doubled, it is not for it. */
   #backAt: number | null = null;
 
   /** A new question. */
@@ -46,9 +46,10 @@ export class AskedRing {
     this.#pickedUp = this.placed;
   }
 
-  /** What covered the question went, perhaps by a press of A. */
-  uncovered(now: number): void {
+  /** What covered the question went, perhaps by a press of A. `pad`: a controller is in use. */
+  uncovered(pad: boolean, now: number): void {
     if (this.placed) this.place(now);
+    else if (pad) this.#backAt = now;
   }
 
   /** The question stepped aside to its banner, with the ring on `focus`, one of its own stops or nothing. */

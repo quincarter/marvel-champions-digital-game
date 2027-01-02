@@ -568,10 +568,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     } else if (this.#wasCovered) {
       this.input.enabled = !this.#motion.leaving;
       this.sys.setVisible(true);
-      // The press that uncovered it, doubled, is no answer either.
-      this.#ring.uncovered(Date.now());
     }
     this.#wasCovered = covered;
+    // The press that uncovered it, doubled, is no answer either: nor is one that shut Pause or a notice over it.
+    const under = covered || DECISION_COVERS.some((key) => this.scene.isActive(key));
+    if (this.#wasUnder && !under) this.#ring.uncovered(inputDevice().mode === "pad", Date.now());
+    this.#wasUnder = under;
     // The table moved under the box (a turned window, a new size, a log opened over it): the box follows.
     if (this.#askedAt && !this.#motion.leaving) {
       const board = this.#boardScene();
@@ -607,6 +609,8 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   #wasCovered = false;
+  /** The same for any screen over this one, Pause and notices included (`DECISION_COVERS`). */
+  #wasUnder = false;
   /** The log's line under the sheet has moved since the last frame. */
   #logLineMoved = false;
   /** The Board's own question came, went or moved on since the last frame. */
@@ -6110,6 +6114,12 @@ export class ChoiceOverlay extends Phaser.Scene {
         // comes back with it when opening the log is what stepped the sheet aside (`decisionAfterLogShut`).
         if (this.#peekingAt !== null && this.#boardScene()?.tableLogOpen()) {
           this.#boardScene()?.toggleLog();
+          break;
+        }
+        // Then the banner's Back.
+        if (this.#peekingAt !== null) {
+          this.#ring.pressedBack();
+          this.#peekPresses.get("peek-back")?.();
           break;
         }
         {

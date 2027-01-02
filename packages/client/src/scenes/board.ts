@@ -5614,7 +5614,10 @@ export class BoardScene extends Phaser.Scene {
     const index = this.#frame.barStops.findIndex((stop) => stop.primary && stop.enabled);
     if (index >= 0) this.#setFocus({ kind: "bar", index });
     // Nothing is ready to press: a controller picked up with a question open gets its ring (`#focusInstead`).
-    else this.#drawFocusRing();
+    else {
+      const start = this.#focusInstead(null);
+      if (start) this.#setFocus(start);
+    }
   }
 
   /**
@@ -7882,7 +7885,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.#controller.readOnly || mode === "touch" || (mode !== "pad" && !from)) return null;
     if (this.#controller.selection.kind === "idle") {
       if (mode !== "pad" || !from || this.#tableViewCovered) return null;
-      // Scrolled off its row by the right stick, which goes on scrolling that row: the card is still there.
+      // Scrolled off its row by the right stick: the card is still there, so the ring does not run off to another.
       if (from.kind === "card" && this.#scrollRowOf(from.instanceId)) return null;
     }
     // Of these the one card on the route is what the question is about, and a press of it calls the question off.

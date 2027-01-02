@@ -3,7 +3,7 @@
  * the table again once it is gone. Each layout's own specs call these with its way of opening the app.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { focusRect, settle, trackPageErrors, waitFor } from "../helpers.js";
+import { activeScenes, focusRect, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { installPad, PAD, padTap, padWake } from "../pad-e2e-helpers.js";
 import { gameFacts, openApp } from "../wave6-helpers-b.js";
 import { installWave6Helpers } from "../wave6-helpers-a.js";
@@ -11,6 +11,7 @@ import type { Layout } from "./asked-box.js";
 import { focusedKey, padTo, teamUpGone } from "./layout-helpers.js";
 
 interface Hook {
+  __mcFocusState: Record<string, (() => { focus: string | null }) | undefined>;
   __mcBoardDebug: {
     focusRingShown(): boolean;
     selectionKind(): string;
@@ -69,6 +70,9 @@ async function open(page: Page, layout: Layout, fixture: string): Promise<void> 
   await padWake(page);
 }
 
+const sceneUp = (page: Page, key: string, up: boolean) =>
+  waitFor(async () => (await activeScenes(page)).includes(key) === up || null, `${key} ${up ? "up" : "gone"}`);
+
 const shot = async (page: Page, layout: Layout, name: string) => {
   const { width, height } = page.viewportSize()!;
   if (process.env.SHOT_DIR)
@@ -99,27 +103,6 @@ export function questionRingTests(layout: Layout): void {
       expect(errors).toEqual([]);
     });
 
-  test("the A that raised a question, doubled, does not answer it, and a moment later A does", async ({ page }) => {
-    test.setTimeout(150_000);
-    await open(page, layout, "asked-box&pick=effects");
-    await waitFor(async () => (await asked(page)).ring || null, "the ring");
-    // B puts the ring back afresh, as the question did, and the clock is held so the next press comes at once after.
-    await padTap(page, PAD.down);
-    await page.evaluate(() => {
-      const now = Date.now();
-      Date.now = () => now;
-    });
-    await padTap(page, PAD.b);
-    await padTap(page, PAD.a);
-    expect(await pending(page)).toBe(true);
-    await page.evaluate(() => {
-      const later = Date.now() + 600;
-      Date.now = () => later;
-    });
-    await padTap(page, PAD.a);
-    await waitFor(async () => !(await pending(page)) || null, "the answer");
-  });
-
   test("B out of picking an enemy gives a controller's ring back to Attack", async ({ page }) => {
     test.setTimeout(150_000);
     await open(page, layout, "play-area-full&enemies=1");
@@ -148,6 +131,69 @@ export function questionRingTests(layout: Layout): void {
     expect(await onBoard(page)).toEqual({ at: expect.stringMatching(/^card:/), ring: true });
   });
 
+  test("from the picture of a card that can pay, B gives the ring back to the card played", async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, layout, "abilities");
+    const [card] = await gameFacts<string[]>(page, "(s) => s.game.players[0].hand");
+    await padTo(page, `card:${card}`);
+    await padTap(page, PAD.a);
+    await waitFor(async () => (await selection(page)) === "paying" || null, "the payment");
+    await settle(page);
+    await padTo(page, await waitFor(() => payerStop(page), "a card in the row of what can pay"));
+    await padTap(page, PAD.b);
+    await settle(page);
+    expect(await onBoard(page)).toEqual({ at: `card:${card}`, ring: true });
+  });
+
+  tableRingTests(layout);
+}
+
+/** What is the same on every table a question is asked on, so one layout runs it: presses too soon, and the banner. */
+export function questionPressTests(layout: Layout): void {
+  test("the A that raised a question, doubled, does not answer it, and a moment later A does", async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, layout, "asked-box&pick=effects");
+    await waitFor(async () => (await asked(page)).ring || null, "the ring");
+    // B puts the ring back afresh, as the question did, and the clock is held so the next press comes at once after.
+    await padTap(page, PAD.down);
+    await page.evaluate(() => {
+      const now = Date.now();
+      Date.now = () => now;
+    });
+    await padTap(page, PAD.b);
+    await padTap(page, PAD.a);
+    expect(await pending(page)).toBe(true);
+    await page.evaluate(() => {
+      const later = Date.now() + 600;
+      Date.now = () => later;
+    });
+    await padTap(page, PAD.a);
+    await waitFor(async () => !(await pending(page)) || null, "the answer");
+  });
+
+  test("the A that leaves Pause, doubled, does not answer the question under it", async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, layout, "asked-box&pick=effects");
+    await waitFor(async () => (await asked(page)).ring || null, "the ring");
+    const { at } = await asked(page);
+    await padTap(page, PAD.start);
+    await sceneUp(page, "PauseOverlay", true);
+    await settle(page);
+    const onPause = () =>
+      page.evaluate(() => (window as unknown as Hook).__mcFocusState["PauseOverlay"]?.().focus ?? null);
+    for (let step = 0; step < 40 && (await onPause()) !== "resume"; step++) await padTap(page, PAD.down);
+    await page.evaluate(() => {
+      const now = Date.now();
+      Date.now = () => now;
+    });
+    await padTap(page, PAD.a);
+    await sceneUp(page, "PauseOverlay", false);
+    await padTap(page, PAD.a);
+    await page.waitForTimeout(500);
+    expect(await pending(page), "nothing was answered").toBe(true);
+    expect(await asked(page)).toEqual({ at, ring: true });
+  });
+
   test("looking at the table, a controller's ring is on the way back, and A never answers unseen", async ({ page }) => {
     test.setTimeout(150_000);
     const errors = trackPageErrors(page);
@@ -156,6 +202,12 @@ export function questionRingTests(layout: Layout): void {
     await padTap(page, PAD.view);
     await settle(page);
     expect(await asked(page)).toEqual({ at: "peek-back", ring: true });
+    await padTap(page, PAD.b);
+    await settle(page);
+    expect((await asked(page)).at, "B goes back too").toBe("confirm");
+    await padTap(page, PAD.view);
+    await settle(page);
+    expect((await asked(page)).at).toBe("peek-back");
     expect((await onBoard(page)).ring, "one ring on the screen").toBe(false);
     await shot(page, layout, "ring-peek");
     await padTap(page, PAD.left);
@@ -170,8 +222,6 @@ export function questionRingTests(layout: Layout): void {
     expect(await pending(page), "nothing was answered").toBe(true);
     expect(errors).toEqual([]);
   });
-
-  tableRingTests(layout);
 }
 
 /** What the table itself asks, on every layout: an attacker to choose, and a card to pay for. */
@@ -246,18 +296,6 @@ export function tableRingTests(layout: Layout): void {
     await padTap(page, PAD.b);
     await settle(page);
     expect(await onBoard(page)).toEqual({ at: `card:${card}`, ring: true });
-
-    // From the picture of a card that can pay, in the yellow box of the new tables, B goes back there too.
-    if (layout.name !== "classic") {
-      await padTap(page, PAD.a);
-      await waitFor(async () => (await selection(page)) === "paying" || null, "the payment again");
-      await settle(page);
-      const payer = await waitFor(() => payerStop(page), "a card in the row of what can pay");
-      await padTo(page, payer);
-      await padTap(page, PAD.b);
-      await settle(page);
-      expect(await onBoard(page)).toEqual({ at: `card:${card}`, ring: true });
-    }
     expect(errors).toEqual([]);
   });
 }
