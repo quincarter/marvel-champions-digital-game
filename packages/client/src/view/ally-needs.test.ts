@@ -123,6 +123,23 @@ describe("allyNeedsOf on the real card pool", () => {
     expect(allyNeedsOf(aerial.card, deck(heroNamed("Captain Marvel")), aerial.env)).toEqual([]);
   });
 
+  it("counts a trait another card, or the hero, can give an ally of the deck", () => {
+    // Spider-Girl (04040) is a Web-Warrior card once Warrior of the Great Web is on her; nobody here else has "Spider".
+    for (const id of ["27048", "27010"]) {
+      expect(needs(id, deck(NEBULA, [id, "04040", "30029"])), id).toEqual([]);
+      expect(needs(id, deck(NEBULA, [id, "04040"])), id).toHaveLength(1);
+      expect(needs(id, deck(NEBULA, [id, "01002", "30029"])), id).toHaveLength(1);
+    }
+    // Rogue takes the traits of whoever she touches.
+    expect(needs("12014", deck(heroNamed("Rogue"), ["12014"]))).toEqual([]);
+    // Star-Lord's allies are all Guardians, no one else's are.
+    const guardian = packAlly(
+      ifThen({ kind: "exists", query: { categories: ["ally"], trait: "GUARDIAN", controller: "you", self: false } }),
+    );
+    expect(allyNeedsOf(guardian.card, deck(heroNamed("Star-Lord"), ["01002"]), guardian.env)).toEqual([]);
+    expect(allyNeedsOf(guardian.card, deck(SPIDER_MAN, ["01002"]), guardian.env)).toHaveLength(1);
+  });
+
   it("asks for a Web-Warrior card to play one that needs another: not itself, and not for a Web-Warrior hero", () => {
     expect(needs("27017", deck(NEBULA, ["27017"]))).toMatchObject([{ kind: "ownCards", names: ["WEB-WARRIOR"] }]);
     expect(needs("27017", deck(NEBULA, ["27017", "27010"]))).toEqual([]);
@@ -243,7 +260,62 @@ describe("allyNeedsOf on a community pack's cards", () => {
   it("leaves a trait a pack setting lifts alone: on, it is not asked for; off, the deck check says so itself", () => {
     const lifted = { "12014": ["identityTrait"] as const };
     for (const lifts of [{ on: lifted }, { off: lifted }])
-      expect(allyNeedsOf(ally("12014"), deck(NEBULA), { ...env, lifts })).toEqual([]);
+      expect(allyNeedsOf(ally("12014"), deck(NEBULA, ["12014"]), { ...env, lifts })).toEqual([]);
+    // A game records lifts only for the deck list's cards, so Cameo's planned ally is judged without them.
+    expect(allyNeedsOf(ally("12014"), deck(NEBULA), { ...env, lifts: { on: lifted } })).toHaveLength(1);
+  });
+
+  it("reads Prerequisite as a play condition, met by any one of its traits", () => {
+    const { card, env: pack } = packAlly({ kind: "draw" });
+    const keywords = [{ name: "prerequisite", traits: ["DEFENDER", "AVENGER"] }];
+    const defender = { ...card, keywords } as unknown as AnyCard;
+    expect(allyNeedsOf(defender, deck(SPIDER_MAN), pack)).toEqual([]);
+    expect(allyNeedsOf(defender, deck(NEBULA), pack)).toMatchObject([
+      { kind: "identityTrait", names: ["DEFENDER", "AVENGER"], toPlay: true },
+    ]);
+  });
+
+  it("says nothing of a play condition another player could meet", () => {
+    const playOnlyIf = (query: object) => {
+      const { card, env: pack } = packAlly({ kind: "draw" });
+      const definition = { trigger: { kind: "constant", playOnlyIf: { kind: "exists", query } }, effects: [] };
+      const abilities = { ...pack.abilities, "x.t.01.ability": definition } as unknown as AbilityRegistry;
+      return allyNeedsOf(card, deck(NEBULA), { ...pack, abilities });
+    };
+    const x23 = { categories: ["identity", "ally"], name: "X-23" };
+    expect(playOnlyIf(x23)).toEqual([]);
+    expect(playOnlyIf({ ...x23, controller: "you" })).toMatchObject([{ names: ["X-23"], toPlay: true }]);
+  });
+
+  it("asks nothing for what only enemies are, or for an amount", () => {
+    const quiet = [
+      ifThen({ kind: "exists", query: { categories: ["villain"], name: "Venom" } }),
+      ifThen({ kind: "exists", query: { categories: ["minion"], trait: "CREATURE" } }),
+      {
+        kind: "dealDamage",
+        amount: {
+          kind: "handCount",
+          player: { kind: "controller" },
+          filter: { categories: ["event"], trait: "ATTACK" },
+        },
+      },
+    ];
+    for (const effect of quiet) {
+      const { card, env: pack } = packAlly(effect);
+      expect(allyNeedsOf(card, deck(NEBULA), pack), JSON.stringify(effect)).toEqual([]);
+    }
+  });
+
+  it("looks for an ally of the hero's own name among the cards, not at the hero", () => {
+    const find = packAlly({
+      kind: "findCard",
+      query: { categories: ["ally"], name: "X-23" },
+      owner: { kind: "controller" },
+    });
+    const hero = heroNamed("X-23");
+    const x23 = POOL_CARDS.find((card) => card.type === "ally" && card.name === "X-23")!.id as string;
+    expect(allyNeedsOf(find.card, deck(hero), find.env)).toMatchObject([{ kind: "card", names: ["X-23"] }]);
+    expect(allyNeedsOf(find.card, deck(hero, [x23]), find.env)).toEqual([]);
   });
 
   it("does not read a 'not' as a need", () => {
@@ -331,6 +403,11 @@ describe("the words", () => {
     } finally {
       useEnglish();
     }
+  });
+
+  it("writes a trait's small words as the cards do", () => {
+    const { card, env: pack } = packAlly(ifThen({ kind: "hasTrait", of: YOU, trait: "HERO FOR HIRE" }));
+    expect(allyNeedMark(card, deck(NEBULA), pack)).toBe("This hero has no Hero for Hire trait");
   });
 
   it("keeps two marks on one ally apart", () => {

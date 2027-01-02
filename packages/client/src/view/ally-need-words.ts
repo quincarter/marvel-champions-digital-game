@@ -6,6 +6,7 @@ import { printedFaceCodeOf, type CardFace } from "../art/art-source.js";
 import { listAnd, listOr, t, type MessageKey } from "../i18n/translate.js";
 import { plannedCameoAlly } from "./cameo.js";
 import { localizedFaceOf } from "./card-text.js";
+import { traitWord } from "./ability-refusal.js";
 import { allyNeedsOf, type AllyNeed, type AllyNeedKind, type AllyNeedsEnv } from "./ally-needs.js";
 import { localizedTraitOf } from "./trait-names.js";
 import { formTypeWord } from "./trigger-window-context.js";
@@ -67,11 +68,9 @@ function titleIn(name: string, env: AllyNeedWordsEnv): string {
   return name;
 }
 
-/** "BLACK PANTHER" → "Black Panther": the catalog's trait, else the title where a card has it, else title case. */
-function traitIn(trait: string, env: AllyNeedWordsEnv): string {
-  const title = trait.toLowerCase().replace(/(^|[\s.-])\p{L}/gu, (start) => start.toUpperCase());
-  return localizedTraitOf(trait, env.lang) ?? titleIn(title, env);
-}
+/** "BLACK PANTHER" → "Black Panther": the catalog's trait, else the title where a card has it, else the English trait. */
+const traitIn = (trait: string, env: AllyNeedWordsEnv): string =>
+  localizedTraitOf(trait, env.lang) ?? titleIn(traitWord(trait, "en"), env);
 
 function namesIn(need: AllyNeed, env: AllyNeedWordsEnv): string {
   const word = { title: titleIn, trait: traitIn, formType: formTypeWord }[need.as];
@@ -114,7 +113,8 @@ const NAMED = 2;
 
 /**
  * The deck's note: one ally's own sentence, or one line naming several (each says what it lacks by its own mark), so the
- * deck list keeps its room however many there are; the allies that can't be played at all have a line of their own. Reads every ally in the deck, then Cameo's planned one.
+ * deck list keeps its room however many there are; the allies that can't be played at all have a line of their own.
+ * Reads every ally in the deck, then Cameo's planned one.
  */
 export function deckAllyNeedLines(deck: Deck, env: AllyNeedWordsEnv): readonly string[] {
   const planned = plannedCameoAlly(deck, env.cardsById);

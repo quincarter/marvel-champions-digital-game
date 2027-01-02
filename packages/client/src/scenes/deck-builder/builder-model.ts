@@ -90,7 +90,7 @@ function buildModel(state: BuilderState, env: ModelEnv, pool: readonly AnyCard[]
           cardsById: cardById(),
           lang: artLanguageNow(),
           scan: env.scan,
-          need: (ally, held) => allyNeedMark(ally, held, allyNeedEnvNow()),
+          need: (ally, held) => allyNeedMark(ally, held, allyNeedEnvNow(state.lifts())),
         }),
     aspects: aspectsModel(state, deck),
     name: state.campaign ? null : nameModel(deck),
