@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { focusRect, settle, trackPageErrors, waitFor, zoneRect } from "../helpers.js";
 import { gameFacts, openApp } from "../wave6-helpers-b.js";
-import { focusedKey, keepLayoutIn, teamUpGone } from "./layout-helpers.js";
+import { countBuilds, focusedKey, keepLayoutIn, teamUpGone } from "./layout-helpers.js";
 
 /**
  * A row of cards that scrolls (#659): the finger or the mouse that swipes it picks nothing where it lifts, and neither
@@ -43,20 +43,6 @@ const facts = async (page: Page) => ({
   inPlay: await gameFacts<number>(page, "(s) => s.game.players[0].playArea.length"),
   builds: await page.evaluate(() => (window as unknown as { __builds: number }).__builds),
 });
-
-/** Counts each time the table's first object is a new one, which is a table drawn from scratch. */
-export const countBuilds = (page: Page) =>
-  page.evaluate(() => {
-    const board = window.__mcGame!.scene.getScene("Board");
-    let first = board.children.list[0];
-    const count = window as unknown as { __builds: number };
-    count.__builds = 0;
-    board.events.on("postupdate", () => {
-      if (board.children.list[0] === first) return;
-      first = board.children.list[0];
-      count.__builds++;
-    });
-  });
 
 /** One finger, or the mouse, by hand. */
 export async function pointer(page: Page, touch: boolean) {

@@ -145,3 +145,43 @@ export async function walkTo(
 /** `walkTo` with the D-pad. */
 export const padTo = (page: Page, target: string): Promise<void> =>
   walkTo(page, target, (way) => padTap(page, PAD[way]));
+
+/**
+ * Every picture the table asked for is in and drawn. The draw an arrival brings can ask for more (a full-size copy for
+ * the card being held), a frame or two later: so it has to stay that way a moment, not only be so once.
+ */
+export const artStill = (page: Page) =>
+  waitFor(
+    () =>
+      page.evaluate(async () => {
+        const settled = () =>
+          (window as unknown as { __mcBoardDebug: { artSettled(): boolean } }).__mcBoardDebug.artSettled();
+        const since = performance.now();
+        while (settled()) {
+          if (performance.now() - since > 400) return true;
+          await new Promise((next) => requestAnimationFrame(next));
+        }
+        return null;
+      }),
+    "the card pictures to be in",
+    30_000,
+  );
+
+/**
+ * Counts each time the table's first object is a new one, which is a table drawn from scratch. Starts once the card
+ * pictures are in: each batch of them draws the table, whatever the test is doing.
+ */
+export async function countBuilds(page: Page): Promise<void> {
+  await artStill(page);
+  await page.evaluate(() => {
+    const board = window.__mcGame!.scene.getScene("Board");
+    let first = board.children.list[0];
+    const count = window as unknown as { __builds: number };
+    count.__builds = 0;
+    board.events.on("postupdate", () => {
+      if (board.children.list[0] === first) return;
+      first = board.children.list[0];
+      count.__builds++;
+    });
+  });
+}

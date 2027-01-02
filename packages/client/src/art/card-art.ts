@@ -343,6 +343,11 @@ export class CardArt {
     return { decoding: this.#decoding, queued: this.#queue.length, sources: this.#sources.size };
   }
 
+  /** Test/diagnostic hook: every scan asked for so far has landed or failed, and the screens have been told. */
+  get settled(): boolean {
+    return this.#decoding === 0 && this.#queue.length === 0 && this.#notifyTimer === null;
+  }
+
   /** The table copy's size: a share of the screen's height in device pixels, never below a floor. */
   #tableSlot(scene: Phaser.Scene): Size {
     const screen = (scene.scale?.height ?? 0) * this.#renderScale();

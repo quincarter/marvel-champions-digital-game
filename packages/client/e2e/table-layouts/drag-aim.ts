@@ -1,8 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 import { activeScenes, focusRect, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { gameFacts, openApp } from "../wave6-helpers-b.js";
-import { keepDrag, keepLayoutIn, pickBehind } from "./layout-helpers.js";
-import { countBuilds, pointer, type At } from "./scroll-press.js";
+import { countBuilds, keepDrag, keepLayoutIn, pickBehind } from "./layout-helpers.js";
+import { pointer, type At } from "./scroll-press.js";
 
 /** Dragging a hero, an ally, an upgrade or a support onto an enemy or a scheme (#1341, #1837), on loose cards. */
 
@@ -105,7 +105,6 @@ export async function dragsATurn(
   }, "the arrow to say the outcome");
   // Moving the arrow about draws no table, once what the drag's start asked for has been drawn.
   await settle(page);
-  await page.waitForTimeout(400);
   await countBuilds(page);
   for (const target of [start.villain, start.hero, start.scheme]) {
     await press.move(await middle(page, target));

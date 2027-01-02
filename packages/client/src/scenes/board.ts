@@ -1935,6 +1935,7 @@ export class BoardScene extends Phaser.Scene {
       (window as unknown as { __mcBoardDebug?: unknown }).__mcBoardDebug = {
         focusRect: (key: string) => this.#frame.focusRects.get(key) ?? null,
         focusRingShown: () => this.#focusRing !== null,
+        artSettled: () => this.#art.settled,
         legendRect: () => this.#hints.legendAt,
         logTickerRect: () => this.#logTickerRect,
         // Whether the table takes game input now (`view/board-read-only.ts`).

@@ -101,20 +101,6 @@ export const facts = async (page: Page) => ({
   builds: await page.evaluate(() => (window as unknown as { __builds: number }).__builds),
 });
 
-/** Counts each time the table's first object is a new one, which is a table drawn from scratch. */
-export const countBuilds = (page: Page) =>
-  page.evaluate(() => {
-    const board = window.__mcGame!.scene.getScene("Board");
-    let first = board.children.list[0];
-    const count = window as unknown as { __builds: number };
-    count.__builds = 0;
-    board.events.on("postupdate", () => {
-      if (board.children.list[0] === first) return;
-      first = board.children.list[0];
-      count.__builds++;
-    });
-  });
-
 export async function finger(page: Page) {
   const cdp = await page.context().newCDPSession(page);
   const send = (type: "touchStart" | "touchMove" | "touchEnd", at?: At) =>

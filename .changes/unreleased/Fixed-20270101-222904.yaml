@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Three browser tests that failed now and then wait for what they need instead of a fixed time: pulling a card out of the hand, hovering cards in the villain phase, and a guest''s Concede in an online room.'
+time: 2027-01-01T22:29:04.2696851-05:00
