@@ -9,6 +9,7 @@ import type { CampaignChoiceAnswer } from "@mc/engine";
 import type { SessionConfig } from "../engine/host.js";
 import { setOpenRunPacks } from "../campaign/run-packs.js";
 import { CampaignService } from "../campaign/campaign-service.js";
+import { withSeatDecksNamed } from "../campaign/seat-deck-source.js";
 import { MemoryCampaignStorage, type CampaignRecord } from "../engine/campaign-storage.js";
 import { preconDecks } from "../view/deck-list-model.js";
 import { defaultPrintingFor } from "../view/house-rules.js";
@@ -219,6 +220,10 @@ describe("signing a campaign with a scoped house rule", () => {
     expect(codes(record.houseRulePacks![0]!)).toEqual(["01019a", "01005"]);
     expect(printingIds(record.houseRulePacks![0]!)).toEqual(["x.lost.01019a"]);
     expect(record.seats[0]!.identityPrinting).toBeUndefined();
+    // Its games still say which printing the deck has itself (#1827).
+    expect(withSeatDecksNamed([{ identityCardId: "01001a", deck: [] }], record)[0]).toMatchObject({
+      ownPrinting: "x.lost.01001a",
+    });
   });
 });
 

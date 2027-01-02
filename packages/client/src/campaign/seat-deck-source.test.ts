@@ -5,11 +5,12 @@
 import { describe, expect, test } from "vitest";
 import { campaignDefinitionOf, type CorePlayer } from "@mc/cards";
 import { deckId, type Deck } from "@mc/content";
-import type { CampaignChoiceAnswer } from "@mc/engine";
+import { withRemovedCardsOutOfDecks, type CampaignChoiceAnswer } from "@mc/engine";
 import { POOL_CARDS, POOL_DEPS, POOL_VERSION } from "../content/pool.js";
 import { MemoryCampaignStorage, type CampaignRecord } from "../engine/campaign-storage.js";
 import { projectedCampaignRecord } from "../live/campaign-room.js";
 import { preconDecks } from "../view/deck-list-model.js";
+import { filedListsOf } from "../view/deck-versions.js";
 import { applyDeckSwaps, replacedIn } from "../view/name-conflicts.js";
 import { CampaignService } from "./campaign-service.js";
 import { seatDeckSourceOf, withSeatDeckSource } from "./seat-deck-source.js";
@@ -203,6 +204,21 @@ describe("a card replaced as the run is signed (#1827)", () => {
     expect((await lists(campaigns, edited)).own).toEqual([...cardsOf(hawkeye), "01088"].sort());
     const loaded = await campaigns.setSeatDeck(edited, 1, hawkeye, [], undefined, seatDeckSourceOf(hawkeye));
     expect((await lists(campaigns, loaded)).own).toBeUndefined();
+  });
+
+  test("is the deck's own still once the campaign removed its replacement, which the stats then file it by", async () => {
+    const campaigns = service();
+    const run = await sign(campaigns);
+    const gone = { ...run, removedFromCampaign: [{ cardId: kept.cardId }] };
+    const { deck, own } = await lists(campaigns, await campaigns.storage.put(withRemovedCardsOutOfDecks(gone)));
+    expect(deck).not.toContain(kept.cardId);
+    expect(own).toEqual(
+      cardsOf(hawkeye)
+        .filter((id) => id !== kept.cardId)
+        .sort(),
+    );
+    const cards = own!.map((id) => ({ cardId: id as never, quantity: 1 }));
+    expect(filedListsOf([{ list: { cards }, removed: [kept.cardId as string] }], [hawkeye])).toEqual([hawkeye]);
   });
 
   test("a copy the campaign gave of the card that came in stays", async () => {
