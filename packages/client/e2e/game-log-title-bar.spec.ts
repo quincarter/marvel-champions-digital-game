@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { artStill, activeScenes, clickFocus, pressAt, settle, tapFocus, waitFor } from "./helpers.js";
+import { activeScenes, clickFocus, pressAt, settle, tapFocus, waitFor } from "./helpers.js";
 import { continueRect, reachVillainRecap, villainDebugRect } from "./overlay-helpers.js";
 import { answerChoiceSheet, installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
 import { declineMulligans, hook, openApp, startGame, type Rect } from "./wave6-helpers-b.js";
@@ -102,8 +102,15 @@ test("issue #550: the villain phase goes to the log and back, and waits while th
   await page.goto("/?screen=villain-interrupt");
   const start = await waitFor(() => villainDebugRect(page, "startRect"), "START VILLAIN PHASE", 30_000);
 
-  // Card pictures arriving draw the table, and the line with it, again.
-  await artStill(page);
+  // The decision waiting under the phase is hidden. Drawn again (a late card picture does it) it takes no press of the
+  // table's, not even before the next frame.
+  const sheetTakesPresses = await page.evaluate(() => {
+    const game = (window as unknown as { __mcGame: { scene: { getScene(key: string): unknown } } }).__mcGame;
+    const sheet = game.scene.getScene("ChoiceOverlay") as { refresh(): void; input: { enabled: boolean } };
+    sheet.refresh();
+    return sheet.input.enabled;
+  });
+  expect(sheetTakesPresses, "the hidden decision takes a press").toBe(false);
   // The title bar's line works on every docked shape, and takes the phase's own panel: the phase is not closed.
   const ticker = await waitFor(() => tickerRect(page), "the log's line in the title bar", 15_000);
   await press(page, phone, ticker);

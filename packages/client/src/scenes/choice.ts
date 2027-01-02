@@ -546,21 +546,17 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     // Under the villain phase's inline interrupt window the sheet is hidden *and* inert (`sheetIsCovered`). Hidden
     // outright, not only drawn over: the docked phase leaves the table in view, and the sheet would show on it.
-    // Held every frame while covered, not only when it changes: a redraw's `OverlayMotion.enter` switches input back
-    // on, and the sheet's full-screen modal zone then swallowed every press and hover on the table beside the docked
-    // villain phase.
+    // Held every frame while covered, not only when it changes, and by `#rebuild` after each redraw.
     // Under the boost spotlight over the table (#1404) too: a decision the attack opened (Drax's response) or one a
     // followed host opened while a card waits for a press takes no pointer until it has played (its keys and pad wait
     // through `binding.blocked`).
     const covered = this.#hidden();
-    if (covered) {
-      this.input.enabled = false;
-      this.sys.setVisible(false);
-    } else if (this.#wasCovered) {
+    if (covered) this.#coverUp();
+    else if (this.#wasCovered) {
       this.input.enabled = !this.#motion.leaving;
       this.sys.setVisible(true);
+      this.#wasCovered = false;
     }
-    this.#wasCovered = covered;
     // The table moved under the box (a turned window, a new size, a log opened over it): the box follows.
     if (this.#askedAt && !this.#motion.leaving) {
       const board = this.#boardScene();
@@ -609,6 +605,13 @@ export class ChoiceOverlay extends Phaser.Scene {
   /** Under the villain phase, or under the boost spotlight over the table (#1404). */
   #hidden(): boolean {
     return this.#covered() || this.scene.isActive(SCENES.turnBoostSpotlight);
+  }
+
+  /** Hidden and inert until `update` finds the sheet uncovered (`#wasCovered`). */
+  #coverUp(): void {
+    this.input.enabled = false;
+    this.sys.setVisible(false);
+    this.#wasCovered = true;
   }
 
   /** True while the villain-phase walkthrough is drawn over this sheet to answer the decision itself. */
@@ -940,6 +943,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     try {
       this.#rebuildSheet();
     } finally {
+      // The draw's `OverlayMotion.enter` switched input back on. Covered, the sheet goes inert again at once and not on
+      // the next frame: a press on the table in between landed on the sheet's full-screen zone and was lost.
+      if (this.#hidden()) this.#coverUp();
       setSceneBannerOnly(SCENES.choice, this.#bannerOnly);
       this.#syncLogCue();
     }
