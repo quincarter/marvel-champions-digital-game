@@ -150,10 +150,16 @@ describe("the media folder", () => {
     const stopped = desktop();
     await answer(stopped, true, "cancelled");
     expect(stopped.store.folder!.outcome.get()).toEqual({ kind: "stopped" });
-    const failed = desktop();
-    await answer(failed, true, "D:/new/a.mp3: disk full");
-    expect(failed.store.folder!.outcome.get()).toEqual({ kind: "failed" });
-    expect(failed.store.removing.get()).toBe(false);
+    for (const error of [
+      "D:/new/a.mp3: disk full",
+      "D:/cancelled/a.mp3: full",
+      "Device or resource busy (os error 16)",
+    ]) {
+      const failed = desktop();
+      await answer(failed, true, error);
+      expect(failed.store.folder!.outcome.get()).toEqual({ kind: "failed" });
+      expect(failed.store.removing.get()).toBe(false);
+    }
   });
 
   it("downloads nothing while the folder is missing", async () => {
@@ -162,6 +168,21 @@ describe("the media folder", () => {
     expect(await store.start("en", new Set(["music"]), { asked: true })).toBe("missing");
     expect(shell.installs).toBe(0);
     expect(store.stopped("en")).toEqual([]);
+  });
+
+  it("stops saying that it downloads the damaged files when the folder goes as a repair starts", async () => {
+    const { shell, store } = desktop();
+    // Marked damaged, as the shell does.
+    shell.state = { ...shell.state, installed: [{ ...shell.state.installed[0]!, sha256: "" }] };
+    const look = store.refresh.bind(store);
+    store.refresh = async () => {
+      if (store.repaired.get() === "repairing") shell.state = { ...shell.state, missing: true };
+      await look();
+    };
+    expect(await store.repair("en")).toBe("repairing");
+    expect(store.mediaState.get()?.missing).toBe(true);
+    expect(shell.installs).toBe(0);
+    expect(store.repaired.get()).toBeNull();
   });
 
   it("names a folder that is not there when the player leaves it: its files may still be in it", async () => {

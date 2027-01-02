@@ -158,12 +158,10 @@ export class MediaFolderStore {
             },
       );
     } catch (error) {
-      const reason = String(error);
-      const kind = reason.includes("cancelled")
-        ? "stopped"
-        : /busy|already installing/.test(reason)
-          ? "busy"
-          : "failed";
+      // The whole reason: a failed copy names a path and the system's words, which can hold any of these.
+      const reason = String(error).replace(/^Error: /, "");
+      const kind =
+        reason === "cancelled" ? "stopped" : ["busy", "already installing"].includes(reason) ? "busy" : "failed";
       if (kind === "failed") console.warn("media folder", error);
       this.#outcome.set({ kind });
     } finally {
