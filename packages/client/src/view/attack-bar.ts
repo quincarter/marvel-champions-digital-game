@@ -13,10 +13,12 @@ import {
   currentName,
   guardMinionsEngagedWith,
   isAttackTarget,
+  type AttackBar,
   type EngineDeps,
   type GameState,
   type InstanceId,
   type LegalActions,
+  type PlayerId,
 } from "@mc/engine";
 import { listAnd, t } from "../i18n/translate.js";
 import { basicRefusalWords } from "./basic-refusal-words.js";
@@ -64,6 +66,28 @@ export function attackRefusalWording(
   return bar ? t("refusal.stopsAttack", { bar, name: nameOf(state, attackerId) }) : basicRefusalWords(message);
 }
 
+/** "Hydra Mercenary has Guard", every other guard engaged with the player by name; null when there is none. */
+function guardWords(state: GameState, deps: EngineDeps, playerId: PlayerId, targetId: InstanceId): string | null {
+  const guards = guardMinionsEngagedWith(state, playerId, deps).filter((id) => id !== targetId);
+  const names = [...new Set(guards.map((id) => nameOf(state, id)))];
+  return names.length > 0 ? t(names.length > 1 ? "refusal.guards" : "refusal.guard", { names: listAnd(names) }) : null;
+}
+
+/** What bars an enemy from a card's own attack, as the engine names it (`abilityTargets`), in a basic attack's words. */
+export function abilityAttackRefusal(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  targetId: InstanceId,
+  bar: AttackBar,
+): string {
+  if (bar.kind === "cost") return t("drag.attackCost");
+  if (bar.byInstanceId === null) return t("drag.attackBarred");
+  const name = nameOf(state, bar.byInstanceId);
+  if (bar.kind === "rule") return t("drag.barredBy", { name });
+  return guardWords(state, deps, playerId, targetId) ?? t("refusal.guard", { names: name });
+}
+
 /** "Hydra Mercenary has Guard", when guard alone keeps `attackerId` off this target (RRG 1.8 "Guard", p. 21); else null. */
 export function guardedBy(
   state: GameState,
@@ -74,10 +98,7 @@ export function guardedBy(
   const playerId = controllerOf(state, attackerId);
   if (!playerId || canAttack(state, attackerId, targetId, deps, true)) return null;
   if (!canAttack(state, attackerId, targetId, deps, true, true)) return null;
-  const guards = guardMinionsEngagedWith(state, playerId, deps).filter((id) => id !== targetId);
-  const names = [...new Set(guards.map((id) => nameOf(state, id)))];
-  if (names.length === 0) return null;
-  return t(names.length > 1 ? "refusal.guards" : "refusal.guard", { names: listAnd(names) });
+  return guardWords(state, deps, playerId, targetId);
 }
 
 /** The Inspect line on a character whose attacks an attachment limits: "Limited by Encased in Ice". Null when nothing does. */

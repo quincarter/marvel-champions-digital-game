@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { activeScenes, clickFocus, focusRect, pressAt, settle, tapFocus, waitFor } from "./helpers.js";
+import { activeScenes, clickFocus, focusRect, pressAt, settle, tapFocus, waitFor, warnedInBox } from "./helpers.js";
 import { answerChoiceSheet } from "./wave6-helpers-a.js";
 import type { Rect } from "./wave6-helpers-b.js";
 
@@ -119,11 +119,16 @@ export async function reachVillainRecap(page: Page, phone: boolean): Promise<voi
         turn.step === start.step &&
         !turn.pending &&
         !REACTED.some((key) => scenes.includes(key)) &&
+        !(await warnedInBox(page)) &&
         Date.now() - pressedAt > REPRESS_MS &&
         (await focusRect(page, "basic:endTurn"))
       ) {
         await endTurn();
         pressedAt = Date.now();
+        return null;
+      }
+      if (await warnedInBox(page)) {
+        await (phone ? tapFocus : clickFocus)(page, "bar:0");
         return null;
       }
       if (scenes.includes("EndTurnConfirmOverlay")) {

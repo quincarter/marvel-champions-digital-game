@@ -105,13 +105,24 @@ const SPANISH_HEADERS: Readonly<Record<string, string>> = {
   preparation: "planificación",
 };
 
+/** A paragraph from its ability header on, in lower case: "Response: ..." or a named one, "Steel Skin - Response: ...". */
+function headerOf(paragraph: string): string {
+  const head = paragraph.replace(/^[^\p{L}]+/u, "").toLowerCase();
+  const named = head.match(/^[^:]{1,40}?\s[-\u2013\u2014]\s+[^\p{L}]*/u);
+  return named ? head.slice(named[0].length) : head;
+}
+
+/** The form printed in a paragraph's ability header, in either language. */
+function printedFormOf(paragraph: string): "hero" | "alterEgo" | null {
+  const header = headerOf(paragraph).split(":")[0]!;
+  if (/^hero | de héroe\b/.test(header)) return "hero";
+  return /^alter-ego | de alter ego\b/.test(header) ? "alterEgo" : null;
+}
+
 /** Whether `paragraph` is headed by the ability `triggerName` names, in the English or the Spanish card text. */
 function isHeadedBy(paragraph: string, triggerName: string): boolean {
   const keyword = triggerName.replace(/^(Hero|Alter-Ego) /, "").toLowerCase();
-  const head = paragraph.replace(/^[^\p{L}]+/u, "").toLowerCase();
-  // "Response: ..." or a named ability, "Steel Skin - Response: ...".
-  const named = head.match(/^[^:]{1,40}?\s[-\u2013\u2014]\s+[^\p{L}]*/u);
-  const header = named ? head.slice(named[0].length) : head;
+  const header = headerOf(paragraph);
   // "Hero Interrupt: ...": the form is printed on the paragraph as well as on the trigger (Field Agent, issue #571).
   const english = header.replace(/^(hero|alter-ego) /, "");
   if (english.startsWith(keyword) && /^[:\s(]|^$/.test(english.slice(keyword.length))) return true;
@@ -148,6 +159,27 @@ export function abilityParagraphOf(rulesText: string, trigger: AbilityTriggerSpe
   if (paragraphs.length === 1) return paragraphs[0]!;
   const only = trigger ? abilityParagraphIndex(paragraphs, triggerLabel(trigger)) : null;
   return only === null ? null : paragraphs[only]!;
+}
+
+/**
+ * `abilityParagraphOf` for one of several abilities the card may print under the same header: the form on the header tells
+ * them apart (Munitions Bunker's Hero Action from its Alter-Ego Action), then their place among the card's abilities with
+ * that very header (Beat Cop's two Actions). `triggers` is every ability of the card, as printed.
+ */
+export function abilityParagraphAmong(
+  rulesText: string,
+  trigger: AbilityTriggerSpec,
+  triggers: readonly AbilityTriggerSpec[],
+): string | null {
+  const only = abilityParagraphOf(rulesText, trigger);
+  if (only !== null) return only;
+  const form = "form" in trigger && trigger.form ? trigger.form : null;
+  const name = triggerLabel(trigger);
+  const headed = rulesText
+    .split(/\n+/)
+    .filter((paragraph) => isHeadedBy(paragraph, name) && printedFormOf(paragraph) === form);
+  const alike = triggers.filter((each) => triggerLabel(each) === name);
+  return headed.length === alike.length ? (headed[alike.indexOf(trigger)] ?? null) : null;
 }
 
 /**

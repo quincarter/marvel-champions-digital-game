@@ -3,7 +3,7 @@
  * turn and the villain phase after it, by pad alone.
  */
 import { expect, test } from "@playwright/test";
-import { activeScenes, focusRect, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
+import { activeScenes, focusRect, settle, trackPageErrors, waitFor, warnedInBox, zoneRect } from "../../helpers.js";
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
 import { declineMulligans, gameFacts, openApp, startGame } from "../../wave6-helpers-b.js";
 import { walkTo } from "../layout-helpers.js";
@@ -65,7 +65,7 @@ for (const size of [
     await waitFor(async () => {
       if (await rect(page, "startRect")) return true;
       const scenes = await activeScenes(page);
-      if (scenes.includes("EndTurnConfirmOverlay")) await press(PAD.a);
+      if (await warnedInBox(page)) await press(PAD.a);
       else if (scenes.includes("ChoiceOverlay") && !scenes.includes(SCENE)) await press(PAD.x);
       return null;
     }, "START VILLAIN PHASE");
