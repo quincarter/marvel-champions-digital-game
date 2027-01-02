@@ -5,6 +5,7 @@ import { drawCharacter, drawDefeatFlash, drawStatusClearFlash, stampFade } from 
 import type { BoardDrawContext } from "./context.js";
 import { counterKey, isGlow, isStamp, pictureOf, plateOf, tagPlate } from "./loose/card-parts.js";
 import { drawCounterBadges } from "./loose/play-area.js";
+import { paintWholeScheme } from "./loose/scheme-tile.js";
 import { paintCardFace } from "./loose/stacks.js";
 import { drawPictureTile } from "./loose/tiles/picture-tile.js";
 import { drawAttachedCard, drawFormCards } from "./zones.js";
@@ -169,17 +170,40 @@ describe("what a card is told apart into, to be moved as one", () => {
     expect(pictureOf(bodies(list)[0] as object)!.over).toBeDefined();
   });
 
-  it("has the dark of an exhausted card on its body, whole or as a strip", () => {
-    for (const paint of [
-      (ctx: BoardDrawContext) =>
-        drawCharacter(ctx, rect, { ...panel("a"), exhausted: true }, { shape: "card", exhaustTilt: true }),
-      (ctx: BoardDrawContext) =>
+  it("has the dark of an exhausted card over all of it, its numbers too, and on a strip on its picture", () => {
+    const exhausted = { ...panel("a"), exhausted: true };
+    const paints = {
+      whole: (ctx: BoardDrawContext) => drawCharacter(ctx, rect, exhausted, { shape: "card", exhaustTilt: true }),
+      tile: (ctx: BoardDrawContext) => void drawPictureTile(ctx, rect, exhausted),
+      strip: (ctx: BoardDrawContext) =>
         paintCardFace(ctx, rect, rect, { id: "a" as InstanceId, art: null, dark: true, usable: false }),
+    };
+    for (const [look, paint] of Object.entries(paints)) {
+      const { ctx, list } = table();
+      paint(ctx);
+      expect(pictureOf(bodies(list)[0] as object)![look === "strip" ? "over" : "veil"]).toBeDefined();
+    }
+  });
+
+  it("has the edge of a usable scheme and of an attached card on its body", () => {
+    const scheme = { instanceId: "s", name: "Plot", attachments: [], counters: [], threat: 0 };
+    for (const paint of [
+      (ctx: BoardDrawContext) => paintWholeScheme(ctx, rect, scheme as never),
+      (ctx: BoardDrawContext) => drawAttachedCard(ctx, rect, attachment as never, "host" as never),
+      (ctx: BoardDrawContext) =>
+        drawAttachedCard(ctx, rect, { ...attachment, tuckedCount: 1 } as never, "host" as never),
     ]) {
       const { ctx, list } = table();
+      Object.assign(ctx.controller, { abilityLine: () => "Use it" });
       paint(ctx);
       expect(pictureOf(bodies(list)[0] as object)!.over).toBeDefined();
     }
+  });
+
+  it("has the red stripe of a count that loses the game for a plate, to narrow with the card", () => {
+    const { ctx, list } = table();
+    drawPictureTile(ctx, rect, panel("a"), { losing: true });
+    expect(list.map((one) => plateOf(one as object)?.key)).toContain("losing");
   });
 
   it("has a plate of its own for each counter", () => {

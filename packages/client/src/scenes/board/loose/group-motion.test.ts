@@ -49,6 +49,11 @@ class Made {
     if (!this.list!.includes(made)) this.list!.push(made);
     return this;
   };
+  moveAbove = (made: Made, other: Made): this => {
+    const rest = this.list!.filter((each) => each !== made);
+    rest.splice(rest.indexOf(other) + 1, 0, made);
+    return this.set({ list: rest });
+  };
   sendToBack = (made: Made): this => this.set({ list: [made, ...this.list!.filter((each) => each !== made)] });
   destroy = (): void => void (this.scene = undefined);
 }
@@ -710,4 +715,64 @@ it("turns a sliding card round from where it is, when it lies loose in a box of 
   const here = seen();
   expect(here).toBeLessThan(290);
   expect(draw(2, 300)()).toBeCloseTo(here);
+});
+
+/** A number that only the whole card has, in its top corner. */
+const onlyWhole = (look: string, window: Rect): Made[] => {
+  if (look !== "whole") return [];
+  const chip = new Made("Text").set({ x: window.x + 100, y: 20 });
+  tagPlate([chip], "chip", { x: window.x + 90, y: 10, width: 20, height: 20 });
+  return [chip];
+};
+
+it("goes on fading a card's words and numbers when another stack sets the cards moving again", () => {
+  const { draw, frame, withExtra } = table();
+  withExtra(onlyWhole);
+  const motion = new GroupMotion();
+  draw(motion, 0, "strip", strip);
+  const before = draw(motion, 1, "whole", whole);
+  frame(FAN_MS / 20);
+  const { ghost, old, word, extra } = draw(motion, 2, "whole", whole);
+  expect(ghost).toBeTruthy();
+  expect(old!.word.alpha).toBeCloseTo(before.old!.word.alpha);
+  expect(old!.word.alpha).toBeGreaterThan(0.05);
+  expect(word.alpha).toBeLessThan(0.05);
+  expect(extra[0]!.alpha).toBeLessThan(0.05);
+  frame(FAN_MS);
+  expect([word.alpha, extra[0]!.alpha]).toEqual([1, 1]);
+});
+
+it("takes away a number only the old look has from where that had got to, as a card is turned back", () => {
+  const { draw, frame, withExtra } = table();
+  withExtra(onlyWhole);
+  const motion = new GroupMotion();
+  draw(motion, 0, "strip", strip);
+  const there = draw(motion, 1, "whole", whole);
+  frame(FAN_MS / 8);
+  const chip = { ...there.extra[0]! };
+  expect(Math.abs(chip.x - (whole.x + 100))).toBeGreaterThan(5);
+  const { old } = draw(motion, 2, "strip", strip);
+  expect(old!.extra[0]!.x).toBeCloseTo(chip.x);
+  expect(old!.extra[0]!.alpha).toBeCloseTo(chip.alpha);
+});
+
+it("keeps the dark of an exhausted card over the box it leans in, its numbers too, all the way", () => {
+  const { draw, frame, withExtra } = table();
+  withExtra((_look, window, image) => {
+    tagPicture(image, { window, parts: [], veil: () => {} });
+    return [];
+  });
+  const motion = new GroupMotion();
+  let leaning!: Made;
+  const lean = (list: Made[]) => (leaning = new Made("Container").set({ list }));
+  draw(motion, 0, "strip", strip, lean);
+  const { card } = draw(motion, 1, "whole", whole, lean);
+  const veil = card.list![card.list!.indexOf(leaning) + 1]!;
+  expect(veil.type).toBe("Graphics");
+  for (let ms = 0; ms < FAN_MS - 20; ms += 20) {
+    expect(veil.alpha).toBe(1);
+    frame(20);
+  }
+  frame(FAN_MS);
+  expect(veil.scene).toBeUndefined();
 });

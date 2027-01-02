@@ -34,6 +34,7 @@ import {
   type Fade,
   type Midway,
   type Movable,
+  type PlateNow,
 } from "./card-zoom.js";
 
 /** Where a card (or a heading) lies, and how it leans. */
@@ -71,7 +72,7 @@ export function looksOther(was: Drawn, now: Drawn): boolean {
 interface Seen {
   readonly shape: CardShape;
   readonly angle: number;
-  readonly plates: ReadonlyMap<string, Rect>;
+  readonly plates: ReadonlyMap<string, PlateNow>;
   /** What it was drawn with, which may have turned since (`carriedShape`). */
   readonly anatomy: Anatomy | null;
 }
@@ -129,6 +130,8 @@ export class GroupMotion {
   /** What the last draw drew cards and headings as. */
   #own = new Set<object>();
   #startedAt: number | null = null;
+  /** How far the cards were as this draw began: all of one draw goes by that. */
+  #drawnAt = 1;
   #version = 0;
   #stop: (() => void) | null = null;
 
@@ -143,6 +146,7 @@ export class GroupMotion {
     this.#over = [];
     this.#marks = [];
     this.#own.clear();
+    this.#drawnAt = this.#share();
   }
 
   /**
@@ -153,15 +157,16 @@ export class GroupMotion {
     const was = this.#looks.get(key);
     this.#looks.set(key, now);
     if (still) return null;
+    const losing = this.#drawnAt < 1 ? (this.#starts.get(key)?.was ?? null) : null;
     if (version === this.#version) {
-      const losing = this.#share() < 1 ? (this.#starts.get(key)?.was ?? null) : null;
       // Kept, as the draw itself may yet bring another card forward.
       this.#losing.set(key, losing);
       return losing;
     }
     // A card the last draw did not show has no look to lose.
     const shown = was && this.#willMove(version, still) && this.#seen.has(key);
-    const loses = shown && looksOther(was, now) ? was : null;
+    // One that stays as it is while another stack changes goes on losing what it was losing.
+    const loses = !shown ? null : looksOther(was, now) ? was : losing;
     this.#losing.set(key, loses);
     return loses;
   }
@@ -207,7 +212,7 @@ export class GroupMotion {
     marks: readonly Phaser.GameObjects.GameObject[],
     still: boolean,
   ): void {
-    const share = this.#share();
+    const share = this.#drawnAt;
     const starts = this.#willMove(version, still);
     const going = !starts && !still && share < 1;
     const before = this.#seen;
@@ -268,7 +273,7 @@ export class GroupMotion {
       // Not worth reading on a table where nothing moves.
       const anatomy = card && !still ? readCard(inside as readonly Movable[], rect) : null;
       const shape = anatomy?.shape ?? { window: rect, art: null, turn: 0 };
-      const plates = new Map([...(anatomy?.plates ?? [])].map(([name, plate]) => [name, plate.rect]));
+      const plates = new Map([...(anatomy?.plates ?? [])].map(([name, plate]) => [name, { at: plate.rect, seen: 1 }]));
       const end: Seen = { shape, angle, plates, anatomy };
       this.#seen.set(key, end);
       cards.set(key, { objects: objects.filter((object) => !object.mask), anatomy, drawn, end });
@@ -288,8 +293,9 @@ export class GroupMotion {
   #startOf(key: string, last: Seen, under: Start | undefined, live: Moving | undefined, share: number): Start {
     const was = this.#losing.get(key) ?? null;
     const picture = last.anatomy?.picture ?? null;
+    const veil = picture?.tag.veil ? 1 : 0;
     if (!under || share >= 1)
-      return { ...last, shape: carriedShape(last.shape, picture), was, words: UNFADED, over: UNFADED };
+      return { ...last, shape: carriedShape(last.shape, picture), was, words: UNFADED, over: UNFADED, veil };
     const along = shapeAt(startShape(under.shape, last.shape), last.shape, share);
     // A loose card that only slides is moved by its own box: that much of where the box is has been counted already.
     const by = live && !live.zoom && !live.drawn && picture?.holders.length ? live.by : { x: 0, y: 0 };
@@ -311,11 +317,17 @@ export class GroupMotion {
       // On a card that only slides they are where its picture is.
       plates:
         midway?.plates ??
-        new Map([...last.plates].map(([name, rect]) => [name, moved(rect, here.x - home.x, here.y - home.y)])),
+        new Map(
+          [...last.plates].map(([name, { at, seen }]) => [
+            name,
+            { at: moved(at, here.x - home.x, here.y - home.y), seen },
+          ]),
+        ),
       anatomy: null,
       was,
       words: fadeOn(midway?.words),
       over: fadeOn(midway?.over),
+      veil: midway?.veil ?? veil,
     };
   }
 
@@ -347,6 +359,19 @@ export class GroupMotion {
       else {
         this.#own.add(made);
         scene.children.moveTo(made, foot);
+      }
+    }
+    const { veil } = zoom;
+    if (veil) {
+      // Over the box an exhausted card leans in, and what was drawn after that stays as bright as at rest.
+      const held = now.picture?.tag.veil ? now.picture.holders[0] : undefined;
+      if (drawn) {
+        drawn.card.add(veil);
+        if (held) drawn.card.moveAbove(veil as Phaser.GameObjects.GameObject, held);
+      } else {
+        this.#own.add(veil);
+        const under = held ? [held] : objects;
+        scene.children.moveTo(veil, Math.max(...under.map((object) => scene.children.getIndex(object))) + 1);
       }
     }
     return zoom;
@@ -408,6 +433,7 @@ export class GroupMotion {
   /** Everything in place, and nothing left of what was only there to move. */
   #end(): void {
     this.#startedAt = null;
+    this.#drawnAt = 1;
     this.#pose();
     for (const { zoom, drawn, at } of this.#moving.values()) {
       zoom?.end();

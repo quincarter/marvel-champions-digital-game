@@ -12,6 +12,7 @@ const noted =
 vi.mock("../character-panel.js", () => ({
   ATTACHMENTS_FROM: 80,
   STATS_ABOVE: 60,
+  STRIPS_FROM: 40,
   drawCharacter: () => {},
   isOwed: () => false,
 }));
@@ -59,6 +60,12 @@ it("keeps the tile in front of a stack where the whole card is too low to show w
   expect(item([{ instanceId: "u" }]).cramped!(low)).toBe(true);
   expect(item([{ instanceId: "u" }]).cramped!({ ...low, height: 90 })).toBe(false);
   expect(item([]).cramped!(low)).toBe(false);
+});
+
+it("keeps the tile where the whole card is too low to say it can be used", () => {
+  const support = { instanceId: "p", attachments: [], hp: null } as unknown as CharacterPanel;
+  expect(playItem(support, undefined).cramped!({ x: 0, y: 0, width: 25, height: 35 })).toBe(true);
+  expect(playItem(support, undefined).cramped!({ x: 0, y: 0, width: 36, height: 50 })).toBe(false);
 });
 
 it("keeps the tile of a card with health where its whole card is too low to say it", () => {

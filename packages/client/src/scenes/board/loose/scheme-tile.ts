@@ -323,6 +323,7 @@ export function paintWholeScheme(ctx: BoardDrawContext, rect: Rect, scheme: Sche
   ctx.frame.hoverSizeRects.set(id, rect);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: rect.width });
   const ground = schemeGround(ctx, id);
+  const from = drawnSoFar(scene);
   const under = scene.add.graphics();
   ground(under, rect);
   const scan = drawArt(scene, ctx.art.request(scene, scheme.art), rect);
@@ -331,8 +332,13 @@ export function paintWholeScheme(ctx: BoardDrawContext, rect: Rect, scheme: Sche
     const name = { rect: { ...rect, y: rect.y + rect.height * 0.3, height: 30 }, lines: 2 } as const;
     drawTileName(scene, name, shownSchemeName(scheme), false);
   }
-  if (controller.abilityLine(id) !== null && controller.selection.kind === "idle")
-    strokeCardShape(scene.add.graphics().lineStyle(2.5, signal.caution.hex, 1), rect);
+  if (controller.abilityLine(id) !== null && controller.selection.kind === "idle") {
+    const edge = (g: Phaser.GameObjects.Graphics, at: Rect): void =>
+      void strokeCardShape(g.lineStyle(2.5, signal.caution.hex, 1), at);
+    const over = scene.add.graphics();
+    edge(over, rect);
+    tagPictureOver(scene, from, edge, over);
+  }
   const meter: Rect = { x: shown.x + 4, y: rect.y + rect.height - 22, width: shown.width - 8, height: 18 };
   drawDangerPlate(ctx, shown, meter.y, scheme);
   drawThreatBarIn(ctx, meter, scheme, "outline", TILE_BAR_EDGE);

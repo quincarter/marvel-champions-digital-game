@@ -22,6 +22,7 @@ import { slidesAs } from "../slide-tag.js";
 import type { GroupItem } from "./card-group.js";
 import { playItem } from "./group-items.js";
 import { paintStrip } from "./stacks.js";
+import { tagPlate } from "./card-parts.js";
 import { drawTileArt, drawTileCounter, drawTileName, drawTilePlate, shadeUnderName } from "./tiles/tile-parts.js";
 
 type Pays = PaymentSourceView | undefined;
@@ -148,6 +149,8 @@ function drawCountedTile(ctx: BoardDrawContext, { chip, mark }: CountedCard, at:
     // A high tile cuts these cards down to the first line of their text box, which has to stay unread under the name.
     const shade = scene.add.graphics();
     for (let line = 0; line < lines; line += 1) shadeUnderName(shade, at, words.y, at.y + at.height);
+    const shaded = Math.max(at.y, words.y - 18);
+    tagPlate([shade], "shade", { ...at, y: shaded, height: at.y + at.height - shaded });
     drawTileName(scene, { rect: words, lines }, name, false);
     const width = Math.min(words.width, plateWidth(mark.words) + 4);
     const plate = { x: at.x + at.width - EDGE - width, y: at.y + EDGE, width, height: COUNT_HEIGHT };

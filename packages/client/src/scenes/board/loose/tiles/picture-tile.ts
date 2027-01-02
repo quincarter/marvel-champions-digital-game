@@ -6,7 +6,7 @@
 
 import type Phaser from "phaser";
 import { ownArt } from "../../card-lift.js";
-import { tagPictureOver } from "../card-parts.js";
+import { tagPlate, tagVeil } from "../card-parts.js";
 import type { InstanceId } from "@mc/engine";
 import { appSession } from "../../../../session.js";
 import { accent, looseStatHue, surface } from "../../../../tokens.js";
@@ -131,7 +131,12 @@ export function drawPictureTile(
     shadeFrom: mini ? rect.y + rect.height : plan.name.rect.y,
     ...(plan.form ? { pictureFoot: plan.form.rect.y } : {}),
   });
-  if (options.losing) scene.add.graphics().fillStyle(accent.heroRed.hex, dim).fillRect(rect.x, rect.y, 5, rect.height);
+  if (options.losing) {
+    const stripe: Rect = { x: rect.x, y: rect.y, width: 5, height: rect.height };
+    const red = scene.add.graphics().fillStyle(accent.heroRed.hex, dim);
+    red.fillRect(stripe.x, stripe.y, stripe.width, stripe.height);
+    tagPlate([red], "losing", stripe);
+  }
   const namePlate = mini ? null : drawTileName(scene, plan.name, name, hero, dim);
   ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan, options.keep, namePlate));
   if (plan.form) drawTilePlate(scene, plan.form.rect, plan.form.words, "note", dim);
@@ -166,7 +171,7 @@ export function drawPictureTile(
     };
     const shade = scene.add.graphics();
     dark(shade, rect, 0);
-    tagPictureOver(scene, firstDrawn, dark, shade);
+    tagVeil(scene, firstDrawn, dark, shade);
   }
   if (panel.exhausted || turning)
     turnSideways(scene, rect, scene.children.list.slice(firstDrawn), panel.exhausted, turning, true);

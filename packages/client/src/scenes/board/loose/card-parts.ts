@@ -12,9 +12,11 @@ type Paint = (g: Phaser.GameObjects.Graphics, window: Rect) => void;
 export interface CardPicture {
   /** What shows of the card's scan: all of it, or a cut of the art. */
   readonly window: Rect;
-  /** What lies under the picture and over it (a shadow, an edge, the dark of an exhausted card), for any window. */
+  /** What lies under the picture and over it (a shadow, an edge), for any window. */
   readonly under?: Paint;
   readonly over?: Paint;
+  /** What lies over its numbers too: the dark of an exhausted card. */
+  readonly veil?: Paint;
   /** What those were drawn with. */
   readonly parts: readonly Made[];
 }
@@ -68,6 +70,13 @@ export function tagPictureOver(scene: Phaser.Scene, from: number, over: Paint, .
     over(g, window);
   };
   pictures.set(image, { ...picture, over: both, parts: [...picture.parts, ...parts] });
+}
+
+/** Lays `veil` over all of the card whose picture was drawn since `from`. */
+export function tagVeil(scene: Phaser.Scene, from: number, veil: Paint, ...parts: Made[]): void {
+  const image = pictureIn(scene.children.list.slice(from));
+  const picture = image && pictures.get(image);
+  if (picture) pictures.set(image, { ...picture, veil, parts: [...picture.parts, ...parts] });
 }
 
 export function tagPlate(objects: readonly object[], key: string, at: Rect): void {

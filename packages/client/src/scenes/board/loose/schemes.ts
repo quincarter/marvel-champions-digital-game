@@ -48,7 +48,7 @@ import { schemeNoteUnder } from "../../../view/scheme-note.js";
 import { SCHEME_ASPECT, schemesPlaces } from "../../../view/card-group.js";
 import { hostOfGroup } from "../../../view/stack-state.js";
 import { drawBesideGroups, drawCardGroup } from "./card-group.js";
-import { tagCard } from "./card-parts.js";
+import { tagCard, tagPlate } from "./card-parts.js";
 import { paintScheme, SCHEME_READ, schemeHolders, schemeItem, showsWhole } from "./group-items.js";
 import { drawDangerPlate } from "./danger-plate.js";
 import { roomBesideSchemes, takeBesideSchemes } from "./beside-schemes.js";
@@ -199,6 +199,7 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
     height: card.y + card.height - nameY + 7,
   };
   edge.fillStyle(surface.ink.hex, 0.82).fillRect(band.x, band.y, band.width, band.height);
+  tagPlate([edge], "shade", band);
   const said = shownName(appSession().store.state.game, scheme.instanceId, scheme.name);
   const name = label(scene, card.x + 8, nameY, said, typeRole.rowTitle, surface.paper.hex, 1).setOrigin(0, 0.5);
   fitWrapped(name, card.width - 16, 1, typeRole.rowTitle.size);

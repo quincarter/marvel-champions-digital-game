@@ -12,7 +12,7 @@ import { schemePlates } from "../../../view/scheme-plates.js";
 import { attachmentPanel } from "../../../view/tile-panels.js";
 import type { PlateTone } from "../../../view/tile-plates.js";
 import type { PaymentSourceView } from "../../../view/payment-model.js";
-import { ATTACHMENTS_FROM, drawCharacter, isOwed, STATS_ABOVE } from "../character-panel.js";
+import { ATTACHMENTS_FROM, drawCharacter, isOwed, STATS_ABOVE, STRIPS_FROM } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawPayMark } from "../hand.js";
 import { drawStatChip } from "../stat-chip.js";
@@ -47,8 +47,9 @@ const footOf = (rect: Rect, shown: Rect): Rect => ({
   height: PLATE,
 });
 
-/** A whole card this low has no room for its health, which its tile always shows. */
-const hidesHealth = (panel: CharacterPanel, rect: Rect): boolean => panel.hp !== null && rect.height <= STATS_ABOVE;
+/** A whole card this low has no room for its health, or for any words (that it can be used), which its tile always shows. */
+const hidesMuch = (panel: CharacterPanel, rect: Rect): boolean =>
+  rect.height < STRIPS_FROM || (panel.hp !== null && rect.height <= STATS_ABOVE);
 
 const usableNow = (ctx: BoardDrawContext, id: InstanceId): boolean =>
   ctx.controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(id) ?? false);
@@ -137,7 +138,7 @@ export function minionItem(
   return {
     id,
     hasCard: () => true,
-    cramped: (rect) => hidesHealth(panel, rect),
+    cramped: (rect) => hidesMuch(panel, rect),
     ...(held ? { held } : {}),
     whole: (at, rect, shown) => {
       const said: string[] = [];
@@ -257,7 +258,7 @@ export function playItem(panel: CharacterPanel, pays: PaymentSourceView | undefi
     id,
     hasCard: () => true,
     // What is attached to a card this low is not drawn on it, and could not be pressed either.
-    cramped: (rect) => hidesHealth(panel, rect) || (holds.length > 0 && rect.height < ATTACHMENTS_FROM),
+    cramped: (rect) => hidesMuch(panel, rect) || (holds.length > 0 && rect.height < ATTACHMENTS_FROM),
     ...(holds.length > 0 ? { holds } : {}),
     whole: (ctx, rect, shown) => {
       let foot = footed;

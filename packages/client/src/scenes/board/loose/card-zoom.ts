@@ -7,7 +7,7 @@
 import type Phaser from "phaser";
 import { artBehind, carryOf, middleOf, plateIn, type CardShape, type Point } from "../../../view/card-zoom.js";
 import type { Rect } from "../../../view/layout.js";
-import { clampedProgress } from "../../../view/motion-math.js";
+import { clampedProgress, lerp } from "../../../view/motion-math.js";
 import { windowAt } from "../../../view/stack-slide.js";
 import { tableKeyOf } from "../../../art/card-art.js";
 import { isGlow, isStamp, pictureOf, plateOf, type CardPicture } from "./card-parts.js";
@@ -201,12 +201,20 @@ export interface Fade {
 }
 export const UNFADED: Fade = { goes: 1, comes: 0 };
 
-/** How visible each look is, and where its plates are, for a card turned back on the way. */
+/** Where a plate is by now, and how visible. */
+export interface PlateNow {
+  readonly at: Rect;
+  readonly seen: number;
+}
+
+/** How visible each look is, and where its plates are (both looks'), for a card turned back on the way. */
 export interface Midway {
-  readonly plates: ReadonlyMap<string, Rect>;
+  readonly plates: ReadonlyMap<string, PlateNow>;
   readonly words: Fade;
-  /** What lies over its picture: its edge, the dark of an exhausted card. */
+  /** What lies over its picture: its edge. */
   readonly over: Fade;
+  /** The dark over all of it. */
+  readonly veil: number;
 }
 
 export interface ZoomStart extends Midway {
@@ -221,6 +229,9 @@ interface Lens {
   readonly dawns: boolean;
   readonly under: Phaser.GameObjects.Graphics;
   readonly over: Phaser.GameObjects.Graphics;
+  /** The dark of either look, over its numbers too. */
+  readonly veil: Phaser.GameObjects.Graphics | null;
+  readonly darken: CardPicture["veil"];
   readonly lost: Phaser.GameObjects.Graphics | null;
   readonly of: CardPicture;
   readonly was: CardPicture | null;
@@ -272,9 +283,16 @@ export class CardZoom {
     const lost = was?.over ? scene.add.graphics() : null;
     const box = scene.add.container(0, 0, [under, ...(image ? [image] : []), ...(lost ? [lost] : []), over]);
     const dawns = this.#was?.picture != null && this.#was.shape.art === null;
-    this.#lens = { box, image, dawns, under, over, lost, of: tag, was, leaves, drawn: picture, alpha };
+    const darken = tag.veil ?? this.#was?.picture?.tag.veil;
+    const veil = darken ? scene.add.graphics() : null;
+    this.#lens = { box, image, dawns, under, over, veil, darken, lost, of: tag, was, leaves, drawn: picture, alpha };
     for (const made of this.#pictures()) made.alpha = 0;
     return box;
+  }
+
+  /** The dark that lies over the card's numbers as well, once `lens` has made it. */
+  get veil(): Phaser.GameObjects.Graphics | null {
+    return this.#lens?.veil ?? null;
   }
 
   /** The pictures of the two drawings, which the moving one stands for, with what they lay in. */
@@ -289,40 +307,50 @@ export class CardZoom {
     const goes = this.#was ? words.goes * (1 - clampedProgress(share, loses.gone)) : 0;
     const came = clampedProgress(share - gains.from, gains.to - gains.from);
     const comes = this.#was ? words.comes + (1 - words.comes) * came : 1;
-    // Where both looks have something over the picture it stays all the way: a card dark in both never lights up.
+    // Where both looks have something over the picture it stays all the way: an edge both have never goes out.
     const both = this.#now.picture?.tag.over !== undefined && this.#was?.picture?.tag.over !== undefined;
     const edges: Fade =
       both || !this.#was
         ? { goes: 0, comes: 1 }
         : { goes: over.goes * (1 - share), comes: over.comes + (1 - over.comes) * share };
-    if (this.#lens) poseLens(this.#lens, now, edges, share);
-    const plates = new Map<string, Rect>();
+    const veil = lerp(this.#start.veil, this.#now.picture?.tag.veil ? 1 : 0, share);
+    if (this.#lens) poseLens(this.#lens, now, edges, veil, share);
+    const plates = new Map<string, PlateNow>();
     for (const [key, plate] of this.#now.plates) {
       const had = this.#start.plates.get(key);
-      const from = had ?? plateIn(plate.rect, this.#now.shape.window, this.#start.shape.window);
+      const from = had?.at ?? plateIn(plate.rect, this.#now.shape.window, this.#start.shape.window);
       const at = windowAt(from, plate.rect, share);
-      plates.set(key, at);
-      for (const leaf of plate.leaves) putPlate(leaf, plate.rect, at, had ? 1 : comes);
+      const seen = had ? lerp(had.seen, 1, came) : comes;
+      plates.set(key, { at, seen });
+      for (const leaf of plate.leaves) putPlate(leaf, plate.rect, at, seen);
     }
     const carry = this.#carry(this.#now.shape, now, this.#wholes.now);
     for (const leaf of this.#now.rest) carryLeaf(leaf, carry, comes);
     // A flash lies over as much of the card as is seen, as bright as its own tween has it.
     for (const leaf of this.#now.glows) putPlate(leaf, this.#now.shape.window, now.window, 1);
-    if (this.#was) this.#poseWas(this.#was, now, goes, share);
-    this.#live = { plates, words: { goes, comes }, over: edges };
+    if (this.#was)
+      for (const [key, plate] of this.#poseWas(this.#was, now, goes, 1 - clampedProgress(share, loses.gone), share))
+        plates.set(key, plate);
+    this.#live = { plates, words: { goes, comes }, over: edges, veil };
   }
 
-  #poseWas(was: Anatomy, now: CardShape, goes: number, share: number): void {
+  /** Gives back the plates only the old look has, as they are by now. `left`: how much of a whole one is left. */
+  #poseWas(was: Anatomy, now: CardShape, goes: number, left: number, share: number): ReadonlyMap<string, PlateNow> {
+    const plates = new Map<string, PlateNow>();
     for (const [key, { rect, leaves }] of was.plates) {
       const kept = this.#now.plates.has(key);
-      const at = windowAt(rect, plateIn(rect, was.shape.window, this.#now.shape.window), share);
-      for (const leaf of leaves) putPlate(leaf, rect, at, kept ? 0 : goes);
+      const had = this.#start.plates.get(key);
+      const at = windowAt(had?.at ?? rect, plateIn(rect, was.shape.window, this.#now.shape.window), share);
+      const seen = had ? had.seen * left : goes;
+      if (!kept) plates.set(key, { at, seen });
+      for (const leaf of leaves) putPlate(leaf, rect, at, kept ? 0 : seen);
     }
     const carry = this.#carry(was.shape, now, this.#wholes.was);
     // What lay behind its picture would cover the moving one, which lies under all of the old look.
     for (const leaf of was.rest) carryLeaf(leaf, carry, leaf.behind ? 0 : goes);
     // The new look flashes for both.
     for (const leaf of was.glows) putPlate(leaf, was.shape.window, now.window, 0);
+    return plates;
   }
 
   /** What is on a whole card is as good as printed there; on a cut of the art it keeps its size, along the foot. */
@@ -337,6 +365,7 @@ export class CardZoom {
     if (lens) {
       this.#lens = null;
       if (lens.box.scene) lens.box.destroy();
+      if (lens.veil?.scene) lens.veil.destroy();
       const { picture } = this.#now;
       if (picture?.body.scene) {
         picture.body.alpha = lens.alpha;
@@ -364,8 +393,8 @@ function sharper(now: Phaser.GameObjects.Image, was: Phaser.GameObjects.Image | 
 /** How much of the way a picture takes to come up on a card that had none. */
 const DAWN = 0.5;
 
-function poseLens(lens: Lens, { window, art: seen, turn }: CardShape, edges: Fade, share: number): void {
-  const { box, image, under, over, lost, of, was, leaves, drawn } = lens;
+function poseLens(lens: Lens, { window, art: seen, turn }: CardShape, edges: Fade, dark: number, share: number): void {
+  const { box, image, under, over, veil, darken, lost, of, was, leaves, drawn } = lens;
   if (!box.scene) return;
   const art = leaves?.art ? artBehind(leaves.window, leaves.art, window) : seen;
   if (leaves) box.setAlpha(1 - share);
@@ -393,6 +422,10 @@ function poseLens(lens: Lens, { window, art: seen, turn }: CardShape, edges: Fad
   of.under?.(under.clear(), here);
   of.over?.(over.clear(), here);
   over.setAlpha(leaves ? 1 : edges.comes);
+  if (veil?.scene) {
+    veil.setPosition(box.x, box.y).setRotation(box.rotation).setScale(box.scaleX).setVisible(box.visible);
+    darken?.(veil.clear().setAlpha(dark), here);
+  }
   if (lost) was?.over?.(lost.clear().setAlpha(edges.goes), here);
 }
 

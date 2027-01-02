@@ -48,6 +48,7 @@ import {
 import {
   chipText,
   drawAttachmentThumb,
+  drawPaperEdge,
   measuredFootStripHeight,
   drawCharacter,
   drawFootStrip,
@@ -357,8 +358,9 @@ export function drawAttachedCard(
   const covered = wordy || attachment.tuckedCount > 0;
   const damage = attachmentChipDamageTag(attachment);
   const tagRoom = damage ? 50 : 0;
+  const from = scene.children.list.length;
   drawAttachmentThumb(ctx, rect, attachment, dim, !covered, true);
-  if (covered) strokeCardShape(scene.add.graphics().lineStyle(1.5, surface.paper.hex, dim), rect);
+  if (covered) drawPaperEdge(scene, from, rect, dim);
   if (!hasPicture(ctx, attachment)) {
     const name = scene.add
       .text(rect.x + 4, rect.y + 6, attachment.name, textStyle(typeRole.rowTitle, surface.ink.hex, dim))
