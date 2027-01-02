@@ -199,9 +199,11 @@ export interface Marked {
 interface Shown {
   frames: ReturnType<typeof framesAt>;
   alpha: number;
+  /** What it is cut off at the edges of, being turned: the rest of it would lie on the table. */
+  readonly within?: Rect | undefined;
 }
 
-/** Whether what a clip leaves fits `target`: one that lifts a card or opens under it needs a card's shape, not a side or a tile. */
+/** Whether what a clip leaves fits `target`: one that lifts a card needs a card's shape, not a side or a wide tile. */
 export function marksFit(clip: PowerClip, { width, height }: Rect): boolean {
   return !CLIPS[clip].onCard || Math.abs(width / height / CARD_ASPECT - 1) < 0.15;
 }
@@ -222,10 +224,14 @@ export function playPower(
       sheet.layer === "marks"
         ? marked
             .filter(({ rect }) => marksFit(clip, rect))
-            .map(({ rect, until }) => ({ at: placeMarks(clip, from, rect, table), until }))
-        : [{ at: sheet.layer === "sky" ? sky : power, until: null }];
-    return places.flatMap(({ at, until }) => {
-      const shown: Shown = { frames: null, alpha: 1 };
+            .map(({ rect, until }) => ({
+              at: placeMarks(clip, from, rect, table),
+              until,
+              within: CLIPS[clip].prints && rect,
+            }))
+        : [{ at: sheet.layer === "sky" ? sky : power, until: null, within: undefined }];
+    return places.flatMap(({ at, until, within }) => {
+      const shown: Shown = { frames: null, alpha: 1, within };
       const quad = quadOf(scene, sheet, at, shown);
       return quad ? [{ quad, shown, at, until, layer: sheet.layer }] : [];
     });
@@ -270,6 +276,10 @@ uniform vec2 uFrame;
 uniform vec2 uNext;
 uniform float uMix;
 uniform float uAlpha;
+uniform vec2 uSize;
+uniform vec2 uHit;
+uniform vec4 uTurn;
+uniform vec2 uHalf;
 varying vec2 outTexCoord;
 vec4 smoothly(vec2 uv) {
   vec2 at = uv * uTexels;
@@ -293,6 +303,9 @@ vec4 smoothly(vec2 uv) {
   return vec4(clamp(sum.rgb, 0.0, sum.a), sum.a);
 }
 void main() {
+  vec2 from = vec2(outTexCoord.x, 1.0 - outTexCoord.y) * uSize - uHit;
+  vec2 over = abs(vec2(dot(from, uTurn.xy), dot(from, uTurn.zw))) - uHalf;
+  if (max(over.x, over.y) > 0.0) discard;
   gl_FragColor = mix(
     smoothly((uFrame + outTexCoord) * uCell),
     smoothly((uNext + outTexCoord) * uCell),
@@ -327,6 +340,14 @@ function quadOf(
     set("uNext", cellOf(frames.next));
     set("uMix", frames.mix);
     set("uAlpha", shown.alpha);
+    // From a frame's own pixels to the table's, as the quad is laid.
+    const { rotation, scale, flip } = at;
+    const across = flip ? -scale : scale;
+    const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
+    set("uSize", [SHEET.frameWidth, SHEET.frameHeight]);
+    set("uHit", [HIT.x, HIT.y]);
+    set("uTurn", [cos * across, -sin * scale, sin * across, cos * scale]);
+    set("uHalf", shown.within ? [shown.within.width / 2, shown.within.height / 2] : [1e5, 1e5]);
     onDrawn();
   };
   return scene.add

@@ -25,7 +25,7 @@ const PACE: Pace = [
   { until: 260, fps: 60 },
   { until: USUAL_AFTER_MS, fps: 17 },
 ];
-/** For one whose blows or weapon are still on the move long after the hit: two frames far apart blend into two ghosts. */
+/** For one still on the move long after the hit, where two frames far apart would blend into two ghosts. */
 const BUSY: Pace = [
   { until: -250, fps: 16 },
   { until: 60, fps: 50 },
@@ -49,7 +49,10 @@ interface ClipSpec {
    * however large. The figure has hold of that card, so it lies upright beside it, as one who `draws` does.
    */
   readonly onCard?: true;
-  /** Its marks go round what it hits, so they are just its size, however large: all but a side of the table. */
+  /**
+   * Its marks go round what it hits and hold the blow itself, so it is not played without them. They are just the size
+   * of that, however large: all but a side of the table.
+   */
   readonly around?: true;
   /** It has weather over what it hits: a sheet of its own, `<name>-sky`. */
   readonly sky?: true;
@@ -71,16 +74,19 @@ interface ClipSpec {
   readonly marksFrom?: number;
   /** One with more to see after the blow than most takes longer over it, with the same number of frames. */
   readonly pace?: Pace;
-  /** Its marks are where the figure touched the card, so they are turned as that is: at the card's size or its own. */
+  /**
+   * Its marks are where the figure touched the card, so they are turned as that is, at the card's size or its own, and
+   * end at the card's edges (`playPower`). One that cracks the table too leaves them upright, round the card.
+   */
   readonly prints?: "card" | "figure";
 }
 
 /** Every power there is, by the name of its sheet in `art/powers/`. */
 const SPECS = {
   "ant-man": { marks: true, prints: "card" },
-  "black-panther": { marks: true },
+  "black-panther": { marks: true, prints: "figure", pace: BUSY },
   "black-widow": { marks: true, prints: "figure", pace: BUSY },
-  "captain-america": { marks: true, pace: BUSY },
+  "captain-america": { marks: true, prints: "figure", pace: BUSY },
   "captain-marvel": { marks: true },
   // The plates close over his card before anything leaves it.
   colossus: { marks: true, dash: [-290, -40] },
@@ -108,12 +114,13 @@ const SPECS = {
       { until: 2250, fps: 3 },
     ],
   },
-  drax: { marks: true },
+  // He drops straight onto it, so his knives and the cracks round it agree.
+  drax: { marks: true, upright: true, stands: { x: 250, y: 175 }, dash: [-440, -100] },
   drs: {},
   echo: { marks: true },
   elektra: { marks: true, prints: "figure" },
   gambit: { marks: true },
-  gamora: { marks: true },
+  gamora: { marks: true, prints: "figure" },
   groot: {},
   hawkeye: {},
   hercules: { marks: true },
@@ -128,7 +135,7 @@ const SPECS = {
   magik: { marks: true, around: true, marksFrom: -250 },
   magneto: {},
   msm: {},
-  nebula: { marks: true, pace: BUSY },
+  nebula: { marks: true, prints: "figure", pace: BUSY },
   "nick-fury": { marks: true },
   phoenix: { marks: true },
   psylocke: {},
@@ -142,14 +149,14 @@ const SPECS = {
   storm: { marks: true, sky: true, upright: true, stays: true },
   // His hammer is raised over his card, and only then crosses the table.
   thor: { marks: true, upright: true, stands: { x: 207, y: 185 }, dash: [-260, -40] },
-  tigra: { marks: true, pace: BUSY },
-  valkyrie: { marks: true },
+  tigra: { marks: true, prints: "figure", pace: BUSY },
+  valkyrie: { marks: true, prints: "figure" },
   venom: {},
   // Her first sting lands well before the hit.
   wasp: { marks: true, prints: "figure", dash: [-POWER_LEAD_MS, -300], marksFrom: -300 },
   "winter-soldier": { marks: true },
-  wolverine: { marks: true },
-  "x-23": { marks: true, pace: BUSY },
+  wolverine: { marks: true, prints: "figure" },
+  "x-23": { marks: true, prints: "figure", pace: BUSY },
 } satisfies Record<string, ClipSpec>;
 export type PowerClip = keyof typeof SPECS;
 export const CLIPS: Readonly<Record<PowerClip, ClipSpec>> = SPECS;
@@ -189,11 +196,11 @@ export interface ClipSheet {
 
 /** The sheets a clip is drawn from. */
 export function sheetsOf(clip: PowerClip): readonly ClipSheet[] {
-  const { sky, marks, draws = false } = CLIPS[clip];
+  const { sky, marks, draws = false, around = false } = CLIPS[clip];
   return [
     { name: clip, layer: "over", share: 1, needed: true },
     ...(sky ? [{ name: `${clip}-sky`, layer: "sky", share: 1, needed: true } as const] : []),
-    ...(marks ? [{ name: `${clip}-marks`, layer: "marks", share: MARKS_SHARE, needed: draws } as const] : []),
+    ...(marks ? [{ name: `${clip}-marks`, layer: "marks", share: MARKS_SHARE, needed: draws || around } as const] : []),
   ];
 }
 
@@ -452,8 +459,8 @@ export function placeClip(
 export function placeMarks(clip: PowerClip, from: Point, target: Rect, table: Size): ClipPlace {
   const { power } = placeClip(clip, from, target, table);
   const { draws, prints, onCard, around } = CLIPS[clip];
-  // A whole side of the table, far taller than it is wide, is too large to go round.
-  const whole = onCard || (around && target.width * 2 > target.height);
+  // A side of the table, or a villain's part of one, is narrower than any card, and too large to go round.
+  const whole = onCard || (around && target.width / target.height > 0.65);
   return {
     x: target.x + target.width / 2,
     y: target.y + target.height / 2,

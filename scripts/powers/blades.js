@@ -423,11 +423,11 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
       ],
     ];
     const way = leap({
-      from: [70, -90],
+      from: [287, -253],
       to: [-10, 46],
       s: [0.05, 0.225],
       r: [-0.5, 0.06],
-      arc: 190,
+      arc: 70,
       pace: 2.3,
       off: 330,
       back: [-160, -30],
@@ -570,8 +570,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
     const POINTS = Math.atan2(125 - 410, 155 - 365),
       S = stand(318, 400, 0.185, { in: -560, out: 560 }),
       SAIS = [
-        { q: 0, to: [-46, -58], lean: 0.1 },
-        { q: 130, to: [44, 46], lean: -0.14 },
+        { q: 0, to: [-34, -42], lean: 0.1 },
+        { q: 130, to: [32, 36], lean: -0.14 },
       ];
     o["elektra"] = {
       card(t) {
@@ -665,7 +665,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
       }`;
     o["magik"] = {
       quality: 0.68,
-      // What she hits is seldom just a card's shape: a ring that is dark inside shows no edge where its card is left out
+      // What she hits is seldom just a card's shape: dark inside, the ring shows no edge where its card is left out
       mat(t) {
         if (t > -260) G2("magm", DISC("G", 172, "1.", "P(-250.,40.)*(1.-P(820.,1240.))", [0.5, 0.95]), t);
       },
@@ -681,7 +681,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
               b+=${GOLD}*.28*exp(-length(p-G)/120.)*(1.-P(500.,900.));`,
             t,
           );
-        // Here and not over the card, so that it stands in its slit however she is turned, and leaves with a beaten card
+        // Here and not in `over`, so that it stands in its slit however she is turned, and leaves with a beaten card
         if (t > -30)
           G2(
             "magk",
@@ -743,9 +743,9 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
         if (t > -30)
           G2(
             "mags",
-            SPARKS(0, 1, SOUL, 290, [-18, 40]) +
-              SPARKS(0, 2, "vec3(1.,.65,.2)", 260, [-18, 50]) +
-              `rocks(b,p,G+vec2(-18.,58.),s,9.,5.,vec3(.35,.4,.5),vec3(.5,.42,.3),1.-P(800.,1000.));` +
+            SPARKS(0, 1, SOUL, 290) +
+              SPARKS(0, 2, "vec3(1.,.65,.2)", 260) +
+              `rocks(b,p,G,s,9.,5.,vec3(.35,.4,.5),vec3(.5,.42,.3),1.-P(800.,1000.));` +
               FLASH("vec3(1.1,1.3,1.7)"),
             t,
           );
@@ -817,7 +817,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             FLY(
               "G",
               "(1.+.34*eo(P(0.,420.)))*1.28",
-              "P(0.,60.)*(1.-P(520.,960.))",
+              "P(0.,60.)*(1.-P(430.,640.))",
               "eo(P(0.,190.))*(1.-.22*sin(t*.014))",
             ) +
             `
@@ -868,7 +868,6 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
           path = PATH(hand),
           [cx, cy] = along(t, path, 92),
           [bx, by] = along(t - 26, path, 92);
-        const flying = t > -430 && t < 330;
         G2(
           "ddo",
           SHK(28, 460) +
@@ -889,14 +888,14 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             if(uK2>0.){
               // where it has been
               vec2 g=seg(p,uQ.xy,uQ.zw);
-              b+=vec3(1.2,.3,.25)*exp(-g.x*g.x/90.)*(1.-g.y)*.45;
+              b+=vec3(1.2,.3,.25)*exp(-g.x*g.x/90.)*(1.-g.y)*.45*step(1.,length(uQ.xy-uQ.zw));
               vec2 d=(p-uQ.xy)*rot(uK1);
               float L=35.,w=6.2,e=length(vec2(max(abs(d.x)-L,0.),d.y))-w,y=d.y/w;
-              ov(b,vec3(.03,0.,0.),smoothstep(3.,.5,e));
+              ov(b,vec3(.03,0.,0.),smoothstep(3.,.5,e)*uK2);
               vec3 m=vec3(.82,.07,.08)*(1.1-.6*y*y-.35*y)+vec3(.9,.6,.6)*exp(-sq((y+.45)*5.))*.6;
               m=mix(m,vec3(.86,.84,.82)*(1.1-.6*y*y),step(L-7.,abs(d.x))*step(abs(d.x),L-2.)+step(abs(d.x),2.));
               m*=.8+.2*step(.3,fract(d.x*.14));
-              ov(b,m,smoothstep(.5,-.9,e));
+              ov(b,m,smoothstep(.5,-.9,e)*uK2);
             }` +
             PATH([0, 0])
               .slice(1, 3)
@@ -910,7 +909,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             SPARKS(0, 1, "vec3(1.,.6,.4)", 270, [24, 8]) +
             FLASH("vec3(1.5,1.,.9)"),
           t,
-          { q: [cx, cy, bx, by], k1: t / 34, k2: flying ? 1 : 0 },
+          { q: [cx, cy, bx, by], k1: Math.min(330, Math.max(-430, t)) / 34, k2: S.al(t) },
         );
       },
     };

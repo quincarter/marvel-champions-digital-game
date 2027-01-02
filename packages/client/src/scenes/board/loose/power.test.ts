@@ -29,6 +29,8 @@ vi.mock("../../../art/power-art.js", () => ({
       "drs",
       "deadpool",
       "deadpool-marks",
+      "gamora",
+      "gamora-marks",
     ].map((name) => [name, { key: `art/powers/${name}`, url: `mcart:powers/${name}.webp` }]),
   ),
 }));
@@ -334,6 +336,24 @@ describe("the sheets of the powers", () => {
     install("thor");
     const waiting = { textures: { exists: () => false }, scale: { gameSize: { width: 1440, height: 900 } } } as never;
     expect(playPower(waiting, "thor", { x: 0, y: 0 }, { x: 300, y: 0, width: 60, height: 87 }, [])).toBeNull();
+  });
+
+  it("ends marks that are turned at the edges of the card, from either side", () => {
+    install("gamora", "gamora-marks");
+    const rect = { x: 600, y: 100, width: 120, height: 174 };
+    for (const x of [200, 1100]) {
+      const { drawn, table } = drawing();
+      const clip = playPower(table, "gamora", { x, y: 800 }, rect, [{ rect, until: null }])!;
+      clip.place(200);
+      const [figure, marks] = drawn.map((quad) => quad.uniforms());
+      expect(marks!.uHalf).toEqual([60, 87]);
+      expect((figure!.uHalf as number[])[0]).toBeGreaterThan(1440);
+      // How far to the right and down the table one of a frame's own pixels is.
+      const [right, down] = drawn[1]!.scale;
+      const [xx, xy, yx, yy] = marks!.uTurn as [number, number, number, number];
+      expect(Math.hypot(xx, yx)).toBeCloseTo(Math.abs(right! * 0.5));
+      expect(xx * yy - xy * yx).toBeCloseTo(right! * down! * 0.25);
+    }
   });
 
   it("marks everyone it hit from the blow on, each until their card falls", () => {

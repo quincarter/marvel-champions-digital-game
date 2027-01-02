@@ -16,6 +16,7 @@ import {
   POWER_LEAD_MS,
   powerClip,
   SHEET,
+  sheetsOf,
   type PowerClip,
   type PowerSource,
   usualClip,
@@ -222,24 +223,42 @@ describe("where a clip lies", () => {
     expect(placeMarks(clip, { x: 60, y: 700 }, card, table).scale * HIT.height).toBeCloseTo(card.height);
   });
 
-  it("opens Magik's portal no wider for a whole side of the table than any other marks", () => {
-    const side = { x: 1120, y: 60, width: 318, height: 837 };
-    const [magik, other] = (["magik", "iron-man"] as const).map((clip) =>
-      placeMarks(clip, { x: 60, y: 700 }, side, table),
-    );
-    expect(magik?.scale).toBe(other?.scale);
+  it("needs the marks of one whose blow or drawing is in them, and no one else's", () => {
+    const needed = (clip: PowerClip) => sheetsOf(clip).find(({ layer }) => layer === "marks")?.needed;
+    expect((["magik", "deadpool", "iron-man"] as const).map(needed)).toEqual([true, true, false]);
   });
 
-  it.each(["wasp", "elektra", "black-widow", "shuri"] as const)(
-    "leaves the marks of %s where her blows land",
-    (clip) => {
-      const from = { x: 130, y: 700 };
-      const far = { x: 1200, y: 100, width: 90, height: 130 };
-      const marks = placeMarks(clip, from, far, table);
-      expect(marks).toEqual(placeClip(clip, from, far, table).power);
-      expect(marks.scale).toBeGreaterThan(placeMarks("iron-man", from, far, table).scale);
-    },
-  );
+  it("opens Magik's portal no wider for a whole side of the table than any other marks", () => {
+    // All of Face-off's, and a villain's part of one that two share.
+    for (const side of [
+      { x: 1120, y: 60, width: 318, height: 837 },
+      { x: 1516, y: 60, width: 404, height: 802 },
+    ]) {
+      const [magik, other] = (["magik", "iron-man"] as const).map((clip) =>
+        placeMarks(clip, { x: 60, y: 700 }, side, table),
+      );
+      expect(magik?.scale).toBe(other?.scale);
+    }
+  });
+
+  it.each([
+    "wasp",
+    "elektra",
+    "black-panther",
+    "black-widow",
+    "captain-america",
+    "nebula",
+    "shuri",
+    "tigra",
+    "valkyrie",
+    "x-23",
+  ] as const)("leaves the marks of %s where her blows land", (clip) => {
+    const from = { x: 130, y: 700 };
+    const far = { x: 1200, y: 100, width: 90, height: 130 };
+    const marks = placeMarks(clip, from, far, table);
+    expect(marks).toEqual(placeClip(clip, from, far, table).power);
+    expect(marks.scale).toBeGreaterThan(placeMarks("iron-man", from, far, table).scale);
+  });
 
   it("leaves its marks upright on the target, and a boot's print as the boot came down", () => {
     const from = { x: 790, y: 320 };
