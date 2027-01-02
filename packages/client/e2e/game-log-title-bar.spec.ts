@@ -104,13 +104,17 @@ test("issue #550: the villain phase goes to the log and back, and waits while th
 
   // The decision waiting under the phase is hidden. Drawn again (a late card picture does it) it takes no press of the
   // table's, not even before the next frame.
-  const sheetTakesPresses = await page.evaluate(() => {
+  const sheet = await page.evaluate(() => {
     const game = (window as unknown as { __mcGame: { scene: { getScene(key: string): unknown } } }).__mcGame;
-    const sheet = game.scene.getScene("ChoiceOverlay") as { refresh(): void; input: { enabled: boolean } };
+    const sheet = game.scene.getScene("ChoiceOverlay") as {
+      refresh(): void;
+      input: { enabled: boolean };
+      scene: { isActive(): boolean };
+    };
     sheet.refresh();
-    return sheet.input.enabled;
+    return { up: sheet.scene.isActive(), takesPresses: sheet.input.enabled };
   });
-  expect(sheetTakesPresses, "the hidden decision takes a press").toBe(false);
+  expect(sheet, "the hidden decision is up and takes no press").toEqual({ up: true, takesPresses: false });
   // The title bar's line works on every docked shape, and takes the phase's own panel: the phase is not closed.
   const ticker = await waitFor(() => tickerRect(page), "the log's line in the title bar", 15_000);
   await press(page, phone, ticker);
