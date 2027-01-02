@@ -9,7 +9,7 @@ import { pipSpans } from "../../view/status-pips.js";
 import { shownCounterName } from "../../view/grid-space-name.js";
 import { t, tPlural } from "../../i18n/translate.js";
 import { statusWord } from "../../view/choice-tile-notes.js";
-import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
+import { drawTeamUpRing, drawTeamUpRowBlurb, teamUpRowBlurbMinWidth } from "./team-up-badge.js";
 import { ringDiameterFor, rowRings } from "../../view/team-up-layout.js";
 import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
@@ -112,15 +112,22 @@ import { McInputGlyph } from "../../ui/input-glyph.js";
 import { inputDevice } from "../../platform/input-device.js";
 import { padGlyphTextureKey } from "../../ui/pad-glyph-textures.js";
 import type { InputHintsSnapshot } from "../../ui/input-hints.js";
-import {
-  seatChipFit,
-  seatChipReserve,
-  seatTextBudget,
-  type GlyphSize,
-  type SeatChipButton,
-} from "../../view/seat-chip-fit.js";
+import { seatChipFitFor, seatChipReserve, type GlyphSize, type SeatChipButton } from "../../view/seat-chip-fit.js";
 import { glyphSetOf } from "../../view/input-mode.js";
-import { seatLineOffsets, teamLayout, type TeamLayout } from "../../view/team-layout.js";
+import {
+  seatLineOffsets,
+  teamLayout,
+  type TeamLayout,
+  TEAM_ROW_MAX,
+  seatBlurbTop,
+  seatTextBudgets,
+  SEAT_THIRD_LINE,
+  besideSeatChips,
+  seatBlurbWidth,
+  seatChipsTop,
+  seatRowAsk,
+  type RowAsk,
+} from "../../view/team-layout.js";
 import {
   encounterPileSlots,
   pileChipsOf,
@@ -1995,10 +2002,17 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
         (card) => ctx.controller.abilityLine(card.instanceId) !== null,
       )
     : [];
+  // Measured once for each hero who holds a Team-Up back: the narrowest their yellow blurb can be.
+  const blurbLeast = model.team.map((seat) =>
+    !seat.eliminated && ctx.teamUpRings?.waiting.has(seat.playerId)
+      ? teamUpRowBlurbMinWidth(scene, hasRing(ctx, seat))
+      : null,
+  );
   const layout = teamLayout(
     rect,
     model.team.length,
     model.team.map((seat) => !seat.eliminated && usable.some((card) => card.seatId === seat.playerId)),
+    model.team.map((seat, index) => rowAsk(ctx, rect.width - 16, seat, blurbLeast[index]!)),
   );
   if (layout.header)
     label(scene, rect.x + 8, rect.y + 6, t("board.otherHeroes"), typeRole.label, surface.ink.hex, ink.label);
@@ -2012,14 +2026,12 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     // floats off the row, a heal aimed at them rings it, and a tap reads them.
     // A seat providing a Team-Up character gets its ring beside the row, which gives up the width.
     const rings = ctx.teamUpRings;
-    const badges = (!seat.eliminated && rings?.byPlayer.get(seat.playerId)) || [];
-    const beside = rowRings(
-      row,
-      badges.map((badge) => `${badge.key}@${seat.identityInstanceId}`),
-      ringDiameterFor(rings?.smallScreen ?? false),
-    );
+    const { badges, beside } = ringsBeside(ctx, row, seat);
     const drawn = beside.row;
     ctx.frame.hitRects.set(seat.identityInstanceId, drawn);
+    // A row that grew for its Team-Up blurb, or lent to one that did, keeps the first player token where a plain row has it.
+    const plain = ringsBeside(ctx, { ...row, height: layout.plainHeight }, seat).beside.row;
+    ctx.frame.tokenSpots.set(seat.identityInstanceId, plain);
     // A seat holding an Action for this turn (RRG "Player Turn", pp. 34-35): a button takes the board to that seat.
     const room = seatContext();
     const acts =
@@ -2036,19 +2048,25 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     // A narrow rail (a tablet's) narrows the chips and the glyphs before it gives up a glyph (`view/seat-chip-fit.ts`).
     const seatIndex = appSession().store.state.game?.players.findIndex((p) => p.playerId === seat.playerId) ?? -1;
     const chipHeight = layout.rowStyle === "one-line" ? drawn.height - 2 : 24;
-    const fit = seatChipFit({
-      rowWidth: drawn.width,
-      chipHeight,
-      textBudget: seatTextBudget(layout.rowStyle, drawn.height),
-      views,
-      acts,
-      measure: measure ? (button, base) => measure(button, seatIndex, base) : null,
-    });
+    const fit = seatChipFitFor(
+      {
+        rowWidth: drawn.width,
+        chipHeight,
+        views,
+        acts,
+        measure: measure ? (button, base) => measure(button, seatIndex, base) : null,
+      },
+      seatTextBudgets(drawn, layout.rowStyle, {
+        blurbLeast: blurbLeast[index]!,
+        pipsWidth: seatPips(seat).width,
+        pipsOrNotes: seatHasPipsOrNotes(seat),
+      }),
+    );
     const reserve = seatChipReserve(fit, views, acts);
-    const chips = reserve.chips;
-    const chipReserve = reserve.all;
     if (seat.eliminated) drawEliminatedSeat(scene, drawn, seat, layout.rowStyle);
-    const pictures = seat.eliminated ? [] : drawLiveSeat(ctx, drawn, seat, layout.rowStyle, chipReserve, chips);
+    const pictures = seat.eliminated
+      ? []
+      : drawLiveSeat(ctx, drawn, seat, layout.rowStyle, reserve, blurbLeast[index]!);
     ctx.makeTapTarget(drawn, seat.identityInstanceId, () => ctx.inspect(seat.identityInstanceId));
     // After the row, so a card pictured on it wins the pointer: hover and tap read the card, not the hero.
     for (const { rect: at, id } of pictures) {
@@ -2068,7 +2086,7 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
           }
         : {
             x: drawn.x + drawn.width - fit.chip - fit.gap - fromRight,
-            y: drawn.y + drawn.height - 28,
+            y: seatChipsTop(drawn),
             width: fit.chip,
             height: 24,
           };
@@ -2330,19 +2348,71 @@ export function drawSeatChips(ctx: BoardDrawContext, strip: Rect, cards: readonl
   });
 }
 
+/** A seat's Team-Up rings beside its row, and the row less the width they take. */
+function ringsBeside(ctx: BoardDrawContext, row: Rect, seat: SeatRow) {
+  const rings = ctx.teamUpRings;
+  const badges = (!seat.eliminated && rings?.byPlayer.get(seat.playerId)) || [];
+  const beside = rowRings(
+    row,
+    badges.map((badge) => `${badge.key}@${seat.identityInstanceId}`),
+    ringDiameterFor(rings?.smallScreen ?? false),
+  );
+  return { badges, beside };
+}
+
+/** What a seat's row asks for (`view/team-layout.ts`). A hero holding a Team-Up back wants room for the blurb. */
+function rowAsk(ctx: BoardDrawContext, width: number, seat: SeatRow, blurbLeast: number | null): RowAsk {
+  const { beside } = ringsBeside(ctx, { x: 0, y: 0, width, height: TEAM_ROW_MAX }, seat);
+  return seatRowAsk({
+    waits: blurbLeast !== null && beside.row.width - 12 >= blurbLeast,
+    pipsOrNotes: seatHasPipsOrNotes(seat),
+    pictured: seat.attachments.some((attachment) => hasPicture(ctx, attachment)),
+  });
+}
+
+/** Whether a seat's row has pips or notes under its detail line, which push the Team-Up blurb down a line. */
+const seatHasPipsOrNotes = (seat: SeatRow): boolean => seat.statuses.length > 0 || seatNotes(seat).length > 0;
+
+/** What is aimed at or lent to a seat's hero. A faceup top card (Magik's) is public: others plan around it. */
+const seatNotes = (seat: SeatRow): readonly string[] => [
+  ...seat.attachments.map((attachment) => attachment.name),
+  ...seat.effects,
+  ...seat.borrowed,
+  ...(seat.shownTop ? [`top: ${seat.shownTop.name}`] : []),
+];
+
+/** A card pictured on a seat's row, and where. */
+interface SeatPicture {
+  readonly rect: Rect;
+  readonly id: InstanceId;
+}
+
+/** A seat's status pips: their letters, where each lies from the first one's left, and the width they take together. */
+function seatPips(seat: SeatRow) {
+  // Weakened and Empowered carry their change ("▼1", "▲1"), as every other pip of theirs does (`pipLabel`).
+  const letters = seat.statuses.map(({ status: name, count }) =>
+    statusTrim[name] ? pipLabel({ status: name, count }) : name.charAt(0).toUpperCase(),
+  );
+  const spans = pipSpans(letters, 4);
+  return { letters, spans, width: spans.reduce((sum, { width }) => sum + width + 4, 0) };
+}
+
+/** Whether the ring of a pair this hero holds back is beside their row: the blurb may then say just "Hero form". */
+const hasRing = (ctx: BoardDrawContext, seat: SeatRow): boolean =>
+  (ctx.teamUpRings?.byPlayer.get(seat.playerId) ?? []).some(({ key }) =>
+    ctx.teamUpRings?.waiting.get(seat.playerId)?.includes(key),
+  );
+
 function drawLiveSeat(
   ctx: BoardDrawContext,
   row: Rect,
   seat: SeatRow,
   rowStyle: TeamLayout["rowStyle"],
-  /** Width the Act and View chips take at the row's right end, and View's combo glyph, which text on their lines keeps clear of. */
-  chipReserve = 0,
-  /**
-   * The chips alone: the yellow Team-Up blurb wraps to two short lines and keeps clear of only these, since View's
-   * glyph (shown only with a pad in hand) would leave it too narrow to read.
-   */
-  chipsOnly = chipReserve,
-): readonly { readonly rect: Rect; readonly id: InstanceId }[] {
+  /** Width the View and Act chips and their shortcut glyphs take at the row's right end. */
+  chipReserve: number,
+  /** The narrowest its Team-Up blurb can be; null when this hero holds no pair back. */
+  blurbLeast: number | null,
+): readonly SeatPicture[] {
   const { scene } = ctx;
   const attached = seat.attachments.map((attachment) => attachment.name);
   const rg = scene.add.graphics();
@@ -2430,16 +2500,27 @@ function drawLiveSeat(
   // Third line: statuses as the design's pips, then anything aimed at or lent
   // to this seat — the things that change what this hero can do next.
   if (row.height < 52) return [];
-  const lineY = row.y + 37;
+  const lineY = row.y + SEAT_THIRD_LINE;
   let cursor = row.x + 6;
+  // The yellow Team-Up blurb: this hero's alter-ego is what keeps a present pair from being playable.
+  const blurbTop = seatBlurbTop(row, seatHasPipsOrNotes(seat));
+  const blurbAt = (left: number): number | null =>
+    blurbLeast === null ? null : seatBlurbWidth(row, left, blurbTop, blurbLeast, chipReserve);
   // The encounter cards on this hero (the Power Stone) as small pictures down the row's left, where it is tall enough
   // for a readable one; the caution line beside them names them either way.
-  const pictures: { rect: Rect; id: InstanceId }[] = [];
-  const thumbHeight = row.y + row.height - 4 - lineY;
+  const pictures: SeatPicture[] = [];
+  // As tall as a row without the Team-Up blurb gives them: taller ones would be too wide to fit beside the chips.
+  const thumbHeight = row.y + Math.min(row.height, TEAM_ROW_MAX) - 4 - lineY;
   const thumbWidth = Math.round(thumbHeight * CARD_ASPECT);
+  const { letters, spans, width: pipsWidth } = seatPips(seat);
+  const pipsFrom = (left: number): boolean =>
+    pipsWidth === 0 || left + pipsWidth <= row.x + row.width - 6 - (besideSeatChips(row, lineY) ? chipReserve : 0);
   if (thumbWidth >= THUMB_MIN_WIDTH) {
     for (const attachment of seat.attachments) {
       if (cursor + thumbWidth > row.x + row.width * 0.5 - chipReserve / 2) break;
+      // The Team-Up blurb and the status pips start right of the pictures, and come before them where both do not fit.
+      const next = cursor + thumbWidth + 4;
+      if ((blurbAt(next) === null && blurbAt(cursor) !== null) || (!pipsFrom(next) && pipsFrom(cursor))) break;
       if (!hasPicture(ctx, attachment)) continue;
       const rect: Rect = { x: cursor, y: lineY, width: thumbWidth, height: thumbHeight };
       drawAttachmentThumb(ctx, rect, attachment, dim, true);
@@ -2448,11 +2529,6 @@ function drawLiveSeat(
     }
   }
   const textLeft = cursor;
-  // Weakened and Empowered carry their change ("▼1", "▲1"), as every other pip of theirs does (`pipLabel`).
-  const letters = seat.statuses.map(({ status: name, count }) =>
-    statusTrim[name] ? pipLabel({ status: name, count }) : name.charAt(0).toUpperCase(),
-  );
-  const spans = pipSpans(letters, 4);
   seat.statuses.forEach(({ status: name }, index) => {
     const { width } = spans[index]!;
     const pip = scene.add.graphics();
@@ -2469,31 +2545,18 @@ function drawLiveSeat(
       .setOrigin(0.5);
     cursor += width + 4;
   });
-  // A faceup top card (Magik's) is public: other seats read it to plan around her upgrades and spells.
-  const notes = [
-    ...attached,
-    ...seat.effects,
-    ...seat.borrowed,
-    ...(seat.shownTop ? [`top: ${seat.shownTop.name}`] : []),
-  ];
-  // The yellow Team-Up blurb, under the name and HP lines (and under any status or note chips): this hero's alter-ego
-  // is what keeps a present pair from being playable. Skipped when the row has no room for it.
-  const blurbTop = lineY + (seat.statuses.length > 0 || notes.length > 0 ? 20 : 0);
-  const blurb = ctx.teamUpRings?.waiting.has(seat.playerId) === true && blurbTop + 14 <= row.y + row.height;
-  if (blurb) {
-    // Clear of the Act button that sits at the row's bottom right while this seat holds an Action for the turn.
-    // And clear of View beside it (`drawSeatView`).
-    drawTeamUpBlurb(scene, textLeft, blurbTop, row.x + row.width - 6 - textLeft - chipsOnly, dim);
-  }
+  const notes = seatNotes(seat);
+  const blurb = blurbAt(textLeft);
+  if (blurb !== null) drawTeamUpRowBlurb(scene, textLeft, blurbTop, blurb, hasRing(ctx, seat), dim);
   if (notes.length > 0) {
-    const room = Math.max(0, row.x + row.width - 6 - cursor - chipReserve);
+    const room = Math.max(0, row.x + row.width - 6 - cursor - (besideSeatChips(row, lineY) ? chipReserve : 0));
     const cg = scene.add.graphics();
     const words = label(scene, cursor + 7, lineY + 8, notes.join(" · "), typeRole.label, signal.caution.hex, dim);
     // Beside a pictured card there is room for a second line (unless the blurb has it), so a narrow row does not cut
     // the card's name.
     const oneLine = words.height;
     let height = 16;
-    if (pictures.length > 0 && !blurb && words.width > room - 10) {
+    if (pictures.length > 0 && blurb === null && words.width > room - 10) {
       words.setWordWrapWidth(room - 10);
       if (words.height <= oneLine * 2 && words.height + 4 <= thumbHeight) height = words.height + 4;
       else words.setWordWrapWidth(null);

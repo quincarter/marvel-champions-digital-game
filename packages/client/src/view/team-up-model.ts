@@ -104,6 +104,11 @@ export interface TeamUpState {
   readonly pair: TeamUpPair;
   /** The engine's own condition: both characters showing the title the keyword names (an identity's hero side up). */
   readonly playable: boolean;
+  /**
+   * The pair's names whose identity is in alter-ego form and must flip to hero form. Empty when playable, and for a name
+   * that is an alter-ego's own (Gwen Stacy), whose identity must flip the other way.
+   */
+  readonly needsHero: readonly string[];
 }
 
 /**
@@ -116,14 +121,22 @@ export function presentTeamUps(game: GameState, pairs: readonly TeamUpPair[]): r
   return pairs.flatMap((pair) => {
     if (!pair.names.some((name) => nameInGame(game, name))) return [];
     if (!pair.names.every((name) => friendly.some((id) => characterPresentAs(game, id, name)))) return [];
-    const playable = pair.names.every((name) => friendly.some((id) => characterTitledAs(game, id, name)));
-    return [{ pair, playable }];
+    const missing = pair.names.filter((name) => !friendly.some((id) => characterTitledAs(game, id, name)));
+    const needsHero = missing.filter((name) =>
+      game.players.some(
+        ({ identity }) => identity.form === "alterEgo" && characterPresentAs(game, identity.instanceId, name),
+      ),
+    );
+    return [{ pair, playable: missing.length === 0, needsHero }];
   });
 }
 
-/** The ring's hover label: "Team-Up active: ..." when playable, else just the pair (the blurb on the hero says why not). */
-export function ringLabel(badge: { readonly label: string; readonly playable: boolean }): string {
-  return t(badge.playable ? "teamUp.ringActive" : "teamUp.ring", { pair: badge.label });
+/** The ring's hover label: "Team-Up active: ..." when playable, else the pair and who of it still needs hero form. */
+export function ringLabel(badge: { readonly label: string } & Pick<TeamUpState, "playable" | "needsHero">): string {
+  const pair = badge.label;
+  if (badge.playable) return t("teamUp.ringActive", { pair });
+  if (badge.needsHero.length === 0) return t("teamUp.ring", { pair });
+  return t("teamUp.ringWaiting", { pair, form: shownNames(badge.needsHero) });
 }
 
 /** The banner over the splash picture: "TEAM-UP: GAMBIT AND ROGUE", in the language that is on. */
@@ -131,26 +144,33 @@ export const splashTitle = (label: string): string => t("teamUp.ring", { pair: l
 
 /**
  * What the yellow blurb on a character that holds a present Team-Up up says: the full sentence if it `fits` on one line,
- * else the short one, for a narrow chip (the Other Heroes rows beside an Act button).
+ * else the short one, for a narrow chip (the Other Heroes rows). `besideRing`: the pair's ring is right next to it, so
+ * where even the short one does not fit it may say just what to do ("Hero form").
  */
-export function teamUpBlurbFor(fits: (text: string) => boolean): string {
+export function teamUpBlurbFor(fits: (text: string) => boolean, besideRing = false): string {
   const full = t("teamUp.needsHero");
-  return fits(full) ? full : t("teamUp.needsHeroShort");
+  if (fits(full)) return full;
+  const short = t("teamUp.needsHeroShort");
+  return besideRing && !fits(short) ? t("teamUp.heroForm") : short;
 }
 
 /**
  * The seats that hold a present pair up: for each present pair that is not playable, the seats whose identity is one
  * of its characters but is showing the other side (an alter-ego up). Each gets the yellow "needs hero form" blurb on
- * its panel; an ally provider never does (allies have no form), and nor does a seat that is not part of the pair.
+ * its panel; an ally provider never does (allies have no form), and nor does a seat that is not part of the pair. Each
+ * seat comes with the keys of the pairs it holds up.
  */
-export function teamUpWaitingSeats(game: GameState, states: readonly TeamUpState[]): ReadonlySet<PlayerId> {
-  const seats = new Set<PlayerId>();
+export function teamUpWaitingSeats(
+  game: GameState,
+  states: readonly TeamUpState[],
+): ReadonlyMap<PlayerId, readonly string[]> {
+  const seats = new Map<PlayerId, readonly string[]>();
   for (const { pair, playable } of states) {
     if (playable) continue;
     for (const player of playerOrder(game)) {
       const id = player.identity.instanceId;
       if (pair.names.some((name) => characterPresentAs(game, id, name) && !characterTitledAs(game, id, name))) {
-        seats.add(player.playerId);
+        seats.set(player.playerId, [...(seats.get(player.playerId) ?? []), pair.key]);
       }
     }
   }

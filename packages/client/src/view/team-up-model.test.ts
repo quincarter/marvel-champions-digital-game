@@ -428,6 +428,8 @@ describe("presentTeamUps: present in any form, playable only when both show the 
   test("two heroes: hero+alter-ego is present but not playable, either way round", () => {
     expect(keys(formOf(heroForms(seats), 1, "alterEgo"))).toEqual([["gambit-rogue", false]]);
     expect(keys(formOf(heroForms(seats), 0, "alterEgo"))).toEqual([["gambit-rogue", false]]);
+    expect(presentTeamUps(formOf(heroForms(seats), 1, "alterEgo"), PAIRS)[0]!.needsHero).toEqual(["Rogue"]);
+    expect(presentTeamUps(formOf(heroForms(seats), 0, "alterEgo"), PAIRS)[0]!.needsHero).toEqual(["Gambit"]);
   });
 
   test("two heroes: alter-ego+alter-ego (the start of a game) is present but not playable", () => {
@@ -531,10 +533,19 @@ describe("which panels carry the yellow 'needs hero form' blurb", () => {
     expect(waiting(mixedWithRogue)).toEqual([0]);
   });
 
-  test("the hover label names only the pair", () => {
+  test("a pair named by its alter-egos never asks for hero form in the hover label", async () => {
+    const game = heroForms(await startGame("ghost-spider", "spider-man-morales"));
+    const state = presentTeamUps(game, PAIRS).find(({ pair }) => pair.names.includes("Gwen Stacy"))!;
+    expect(state).toMatchObject({ playable: false, needsHero: [] });
+  });
+
+  test("the hover label names who still needs hero form", () => {
     const base = { label: "Gambit and Rogue" };
-    expect(ringLabel({ ...base, playable: false })).toBe("Team-Up: Gambit and Rogue");
-    expect(ringLabel({ ...base, playable: true })).toBe("Team-Up active: Gambit and Rogue");
+    expect(ringLabel({ ...base, playable: false, needsHero: ["Rogue"] })).toBe(
+      "Team-Up: Gambit and Rogue (needs Rogue in hero form)",
+    );
+    expect(ringLabel({ ...base, playable: false, needsHero: [] })).toBe("Team-Up: Gambit and Rogue");
+    expect(ringLabel({ ...base, playable: true, needsHero: [] })).toBe("Team-Up active: Gambit and Rogue");
   });
 });
 
@@ -551,6 +562,8 @@ describe("the blurb's one-line text", () => {
   test("the full sentence when it fits, the short one when it does not", () => {
     expect(teamUpBlurbFor(() => true)).toBe("Team-Up: needs hero form");
     expect(teamUpBlurbFor((text) => text.length < 20)).toBe("Team-Up: hero form");
+    expect(teamUpBlurbFor(() => false)).toBe("Team-Up: hero form");
+    expect(teamUpBlurbFor(() => false, true)).toBe("Hero form");
   });
 });
 

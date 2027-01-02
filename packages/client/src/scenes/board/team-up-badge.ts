@@ -2,7 +2,7 @@
  * The Team-Up ring: the pair's closeup in a circle with an accent ring, on the hero panel of each seat providing one
  * of the pair's characters while the Team-Up is present (both in play in any form). Solid when Team-Up cards can be
  * played (both showing the hero side), quiet (dashed, desaturated, same size and place) when not. Hovering shows
- * "Team-Up active: Gambit and Rogue" (or "Team-Up: Gambit and Rogue · needs Rogue in hero form") under it; a
+ * "Team-Up active: Gambit and Rogue" (or "Team-Up: Gambit and Rogue (needs Rogue in hero form)") under it; a
  * click or tap opens the Team-Up panel (`scenes/team-up-info.ts`), and so does the Board's T key (`scenes/board.ts`),
  * the keyboard route to it.
  *
@@ -17,6 +17,7 @@ import { fitWrapped } from "../../ui/widgets.js";
 import { badgeLabelRect, type BadgeSlot } from "../../view/team-up-layout.js";
 import { addRoundPicture } from "../../art/baked-badge.js";
 import type { Rect } from "../../view/layout.js";
+import { SEAT_BLURB_HEIGHT } from "../../view/team-layout.js";
 import { onTap } from "../../ui/tap.js";
 
 export interface TeamUpBadge {
@@ -24,8 +25,10 @@ export interface TeamUpBadge {
   /** "Gambit and Rogue". */
   readonly label: string;
   readonly picture: Picture;
-  /** Both characters show the hero side: the engine lets Team-Up cards be played. False draws the quiet ring. */
+  /** The engine lets the pair's Team-Up cards be played. Not: a quiet ring. */
   readonly playable: boolean;
+  /** Who of the pair still needs hero form, for the hover label. */
+  readonly needsHero: readonly string[];
 }
 
 /** What every ring on a draw shares; `hoverId` is a ring's slot key (a pair on a panel), `onOpen` gets the pair's key. */
@@ -45,7 +48,7 @@ export interface RingOptions {
 export interface TeamUpRings extends RingOptions {
   readonly byPlayer: ReadonlyMap<string, readonly TeamUpBadge[]>;
   /** Seats whose identity holds a present pair up by showing its alter-ego side: they carry the yellow blurb. */
-  readonly waiting: ReadonlySet<string>;
+  readonly waiting: ReadonlyMap<string, readonly string[]>;
   readonly smallScreen: boolean;
 }
 
@@ -122,6 +125,44 @@ export function drawTeamUpBlurb(scene: Phaser.Scene, x: number, y: number, width
 }
 
 /**
+ * The blurb on a row of Other heroes: always one line, `SEAT_BLURB_HEIGHT` tall. `besideRing`: the pair's ring is next to
+ * the row (a pair with no picture has none), so a narrow one may leave "Team-Up" out.
+ */
+export function drawTeamUpRowBlurb(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  width: number,
+  besideRing: boolean,
+  dim = 1,
+): void {
+  const text = rowBlurbText(scene, dim).setPosition(x + 5, y + SEAT_BLURB_HEIGHT / 2);
+  const words = teamUpBlurbFor(
+    (candidate) => (text.setText(candidate.toUpperCase()), text.width <= width - 10),
+    besideRing,
+  );
+  text.setText(words.toUpperCase());
+  const chip = scene.add.graphics();
+  chip.fillStyle(signal.caution.hex, dim).fillRect(x, y, width, SEAT_BLURB_HEIGHT);
+  chip.lineStyle(2, surface.ink.hex, dim).strokeRect(x, y, width, SEAT_BLURB_HEIGHT);
+  scene.children.moveBelow(chip, text);
+}
+
+/** The narrowest `drawTeamUpRowBlurb` can be: its shortest wording, in the language that is on. */
+export function teamUpRowBlurbMinWidth(scene: Phaser.Scene, besideRing: boolean): number {
+  const text = rowBlurbText(scene, 1).setText(teamUpBlurbFor(() => false, besideRing).toUpperCase());
+  const width = Math.ceil(text.width) + 10;
+  text.destroy();
+  return width;
+}
+
+const rowBlurbText = (scene: Phaser.Scene, dim: number): Phaser.GameObjects.Text =>
+  scene.add
+    .text(0, 0, "X", textStyle(typeRole.label, surface.ink.hex, dim))
+    .setLetterSpacing(0)
+    .setOrigin(0, 0.5);
+
+/**
  * One ring: the closeup in a circle with the accent ring, a hover label, and a click target. The label is always
  * built and only shown or hidden: a hover must never redraw the board, because the redraw rebuilds this very hit
  * zone, and a click that follows the hover instantly would land on the destroyed one.
@@ -134,6 +175,8 @@ export function drawTeamUpRing(scene: Phaser.Scene, slot: BadgeSlot, badge: Team
     .setPadding(8, 5, 8, 5)
     .setName(`teamUpRingLabel:${slot.key}`)
     .setDepth(LABEL_DEPTH + 1);
+  // Two long names, both waiting, can outgrow a narrow window: 4px clear at each side, and the padding.
+  if (text.width > viewport.width - 8) text.setWordWrapWidth(viewport.width - 24);
   const rect = badgeLabelRect(slot, { width: text.width, height: text.height }, viewport);
   text.setPosition(rect.x, rect.y);
   const plate = scene.add
