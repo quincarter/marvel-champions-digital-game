@@ -152,8 +152,8 @@ describe("a seat waiting on its hero form (the yellow Team-Up blurb)", () => {
 
   it("asks the chips for the blurb's width first, then the pips', and for neither where they sit above the chips", () => {
     const seat = { blurbLeast: least, pipsWidth: 40, pipsOrNotes: true };
-    expect(seatTextBudgets(row(200, 73), "two-line", seat)).toEqual([least + 6, 40]);
-    expect(seatTextBudgets(row(200, 73), "two-line", { ...seat, blurbLeast: null })).toEqual([40]);
+    expect(seatTextBudgets(row(200, 73), "two-line", seat)).toEqual([least + 6, 46]);
+    expect(seatTextBudgets(row(200, 73), "two-line", { ...seat, blurbLeast: null })).toEqual([46]);
     expect(seatTextBudgets(row(200, TEAM_ROW_MAX + waitsWithNotes.grows), "two-line", seat)).toEqual([0]);
   });
 

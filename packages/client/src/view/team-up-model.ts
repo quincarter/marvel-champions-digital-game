@@ -104,8 +104,11 @@ export interface TeamUpState {
   readonly pair: TeamUpPair;
   /** The engine's own condition: both characters showing the title the keyword names (an identity's hero side up). */
   readonly playable: boolean;
-  /** The pair's names whose character is not showing the title, so still needs hero form. Empty when playable. */
-  readonly missing: readonly string[];
+  /**
+   * The pair's names whose identity is in alter-ego form and must flip to hero form. Empty when playable, and for a name
+   * that is an alter-ego's own (Gwen Stacy), whose identity must flip the other way.
+   */
+  readonly needsHero: readonly string[];
 }
 
 /**
@@ -119,14 +122,21 @@ export function presentTeamUps(game: GameState, pairs: readonly TeamUpPair[]): r
     if (!pair.names.some((name) => nameInGame(game, name))) return [];
     if (!pair.names.every((name) => friendly.some((id) => characterPresentAs(game, id, name)))) return [];
     const missing = pair.names.filter((name) => !friendly.some((id) => characterTitledAs(game, id, name)));
-    return [{ pair, playable: missing.length === 0, missing }];
+    const needsHero = missing.filter((name) =>
+      game.players.some(
+        ({ identity }) => identity.form === "alterEgo" && characterPresentAs(game, identity.instanceId, name),
+      ),
+    );
+    return [{ pair, playable: missing.length === 0, needsHero }];
   });
 }
 
-/** The ring's hover label: "Team-Up active: ..." when playable, else the pair and who still needs hero form. */
-export function ringLabel(badge: { readonly label: string; readonly missing: readonly string[] }): string {
-  if (badge.missing.length === 0) return t("teamUp.ringActive", { pair: badge.label });
-  return t("teamUp.ringWaiting", { pair: badge.label, form: shownNames(badge.missing) });
+/** The ring's hover label: "Team-Up active: ..." when playable, else the pair and who of it still needs hero form. */
+export function ringLabel(badge: { readonly label: string } & Pick<TeamUpState, "playable" | "needsHero">): string {
+  const pair = badge.label;
+  if (badge.playable) return t("teamUp.ringActive", { pair });
+  if (badge.needsHero.length === 0) return t("teamUp.ring", { pair });
+  return t("teamUp.ringWaiting", { pair, form: shownNames(badge.needsHero) });
 }
 
 /** The banner over the splash picture: "TEAM-UP: GAMBIT AND ROGUE", in the language that is on. */

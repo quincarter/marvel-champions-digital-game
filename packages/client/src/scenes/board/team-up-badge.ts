@@ -25,8 +25,10 @@ export interface TeamUpBadge {
   /** "Gambit and Rogue". */
   readonly label: string;
   readonly picture: Picture;
-  /** Who of the pair still needs hero form. Nobody: the engine lets Team-Up cards be played. Anyone: a quiet ring. */
-  readonly missing: readonly string[];
+  /** The engine lets the pair's Team-Up cards be played. Not: a quiet ring. */
+  readonly playable: boolean;
+  /** Who of the pair still needs hero form, for the hover label. */
+  readonly needsHero: readonly string[];
 }
 
 /** What every ring on a draw shares; `hoverId` is a ring's slot key (a pair on a panel), `onOpen` gets the pair's key. */
@@ -167,7 +169,7 @@ const rowBlurbText = (scene: Phaser.Scene, dim: number): Phaser.GameObjects.Text
  */
 export function drawTeamUpRing(scene: Phaser.Scene, slot: BadgeSlot, badge: TeamUpBadge, options: RingOptions): void {
   const viewport = scene.scale.gameSize;
-  drawRingImage(scene, slot, badge.picture, options.onReady, badge.missing.length > 0);
+  drawRingImage(scene, slot, badge.picture, options.onReady, !badge.playable);
   const text = scene.add
     .text(0, 0, ringLabel(badge), textStyle(typeRole.label, surface.paper.hex))
     .setPadding(8, 5, 8, 5)
