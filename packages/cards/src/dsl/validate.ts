@@ -10,6 +10,7 @@ import {
   PLAYED_DAMAGED_ENEMIES_SLOT,
   PLAYED_THREAT_REMOVED_FROM_SLOT,
   PRINTED_X_VAR,
+  STATUS_NAMES,
   READIED_CARDS_SLOT,
   TOGETHER_TARGETS_SLOT,
   UNRESOLVED_VAR,
@@ -175,6 +176,42 @@ function filteredDrawProblems(parts: readonly AbilityCost[], where: string): str
 export function playedEventCostProblems(definition: AbilityDefinition): readonly string[] {
   if (definition.trigger.kind === "constant" || !definition.cost) return [];
   return filteredDrawProblems(costParts(definition.cost), "the cost of an event's played ability");
+}
+
+/**
+ * A lasting stat amount (`modifyStat`, `modifyBasicPower`) that names the event: it is worked out again whenever the
+ * stat is read (RRG 1.8 "Lasting Effects", p. 26), with no event left (engine `lastingContext`), so `eventTarget`,
+ * `eventAmount()` and the like find nothing and it counts 0.
+ *
+ * Apart from `validateDefinition`, which also checks a pack as an app loads it: a published pack never changes, and one
+ * written before this check must still load. Called where an ability is written or a pack is built or checked.
+ */
+export function lastingAmountProblems(definition: AbilityDefinition): readonly string[] {
+  const problems: string[] = [];
+  const event = (value: unknown): string | undefined => {
+    if (value === null || typeof value !== "object") return undefined;
+    const { kind } = value as { readonly kind?: unknown };
+    if (typeof kind === "string" && /^event[A-Z]/.test(kind)) return kind;
+    return Object.values(value)
+      .map(event)
+      .find((found) => found !== undefined);
+  };
+  const walk = (value: unknown): void => {
+    if (value === null || typeof value !== "object") return;
+    const { kind, amount } = value as { readonly kind?: unknown; readonly amount?: unknown };
+    if (kind === "modifyStatUntil" || kind === "modifyBasicPower") {
+      const named = event(amount);
+      if (named !== undefined)
+        problems.push(
+          `${kind} amount: "${named}" finds nothing, since a lasting amount is read again later, with no event; bind ` +
+            'the card first, bindTargets("foe", eventTarget), and read chosen("foe") ' +
+            "(a number of the event: setVar, varOf)",
+        );
+    }
+    Object.values(value).forEach(walk);
+  };
+  walk(definition);
+  return problems;
 }
 
 /**
@@ -1306,8 +1343,11 @@ function checkFacedownAreaMoves(definition: AbilityDefinition, problems: string[
       problems.push('moveCards encounterTop is only for to: "encounterDeckShuffle"');
 }
 
+const STATUS_CARD_NAMES: ReadonlySet<string> = new Set(STATUS_NAMES);
+
 /**
- * `RuleSpec multiplyStat`: a factor of 0 or less (or not a finite number) is no "double" or "halve"; "has a base … of
+ * `RuleSpec statusCounter` (#1827): a counter type of its own, never a status card's name. `RuleSpec multiplyStat`: a
+ * factor of 0 or less (or not a finite number) is no "double" or "halve"; "has a base … of
  * 0" is `gets(..., { setBase: true })`. `RuleSpec statCannotExceed`: a cap is a whole number of 0 or more.
  */
 function checkStatMultipliers(definition: AbilityDefinition, problems: string[]): void {
@@ -1317,6 +1357,8 @@ function checkStatMultipliers(definition: AbilityDefinition, problems: string[])
     ...allEffects(definition.effects).flatMap((effect) => (effect.kind === "applyRuleUntil" ? [effect.rule] : [])),
   ];
   for (const rule of rules) {
+    if (rule.kind === "statusCounter" && (rule.counterType.trim() === "" || STATUS_CARD_NAMES.has(rule.counterType)))
+      problems.push(`statusCounter: needs a counter type of the pack's own, not the name of a status card`);
     if (rule.kind === "multiplyStat" && !(Number.isFinite(rule.factor) && rule.factor > 0))
       problems.push(`multiplyStat ${rule.stat}: the factor must be a number above 0`);
     // "ATK cannot exceed 4" (`RuleSpec statCannotExceed`, #1229): a whole number of 0 or more.
@@ -2238,6 +2280,8 @@ function bindsOf(effect: EffectSpec, scope: Scope): void {
     case "giveStatus":
     // `<bind>.amount`: how many status cards were actually discarded (docs/phase7-wave6.md §3.6).
     case "removeStatus":
+    // Likewise, over every status with the trait (#1827).
+    case "removeStatusWithTrait":
     // `<bind>.amount` and, per card, `<bind>.amount.<instanceId>` (`ValueSpec var.of`): the counters removed.
     case "removeCounters":
       if (effect.bind) scope.prefixes.add(`${effect.bind}.`);
@@ -2375,6 +2419,8 @@ function walk(
     }
     if (effect.kind === "giveStatus" && effect.replacing === effect.status)
       problems.push(`${where}: a status card is replaced with a different status card (replacing equals status)`);
+    if (effect.kind === "removeStatusWithTrait" && effect.each && effect.chooser !== undefined)
+      problems.push(`${where}: each discards every one, so nobody chooses (each with chooser)`);
     if (
       effect.kind === "removeStatus" &&
       effect.count !== undefined &&
@@ -2571,7 +2617,8 @@ export function defineAbilities<const T extends Readonly<Record<string, AbilityD
   const problems: string[] = [];
   for (const [id, definition] of Object.entries(definitions)) {
     if (!ABILITY_ID.test(id)) problems.push(`${id}: not a <cardCode>.<slug> ability id`);
-    for (const problem of validateDefinition(definition)) problems.push(`${id}: ${problem}`);
+    for (const problem of [...validateDefinition(definition), ...lastingAmountProblems(definition)])
+      problems.push(`${id}: ${problem}`);
   }
   if (problems.length > 0) throw new Error(`invalid ability definitions:\n  ${problems.join("\n  ")}`);
   return definitions;

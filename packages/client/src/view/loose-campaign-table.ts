@@ -3,7 +3,7 @@
  * off the cards and the state): which counters move a marker or lock a cell, what is stamped as a kind goes off, and
  * which faces of a position card stand higher.
  */
-import type { StatusCounts } from "@mc/engine";
+import type { StatusName } from "./log-lines.js";
 
 /** A counter that stands for a marker passing from one scheme to another. */
 export const MARKER_COUNTERS: ReadonlySet<string> = new Set(["glider"]);
@@ -21,7 +21,7 @@ export type CampaignWord =
   | "teamUp"
   | "myTurn"
   | "captured"
-  | keyof StatusCounts;
+  | StatusName;
 
 /** A card that flips once these counters are on it: what is stamped, and the color washed over the table. */
 export const FILLED_COUNTERS: Readonly<Record<string, { readonly word: CampaignWord; readonly wash: number }>> = {

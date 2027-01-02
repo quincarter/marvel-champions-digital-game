@@ -35,6 +35,8 @@ const COLORS: Readonly<Record<string, Token>> = {
   stunned: status.stunned,
   confused: status.confused,
   tough: status.tough,
+  weakened: status.weakened,
+  empowered: status.empowered,
   "resource-mental": resourceHue.mental,
   "resource-physical": resourceHue.physical,
   "resource-energy": resourceHue.energy,

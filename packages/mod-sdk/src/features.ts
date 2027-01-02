@@ -18,7 +18,8 @@ import type { AbilityRegistry, CampaignDefinition } from "@mc/engine";
  * - `effect:<kind>` and `effect:<kind>.<field>`: an effect, found only in an effect slot (the ability's `effects`, an
  *   `if`'s `then`/`otherwise`, a `chooseOne` option's `effects`, a `sentence`/`forEachCard`/... `effects`, a
  *   `replaceTriggeringEvent`'s `with`, an `enemyScheme`'s `wouldPlaceThreat`);
- * - `effect:chooseOne.options.costEffects`: a later field of a `chooseOne` option; the released ones are not recorded;
+ * - `effect:chooseOne.options.costEffects` / `.unlisted`: a later field of a `chooseOne` option; the released ones are
+ *   not recorded;
  * - `cost:<key>` and `cost:<key>.<field>`, recursing into `either` and `conditional` branches;
  * - `rule:<kind>` and `rule:<kind>.<field>`: a rule a constant ability installs;
  * - `expr:<kind>` and `expr:<kind>.<field>`: any other discriminated object (a value, predicate, selector, amount);
@@ -31,6 +32,8 @@ import type { AbilityRegistry, CampaignDefinition } from "@mc/engine";
  *   kind (or list of them);
  * - `query:<field>`: a field of a `TargetQuery` (an object with no `kind` that holds a query field such as `categories`,
  *   `hasCounter` or `hasTaggedAbility`), wherever the query sits;
+ * - `status:<name>`: a status card type added after the released baseline (`status:weakened`, `status:empowered`,
+ *   #1827), wherever an effect, cost, rule, query, predicate, amount or event pattern names it;
  * - `ability:<key>` and `ability:<key>.<field>`: a top-level field of the definition other than trigger, cost and
  *   effects (`ability:limit`, `ability:label`, `ability:generates`, `ability:minX`, `ability:unlabeledAttack`).
  *
@@ -418,6 +421,7 @@ export const TARGET_QUERY_FIELDS: readonly string[] = [
   "hasAccelerationToken",
   "damaged",
   "hasStatus",
+  "hasStatusTrait",
   "hasAnyStatus",
   "canTakeStatus",
   "self",
@@ -636,6 +640,22 @@ const ADDED_EFFECT_FIELD_VALUES: Readonly<Record<string, Readonly<Record<string,
   defeatDestination: { to: new Set(["encounterDiscardBottom"]) },
 };
 
+/**
+ * The status card types added after the released baseline (Core 2 preview, #1827), and the fields a definition names a
+ * status in. A released engine would keep a count nothing reads, so the card would do nothing; `status:<name>` has it
+ * refuse the pack instead. Only these fields: a counter type or a card that happens to be called "weakened" is neither.
+ */
+const ADDED_STATUSES: ReadonlySet<string> = new Set(["weakened", "empowered"]);
+const STATUS_FIELDS = ["status", "statuses", "replacing", "what", "hasStatus", "canTakeStatus"] as const;
+
+function recordStatuses(value: Record<string, Json>, found: Set<string>): void {
+  for (const field of STATUS_FIELDS) {
+    const named = value[field];
+    for (const one of Array.isArray(named) ? named : [named])
+      if (typeof one === "string" && ADDED_STATUSES.has(one)) found.add(`status:${one}`);
+  }
+}
+
 /** The `pattern*:` keys for one event pattern: only what came after the released baseline (see `dslFeatures`). */
 function recordPatternFields(pattern: Record<string, Json>, found: Set<string>): void {
   for (const [field, value] of Object.entries(pattern)) {
@@ -676,7 +696,7 @@ const PATTERN_OPEN_MAPS = new Set(["requireResults", "resultsAtMost", "eventAtLe
  * The `TargetQuery` fields added after SDK 1.8.0. A pattern's open map never records these (see `PATTERN_OPEN_MAPS`).
  * Add every new query field here as well as to `TARGET_QUERY_FIELDS`; `features.test.ts` fails until you do.
  */
-export const QUERY_FIELDS_ADDED_AFTER_SDK_1_8_0: readonly string[] = ["defeated"];
+export const QUERY_FIELDS_ADDED_AFTER_SDK_1_8_0: readonly string[] = ["defeated", "hasStatusTrait"];
 
 const QUERY_FIELD_SET = new Set(TARGET_QUERY_FIELDS);
 const RELEASED_OPEN_MAP_QUERY_FIELD_SET = new Set(
@@ -715,14 +735,17 @@ function visit(value: Json, slot: Slot, found: Set<string>, isPattern = false): 
   if (!isRecord(value)) return;
   const kind = typeof value.kind === "string" ? value.kind : undefined;
   recordQueryFields(value, found);
+  recordStatuses(value, found);
   if (kind !== undefined) {
     found.add(`${slot}:${kind}`);
     recordFields(`${slot}:${kind}`, value, found);
     if (kind === "basicPowerBy" || kind === "canUseBasicPower") recordBasicPowerTerms(`${slot}:${kind}`, value, found);
     if (kind === "chooseOne" && Array.isArray(value.options)) {
-      // An option's later field (#1461): a build without it would offer the option and take its cost for nothing.
-      if (value.options.some((option) => isRecord(option) && option.costEffects !== undefined))
-        found.add(`${slot}:chooseOne.options.costEffects`);
+      // An option's later fields: a build without them would offer the option and take its cost for nothing (#1461), or
+      // list it as unavailable (#1827).
+      for (const field of ["costEffects", "unlisted"])
+        if (value.options.some((option) => isRecord(option) && option[field] !== undefined))
+          found.add(`${slot}:chooseOne.options.${field}`);
     }
     const until = value.until;
     if (typeof until === "string" && ADDED_GRANT_UNTIL_VALUES[kind]?.has(until))
@@ -743,7 +766,10 @@ function visit(value: Json, slot: Slot, found: Set<string>, isPattern = false): 
     if (hearsEvents && childKey === "on") continue;
     if (hearsEvents && PATTERN_OPEN_MAPS.has(childKey)) {
       // Its values are numbers and strings, so there is nothing below it to walk.
-      if (isRecord(child)) recordQueryFields(child, found, RELEASED_OPEN_MAP_QUERY_FIELD_SET);
+      if (isRecord(child)) {
+        recordQueryFields(child, found, RELEASED_OPEN_MAP_QUERY_FIELD_SET);
+        recordStatuses(child, found);
+      }
       continue;
     }
     visit(child, slotFor(kind, slot, childKey), found, childKey === "anyOf");

@@ -166,6 +166,19 @@ export const McGameLogStyles = css`
   .tag[data-status="tough"] {
     background: var(--mc-fill-tough);
   }
+  /* Weakened: black, white border and letters. Empowered: white, pale inside, black lines (#1827). */
+  .tag[data-status="weakened"] {
+    color: #fff;
+    background: var(--mc-fill-weakened);
+    box-shadow: inset 0 0 0 1.5px #fff;
+    outline: 1px solid var(--mc-fill-weakened);
+  }
+  .tag[data-status="empowered"] {
+    color: var(--mc-text-ink-on-hue);
+    background: var(--mc-fill-empowered);
+    box-shadow: inset 0 0 0 1.5px var(--mc-fill-weakened);
+    outline: 1px solid #fff;
+  }
   .tag[data-spent] {
     color: color-mix(in srgb, var(--mc-text-ink-on-hue) 75%, transparent);
     background: color-mix(in srgb, var(--mc-fill-stunned) 45%, transparent);
@@ -176,6 +189,17 @@ export const McGameLogStyles = css`
   }
   .tag[data-spent][data-status="tough"] {
     background: color-mix(in srgb, var(--mc-fill-tough) 45%, transparent);
+  }
+  .tag[data-spent][data-status="weakened"] {
+    color: #fff;
+    background: color-mix(in srgb, var(--mc-fill-weakened) 55%, transparent);
+    box-shadow: none;
+    outline: none;
+  }
+  .tag[data-spent][data-status="empowered"] {
+    background: color-mix(in srgb, var(--mc-fill-empowered) 60%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mc-fill-weakened) 45%, transparent);
+    outline: none;
   }
   .tag[data-spent]::after {
     content: "";

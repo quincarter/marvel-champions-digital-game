@@ -99,6 +99,8 @@ export const ENGINE_OPTION_LABELS_EN: Readonly<Record<string, string>> = {
   Teamwork: "resolve/reveal.ts",
   "The encounter deck": "resolve/deck-choice.ts",
   "Facedown boost card 1 (the first dealt)": "resolve/effects-frame.ts",
+  Weakened: "resolve/remove-status-with-trait.ts",
+  Empowered: "resolve/remove-status-with-trait.ts",
 };
 
 /**

@@ -326,6 +326,7 @@ const AMOUNT_KINDS: ReadonlySet<string> = new Set([
   "starIcons",
   "stat",
   "statusCount",
+  "statusTraitCount",
   "sum",
   "taggedAbilities",
   "threat",

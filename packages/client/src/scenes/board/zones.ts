@@ -5,6 +5,7 @@
 
 import { ownArt } from "./card-lift.js";
 import { shownName } from "../../view/shown-name.js";
+import { pipSpans } from "../../view/status-pips.js";
 import { shownCounterName } from "../../view/grid-space-name.js";
 import { t, tPlural } from "../../i18n/translate.js";
 import { statusWord } from "../../view/choice-tile-notes.js";
@@ -13,7 +14,8 @@ import { ringDiameterFor, rowRings } from "../../view/team-up-layout.js";
 import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { drawArt } from "../../art/card-art.js";
-import { accent, ink, pileRunOut, signal, status, surface, typeRole } from "../../tokens.js";
+import { accent, ink, pileRunOut, signal, statusInk, statusTrim, surface, typeRole } from "../../tokens.js";
+import { paintStatusBox } from "../../ui/status-paint.js";
 import { cssOf, skin, textStyle } from "../../ui/theme.js";
 import { appSession } from "../../session.js";
 import { McButton, fitText, fitTight, fitWrapped, hatchRect, label, paintPanel } from "../../ui/widgets.js";
@@ -72,6 +74,7 @@ import {
   attachmentChipText,
   compactVillainNote,
   counterNote,
+  pipLabel,
   tuckedLine,
   type ScenarioPlayAreaPanel,
 } from "../../view/board-model.js";
@@ -2445,18 +2448,27 @@ function drawLiveSeat(
     }
   }
   const textLeft = cursor;
-  for (const { status: name } of seat.statuses) {
+  // Weakened and Empowered carry their change ("▼1", "▲1"), as every other pip of theirs does (`pipLabel`).
+  const letters = seat.statuses.map(({ status: name, count }) =>
+    statusTrim[name] ? pipLabel({ status: name, count }) : name.charAt(0).toUpperCase(),
+  );
+  const spans = pipSpans(letters, 4);
+  seat.statuses.forEach(({ status: name }, index) => {
+    const { width } = spans[index]!;
     const pip = scene.add.graphics();
-    pip.fillStyle(status[name].hex, dim).fillRect(cursor, lineY, 16, 16);
-    pip.lineStyle(2, surface.inkOnHue.hex, dim).strokeRect(cursor, lineY, 16, 16);
+    paintStatusBox(pip, { x: cursor, y: lineY, width, height: 16 }, name, {
+      edge: surface.inkOnHue.hex,
+      width: 2,
+      alpha: dim,
+    });
     scene.add
-      .text(cursor + 8, lineY + 8, name.charAt(0).toUpperCase(), {
-        ...textStyle(typeRole.statSmall, name === "confused" ? surface.paper.hex : surface.inkOnHue.hex, dim),
+      .text(cursor + width / 2, lineY + 8, letters[index]!, {
+        ...textStyle(typeRole.statSmall, statusInk[name], dim),
         fontSize: "11px",
       })
       .setOrigin(0.5);
-    cursor += 20;
-  }
+    cursor += width + 4;
+  });
   // A faceup top card (Magik's) is public: other seats read it to plan around her upgrades and spells.
   const notes = [
     ...attached,

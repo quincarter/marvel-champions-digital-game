@@ -146,6 +146,7 @@ import type {
 import { type GameState, NO_STATUSES } from "../state.js";
 
 import {
+  attackFrameIdOf,
   basicDefenseInProgress,
   basicPowerUseFrameId,
   currentActivationFrameId,
@@ -169,6 +170,7 @@ import {
   type TriggerEvent,
 } from "../trigger-events.js";
 import { uniqueEntryBlocker } from "../unique.js";
+import { giveStatusBonusToResolution } from "./activation-statuses.js";
 import { resolveSetupOnEntry, settleEntryFaces, turnBeforeEntry, type TurnedForEntry } from "./put-into-play-setup.js";
 import { campaignSeatNumber } from "../campaign-state.js";
 import { campaignLogValueOf, recordCampaignRemoval, recordCampaignWrite } from "./campaign.js";
@@ -1483,7 +1485,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       if (effect.defenseUsesAtk) {
         delta.defenseUsesAtk = 1;
         // The basic defense being made against this attack is now powered by ATK (docs/phase7-wave8.md §4.1 Q54).
-        setBasicPowerStat(ctx, null, "defense", "atk");
+        setBasicPowerStat(ctx, null, "defense", "atk", activation);
       }
       // From the activation's next boost card on (`stepBoostCard`); one already counted keeps its count.
       if (effect.boostIconsEach) delta.boostIconsEach = value(effect.boostIconsEach);
@@ -1723,7 +1725,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       const { results: _results, movesDamage: _moved, ...body } = original;
       // Guard is read live here on purpose, not against an ability's `guardsAtInitiation`: Thor (25013) and Dust (33012)
       // add minions only, and Two-Gun Kid (56010) resolves in a basic attack's window, just as it is initiated.
-      pushEvents(
+      const pushed = pushEvents(
         ctx,
         targets(effect.targets)
           .filter(
@@ -1734,6 +1736,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           )
           .map((id) => ({ ...body, targetInstanceId: id, additionalResolution: true as const })),
       );
+      const additionalOf = attackFrameIdOf(attack);
+      for (const id of pushed) updateFrame(ctx, id, (f) => (f.kind === "event" ? { ...f, additionalOf } : f));
       return;
     }
     case "declareDefender": {
@@ -1776,6 +1780,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         {
           kind: "statModifier",
           stat,
+          thisUseOnly: true,
           amount: effect.amount,
           targets: [user],
           affects: null,
@@ -4931,6 +4936,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         { frameId: frame.frameId, prefix: effect.bind ?? null, gatesThen: true },
         bonus,
       );
+      if (effect.kind === "enemyAttack" && effect.additionalResolution)
+        for (const id of pushed) giveStatusBonusToResolution(ctx, id);
       // "The Lizard attacks you. You cannot play events until after that attack resolves." (`applyRuleUntil` with
       // `attack: "initiated"`): the rule waiting on this frame is now scoped to the attack, the last one if several.
       // An announced attack settles it as it is initiated (`CardCausedActivation.settlesAwaitingAttack`).
@@ -5491,7 +5498,8 @@ function useThwForBasicAttack(ctx: Ctx, frame: Frame<"effects">): void {
   const attack = isBasicAttack(triggering) ? triggering : isBasicAttack(current) ? current : undefined;
   if (!attack) return;
   setFrame(ctx, { ...attack, vars: { ...attack.vars, useThw: 1 } });
-  if (attack.event.kind === "attack") setBasicPowerStat(ctx, attack.event.attackerInstanceId, "attack", "thw");
+  if (attack.event.kind === "attack")
+    setBasicPowerStat(ctx, attack.event.attackerInstanceId, "attack", "thw", attack.frameId);
 }
 
 /**
@@ -5508,7 +5516,7 @@ function useAtkForBasicThwart(ctx: Ctx, frame: Frame<"effects">): void {
   const thwart = isBasicThwart(triggering) ? triggering : isBasicThwart(current) ? current : undefined;
   if (thwart?.event.kind !== "thwart") return;
   setFrame(ctx, { ...thwart, event: { ...thwart.event, useAtk: true } });
-  setBasicPowerStat(ctx, thwart.event.thwarterInstanceId, "thwart", "atk");
+  setBasicPowerStat(ctx, thwart.event.thwarterInstanceId, "thwart", "atk", thwart.frameId);
 }
 
 /**

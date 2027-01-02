@@ -395,6 +395,14 @@ describe("Inconspicuous (56178)", () => {
     expect(attacksBy(run.state, run.events, "56168")).toMatchObject([{ baseAtk: 2, boostIcons: 3, damageDealt: 5 }]);
     expect(skillOn(run.state)).toBe(0);
   });
+
+  it("BOOST: a pack's Weakened or Empowered card on the identity is a status card too (#1827)", () => {
+    for (const status of ["weakened", "empowered"] as const) {
+      const base = heroGame();
+      const run = villainPhase(withStatuses(base, hero(base), { [status]: 1 }), INCONSPICUOUS, GLIDE);
+      expect(attacksBy(run.state, run.events, "56168"), status).toMatchObject([{ boostIcons: 2, damageDealt: 4 }]);
+    }
+  });
 });
 
 describe("Venom Blast (56177)", () => {

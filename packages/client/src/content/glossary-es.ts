@@ -215,6 +215,28 @@ export const GLOSSARY_ES: Readonly<Record<string, GlossaryTextEs>> = {
       "Evita todo el daño la próxima vez que un personaje con este estado vaya a sufrir daño: el daño se evita por completo y se descarta una carta «Duro», en vez de reducir el daño. Un personaje tiene una salvo que una carta diga otra cosa (Coloso tiene dos) y pierde solo una por golpe.",
   },
 
+  // Preview Core 2 statuses and their traits (#1827): our own Spanish, no printed card has them yet.
+  weakened: {
+    name: "Debilitado",
+    definition:
+      "Una carta de Estado de Desventaja. Cuando este personaje se activa, recibe −1 en esa activación y después descarta esta carta. Cuando fuera a quedar Potenciado, descarta esta carta en su lugar.",
+  },
+  empowered: {
+    name: "Potenciado",
+    definition:
+      "Una carta de Estado de Ventaja. Cuando este personaje se activa, recibe +1 en esa activación y después descarta esta carta. Cuando fuera a quedar Debilitado, descarta esta carta en su lugar.",
+  },
+  buff: {
+    name: "Ventaja",
+    definition:
+      "Rasgo de las cartas de Estado que ayudan a su personaje: Duro y Potenciado. Una carta que nombra una Ventaja se refiere a cualquiera de ellas.",
+  },
+  debuff: {
+    name: "Desventaja",
+    definition:
+      "Rasgo de las cartas de Estado que perjudican a su personaje: Aturdido, Confundido y Debilitado. Una carta que nombra una Desventaja se refiere a cualquiera de ellas.",
+  },
+
   // Basic concepts.
   threat: {
     name: "Amenaza",

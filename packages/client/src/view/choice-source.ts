@@ -67,6 +67,7 @@ import type {
   ResourceRequirement,
   SetupInstructionSource,
   StackFrame,
+  StatusName,
 } from "@mc/engine";
 import {
   activeAbilityRefs,
@@ -275,10 +276,12 @@ export function costCardsPromptTitleOf(mode: string | undefined, damageAmount?: 
 }
 
 /** `StatusName` as `AbilityCost.divide`'s own printed noun: "stun"/"confuse"/"tough" cards. */
-const STATUS_NOUN: Record<string, MessageKey> = {
+const STATUS_NOUN: Readonly<Record<StatusName, MessageKey>> = {
   stunned: "choice.statusNoun.stunned",
   confused: "choice.statusNoun.confused",
   tough: "choice.statusNoun.tough",
+  weakened: "choice.statusNoun.weakened",
+  empowered: "choice.statusNoun.empowered",
 };
 
 /**
@@ -295,7 +298,7 @@ function dividePromptTitleOf(
   if (what === "damage") return t("choice.title.divideDamage", { amount });
   if (what === "threat") return t("choice.title.divideThreat", { amount });
   if (what === "heal") return t("choice.title.healDamage", { amount });
-  const nounKey = STATUS_NOUN[what];
+  const nounKey = (STATUS_NOUN as Partial<Record<string, MessageKey>>)[what];
   const base = tPlural("choice.title.divideCards", amount, { noun: nounKey ? t(nounKey) : what });
   return maxTargets === undefined ? base : t("choice.title.divideAmong", { base, max: maxTargets });
 }
