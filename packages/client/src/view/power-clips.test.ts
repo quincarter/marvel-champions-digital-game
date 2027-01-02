@@ -217,18 +217,29 @@ describe("where a clip lies", () => {
     expect(beside(270)).toBe(true);
   });
 
-  it("sizes the marks that lift a card to that card, however large it is", () => {
+  it.each(["jessica-jones", "magik"] as const)("sizes the marks of %s to the card, however large it is", (clip) => {
     const card = { x: 400, y: 60, width: 325, height: 455 };
-    expect(placeMarks("jessica-jones", { x: 60, y: 700 }, card, table).scale * HIT.height).toBeCloseTo(card.height);
+    expect(placeMarks(clip, { x: 60, y: 700 }, card, table).scale * HIT.height).toBeCloseTo(card.height);
   });
 
-  it("burns where Wasp's stings land, however far she reaches", () => {
-    const from = { x: 130, y: 700 };
-    const far = { x: 1200, y: 100, width: 90, height: 130 };
-    const marks = placeMarks("wasp", from, far, table);
-    expect(marks).toEqual(placeClip("wasp", from, far, table).power);
-    expect(marks.scale).toBeGreaterThan(placeMarks("iron-man", from, far, table).scale);
+  it("opens Magik's portal no wider for a whole side of the table than any other marks", () => {
+    const side = { x: 1120, y: 60, width: 318, height: 837 };
+    const [magik, other] = (["magik", "iron-man"] as const).map((clip) =>
+      placeMarks(clip, { x: 60, y: 700 }, side, table),
+    );
+    expect(magik?.scale).toBe(other?.scale);
   });
+
+  it.each(["wasp", "elektra", "black-widow", "shuri"] as const)(
+    "leaves the marks of %s where her blows land",
+    (clip) => {
+      const from = { x: 130, y: 700 };
+      const far = { x: 1200, y: 100, width: 90, height: 130 };
+      const marks = placeMarks(clip, from, far, table);
+      expect(marks).toEqual(placeClip(clip, from, far, table).power);
+      expect(marks.scale).toBeGreaterThan(placeMarks("iron-man", from, far, table).scale);
+    },
+  );
 
   it("leaves its marks upright on the target, and a boot's print as the boot came down", () => {
     const from = { x: 790, y: 320 };

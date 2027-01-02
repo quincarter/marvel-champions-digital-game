@@ -49,8 +49,8 @@ interface ClipSpec {
    * however large. The figure has hold of that card, so it lies upright beside it, as one who `draws` does.
    */
   readonly onCard?: true;
-  /** What it leaves opens from under a card, with that card's shape left out of it: it too is left only on one. */
-  readonly under?: true;
+  /** Its marks go round what it hits, so they are just its size, however large: all but a side of the table. */
+  readonly around?: true;
   /** It has weather over what it hits: a sheet of its own, `<name>-sky`. */
   readonly sky?: true;
   /** It comes down from above, so it is never turned. */
@@ -79,14 +79,23 @@ interface ClipSpec {
 const SPECS = {
   "ant-man": { marks: true, prints: "card" },
   "black-panther": { marks: true },
-  "black-widow": { marks: true, pace: BUSY },
+  "black-widow": { marks: true, prints: "figure", pace: BUSY },
   "captain-america": { marks: true, pace: BUSY },
   "captain-marvel": { marks: true },
   // The plates close over his card before anything leaves it.
   colossus: { marks: true, dash: [-290, -40] },
   cyclops: { marks: true },
   // The club leaves his hand then, and what it bounces off holds still.
-  daredevil: { marks: true, dash: [-POWER_LEAD_MS, -430] },
+  daredevil: {
+    marks: true,
+    dash: [-POWER_LEAD_MS, -430],
+    // It spins through the air from there until he has it back.
+    pace: [
+      { until: -440, fps: 24 },
+      { until: 345, fps: 51 },
+      { until: USUAL_AFTER_MS, fps: 13 },
+    ],
+  },
   // He takes his time over a drawing, which then stays up long enough to be read.
   deadpool: {
     marks: true,
@@ -102,7 +111,7 @@ const SPECS = {
   drax: { marks: true },
   drs: {},
   echo: { marks: true },
-  elektra: { marks: true },
+  elektra: { marks: true, prints: "figure" },
   gambit: { marks: true },
   gamora: { marks: true },
   groot: {},
@@ -116,7 +125,7 @@ const SPECS = {
   "jessica-jones": { marks: true, onCard: true, dash: [-POWER_LEAD_MS, -340], marksFrom: -310 },
   "luke-cage": { marks: true },
   // Her portal opens under the card before her sword comes up through it.
-  magik: { marks: true, under: true, marksFrom: -250 },
+  magik: { marks: true, around: true, marksFrom: -250 },
   magneto: {},
   msm: {},
   nebula: { marks: true, pace: BUSY },
@@ -125,7 +134,7 @@ const SPECS = {
   psylocke: {},
   rogue: { marks: true },
   "she-hulk": { marks: true },
-  shuri: { marks: true },
+  shuri: { marks: true, prints: "figure" },
   spectrum: { marks: true },
   "spider-ham": {},
   "spider-man": { marks: true },
@@ -442,12 +451,14 @@ export function placeClip(
 /** Lays what a clip leaves on `target`, one of those it hit: upright, or as the figure that printed it. */
 export function placeMarks(clip: PowerClip, from: Point, target: Rect, table: Size): ClipPlace {
   const { power } = placeClip(clip, from, target, table);
-  const { draws, prints, onCard } = CLIPS[clip];
+  const { draws, prints, onCard, around } = CLIPS[clip];
+  // A whole side of the table, far taller than it is wide, is too large to go round.
+  const whole = onCard || (around && target.width * 2 > target.height);
   return {
     x: target.x + target.width / 2,
     y: target.y + target.height / 2,
     flip: power.flip,
-    scale: draws || prints === "figure" ? power.scale : onCard ? target.height / HIT.height : fullScale(target, table),
+    scale: draws || prints === "figure" ? power.scale : whole ? target.height / HIT.height : fullScale(target, table),
     rotation: prints ? power.rotation : 0,
   };
 }

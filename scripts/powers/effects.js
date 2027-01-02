@@ -21,6 +21,8 @@ const gc = document.createElement("canvas");
 gc.width = W;
 gc.height = H;
 const gl = gc.getContext("webgl2", { premultipliedAlpha: false, preserveDrawingBuffer: true });
+/** How many moments of a fast figure are mixed into its blur. */
+const BLUR = 24;
 const LIB = `#version 300 es
 precision highp float;
 out vec4 O;
@@ -28,7 +30,7 @@ uniform sampler2D uB,uA;
 uniform float t;
 uniform vec2 F,G;
 // where the figure was at each moment the blur mixes, the last of them now
-const int NOW=23;
+const int NOW=${BLUR - 1};
 uniform vec4 uX[NOW+1];
 uniform vec2 uS;
 uniform vec2 uP;
@@ -325,8 +327,8 @@ function gpu(k, body, t, o = {}) {
     gl.uniform2f(u("uP"), o.pin[0], o.pin[1]);
     gl.uniform1f(u("uAl"), o.al);
     const v = [];
-    for (let i = 0; i < 24; i++) {
-      const q = o.at(t - 18 + (18 * i) / 23);
+    for (let i = 0; i < BLUR; i++) {
+      const q = o.at(t - 18 + (18 * i) / (BLUR - 1));
       v.push(q.x, q.y, q.s, q.r);
     }
     gl.uniform4fv(u("uX[0]"), v);
