@@ -75,8 +75,8 @@ const DROPPED_SUMMARY_FIELDS = [
   "defeatedByCardId",
   "wonBy",
 ] as const;
-/** A config seat's fields no progression reader reads (the deck list is the big one). */
-const DROPPED_PLAYER_FIELDS = ["deck", "deckName", "identityPrinting"] as const;
+/** A config seat's fields no progression reader reads (the deck lists are the big ones). */
+const DROPPED_PLAYER_FIELDS = ["deck", "ownList", "deckName", "identityPrinting", "ownPrinting"] as const;
 /** The config's own fields no progression reader reads. */
 const DROPPED_CONFIG_FIELDS = ["modularSetIds", "seed"] as const;
 

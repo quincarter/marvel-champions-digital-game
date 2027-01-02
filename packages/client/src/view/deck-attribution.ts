@@ -16,6 +16,11 @@ export const deckKeyOf = (deck: Pick<Deck, "id" | "source">): DeckKey =>
     ? { kind: "starter", starterDeckId: deck.source.starterDeckId as string }
     : { kind: "custom", deckId: deck.id as string };
 
+/** A stable string form of `DeckKey`, safe to use as a `Map`/object key or a list `key` prop. */
+export function deckKeyToString(key: DeckKey): string {
+  return key.kind === "starter" ? `starter:${key.starterDeckId}` : `custom:${key.deckId}`;
+}
+
 export const deckKeyOfId = (deckId: string, isPrecon: (id: string) => boolean): DeckKey =>
   isPrecon(deckId) ? { kind: "starter", starterDeckId: deckId } : { kind: "custom", deckId };
 

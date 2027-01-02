@@ -77,6 +77,18 @@ describe("TitleStore", () => {
     stop();
   });
 
+  it("still says the media folder is missing after the player closed another banner (#1827)", () => {
+    const feeds = new TitleStore(() => true);
+    feeds.holdMedia();
+    offer.now = { kind: "new" };
+    feeds.checkMedia();
+    expect(feeds.media).toBeNull();
+    offer.now = { kind: "missing" };
+    feeds.checkMedia();
+    expect(feeds.media).toEqual({ kind: "missing" });
+    offer.now = null;
+  });
+
   it("offers media once the update check has answered, or is slow to, so no update takes its place (#1721)", async () => {
     vi.useFakeTimers();
     offer.now = { heading: "a" };

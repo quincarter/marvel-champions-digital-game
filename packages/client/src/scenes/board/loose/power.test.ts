@@ -12,6 +12,7 @@ vi.mock("../../../art/pictures.js", () => pictures);
 vi.mock("../../../art/power-art.js", () => ({
   POWER_ART: new Map(
     [
+      "captain-marvel",
       "thor",
       "thor-marks",
       "wolverine",
@@ -21,13 +22,24 @@ vi.mock("../../../art/power-art.js", () => ({
       "storm",
       "storm-sky",
       "storm-marks",
+      "spider-man",
+      "spider-man-marks",
+      "spider-man-kick",
+      "msm",
+      "drs",
+      "deadpool",
+      "deadpool-marks",
     ].map((name) => [name, { key: `art/powers/${name}`, url: `mcart:powers/${name}.webp` }]),
   ),
 }));
 
 const { setInstalledArt } = await import("../../../art/art-url.js");
 const { cardArtGives } = await import("../../../art/memory-budget.js");
-const { playPower, powerReady, readyPowers, releasePowers } = await import("./power.js");
+const { marksFit, playPower, powerReady, readyPowers: ready, releasePowers } = await import("./power.js");
+type Ready = Parameters<typeof ready>;
+const atOnce: Ready[4] = (go) => (go(), () => undefined);
+const readyPowers = (scene: Ready[0], game: Ready[1], seat: Ready[2], playing: Ready[3] = [], whenStill = atOnce) =>
+  ready(scene, game, seat, playing, whenStill);
 
 const file = (name: string): [string, string] => [`powers/${name}.webp`, `asset://${name}.webp`];
 const install = (...names: string[]): void => setInstalledArt(Object.fromEntries(names.map(file)));
@@ -38,12 +50,21 @@ const game = (turn: string): GameState =>
   ({
     step: { activePlayerId: turn },
     players: [
-      { playerId: "p1", identity: { instanceId: "one" }, playArea: ["ally"] },
-      { playerId: "p2", identity: { instanceId: "two" }, playArea: [] },
+      { playerId: "p1", identity: { instanceId: "one" }, playArea: ["ally"], hand: [], resolving: [] },
+      { playerId: "p2", identity: { instanceId: "two" }, playArea: [], hand: [], resolving: [] },
     ],
     instances: { one: { cardId: "06001a" }, two: { cardId: "01029a" }, ally: { cardId: "32041" } },
   }) as unknown as GameState;
 const p1 = "p1" as PlayerId;
+
+it("lifts a card with Jessica Jones only where there is one, however large it is", () => {
+  const at = { x: 400, y: 60 };
+  const card = { ...at, width: 325, height: 455 };
+  const side = { ...at, width: 260, height: 900 };
+  const tile = { ...at, width: 245, height: 129 };
+  expect([card, side, tile].map((rect) => marksFit("jessica-jones", rect))).toEqual([true, false, false]);
+  expect(marksFit("iron-man", side)).toBe(true);
+});
 
 describe("the sheets of the powers", () => {
   const scene = { renderer: { gl: {} }, textures: { exists: () => false } } as never;
@@ -58,6 +79,16 @@ describe("the sheets of the powers", () => {
     install("thor", "thor-marks", "wolverine");
     readyPowers(scene, game("p1"), p1);
     expect(loaded()).toEqual(["asset://thor.webp", "asset://thor-marks.webp", "asset://wolverine.webp"]);
+  });
+
+  it("has each wait for a still table, in full size and a phone's", () => {
+    install("thor");
+    const whenStill = () => () => undefined;
+    readyPowers(scene, game("p1"), p1, [], whenStill);
+    expect(pictures.ensurePictureLoaded.mock.lastCall?.at(-1)).toBe(whenStill);
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile" });
+    readyPowers(scene, game("p1"), p1, [], whenStill);
+    expect(pictures.ensureBakedPictureLoaded.mock.lastCall?.at(-1)).toBe(whenStill);
   });
 
   it("loads nothing where the art is not downloaded", () => {
@@ -85,6 +116,43 @@ describe("the sheets of the powers", () => {
     for (const [listener] of pictures.onPictureLoadFailed.mock.calls) listener("art/powers/thor");
     readyPowers(scene, game("p1"), p1);
     expect(loaded()).toEqual(["asset://thor.webp", "asset://iron-man.webp", "asset://iron-man.webp"]);
+  });
+
+  it("has the power of a card in hand, or being played, before the other heroes' on a phone", () => {
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 10)", maxTouchPoints: 5 });
+    install("spider-man", "spider-man-marks", "spider-man-kick", "msm", "drs", "wolverine", "captain-marvel");
+    const baked = (): string[] => pictures.ensureBakedPictureLoaded.mock.calls.map(([, { key }]) => key.slice(11));
+    const spiderMan = { hand: [] as string[], resolving: [] as string[], playArea: [] as string[], turn: "p1" };
+    const draw = (seat = p1): void => {
+      pictures.ensureBakedPictureLoaded.mockClear();
+      const player = (id: string) => ({
+        playerId: id,
+        identity: { instanceId: id },
+        playArea: [],
+        hand: [],
+        resolving: [],
+      });
+      const players = [{ ...player("p1"), ...spiderMan }, player("p2"), player("p3")];
+      const cards = { p1: "01001a", p2: "05001a", p3: "09001a", kick: "01005", ally: "32041", inHand: "01066" };
+      const instances = Object.fromEntries(Object.entries(cards).map(([id, cardId]) => [id, { cardId }]));
+      readyPowers(scene, { ...game(spiderMan.turn), players, instances } as unknown as GameState, seat);
+    };
+    draw();
+    expect(baked()).toEqual(["spider-man", "spider-man-marks", "msm", "drs"]);
+    spiderMan.hand = ["kick"];
+    draw();
+    expect(baked()).toEqual(["spider-man", "spider-man-marks", "spider-man-kick", "msm"]);
+    spiderMan.playArea = ["ally"];
+    draw();
+    expect(baked()).toEqual(["spider-man", "spider-man-marks", "spider-man-kick", "wolverine"]);
+    // An ally still in hand may never be played: theirs is the last, after one who can strike now.
+    spiderMan.hand = ["inHand"];
+    draw();
+    expect(baked()).toEqual(["spider-man", "spider-man-marks", "wolverine", "msm"]);
+    // Played by someone else than the hero looked at and the one whose turn it is.
+    Object.assign(spiderMan, { hand: [], resolving: ["kick"], turn: "p3" });
+    draw("p2" as PlayerId);
+    expect(baked().slice(0, 3)).toEqual(["msm", "drs", "spider-man-kick"]);
   });
 
   it("keeps the power being played though the ally who used it is gone", () => {
@@ -152,6 +220,35 @@ describe("the sheets of the powers", () => {
     for (const [listener] of pictures.onPictureLoadFailed.mock.calls) listener("art/powers/thor-marks");
     readyPowers(scene, game("p1"), p1);
     expect(released()).toEqual(["art/powers/thor-marks"]);
+  });
+
+  it("has none for Deadpool until what he draws is in too", () => {
+    install("deadpool", "deadpool-marks");
+    const exists = (key: string): boolean => key === "art/powers/deadpool";
+    expect(powerReady({ textures: { exists } } as never, "deadpool")).toBe(false);
+    expect(powerReady({ textures: { exists: () => true } } as never, "deadpool")).toBe(true);
+  });
+
+  it("does not load Deadpool alone where what he draws is missing", () => {
+    install("deadpool");
+    const table = { ...game("p1"), instances: { one: { cardId: "44001a" }, two: {}, ally: {} } };
+    readyPowers(scene, table as unknown as GameState, p1);
+    expect(loaded()).toEqual([]);
+    install("deadpool", "deadpool-marks");
+    readyPowers(scene, table as unknown as GameState, p1);
+    expect(loaded()).toEqual(["asset://deadpool.webp", "asset://deadpool-marks.webp"]);
+  });
+
+  it("queues one warm-up however many sheets land, and gives it up as the table closes", () => {
+    install("thor");
+    const table = { renderer: { gl: {} }, textures: { exists: () => true } } as never;
+    const waiting: object[] = [];
+    const whenStill = (go: () => void) => (waiting.push(go), () => void waiting.splice(waiting.indexOf(go), 1));
+    readyPowers(table, game("p1"), p1, [], whenStill);
+    readyPowers(table, game("p1"), p1, [], whenStill);
+    expect(waiting).toHaveLength(1);
+    releasePowers(table);
+    expect(waiting).toHaveLength(0);
   });
 
   it("takes its memory from the card pictures' on a phone", () => {
@@ -273,7 +370,7 @@ describe("the sheets of the powers", () => {
     expect(her!.at[0]! + 336.6).toBeCloseTo(900);
   });
 
-  it("draws one where nothing shows as soon as a sheet is in, and only once", () => {
+  it("draws one where nothing shows once a sheet is in and the table still, and only once", () => {
     install("thor");
     const { drawn, table } = drawing();
     const onRender: (() => void)[] = [];

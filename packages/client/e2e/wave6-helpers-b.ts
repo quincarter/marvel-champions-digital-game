@@ -69,7 +69,14 @@ export async function openApp(
  */
 export async function startGame(
   page: Page,
-  config: { scenarioId: string; decks: readonly string[]; seed: number; difficulty?: string },
+  config: {
+    scenarioId: string;
+    decks: readonly string[];
+    seed: number;
+    difficulty?: string;
+    /** Cards on top of a seat's deck, so they are in its opening hand. */
+    stack?: { players: Record<number, readonly string[]> };
+  },
 ): Promise<void> {
   await page.evaluate(async (c) => {
     const { appSession } = (await import("/src/session.ts")) as unknown as {
@@ -80,6 +87,7 @@ export async function startGame(
       difficulty: c.difficulty ?? "standard",
       players: c.decks.map((starterDeckId) => ({ starterDeckId })),
       seed: c.seed,
+      ...(c.stack ? { stack: c.stack } : {}),
     });
     const game = (
       window as unknown as {

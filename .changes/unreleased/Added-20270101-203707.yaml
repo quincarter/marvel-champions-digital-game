@@ -1,0 +1,3 @@
+kind: Added
+body: 'A copied deck can keep the record of the deck it came from: with up to five cards changed it does so by default, and the deck builder and Your stats can turn it off. History on a deck in Your stats shows its versions, the cards that went in and out, and how each did (#1827, suggested by @bluefireF5ran)'
+time: 2027-01-01T20:37:07.1004864-05:00

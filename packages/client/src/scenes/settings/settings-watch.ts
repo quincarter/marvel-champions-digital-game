@@ -48,6 +48,9 @@ export function watchMedia(redraw: () => void): () => void {
         store.checking.get(),
         store.repaired.get(),
         store.fileAdded.get(),
+        store.folder?.asking.get(),
+        store.folder?.outcome.get(),
+        store.folder?.progress.get(),
       ],
       later,
     );

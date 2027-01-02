@@ -19,7 +19,7 @@ import {
   SPEND_MS,
 } from "./loose-throw.js";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
-import { POWER_AFTER_MS, POWER_LEAD_MS, type PowerClip } from "./power-clips.js";
+import { POWER_LEAD_MS, powerAfterMs, powerExtraMs, powerHoldsMs, type PowerClip } from "./power-clips.js";
 import type { CampaignChange } from "./loose-campaign-changes.js";
 import { planCampaignMotion, stillCampaign, type CampaignAct } from "./loose-campaign-motion.js";
 import {
@@ -172,11 +172,13 @@ export interface LooseMotionInput {
   /** The character just dropped on its target: it strikes at once, since the arrow has shown where it goes. */
   readonly dropped?: InstanceId | null;
   readonly seat?: SpecialInput["seat"];
+  /** Still in play after this command, though it may be defeated: a question holds it there, for one. */
+  readonly inPlay?: (id: InstanceId) => boolean;
   /** What a campaign box's cards did in this command (`loose-campaign-changes.ts`). */
   readonly campaign?: readonly CampaignChange[];
 }
 
-/** Past this, what is left of a command lands plainly. */
+/** Past this, what is left of a command lands plainly. Only a power longer than most may run on (`powerExtraMs`). */
 export const LOOSE_MOTION_CAP_MS = 4000;
 
 const ATTACK = { hit: 820, total: 1500, own: 1500 };
@@ -349,6 +351,31 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
   let holding: InstanceId | null = null;
   let releaseAt = 0;
   let start = 0;
+  /** When the motion is over at the latest: later with a power that takes longer than most. */
+  let cap = LOOSE_MOTION_CAP_MS;
+  const movedTo = (id: InstanceId) =>
+    events.flatMap((event) => (event.type === "cardMoved" && event.instanceId === id ? [event.to] : []))[0] ?? null;
+  /** The pile the table shows that a defeated card is on its way to, if it goes to one. */
+  const pileOf = (id: InstanceId) => {
+    const to = movedTo(id);
+    return to?.kind === "discard" || to?.kind === "encounterDiscard" || to?.kind === "victoryDisplay" ? to : null;
+  };
+  // Who is gone from their place at the blow that beats them, for the next one to take. One on its way to a pile is
+  // held there first, one whose When Defeated asks something has yet to leave, and the last of them stays as the game
+  // ends. A villain's own next stage is still that villain.
+  const ended = events.some((event) => event.type === "gameEnded");
+  const gone = new Set([
+    ...(input.campaign ?? []).flatMap((change) => (change.kind === "activated" ? [change.old] : [])),
+    ...events.flatMap((event) =>
+      event.type === "characterDefeated" &&
+      !ended &&
+      !pileOf(event.instanceId) &&
+      // One that moved within play, as onto an ally it attaches to, has left its place too.
+      (movedTo(event.instanceId) || !input.inPlay?.(event.instanceId))
+        ? [event.instanceId]
+        : [],
+    ),
+  ]);
   const hitTimes = new Map<InstanceId, number>();
   for (const act of acts) {
     const thwart = act.tone === "threat";
@@ -408,9 +435,13 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     if (thwart) cues.push(cueFor("basic-thwart", next.hit));
     // Not on a scheme its excess damage thwarts, or a friend it also touches.
     const [struck, ...also] = act.damaged.filter((target) => card(target).role === "enemy");
-    const clip = struck !== undefined ? (input.power?.(act.card) ?? null) : null;
-    // One the cap would cut short is left out.
-    if (struck !== undefined && clip && next.hit + POWER_AFTER_MS <= LOOSE_MOTION_CAP_MS) {
+    const power = struck !== undefined ? (input.power?.(act.card) ?? null) : null;
+    // A drawing to be read would be drawn on the bare table, or on who has just come in: the blow is the lunge alone.
+    const clip = power && powerHoldsMs(power) > 0 && act.damaged.some((target) => gone.has(target)) ? null : power;
+    // One the cap would cut short is left out. One longer than most may run past it by that much.
+    const room = LOOSE_MOTION_CAP_MS + (clip ? powerExtraMs(clip) : 0);
+    if (struck !== undefined && clip && next.hit + powerAfterMs(clip) <= room) {
+      cap = Math.max(cap, room, next.hit + powerHoldsMs(clip) + DEFEAT_MS);
       out.push({
         kind: "power",
         card: act.card,
@@ -419,7 +450,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
         clip,
         start: Math.max(next.start, next.hit - POWER_LEAD_MS),
         hit: next.hit,
-        end: next.hit + POWER_AFTER_MS,
+        end: next.hit + powerAfterMs(clip),
       });
     }
     for (const target of act.targets) {
@@ -517,11 +548,9 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     if (event.type !== "characterDefeated" && event.type !== "schemeDefeated") continue;
     const { role, playerId: ownerId } = card(event.instanceId);
     if (role === "hero") continue;
-    const moved = events.flatMap((each) =>
-      each.type === "cardMoved" && each.instanceId === event.instanceId ? [each.to] : [],
-    )[0];
     // Only a card on its way to a pile the table shows drops onto it; any other keeps the ordinary travel.
-    if (moved?.kind !== "discard" && moved?.kind !== "encounterDiscard" && moved?.kind !== "victoryDisplay") continue;
+    const moved = pileOf(event.instanceId);
+    if (!moved) continue;
     // The pile it is really on its way to: a facedown Drone goes to its player's, not the encounter's.
     const playerId = moved.kind === "discard" ? moved.playerId : moved.kind === "encounterDiscard" ? null : ownerId;
     const struck =
@@ -529,8 +558,14 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
       out.find((each) => each.kind === "burst" && each.target === event.instanceId)?.start;
     // With its blow in an earlier command (a response came between), it goes at once.
     const byDrop = out.some((each) => each.kind === "lunge" && each.dropped && each.hit === struck);
-    const lift = struck === undefined ? 0 : struck + (byDrop ? DEFEAT_AFTER_DROP : DEFEAT_AFTER_HIT);
-    if (lift + DEFEAT_MS > LOOSE_MOTION_CAP_MS) continue;
+    // What a power draws on it is read first.
+    const held = out.flatMap((each) =>
+      each.kind === "power" && [each.target, ...each.also].includes(event.instanceId)
+        ? [each.hit + powerHoldsMs(each.clip)]
+        : [],
+    );
+    const lift = struck === undefined ? 0 : Math.max(struck + (byDrop ? DEFEAT_AFTER_DROP : DEFEAT_AFTER_HIT), ...held);
+    if (lift + DEFEAT_MS > cap) continue;
     const victory = moved.kind === "victoryDisplay";
     // The table lets go of it at the first hit, or it is in the air from its own lunge: either way the copy takes over
     // there, so it never blinks out before its own blow.
@@ -575,7 +610,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     cues: cues.sort((a, b) => a.at - b.at),
     releaseAt,
     endAt: Math.min(
-      LOOSE_MOTION_CAP_MS,
+      cap,
       Math.max(special.endAt, closed, ...out.map((each) => each.end + (each.kind === "lunge" ? (each.rest ?? 0) : 0))),
     ),
     burst,

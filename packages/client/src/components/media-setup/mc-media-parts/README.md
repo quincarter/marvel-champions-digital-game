@@ -10,6 +10,7 @@
 | `addShare`                                                                          | The download's share of the free space now (0 to 1).                   |
 | `metered`, `meteredNotice`                                                          | On mobile data: the notice and a Wait for Wi-Fi button.                |
 | `blocked`, `blockedNotice`                                                          | The total does not fit: the notice, and Download is off.               |
+| `notice`                                                                            | Something else to know first, or empty: Download stays on.             |
 
 Events: `mc-media-toggle` (a row id), `mc-media-start` (`{ wifiOnly }`), `mc-media-later`, `mc-media-back` (Back). Slots: none.
 Focus stops: `part:<id>`, `download`, `wifi`, `later`, `back`.

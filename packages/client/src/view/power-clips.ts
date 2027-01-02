@@ -2,6 +2,7 @@
  * Which clip a power is, and how it lies between the card that used it and what it hits. A clip is a sheet of
  * ready-made transparent frames (`art/powers/`), so playing one costs the table a textured sprite however rich the
  * picture is. `scenes/board/loose/power.ts` plays them; what one does its own way is said in `CLIPS`.
+ * `scripts/powers/render.mjs` reads this file with Node, so it imports nothing but types.
  */
 import type { Rect } from "./layout.js";
 import type { MotionRole } from "./loose-motion.js";
@@ -12,18 +13,18 @@ export const SHEET = { frameWidth: 660, frameHeight: 438, columns: 6 } as const;
 export const MARKS_SHARE = 0.5;
 /** How long before the hit the first frame is. */
 export const POWER_LEAD_MS = 560;
-export const POWER_AFTER_MS = 1100;
-/** How many frames a second a sheet holds until each moment: most of them around the strike, where things move fast. */
-const PACE = [
+/** How many a sheet holds, whatever the clip's pace. */
+export const FRAMES = 54;
+/** How long most are seen after the hit. */
+const USUAL_AFTER_MS = 1100;
+/** How many frames a second a clip has until each moment, in ms from the hit; it is over at the last. */
+type Pace = readonly { readonly until: number; readonly fps: number }[];
+/** Most of them are around the strike, where things move fast. */
+const PACE: Pace = [
   { until: -200, fps: 30 },
   { until: 260, fps: 60 },
-  { until: POWER_AFTER_MS, fps: 17 },
-] as const;
-/** When each frame is, in ms from the hit. */
-export const FRAME_TIMES: readonly number[] = PACE.reduce<number[]>((times, { until, fps }) => {
-  for (let t = (times.at(-1) ?? -POWER_LEAD_MS - 1000 / fps) + 1000 / fps; t < until; t += 1000 / fps) times.push(t);
-  return times;
-}, []);
+  { until: USUAL_AFTER_MS, fps: 17 },
+];
 /** In a frame's own pixels: the middle of what is hit, how tall that is, and where the figure stands. */
 export const HIT = { x: 456.6, y: 130.8, height: 174 } as const;
 const FIGURE = { x: 120, y: 250 } as const;
@@ -36,28 +37,68 @@ export interface Point {
 interface ClipSpec {
   /** It leaves marks on what it hits: a sheet of their own, `<name>-marks`. */
   readonly marks?: true;
+  /**
+   * Its marks are the shape of a card: they are left only on one (`marksFit` in `loose/power.ts`), at just its size,
+   * however large. The figure has hold of that card, so it lies upright beside it, as one who `draws` does.
+   */
+  readonly onCard?: true;
   /** It has weather over what it hits: a sheet of its own, `<name>-sky`. */
   readonly sky?: true;
   /** It comes down from above, so it is never turned. */
   readonly upright?: true;
+  /**
+   * It draws its marks by hand, so it lies just as they do: upright and at their size, or the pen would miss them. It
+   * stands on the other side of what it hits when its own has no room, and both are smaller when neither has. A card it
+   * defeats stays on the table until the drawing has been read.
+   */
+  readonly draws?: true;
   /** Its figure rises from the card and stays there, and its sky does the striking. */
   readonly stays?: true;
   /** Where the figure stands in the frame, if not where most do. */
   readonly stands?: Point;
   /** From when to when the figure is on its way from the card to there, in ms from the hit. */
   readonly dash?: readonly [number, number];
+  /** When its marks can first be seen, if it touches the card before the blow, in ms from the hit. */
+  readonly marksFrom?: number;
+  /** One with more to see after the blow than most takes longer over it, with the same number of frames. */
+  readonly pace?: Pace;
+  /** Its marks are where the figure touched the card, so they are turned as that is: at the card's size or its own. */
+  readonly prints?: "card" | "figure";
 }
 
 /** Every power there is, by the name of its sheet in `art/powers/`. */
 const SPECS = {
+  "ant-man": { marks: true, prints: "card" },
   "captain-marvel": { marks: true },
+  // The plates close over his card before anything leaves it.
+  colossus: { marks: true, dash: [-290, -40] },
   cyclops: { marks: true },
+  // He takes his time over a drawing, which then stays up long enough to be read.
+  deadpool: {
+    marks: true,
+    draws: true,
+    pace: [
+      { until: -200, fps: 25 },
+      { until: 380, fps: 36 },
+      { until: 1690, fps: 17 },
+      // One finished picture for the rest of it.
+      { until: 2250, fps: 3 },
+    ],
+  },
   drs: {},
+  echo: { marks: true },
   gambit: { marks: true },
   gamora: { marks: true },
   groot: {},
   hawkeye: {},
+  hercules: { marks: true },
+  hulk: { marks: true },
+  hulkling: { marks: true },
+  "iron-fist": { marks: true },
   "iron-man": { marks: true },
+  // She has hold of the card from here on.
+  "jessica-jones": { marks: true, onCard: true, dash: [-POWER_LEAD_MS, -340], marksFrom: -310 },
+  "luke-cage": { marks: true },
   magneto: {},
   msm: {},
   "nick-fury": { marks: true },
@@ -65,16 +106,43 @@ const SPECS = {
   rogue: { marks: true },
   "she-hulk": { marks: true },
   spectrum: { marks: true },
+  "spider-ham": {},
   "spider-man": { marks: true },
   "spider-man-kick": {},
   storm: { marks: true, sky: true, upright: true, stays: true },
   // His hammer is raised over his card, and only then crosses the table.
   thor: { marks: true, upright: true, stands: { x: 207, y: 185 }, dash: [-260, -40] },
   venom: {},
+  // Her first sting lands well before the hit.
+  wasp: { marks: true, prints: "figure", dash: [-POWER_LEAD_MS, -300], marksFrom: -300 },
+  "winter-soldier": { marks: true },
   wolverine: { marks: true },
 } satisfies Record<string, ClipSpec>;
 export type PowerClip = keyof typeof SPECS;
 export const CLIPS: Readonly<Record<PowerClip, ClipSpec>> = SPECS;
+
+const paceOf = (clip: PowerClip): Pace => CLIPS[clip].pace ?? PACE;
+/** When a clip is over, in ms from the hit. */
+export const powerAfterMs = (clip: PowerClip): number => paceOf(clip).at(-1)!.until;
+
+/** How much longer than most a clip takes, which its motion may take longer too. */
+export const powerExtraMs = (clip: PowerClip): number => Math.max(0, powerAfterMs(clip) - USUAL_AFTER_MS);
+
+/** Until when a card it defeats stays on the table, in ms from the hit: 0 where nothing is drawn on it. */
+export const powerHoldsMs = (clip: PowerClip): number => (CLIPS[clip].draws ? powerAfterMs(clip) : 0);
+
+const timesOf = new Map<Pace, readonly number[]>();
+/** When each frame of a clip is, in ms from the hit. */
+export function frameTimes(clip: PowerClip): readonly number[] {
+  const pace = paceOf(clip);
+  const made = timesOf.get(pace);
+  if (made) return made;
+  const times: number[] = [];
+  for (const { until, fps } of pace)
+    for (let t = (times.at(-1) ?? -POWER_LEAD_MS - 1000 / fps) + 1000 / fps; t < until; t += 1000 / fps) times.push(t);
+  timesOf.set(pace, times);
+  return times;
+}
 
 export interface ClipSheet {
   /** Its file in `art/powers/`. */
@@ -82,15 +150,17 @@ export interface ClipSheet {
   readonly layer: "over" | "sky" | "marks";
   /** Its size, of the full one. */
   readonly share: number;
+  /** The clip plays without the others: a blow is a blow without its dent, but not a drawing without its lines. */
+  readonly needed: boolean;
 }
 
 /** The sheets a clip is drawn from. */
 export function sheetsOf(clip: PowerClip): readonly ClipSheet[] {
-  const { sky, marks } = CLIPS[clip];
+  const { sky, marks, draws = false } = CLIPS[clip];
   return [
-    { name: clip, layer: "over", share: 1 },
-    ...(sky ? [{ name: `${clip}-sky`, layer: "sky", share: 1 } as const] : []),
-    ...(marks ? [{ name: `${clip}-marks`, layer: "marks", share: MARKS_SHARE } as const] : []),
+    { name: clip, layer: "over", share: 1, needed: true },
+    ...(sky ? [{ name: `${clip}-sky`, layer: "sky", share: 1, needed: true } as const] : []),
+    ...(marks ? [{ name: `${clip}-marks`, layer: "marks", share: MARKS_SHARE, needed: draws } as const] : []),
   ];
 }
 
@@ -126,6 +196,12 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "06001a", clip: "thor", allies: ["25013", "59020"] },
   // Doctor Strange
   { identity: "09001a", clip: "drs" },
+  // Hulk
+  { identity: "10001a", clip: "hulk", allies: ["01050", "62020"] },
+  // Ant-Man (Scott Lang)
+  { identity: "12001a", clip: "ant-man", allies: ["13002"] },
+  // Wasp (Nadia Van Dyne)
+  { identity: "13001a", clip: "wasp", allies: ["12002", "29034"] },
   // Groot
   { identity: "16001a", clip: "groot", allies: ["16047"] },
   // Gamora
@@ -134,6 +210,10 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "20001a", clip: "venom", allies: ["22013", "27190"] },
   // Spectrum
   { identity: "21001a", clip: "spectrum", allies: ["53018"] },
+  // Spider-Ham
+  { identity: "30001a", clip: "spider-ham", allies: ["31021"] },
+  // Colossus
+  { identity: "32001a", clip: "colossus", allies: ["32048", "35021", "45031"] },
   // Cyclops
   { identity: "33001a", clip: "cyclops", allies: ["34003", "49015"] },
   // Phoenix
@@ -146,14 +226,32 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "37001a", clip: "gambit", allies: ["38003", "48021"] },
   // Rogue
   { identity: "38001a", clip: "rogue", allies: ["37002", "48012"] },
+  // Deadpool
+  { identity: "44001a", clip: "deadpool", allies: ["40024"] },
   // Magneto
   { identity: "49001a", clip: "magneto", allies: ["32172b"] },
   // Nick Fury
   { identity: "50034a", clip: "nick-fury", allies: ["01084", "08019", "50002"] },
+  // Winter Soldier
+  { identity: "54001a", clip: "winter-soldier", allies: ["08002", "53035"] },
+  // Hulkling
+  { identity: "56029a", clip: "hulkling" },
+  // Hercules
+  { identity: "59001a", clip: "hercules", allies: ["06011"] },
+  // Echo
+  { identity: "60037a", clip: "echo", allies: ["61038"] },
+  // Jessica Jones
+  { identity: "61001a", clip: "jessica-jones", allies: ["01059", "62002"] },
+  // Luke Cage
+  { identity: "62001a", clip: "luke-cage", allies: ["01076", "61003", "64022"] },
+  // Iron Fist (Danny Rand)
+  { identity: "64001a", clip: "iron-fist", allies: ["09014", "62012"] },
 ];
 
 const HEROES = new Map(CHARACTERS.map((character) => [character.identity, character]));
 const ALLIES = new Map(CHARACTERS.flatMap(({ allies = [], clip }) => allies.map((id) => [id, clip] as const)));
+
+const OF_ONE_CARD = new Map(CHARACTERS.flatMap(({ cards }) => Object.entries(cards ?? {})));
 
 /** The card a power comes from. */
 export interface PowerSource {
@@ -179,9 +277,15 @@ export function powerClip({ role, cardId, identityId, signature }: PowerSource):
 export const usualClip = (clip: PowerClip): PowerClip =>
   CHARACTERS.find(({ cards }) => Object.values(cards ?? {}).includes(clip))?.clip ?? clip;
 
-/** Every clip these identities and allies may need, the ones for a single card last. */
+/** Whether a card has a power of its own, unlike its hero's usual one. */
+export const hasOwnClip = (cardId: string): boolean => OF_ONE_CARD.has(cardId);
+
+/**
+ * Every clip these identities, allies and cards in hand may need, in their order, then those of single cards that are
+ * not among them.
+ */
 export function clipsOf(cardIds: readonly string[]): readonly PowerClip[] {
-  const usual = cardIds.flatMap((id) => HEROES.get(id)?.clip ?? ALLIES.get(id) ?? []);
+  const usual = cardIds.flatMap((id) => HEROES.get(id)?.clip ?? ALLIES.get(id) ?? OF_ONE_CARD.get(id) ?? []);
   const ofOneCard = cardIds.flatMap((id) => Object.values(HEROES.get(id)?.cards ?? {}));
   return [...new Set([...usual, ...ofOneCard])];
 }
@@ -199,13 +303,17 @@ export function clipTime(act: { readonly start: number; readonly hit: number }, 
  * What shows `t` ms from the hit: two frames next to each other and how far it is from the first to the second, so the
  * clip moves as often as the screen draws, 180 times a second where it can. Null outside the clip.
  */
-export function framesAt(t: number): { readonly frame: number; readonly next: number; readonly mix: number } | null {
-  if (t < -POWER_LEAD_MS || t > POWER_AFTER_MS) return null;
-  const after = FRAME_TIMES.findIndex((at) => at > t);
-  const frame = (after < 0 ? FRAME_TIMES.length : after) - 1;
-  const next = Math.min(frame + 1, FRAME_TIMES.length - 1);
-  const gap = FRAME_TIMES[next]! - FRAME_TIMES[frame]!;
-  return { frame, next, mix: gap > 0 ? (t - FRAME_TIMES[frame]!) / gap : 0 };
+export function framesAt(
+  clip: PowerClip,
+  t: number,
+): { readonly frame: number; readonly next: number; readonly mix: number } | null {
+  if (t < -POWER_LEAD_MS || t > powerAfterMs(clip)) return null;
+  const times = frameTimes(clip);
+  const after = times.findIndex((at) => at > t);
+  const frame = (after < 0 ? times.length : after) - 1;
+  const next = Math.min(frame + 1, times.length - 1);
+  const gap = times[next]! - times[frame]!;
+  return { frame, next, mix: gap > 0 ? (t - times[frame]!) / gap : 0 };
 }
 
 export interface ClipPlace {
@@ -222,12 +330,23 @@ export interface ClipPlace {
 const MOST_TURN = Math.PI / 3;
 const MOST_HIT = 0.36;
 const REACH = Math.hypot(HIT.x - FIGURE.x, HIT.y - FIGURE.y);
+/**
+ * How far to the side of the hit one who stands beside it reaches, in a frame's own pixels: their body, and Deadpool's
+ * sword, whose room is left for anyone. With room for neither, they are made smaller only until the body fits: a blade
+ * may run off a phone, and what they draw stays as large as it can.
+ */
+const BODY_BESIDE = 240;
+const SWORD_BESIDE = 302;
 const DRAWN_TURN = Math.atan2(HIT.y - FIGURE.y, HIT.x - FIGURE.x);
 const clamp = (value: number, least: number, most: number): number => Math.max(least, Math.min(most, value));
 
+interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
 /** A villain can fill a side of the table: what hits them is still the size it would be for a card. */
-const fullScale = (target: Rect, tableHeight: number): number =>
-  Math.min(target.height, tableHeight * MOST_HIT) / HIT.height;
+const fullScale = (target: Rect, table: Size): number => Math.min(target.height, table.height * MOST_HIT) / HIT.height;
 
 /**
  * Lays a clip so its figure stands at the card it comes from and it lands on the middle of what it hits. It is turned
@@ -238,36 +357,49 @@ export function placeClip(
   clip: PowerClip,
   from: Point,
   target: Rect,
-  tableHeight: number,
+  table: Size,
 ): { readonly power: ClipPlace; readonly sky: ClipPlace; readonly dash: Point } {
-  const { upright, stays, stands: { x: across, y: up } = FIGURE } = CLIPS[clip];
+  const { upright, stays, draws, onCard, stands: { x: across, y: up } = FIGURE } = CLIPS[clip];
   const x = target.x + target.width / 2;
   const y = target.y + target.height / 2;
-  const flip = from.x > x;
+  const full = fullScale(target, table);
+  const right = from.x > x;
+  const room = (right ? table.width - x : x) >= SWORD_BESIDE * full;
+  const beside = draws || onCard;
+  const flip = beside && !room ? x < table.width / 2 : right;
   const at = { x, y, flip };
-  const full = fullScale(target, tableHeight);
   const sky = { ...at, scale: full * 1.5, rotation: 0 };
   if (stays) {
     const mirror = flip ? -1 : 1;
-    const beside = { x: from.x + (HIT.x - across) * full * mirror, y: from.y + (HIT.y - up) * full };
-    return { power: { ...beside, flip, scale: full, rotation: 0 }, sky, dash: { x: 0, y: 0 } };
+    const risen = { x: from.x + (HIT.x - across) * full * mirror, y: from.y + (HIT.y - up) * full };
+    return { power: { ...risen, flip, scale: full, rotation: 0 }, sky, dash: { x: 0, y: 0 } };
   }
-  const scale = clamp(Math.hypot(x - from.x, y - from.y) / REACH, full * 0.7, full * 1.5);
-  const turn = upright ? 0 : clamp(Math.atan2(y - from.y, Math.abs(x - from.x)) - DRAWN_TURN, -MOST_TURN, MOST_TURN);
+  const scale = beside
+    ? Math.min(full, Math.max(x, table.width - x) / BODY_BESIDE)
+    : clamp(Math.hypot(x - from.x, y - from.y) / REACH, full * 0.7, full * 1.5);
+  const turn =
+    upright || beside ? 0 : clamp(Math.atan2(y - from.y, Math.abs(x - from.x)) - DRAWN_TURN, -MOST_TURN, MOST_TURN);
   const far = Math.hypot(HIT.x - across, HIT.y - up) * scale;
   const way = Math.atan2(HIT.y - up, HIT.x - across) + turn;
   const stands = { x: x - Math.cos(way) * far * (flip ? -1 : 1), y: y - Math.sin(way) * far };
   return {
-    power: { ...at, scale, rotation: flip ? -turn : turn },
+    power: { ...at, scale, rotation: flip ? 0 - turn : turn },
     sky,
     dash: { x: from.x - stands.x, y: from.y - stands.y },
   };
 }
 
-/** Lays what a clip leaves upright on `target`, one of those it hit. */
-export function placeMarks(from: Point, target: Rect, tableHeight: number): ClipPlace {
-  const x = target.x + target.width / 2;
-  return { x, y: target.y + target.height / 2, flip: from.x > x, scale: fullScale(target, tableHeight), rotation: 0 };
+/** Lays what a clip leaves on `target`, one of those it hit: upright, or as the figure that printed it. */
+export function placeMarks(clip: PowerClip, from: Point, target: Rect, table: Size): ClipPlace {
+  const { power } = placeClip(clip, from, target, table);
+  const { draws, prints, onCard } = CLIPS[clip];
+  return {
+    x: target.x + target.width / 2,
+    y: target.y + target.height / 2,
+    flip: power.flip,
+    scale: draws || prints === "figure" ? power.scale : onCard ? target.height / HIT.height : fullScale(target, table),
+    rotation: prints ? power.rotation : 0,
+  };
 }
 
 /** How much of its `dash` the figure still has to go, `t` ms from the hit: it is in place before it strikes. */

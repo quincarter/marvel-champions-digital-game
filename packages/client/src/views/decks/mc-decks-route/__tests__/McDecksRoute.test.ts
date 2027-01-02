@@ -31,7 +31,9 @@ const h = vi.hoisted(() => ({
   /** Whether folds wait to be answered, their answers, and the state the page was last built from. */
   holdFolds: false,
   held: [] as ((insights: unknown) => void)[],
-  state: null as { insights?: unknown } | null,
+  state: null as { insights?: unknown; counting?: boolean; counted(): Promise<void> } | null,
+  /** What the last count was asked with. */
+  asked: null as { saves: SaveMeta[]; precons: readonly string[] } | null,
   kept: [] as unknown[],
   taken: null as unknown,
   visits: [] as unknown[][],
@@ -67,9 +69,12 @@ vi.mock("../../../../session.js", () => ({
 }));
 vi.mock("../../../../progression/progression.js", () => ({ refreshUnlocks: () => Promise.resolve(false) }));
 vi.mock("../../../../view/player-stats-client.js", () => ({
-  loadDeckInsights: () => {
+  loadDeckCounts: async (saves: SaveMeta[], precons: readonly string[]) => {
     h.folds++;
-    return h.holdFolds ? new Promise((resolve) => h.held.push(resolve)) : Promise.resolve(null);
+    h.asked = { saves, precons };
+    const insights = h.holdFolds ? await new Promise((resolve) => h.held.push(resolve)) : null;
+    const { resultsHistoryOf } = await import("../../../../view/results-history.js");
+    return { insights, results: resultsHistoryOf(saves, (id) => precons.includes(id)) };
   },
 }));
 vi.mock("../../../../view/deck-list-open.js", () => ({
@@ -329,32 +334,36 @@ describe("McDecksRoute", () => {
     await vi.waitFor(() => expect(h.history?.decks[0]?.key).toEqual({ kind: "starter", starterDeckId: "mod-precon" }));
   });
 
-  it("counts games moved to a saved deck, and reads games and decks again when a sync lands (#1827)", async () => {
+  it("reads games and decks again when a sync lands (#1827)", async () => {
     const { emitSyncApplied } = await import("../../../../sync/sync-events.js");
-    let moves: Record<string, { to: string; at: number }> = { "custom:gone": { to: "custom:d1", at: 1 } };
-    vi.stubGlobal("localStorage", {
-      getItem: (key: string) => (key === "mc-deck-assignments" ? JSON.stringify({ version: 1, decks: moves }) : null),
-      setItem: () => undefined,
-    });
-    const game = (id: string, deckId: string) =>
-      ({
-        id,
-        status: "won",
-        round: 3,
-        updatedAt: 1,
-        config: { scenarioId: "rhino", difficulty: "standard", players: [{ deck: [], deckId }] },
-      }) as unknown as SaveMeta;
-    const counted = () => h.history?.decks.map((deck) => [deck.key, deck.gamesPlayed]);
-    h.saves = [game("g", "gone")];
+    const game = {
+      id: "g",
+      status: "won",
+      round: 3,
+      config: { scenarioId: "rhino", players: [] },
+    } as unknown as SaveMeta;
+    h.saves = [game];
     await mount(new FocusService(), fakeScene().phaser);
-    h.lists[0]!([{ id: "d1" }]);
-    await vi.waitFor(() => expect(counted()).toEqual([[{ kind: "custom", deckId: "d1" }, 1]]));
-    // Another device played a second game and moved both to a deck this one has not seen yet.
-    moves = { "custom:gone": { to: "custom:d2", at: 2 } };
-    h.saves = [game("g", "gone"), game("h", "gone")];
+    await vi.waitFor(() => expect(h.asked!.saves).toHaveLength(1));
+    h.saves = [game, { ...game, id: "h" }];
     emitSyncApplied();
-    h.lists[1]!([{ id: "d2" }]);
-    await vi.waitFor(() => expect(counted()).toEqual([[{ kind: "custom", deckId: "d2" }, 2]]));
+    expect(h.lists).toHaveLength(2);
+    await vi.waitFor(() => expect(h.asked!.saves).toHaveLength(2));
+  });
+
+  it("counts again after a write, and says it is counting until the answer is in (#1827)", async () => {
+    Object.assign(h, { holdFolds: true, held: [] });
+    h.saves = [];
+    await mount(new FocusService(), fakeScene().phaser);
+    await vi.waitFor(() => expect(h.held).toHaveLength(1));
+    expect(h.state?.counting).toBe(true);
+    h.held[0]!("first");
+    await vi.waitFor(() => expect(h.state).toMatchObject({ insights: "first", counting: false }));
+    h.actions[0]!.hooks.recount();
+    expect(h.state?.counting).toBe(true);
+    h.held[1]!("second");
+    await vi.waitFor(() => expect(h.state).toMatchObject({ insights: "second", counting: false }));
+    h.holdFolds = false;
   });
 
   it("keeps the newer fold when an older one answers late (#1827)", async () => {
@@ -369,6 +378,41 @@ describe("McDecksRoute", () => {
     await flush();
     expect(h.state?.insights).toBe("newer");
     expect(h.builds).toBe(builds);
+    h.holdFolds = false;
+  });
+
+  it("is still counting when a count of the saves before a sync ends first (#1827)", async () => {
+    const { emitSyncApplied } = await import("../../../../sync/sync-events.js");
+    Object.assign(h, { holdFolds: true, held: [] });
+    h.saves = [];
+    await mount(new FocusService(), fakeScene().phaser);
+    await vi.waitFor(() => expect(h.held).toHaveLength(1));
+    // The sync's saves are slow to read: neither the count running nor one asked for meanwhile is theirs.
+    h.saves = null;
+    emitSyncApplied();
+    for (const loaded of h.packs) loaded();
+    h.held[0]!("older");
+    await flush();
+    expect(h.state).toMatchObject({ counting: true });
+    expect(h.held).toHaveLength(1);
+    h.holdFolds = false;
+  });
+
+  it("lets a copy waiting for the count go on, once it is in or the player left (#1827)", async () => {
+    Object.assign(h, { holdFolds: true, held: [] });
+    h.saves = [];
+    const { route } = await mount(new FocusService(), fakeScene().phaser);
+    await vi.waitFor(() => expect(h.held).toHaveLength(1));
+    const went: string[] = [];
+    void h.state!.counted().then(() => went.push("counted"));
+    await flush();
+    expect(went).toEqual([]);
+    h.held[0]!("first");
+    await vi.waitFor(() => expect(went).toEqual(["counted"]));
+    h.actions[0]!.hooks.recount();
+    void h.state!.counted().then(() => went.push("left"));
+    route.remove();
+    await vi.waitFor(() => expect(went).toEqual(["counted", "left"]));
     h.holdFolds = false;
   });
 

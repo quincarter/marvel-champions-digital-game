@@ -11,6 +11,8 @@ export const McStatsAssignStyles = [
     }
     /* The theme toggle floats at the top centre: a full-height dialog starts below it (as the histogram's does). */
     mc-dialog {
+      /* Over the key hints on the tabs (mc-glyph-hint). */
+      z-index: 4;
       padding-top: 26px;
     }
     @container mc-screen (min-width: 600px) {

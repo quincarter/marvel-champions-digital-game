@@ -91,6 +91,11 @@ export class TableChangeMotion {
     this.chosen = new ChosenDiscardMotion(scene);
   }
 
+  /** Whether a card changes hands or a picked one is on its way to its pile. */
+  get playing(): boolean {
+    return this.chosen.playing || this.#flights.some((flight) => flight.isPlaying());
+  }
+
   get lastHandOver(): { instanceId: InstanceId; from: InstanceId; to: InstanceId } | null {
     return this.#lastHandOver;
   }

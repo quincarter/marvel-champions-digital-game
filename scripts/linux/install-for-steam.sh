@@ -431,6 +431,17 @@ PY
 }
 
 if [ "$uninstall" = 1 ]; then
+  # Every folder the game's own record names, for the player to delete: nothing when it names none (they are in the
+  # default one), and in words when it can't be read.
+  chosen_folders() {
+    python3 - "$data/media-folder.json" << 'PY' 2> /dev/null || echo "the folder you chose for them"
+import json, sys
+
+record = json.load(open(sys.argv[1], encoding="utf-8"))
+roots = [record.get("folder"), *(left["root"] for left in record.get("leftovers", [])), *record.get("left", [])]
+print(", ".join(dict.fromkeys(root for root in roots if root)))
+PY
+  }
   # Add to Steam from the game (--keep-game) records an AppImage the player keeps somewhere else: its entry is the one
   # to remove, and that AppImage, like anything in the default folder, is not this script's to delete.
   # Only a game this script copied into the default folder is its to delete: the record says so ("kept" is false) and
@@ -474,16 +485,36 @@ PY
     # With the game goes what it downloaded (pictures and music, over a gigabyte); saves and settings stay beside it.
     # Only when there was a game here to delete, and no installed package that uses the same files.
     media=""
+    data="${XDG_DATA_HOME:-$HOME/.local/share}/com.quincarter.marvelchampions"
     if [ -f "$INSTALLED" ] && ! command -v marvel-champions > /dev/null; then
-      media="${XDG_DATA_HOME:-$HOME/.local/share}/com.quincarter.marvelchampions/media"
+      media="$data/media"
     fi
     # The downloads go first: a game still writing there can stop that, and with the game itself still in place, running
     # this again finishes the job.
+    # A game that let the player choose a folder for them deletes them itself, wherever they are, and prints each folder that
+    # may still have some (src-tauri/src/media_folder.rs). Up to 1.12.0 the game doesn't know the argument and would open
+    # instead: another copy of the game, a newer one, wrote that file then, and the folders in it are named to the player.
+    left=""
+    if [ -n "$media" ] && [ -f "$data/media-folder.json" ]; then
+      version="$(marker_value version)"
+      if [ -n "$version" ] && [ "$version" != "1.12.0" ] &&
+        [ "$(printf '%s\n' "$version" 1.12.0 | sort -V | tail -n 1)" = "$version" ]; then
+        # Unpacked to run, as it may be the only way here (no libfuse2). 0: all gone, 3: all but what it printed.
+        code=0
+        left="$(APPIMAGE_EXTRACT_AND_RUN=1 "$INSTALLED" --remove-media 2> /dev/null)" || code=$?
+        if [ "$code" != 0 ] && [ "$code" != 3 ]; then
+          folders="$(chosen_folders)"
+          die "the game could not be started to delete the pictures and music it downloaded to ${folders:-$media}, so it stays for now. Run this again, or delete those files and $data/media-folder.json yourself first."
+        fi
+      else
+        left="$(chosen_folders)"
+      fi
+    fi
     if [ -n "$media" ] && ! rm -rf "$media" 2> /dev/null; then
       die "the pictures and music in $media could not all be deleted, as when the game is still running. Close it, then run this again."
     fi
     rm -rf "$INSTALL_DIR" "$STATE_DIR"
-    say "Removed $APP_NAME from Steam and deleted $INSTALL_DIR and $STATE_DIR${media:+, and the pictures and music it downloaded}. Start Steam again to see the change."
+    say "Removed $APP_NAME from Steam and deleted $INSTALL_DIR and $STATE_DIR${media:+, and the pictures and music it downloaded}${left:+ (but not all of them: there may still be files in $left)}. Start Steam again to see the change."
   else
     rm -rf "$STATE_DIR"
     say "Removed $APP_NAME from Steam and deleted $STATE_DIR; $INSTALLED stays where it is. Start Steam again to see the change."

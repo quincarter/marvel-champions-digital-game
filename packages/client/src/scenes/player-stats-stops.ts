@@ -48,7 +48,7 @@ export const revealListStop = (page: StatsListPage, key: string): void => {
 };
 
 /** A deck row's own buttons (`StatsRowAction.stop`). */
-const DECK_ACTION = /^(showcase|assign|unassign):/;
+const DECK_ACTION = /^(showcase|history|assign|unassign):/;
 
 /** The stop Page Up / Page Down lands on in the list, from the one focused (or the matching end). */
 export function pagedKeyOf(page: StatsListPage, focused: string | null, direction: 1 | -1): string | undefined {

@@ -23,6 +23,8 @@ export interface BuilderHost {
   inspect(cardId: string, face: { readonly kind: string; readonly printing?: string } | null): void;
   /** The deck as it stands changed. */
   setDeck(deck: Deck): void;
+  /** Reads what the open deck's record could carry on (`BuilderState.recordFacts`); nothing for a deck that is no copy. */
+  readRecordFacts(): void;
   /** From your games is on screen: its narrow tab, or the wide rail's second tab. */
   showsGames(): boolean;
   /** Keeps the pool's sort, filters and view for the next visit. */

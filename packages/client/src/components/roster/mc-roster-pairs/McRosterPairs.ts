@@ -47,7 +47,7 @@ export class McRosterPairs extends LitElement {
           ${pair.reach.map((reaches, index) => (reaches ? html`<span class="stem" style=${`--at:${(pair.seats[index]! - 1) % this.columns}`}></span>` : nothing))}
           <span class="line"></span>
           <span class="pill">
-            ${pair.picture ? html`<mc-picture-tile class="ring" .picture=${{ ...pair.picture, cover: { x: 0.5, y: 0.5 } }} .frame=${0}></mc-picture-tile>` : nothing}
+            ${pair.picture ? html`<mc-picture-tile class="ring" .picture=${pair.picture} .frame=${0}></mc-picture-tile>` : nothing}
             <span class="caption">${pair.caption.toLocaleUpperCase()}</span>
           </span>
         </div>`;

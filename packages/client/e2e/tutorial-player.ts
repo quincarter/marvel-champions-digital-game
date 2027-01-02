@@ -109,8 +109,9 @@ async function followTheGuide(page: Page, step: string | null, scenes: readonly 
       ).toBe(true);
       return pressRect(page, option);
     }
-    // "Discard any cards?": the lessons keep both.
+    // "Discard any cards?" and "Discard X?": the lessons keep what is in hand.
     if (picked.length === 0 && (await pressLabel(page, "Keep all", "ChoiceOverlay"))) return;
+    if (picked.length === 0 && (await pressLabel(page, "Keep", "ChoiceOverlay"))) return;
     if (picked.length === 0 && (await pressLabel(page, "Decline", "ChoiceOverlay"))) return;
     if (await pressLabel(page, "Confirm", "ChoiceOverlay", /^Confirm\b/i)) return;
   }

@@ -1237,6 +1237,7 @@ function executeUseActionAbility(
             kind: "chooseCards",
             slot: "discard",
             purpose: "discard",
+            cost: true,
             ...(hand.every((id) => ownHand.includes(id)) ? { ownHand: true } : {}),
           },
           options: cardOptions(ctx, hand),

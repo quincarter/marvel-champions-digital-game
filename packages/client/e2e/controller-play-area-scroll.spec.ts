@@ -75,6 +75,18 @@ test("a controller walks and scrolls a full play area row", async ({ page }, inf
   expect(left.at(-1)).toBe("card:padp-0");
   expect((await scrollOf(page)).scrollX).toBe(0);
 
+  // The stick scrolls the ringed card off the row: the ring does not run off to the hand, and the row goes on scrolling.
+  const pushed = async (way: 1 | -1, to: number) => {
+    await setAxis(page, RIGHT_STICK_X, way);
+    await expect.poll(async () => Math.round((await scrollOf(page)).scrollX), { timeout: 10_000 }).toBe(Math.round(to));
+    await setAxis(page, RIGHT_STICK_X, 0);
+    await frames(page, 4);
+  };
+  await pushed(1, end.maxScroll);
+  const after = await focusedKey(page);
+  expect(after === null || after.startsWith("card:padp-"), `no ring on the hand (${after})`).toBe(true);
+  await pushed(-1, 0);
+
   // Focus off the row (up onto the villain side): a sideways push of the right stick still scrolls it.
   await stepUntil(page, UP, /^(?!card:padp-)/, 3);
   expect(await focusedKey(page)).not.toMatch(/^card:padp-/);

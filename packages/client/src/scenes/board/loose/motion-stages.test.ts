@@ -8,6 +8,9 @@ import type { BoardModel } from "../../../view/board-model.js";
 import type { BoardFrame } from "../context.js";
 import { LooseMotion } from "./motion.js";
 
+/** A frame on which nothing moves but the motion itself. */
+const RESTING = { still: true, free: true, opening: false, drew: false };
+
 const session = vi.hoisted(() => ({ reducedMotion: false }));
 const store = vi.hoisted(() => ({ offTurnSeatsPending: false, state: { legal: null } }));
 /** What the fake pictures were asked, in order, and what they answer. */
@@ -118,7 +121,7 @@ describe("a motion drawn over pictures", () => {
   const land = () => motion.land(events, game, { frame, model, game });
   const tick = (ms = 16): void => {
     clock.now += ms;
-    motion.tick();
+    motion.tick(RESTING);
   };
   const until = (ms: number): void => {
     while (motion.running && motion.debug().at! < ms) tick();

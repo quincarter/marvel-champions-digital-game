@@ -48,6 +48,7 @@ export class McCameoOption extends McPress {
     return html`<mc-card-art hover-only .picture=${model.picture} card-id=${model.id} .frame=${0}></mc-card-art>
       <span class="name">${model.name}</span>
       <span class="hero">${model.hero}</span>
+      ${model.need ? html`<span class="need">${model.need}</span>` : nothing}
       ${model.selected ? html`<span class="tick" role="img" aria-label=${model.selectedLabel}>✓</span>` : nothing}`;
   }
 }

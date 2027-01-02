@@ -17,7 +17,7 @@ import { VariableListScroll } from "../view/variable-list-scroll.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import type { Rect } from "../view/layout.js";
 import type { TeamUpDetail } from "../view/team-up-model.js";
-import { bakedBadge } from "../art/baked-badge.js";
+import { addRoundPicture } from "../art/baked-badge.js";
 import { GlyphHints } from "../ui/glyph-hints.js";
 import { onTap } from "../ui/tap.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
@@ -189,15 +189,9 @@ export class TeamUpInfoOverlay extends Phaser.Scene {
       ground.fillStyle(surface.ink.hex, 1).fillCircle(cx, cy, radius);
       const key = ensurePictureLoaded(this, picture, () => this.#draw());
       if (key) {
-        const source = this.textures.get(key).getSourceImage() as { width: number; height: number };
         // Its corners cut away in the texture rather than by a circular mask: a Mask filter on an Android phone can
         // stop the game drawing (#365, #692, #733).
-        const baked = bakedBadge(this, key, source, portrait * 2, true);
-        this.add
-          .image(cx - radius, cy - radius, baked)
-          .setOrigin(0, 0)
-          .setDisplaySize(portrait, portrait)
-          .setDepth(2);
+        addRoundPicture(this, { key, x: cx - radius, y: cy - radius, diameter: portrait }).setDepth(2);
       }
       this.add
         .graphics()

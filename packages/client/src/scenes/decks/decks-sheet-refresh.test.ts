@@ -52,6 +52,7 @@ function visitDecks(sheet: FakeSheet) {
   const st = { selectedDeckId: null, paneCard: null } as unknown as DecksState;
   const actions = new DecksActions(visitScreenHost(sceneHost(sheet), visit), st, book, {
     rebuild: () => undefined,
+    recount: () => undefined,
     focusKey: () => undefined,
     tabsShown: () => true,
     isActive: () => visit.alive,

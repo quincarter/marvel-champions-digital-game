@@ -28,6 +28,7 @@ function begin(): BuilderState {
     state,
     compose: () => undefined,
     resetPool: () => undefined,
+    readRecordFacts: () => undefined,
     overlayUp: () => false,
   } as unknown as BuilderHost;
   const actions = new BuilderActions(host);

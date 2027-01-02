@@ -105,6 +105,12 @@ describe("mc-media-parts", () => {
     expect(starts).toEqual([false]);
   });
 
+  it("says a notice and leaves Download on: the press looks again", async () => {
+    const root = (await render({ notice: "The folder isn't there" })).shadowRoot!;
+    expect(root.querySelector(".notice")!.textContent).toContain("isn't there");
+    expect(root.querySelector("[data-stop=download]")!.hasAttribute("disabled")).toBe(false);
+  });
+
   it("turns Download off when the total does not fit", async () => {
     const el = await render({ blocked: true, blockedNotice: "Not enough space" });
     const root = el.shadowRoot!;

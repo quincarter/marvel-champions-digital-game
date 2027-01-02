@@ -476,10 +476,14 @@ describe("screen focus routes", () => {
     expect(villainPhaseFocusOrder(true, [])).toEqual(["continue", "skip"]);
   });
 
+  const MENU = ["resume", "settings", "manual-adjust", "concede"];
+  const FOOTER = ["resume", "save-quit", "concede"];
+
   test("Pause (phone) searching reads close, search, the results, then the footer", () => {
     expect(
       pauseFocusOrder({
         kind: "phone",
+        menuIds: FOOTER,
         quickReferenceIds: ["glossary"],
         tableRowIds: ["sound"],
         searchResultIds: ["result:undo-past-turn:allow", "result:pause:jumpLog"],
@@ -498,11 +502,18 @@ describe("screen focus routes", () => {
 
   test("Pause (phone) reads close, search, quick reference rows, table rows, then the footer's three buttons", () => {
     expect(
-      pauseFocusOrder({ kind: "phone", quickReferenceIds: [], tableRowIds: [], confirmingConcede: false }),
+      pauseFocusOrder({
+        kind: "phone",
+        menuIds: FOOTER,
+        quickReferenceIds: [],
+        tableRowIds: [],
+        confirmingConcede: false,
+      }),
     ).toEqual(["close", "search", "quick-toggle", "resume", "save-quit", "concede"]);
     expect(
       pauseFocusOrder({
         kind: "phone",
+        menuIds: FOOTER,
         quickReferenceIds: ["villainPhase", "glossary"],
         tableRowIds: ["reduced-motion", "sound"],
         confirmingConcede: false,
@@ -525,6 +536,7 @@ describe("screen focus routes", () => {
     expect(
       pauseFocusOrder({
         kind: "phone",
+        menuIds: FOOTER,
         quickReferenceIds: ["villainPhase"],
         tableRowIds: ["reduced-motion"],
         confirmingConcede: false,
@@ -543,49 +555,53 @@ describe("screen focus routes", () => {
       "concede",
     ]);
     expect(
-      pauseFocusOrder({ kind: "phone", quickReferenceIds: [], tableRowIds: [], confirmingConcede: false }),
+      pauseFocusOrder({
+        kind: "phone",
+        menuIds: FOOTER,
+        quickReferenceIds: [],
+        tableRowIds: [],
+        confirmingConcede: false,
+      }),
     ).not.toContain("guide-stop-tutorial");
   });
 
   test("Pause (phone)'s concede confirm replaces the footer's three buttons with its own two controls", () => {
-    const order = pauseFocusOrder({ kind: "phone", quickReferenceIds: [], tableRowIds: [], confirmingConcede: true });
+    const order = pauseFocusOrder({
+      kind: "phone",
+      menuIds: FOOTER,
+      quickReferenceIds: [],
+      tableRowIds: [],
+      confirmingConcede: true,
+    });
     expect(order).not.toContain("resume");
     expect(order).not.toContain("concede");
     expect(order.slice(-2)).toEqual(["concede-confirm-yes", "concede-confirm-cancel"]);
   });
 
   test("Pause (wide, D13) reads the left menu top to bottom, the search, then the keyword grid", () => {
-    expect(pauseFocusOrder({ kind: "wide", keywordIds: [], confirmingConcede: false })).toEqual([
-      "resume",
-      "full-game-log",
-      "rules-reference",
-      "settings",
-      "stats",
-      "save-quit",
-      "music",
-      "report",
-      "manual-adjust",
-      "concede",
-      "search",
-    ]);
-    expect(pauseFocusOrder({ kind: "wide", keywordIds: ["guard", "stunned"], confirmingConcede: false })).toEqual([
-      "resume",
-      "full-game-log",
-      "rules-reference",
-      "settings",
-      "stats",
-      "save-quit",
-      "music",
-      "report",
-      "manual-adjust",
-      "concede",
-      "search",
-      "keyword:guard",
-      "keyword:stunned",
-    ]);
     expect(
       pauseFocusOrder({
         kind: "wide",
+        menuIds: MENU,
+        footIds: ["manual-adjust", "concede"],
+        keywordIds: [],
+        confirmingConcede: false,
+      }),
+    ).toEqual([...MENU, "search"]);
+    expect(
+      pauseFocusOrder({
+        kind: "wide",
+        menuIds: MENU,
+        footIds: ["manual-adjust", "concede"],
+        keywordIds: ["guard", "stunned"],
+        confirmingConcede: false,
+      }),
+    ).toEqual([...MENU, "search", "keyword:guard", "keyword:stunned"]);
+    expect(
+      pauseFocusOrder({
+        kind: "wide",
+        menuIds: MENU,
+        footIds: ["manual-adjust", "concede"],
         keywordIds: ["guard"],
         momentIds: ["l1"],
         searchResultIds: ["result:card-size:large"],
@@ -594,35 +610,18 @@ describe("screen focus routes", () => {
     ).toEqual(["search", "result:card-size:large"]);
   });
 
-  test("Pause (wide) adds Stop tutorial/Turn guide off after Save & quit only while guidedRunActive (§3.10, G5c part 3)", () => {
-    expect(
-      pauseFocusOrder({ kind: "wide", keywordIds: ["guard"], confirmingConcede: false, guidedRunActive: true }),
-    ).toEqual([
-      "resume",
-      "full-game-log",
-      "rules-reference",
-      "settings",
-      "stats",
-      "save-quit",
-      "music",
-      "report",
-      "guide-stop-tutorial",
-      "guide-turn-guide-off",
-      "manual-adjust",
-      "concede",
-      "search",
-      "keyword:guard",
-    ]);
-    expect(pauseFocusOrder({ kind: "wide", keywordIds: [], confirmingConcede: false })).not.toContain(
-      "guide-stop-tutorial",
-    );
-  });
-
   test("Pause (wide)'s concede confirm replaces Concede with its own two controls, without disturbing the rest of the menu", () => {
-    const order = pauseFocusOrder({ kind: "wide", keywordIds: ["guard"], confirmingConcede: true });
+    const order = pauseFocusOrder({
+      kind: "wide",
+      menuIds: MENU,
+      footIds: ["manual-adjust", "concede"],
+      keywordIds: ["guard"],
+      confirmingConcede: true,
+    });
     expect(order).not.toContain("concede");
     expect(order).toContain("resume");
-    expect(order.slice(8, 10)).toEqual(["concede-confirm-yes", "concede-confirm-cancel"]);
+    expect(order).not.toContain("manual-adjust");
+    expect(order.slice(2, 4)).toEqual(["concede-confirm-yes", "concede-confirm-cancel"]);
     expect(order[order.length - 1]).toBe("keyword:guard");
   });
 
@@ -1085,44 +1084,14 @@ describe("the deck builder's rail tabs", () => {
   });
 });
 
-describe("pauseFocusOrder with a live room (#876)", () => {
-  test("the wide menu's watch link comes after Report and before Manual adjust", () => {
-    const order = pauseFocusOrder({ kind: "wide", keywordIds: [], confirmingConcede: false, watchLink: true });
-    expect(order.slice(order.indexOf("report"), order.indexOf("concede"))).toEqual([
-      "report",
-      "watch-link",
-      "manual-adjust",
-    ]);
-    expect(pauseFocusOrder({ kind: "wide", keywordIds: [], confirmingConcede: false })).not.toContain("watch-link");
-  });
-});
-
-describe("pauseFocusOrder with Show my hand", () => {
-  test("the wide menu's show-hand stop follows the watch link and precedes Manual adjust", () => {
-    const order = pauseFocusOrder({
-      kind: "wide",
-      keywordIds: [],
-      confirmingConcede: false,
-      watchLink: true,
-      showHand: true,
-    });
-    expect(order.slice(order.indexOf("report"), order.indexOf("concede"))).toEqual([
-      "report",
-      "watch-link",
-      "show-hand",
-      "manual-adjust",
-    ]);
-    expect(pauseFocusOrder({ kind: "wide", keywordIds: [], confirmingConcede: false })).not.toContain("show-hand");
-  });
-});
-
 describe("pauseFocusOrder with the host's Room section (#884)", () => {
   it("puts Room after Full game log and the section's stops in place of the cards (wide)", () => {
     const order = pauseFocusOrder({
       kind: "wide",
+      footIds: [],
+      menuIds: ["resume", "full-game-log", "room"],
       keywordIds: ["guard"],
       confirmingConcede: false,
-      roomButton: true,
       roomStops: ["room:cohost:s2"],
     });
     expect(order.slice(0, 3)).toEqual(["resume", "full-game-log", "room"]);
@@ -1133,10 +1102,10 @@ describe("pauseFocusOrder with the host's Room section (#884)", () => {
   it("puts Room after Resume in the footer and the stops after the quick rows (phone)", () => {
     const order = pauseFocusOrder({
       kind: "phone",
+      menuIds: ["resume", "room", "save-quit", "concede"],
       quickReferenceIds: ["music"],
       tableRowIds: [],
       confirmingConcede: false,
-      roomButton: true,
       roomStops: ["room:handover:s2"],
     });
     expect(order).toEqual([

@@ -15,6 +15,7 @@ import { STEAM_UPDATE_CLOSED } from "../view/steam-update.js";
 import { SCENES } from "./keys.js";
 import type { SteamUpdateSceneData } from "./steam-update.js";
 import type { TitleStore } from "../shared/stores/title.store.js";
+import { overlays } from "../services/overlays.js";
 import { openExternal } from "../platform/platform.js";
 import { quitForSteamUpdate, type SteamInstall } from "../platform/steam-install.js";
 import type { SelfUpdate } from "../platform/self-update.js";
@@ -38,7 +39,7 @@ export interface TitleBannerState {
   readonly selfUpdate: SelfUpdate | null;
   /** The last update was downloaded and the game quit for it, but it did not install. */
   readonly updateFailed: boolean;
-  /** Media to download, or waiting for Wi-Fi. */
+  /** Media to download, waiting for Wi-Fi, or kept in a folder that is not there. */
   readonly media: MediaOffer | null;
 }
 
@@ -234,9 +235,14 @@ export function titleBannerFor(
       },
       openUpdate: (update, installer) => openSteamUpdate(scene, feeds, update, installer),
       pressMedia: (key) => {
+        if (key === MEDIA_OFFER_KEYS.folder) {
+          overlays.openSettings({ focus: { item: "media", tab: "more" } });
+          return;
+        }
         pressMediaOffer(mediaStoreNow(), artLanguageNow(), key);
-        if (key === MEDIA_OFFER_KEYS.close) feeds.holdMedia();
-        else feeds.checkMedia();
+        // Once the folder is found no other offer takes the banner's place, where a double press would answer it.
+        if (key === MEDIA_OFFER_KEYS.close || key === MEDIA_OFFER_KEYS.look) feeds.holdMedia();
+        if (key !== MEDIA_OFFER_KEYS.close) feeds.checkMedia();
         redraw();
       },
     },

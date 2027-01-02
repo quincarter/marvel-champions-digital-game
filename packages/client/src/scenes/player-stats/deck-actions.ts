@@ -14,6 +14,8 @@ import type { CardLanguage } from "../../art/card-language.js";
 import { keysMovedBy, readDeckAssignments, type DeckAssignments } from "../../platform/deck-assignments.js";
 import { aspectName } from "../../view/aspect-stamp.js";
 import { deckKeyOf } from "../../view/deck-attribution.js";
+import { lineageOf } from "../../view/deck-lineage.js";
+import { versionCountOf } from "../../view/deck-versions.js";
 import { deckDisplayName } from "../../view/deck-names.js";
 import { liveDecksOf } from "../../view/live-decks.js";
 import { deckKeyToString } from "../../view/results-history.js";
@@ -29,6 +31,10 @@ export const dayOf = (at: number, lang: CardLanguage): string =>
  * until then no row offers a loose row's buttons.
  */
 export const isLoose = (view: DeckView, decks: StatsDecks): boolean => decks.saved !== undefined && !decks.has(view.id);
+
+/** Whether a row has a history to show: more than one version, or a copy, whose record can be kept or started fresh. */
+const hasHistory = (view: DeckView, deck: Deck | null): boolean =>
+  (deck !== null && lineageOf(deck) !== null) || versionCountOf(view.lists, deck) > 1;
 
 const liveIn = (decks: StatsDecks): ((key: string) => boolean) =>
   liveDecksOf(
@@ -105,6 +111,14 @@ export function deckActionsOf(
       t("stats.showcaseAsPlayedOf", { date, name: view.name }, lang),
     );
   }
+  // Not before the saved decks are read: a copy would look like a row that lost its deck.
+  if (decks.saved !== undefined && hasHistory(view, decks.get(view.id) ?? null))
+    actions.push({
+      stop: `history:${view.id}`,
+      label: t("stats.history", undefined, lang),
+      accessibleLabel: t("stats.historyOf", { name: view.name }, lang),
+      detail: { type: "history", deckKey: view.id },
+    });
   if (assignTargetsOf(view, decks, lang).length > 0)
     actions.push({
       stop: `assign:${view.id}`,

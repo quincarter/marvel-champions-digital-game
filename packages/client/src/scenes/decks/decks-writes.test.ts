@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Deck, DeckId } from "@mc/content";
 import { t } from "../../i18n/translate.js";
+import { lineageOfCopy } from "../../view/deck-lineage.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import type { CommunityOffer } from "../../view/community-decks-model.js";
 import type { DecksBook } from "./decks-book.js";
@@ -32,22 +33,31 @@ vi.mock("../../view/deck-builder-model.js", () => ({
   duplicateDeck: (deck: Deck, id: string) => ({ ...deck, id, name: `${deck.name} (copy)` }),
 }));
 vi.mock("../../view/community-decks-model.js", () => ({
-  addCommunityDeck: () => ({ id: "community-copy", name: "Community" }),
+  addCommunityDeck: () => ({
+    ...{ id: "community-copy", name: "Community", source: { kind: "imported" } },
+    lineage: lineageOfCopy({ ...COMMUNITY, aspects: [], cards: [], identityCardId: "spidey" } as never, 10),
+  }),
   communityCredit: () => "by someone",
 }));
 
+const COMMUNITY = { id: "community:7", name: "Community", source: { kind: "imported" } };
 const { addCommunityCopy, deleteSavedDeck, duplicateSavedDeck } = await import("./decks-writes.js");
 
-const deck = { id: "d1", name: "Mine" } as unknown as Deck;
-const offer = { entry: { name: "Community", url: "u" } } as unknown as CommunityOffer;
+const deck = { id: "d1", name: "Mine", source: { kind: "userBuilt", createdAt: "" } } as unknown as Deck;
+const offer = { entry: { name: "Community", url: "u" }, option: { deck: COMMUNITY } } as unknown as CommunityOffer;
 
 function writer() {
   let alive = true;
   let draws = 0;
+  const recount = vi.fn();
   const st = { savedDecks: [deck], status: null, busy: false, selectedDeckId: null } as unknown as DecksState;
   const book = { setList: vi.fn() } as unknown as DecksBook;
   const screen = { alive: () => alive } as unknown as ScreenHost;
-  return { w: { st, book, screen, rebuild: () => void draws++ }, draws: () => draws, end: () => void (alive = false) };
+  return {
+    w: { st, book, screen, recount, rebuild: () => void draws++ },
+    draws: () => draws,
+    end: () => void (alive = false),
+  };
 }
 
 describe("Decks writes when storage refuses", () => {
@@ -69,6 +79,7 @@ describe("Decks writes when storage refuses", () => {
     expect(w.st.status).toEqual({ text: t("decks.deleteFailed"), tone: "error" });
     expect(w.st.savedDecks).toEqual([deck]);
     expect(draws()).toBe(1);
+    expect(w.recount).not.toHaveBeenCalled();
 
     h.stored = [];
     const retry = deleteSavedDeck(w, "d1" as DeckId);
@@ -77,6 +88,8 @@ describe("Decks writes when storage refuses", () => {
     await retry;
     expect(w.st.savedDecks).toEqual([]);
     expect(draws()).toBe(2);
+    // The records follow the decks there are: a copy's row counts what it carries on at once (#1827).
+    expect(w.recount).toHaveBeenCalledOnce();
   });
 
   test("a refused duplicate clears busy and says so; a retry saves and selects the copy", async () => {
@@ -102,6 +115,44 @@ describe("Decks writes when storage refuses", () => {
     expect(w.st.savedDecks).toHaveLength(2);
   });
 
+  test("a duplicate says whose record it keeps, when there is one, and is dated after its games (#1827)", async () => {
+    const { w } = writer();
+    const made = duplicateSavedDeck(w, deck);
+    h.writes[0]!.resolve();
+    await made;
+    expect(w.st.status!.text).toBe('Duplicated as "Mine (copy)".');
+    const record = {
+      ...{ key: { kind: "custom", deckId: "d1" }, wins: 2, losses: 1, gamesPlayed: 4, newestStart: 50 },
+      carried: { wins: 1, losses: 0, gamesPlayed: 1 },
+    };
+    w.st.history = { decks: [record] } as unknown as DecksState["history"];
+    const kept = duplicateSavedDeck(w, deck);
+    h.writes[1]!.resolve();
+    await kept;
+    expect(w.st.status!.text).toContain("keeps the record of Mine (4 games)");
+  });
+
+  test("a copy made while the games are counted waits for them, and a second press does nothing (#1827)", async () => {
+    const { w, draws } = writer();
+    let counted = (): void => undefined;
+    Object.assign(w.st, { counting: true, counted: () => new Promise<void>((resolve) => (counted = resolve)) });
+    h.manualList = true;
+    const added = addCommunityCopy(w, offer);
+    await duplicateSavedDeck(w, deck);
+    expect([w.st.busy, draws(), h.writes.length]).toEqual([true, 1, 0]);
+    w.st.history = {
+      decks: [{ key: { kind: "custom", deckId: "community:7" }, newestStart: 50 }],
+    } as unknown as DecksState["history"];
+    counted();
+    await vi.waitFor(() => expect(h.writes).toHaveLength(1));
+    h.writes[0]!.resolve();
+    await vi.waitFor(() => expect(h.lists).toHaveLength(1));
+    h.lists[0]!.reject(new Error("read failed"));
+    await added;
+    expect(w.st.savedDecks.at(-1)!.lineage!.from[0]!.at).toBe(51);
+    expect(w.st.busy).toBe(false);
+  });
+
   test("a refused community add clears busy and says so; a retry adds it", async () => {
     const { w } = writer();
     const failed = addCommunityCopy(w, offer);
@@ -116,6 +167,20 @@ describe("Decks writes when storage refuses", () => {
     expect(w.st.selectedDeckId).toBe("community-copy");
     expect(w.st.status?.tone).toBe("success");
     expect(w.book.setList).toHaveBeenCalledWith(null);
+  });
+
+  test("a community copy is dated after the games played with the offer itself (#1827)", async () => {
+    const { w } = writer();
+    w.st.history = {
+      decks: [{ key: { kind: "custom", deckId: "community:7" }, newestStart: 50 }],
+    } as unknown as DecksState["history"];
+    h.manualList = true;
+    const added = addCommunityCopy(w, offer);
+    h.writes[0]!.resolve();
+    await vi.waitFor(() => expect(h.lists).toHaveLength(1));
+    h.lists[0]!.reject(new Error("read failed"));
+    await added;
+    expect(w.st.savedDecks.at(-1)!.lineage!.from[0]!.at).toBe(51);
   });
 
   test("a refusal after the player left clears busy but neither says nor redraws anything", async () => {

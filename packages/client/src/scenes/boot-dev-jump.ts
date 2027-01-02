@@ -1685,6 +1685,19 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     await startDeckPickDevGame(DECK_PICKS.find((pick) => pick === params.get("pick")) ?? "few");
     return { key: SCENES.board, data: {} };
   }
+  // `&fixture=lone-discard&pick=scout|villain` (#1827): a card effect that may discard one card
+  // (`store/dev-lone-discard-game.ts`).
+  if (screen === "board" && params.get("fixture") === "lone-discard") {
+    const games = await import("../store/dev-lone-discard-game.js");
+    const { useDevHost } = await import("../session.js");
+    const pick = games.LONE_DISCARDS.find((each) => each === params.get("pick")) ?? "scout";
+    useDevHost(await games.loneDiscardHost(pick));
+    const ask = await games.startLoneDiscardGame(appSession().store, pick);
+    // The walkthrough only collects beats while Board is mounted.
+    if (pick === "villain") onceBoardIsUp(ask);
+    else await ask();
+    return { key: SCENES.board, data: {} };
+  }
   // `&fixture=villain-pay|villain-search` (#1829): a payment or a search in the villain phase
   // (`store/dev-villain-pay-game.ts`).
   const villainAsks = params.get("fixture");

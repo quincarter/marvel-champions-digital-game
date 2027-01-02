@@ -237,3 +237,26 @@ describe("composePause with the Mission guide (#1678)", () => {
     expect(on.order.indexOf("mission-guide")).toBe(on.order.indexOf("rules-reference") + 1);
   });
 });
+
+describe("composePause's route for the keyboard and a controller", () => {
+  const roomHost = { heading: "Room", coHosts: null, handOver: null } as unknown as PauseContext["roomHost"];
+  const everything: Partial<PauseContext> = {
+    tableView: true,
+    manualAdjustOn: true,
+    guidedRunActive: true,
+    missionGuide: true,
+    watchLinkLabel: "Copy link",
+    showHandLabel: "Show my hand",
+    seatMoveLabel: "Move to another device",
+    passwordLabel: "Enter the password",
+    roomHost,
+  };
+
+  it.each(["wide", "phone"] as const)("stops at every button of the menu, in the order drawn (%s)", (mode) => {
+    const { model, order } = composePause(context({ mode, ...everything }));
+    const menu = model.menu.map((item) => item.id as string);
+    expect(menu).toContain("table-view");
+    const from = order.indexOf(menu[0]!);
+    expect(order.slice(from, from + menu.length)).toEqual(menu);
+  });
+});

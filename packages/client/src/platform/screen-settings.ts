@@ -87,11 +87,17 @@ function requestRefreshRate(rate: FrameRate): void {
   void displayRate().then((boxed) => boxed?.plugin.setFrameRate({ fps }).catch(() => {}));
 }
 
-/** The render scale and the sharp text to match, for the settings and couch factor in effect now. */
-function followRenderScale(settings: Settings): void {
+/**
+ * The render scale and the sharp text to match, for the settings and couch factor in effect now. What is on screen was
+ * drawn for the old scale (the copies `art/baked-badge.ts` bakes, its text), so a change has every screen draw again,
+ * as a resize does, once both are in place.
+ */
+function followRenderScale(game: Phaser.Game, settings: Settings): void {
+  const before = currentRenderScale();
   const scale = renderScaleFor(settings, screenEnvironment(), couchFactorInUse());
-  if (scale !== currentRenderScale()) setRenderScale(scale);
+  if (scale !== before) setRenderScale(scale);
   applyTextResolution(settings);
+  if (currentRenderScale() !== before) game.scale.refresh();
 }
 
 /** Sets the text resolution for `settings` at the density the game draws at now (couch mode's scale-up included). */
@@ -120,10 +126,10 @@ export function applyScreenSettings(game: Phaser.Game, settings: Settings): void
   if (!followingCouch) {
     followingCouch = true;
     // A resize can lower or restore the couch factor in use; the buffer follows it, not just a settings change.
-    setCouchFactorHandler(() => followRenderScale(appSession().settings));
+    setCouchFactorHandler(() => followRenderScale(game, appSession().settings));
   }
   applyCouchMode(game, couchModeFactor(settings.couchMode));
-  followRenderScale(settings);
+  followRenderScale(game, settings);
   game.loop.setFPSLimit(fpsLimitOf(settings.frameRate));
   requestRefreshRate(settings.frameRate);
 }

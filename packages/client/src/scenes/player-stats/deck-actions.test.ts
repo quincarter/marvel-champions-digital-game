@@ -1,11 +1,13 @@
 import { describe, expect, test, vi } from "vitest";
-import type { Deck } from "@mc/content";
+import type { CardId, Deck } from "@mc/content";
 import type { DeckView, PlayerStats } from "../../view/player-stats-model.js";
 
 vi.mock("../../content/pool.js", () => ({ POOL_VERSION: "p1" }));
 
 const { deckDisplayName } = await import("../../view/deck-names.js");
 const { assignModelOf, deckActionsOf, playedDeckOf } = await import("./deck-actions.js");
+
+const { lineageOfCopy } = await import("../../view/deck-lineage.js");
 
 const deck = (id: string, identityCardId = "spidey", aspects = ["justice"]): Deck =>
   ({ id, name: id, identityCardId, aspects, cards: [], source: { kind: "userBuilt" } }) as unknown as Deck;
@@ -20,6 +22,7 @@ const row = (over: Partial<DeckView> = {}): DeckView =>
     aspects: ["justice"],
     allGames: 5,
     assigned: [],
+    lists: [],
     played: { at: Date.UTC(2027, 0, 1, 12), identityCardId: "spidey", aspects: ["justice"], cards: ["a", "a", "b"] },
     ...over,
   }) as unknown as DeckView;
@@ -189,6 +192,37 @@ describe("a deck row's buttons (#1827)", () => {
     expect(assignModelOf({ from: row().id, to: "custom:tempo" }, stats, decks, "en")!.confirm!.note).toBeNull();
     // The picked deck was deleted under the question.
     expect(assignModelOf({ from: row().id, to: "custom:gone" }, stats, decks, "en")).toBeNull();
+  });
+});
+
+describe("a deck row's History button (#1827)", () => {
+  const listed = { ...deck("tempo"), cards: [{ cardId: "a", quantity: 2 }] } as unknown as Deck;
+  const withListed = (d: Deck) => Object.assign(new Map([["custom:tempo", d]]), { saved: [d] });
+  const offered = (d: Deck, lists: DeckView["lists"]) =>
+    deckActionsOf(row({ id: "custom:tempo", lists }), withListed(d), options).some(
+      ({ stop }) => stop === "history:custom:tempo",
+    );
+  const played = (cardId: string, removed: readonly string[] = []): DeckView["lists"][number] => ({
+    list: { cards: [{ cardId: cardId as CardId, quantity: 2 }] },
+    removed,
+  });
+
+  test("is there for two lists, or one since changed, and not for a deck that never changed", () => {
+    expect(offered(listed, [played("a")])).toBe(false);
+    expect(offered(listed, [played("a"), played("b")])).toBe(true);
+    expect(offered(listed, [played("b")])).toBe(true);
+    // Games that recorded no list say nothing about a change.
+    expect(offered(listed, [])).toBe(false);
+  });
+
+  test("is not there for a card a campaign removed", () => {
+    const both = { ...listed, cards: [...listed.cards, { cardId: "r" as CardId, quantity: 1 }] } as Deck;
+    expect(offered(both, [played("a", ["r"])])).toBe(false);
+    expect(offered(both, [played("a")])).toBe(true);
+  });
+
+  test("is there for every copy, so its record can be turned off", () => {
+    expect(offered({ ...listed, lineage: lineageOfCopy(deck("brawl"), 1) }, [])).toBe(true);
   });
 });
 

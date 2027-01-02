@@ -13,6 +13,7 @@ import {
   DEFEATED_BEAT_MS,
 } from "./loose-motion.js";
 import { CARD_ASPECT } from "./layout.js";
+import { powerAfterMs } from "./power-clips.js";
 
 const p1 = "p1" as PlayerId;
 const id = (value: string): InstanceId => value as InstanceId;
@@ -342,6 +343,79 @@ describe("loose card motion", () => {
   describe("the power of whoever strikes", () => {
     const power = () => "thor" as const;
     const powers = (made: ReturnType<typeof plan>) => actsOf(made?.acts, "power");
+
+    it("lasts as long as what it has to show after the blow", () => {
+      const endOf = (clip: "thor" | "deadpool"): number => {
+        const [act] = powers(plan(events(damage("hero", "villain")), { power: () => clip }));
+        return act!.end - act!.hit;
+      };
+      expect(endOf("thor")).toBe(1100);
+      expect(endOf("deadpool")).toBeGreaterThan(2000);
+    });
+
+    it("plays a longer one past the cap by as much as it is longer, so a paid-for event has it too", () => {
+      const list = events(spent("res"), spent("res2"), spent("res3"), played("kick"), damage("hero", "villain"));
+      const made = plan(list, { power: () => "deadpool" })!;
+      const [act] = powers(made);
+      expect(act).toMatchObject({ clip: "deadpool", target: "villain" });
+      expect(made.endAt).toBe(act!.end);
+      expect(made.endAt).toBeGreaterThan(LOOSE_MOTION_CAP_MS);
+    });
+
+    it("keeps a card it defeats on the table until what it draws there has been read", () => {
+      const list = events(
+        damage("hero", "minion"),
+        { type: "characterDefeated", instanceId: "minion" },
+        moved("minion"),
+      );
+      const after = (clip: "thor" | "deadpool"): number => {
+        const made = plan(list, { power: () => clip })!;
+        return actsOf(made.acts, "defeat")[0]!.lift - powers(made)[0]!.hit;
+      };
+      expect(after("thor")).toBe(620);
+      expect(after("deadpool")).toBe(powerAfterMs("deadpool"));
+    });
+
+    it("never draws on a card already gone, however late the blow", () => {
+      const fallen = [{ type: "characterDefeated", instanceId: "minion" }, moved("minion")];
+      const list = events(damage("ally", "a"), damage("ally2", "b"), damage("hero", "minion"), ...fallen);
+      const made = plan(list, { power: (card) => (card === "hero" ? "deadpool" : null) })!;
+      const [act] = powers(made);
+      const [defeat] = actsOf(made.acts, "defeat");
+      expect(act!.hit).toBeGreaterThan(2400);
+      expect(defeat!.lift - act!.hit).toBe(powerAfterMs("deadpool"));
+      expect(made.endAt).toBeGreaterThanOrEqual(defeat!.end);
+      expect(made.flown.has(id("minion"))).toBe(true);
+    });
+
+    it("leaves out a drawing on one who is gone from their place at the blow, and no other power", () => {
+      const beaten = events(damage("hero", "minion"), { type: "characterDefeated", instanceId: "minion" });
+      const draws = { power: () => "deadpool" as const };
+      const gone = plan(beaten, draws)!;
+      expect(powers(gone)).toEqual([]);
+      expect(actsOf(gone.acts, "lunge")).toHaveLength(1);
+      expect(powers(plan(beaten, { power }))).toHaveLength(1);
+      const shuffled = {
+        type: "cardMoved",
+        instanceId: "minion",
+        from: { kind: "play" },
+        to: { kind: "encounterDeck" },
+      };
+      expect(powers(plan([...beaten, ...events(shuffled)], draws))).toEqual([]);
+      // One whose When Defeated asks something is there until it is answered.
+      const asking = plan(beaten, { ...draws, choicePending: true, inPlay: () => true });
+      expect(powers(asking)).toHaveLength(1);
+      // Malice stays in play, but on the ally she attaches to.
+      const attached = events(moved("minion", { kind: "attachment", hostInstanceId: "ally" }));
+      expect(powers(plan([...beaten, ...attached], { ...draws, inPlay: () => true }))).toEqual([]);
+      // Another villain takes the place of one who stays in play.
+      const campaign = [{ kind: "activated" as const, card: id("villain"), old: id("minion") }];
+      expect(powers(plan(beaten.slice(0, 1), { ...draws, campaign }))).toEqual([]);
+      // The last villain stays where he is as the game ends, and one who only loses a stage is still there.
+      expect(powers(plan([...beaten, ...events({ type: "gameEnded" })], draws))).toHaveLength(1);
+      const stage = { type: "villainStageAdvanced", instanceId: "minion" };
+      expect(powers(plan([...beaten.slice(0, 1), ...events(stage)], draws))).toHaveLength(1);
+    });
 
     it("plays for the damage of a card that first removes threat", () => {
       const list = events(
