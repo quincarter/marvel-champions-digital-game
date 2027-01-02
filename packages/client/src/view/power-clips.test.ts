@@ -74,6 +74,8 @@ describe("the clip of a power", () => {
   it("falls back to the hero's usual one, and asks for a single card's own last", () => {
     expect([usualClip("spider-man-kick"), usualClip("thor")]).toEqual(["spider-man", "thor"]);
     expect(clipsOf(["01001a", "06001a"])).toEqual(["spider-man", "thor", "spider-man-kick"]);
+    // In hand, it is asked for before whoever comes after it.
+    expect(clipsOf(["01001a", "01005", "06001a"])).toEqual(["spider-man", "spider-man-kick", "thor"]);
   });
 
   it("is an ally's own, never the hero's", () => {

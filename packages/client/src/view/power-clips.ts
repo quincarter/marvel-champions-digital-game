@@ -155,6 +155,8 @@ export const CHARACTERS: readonly Character[] = [
 const HEROES = new Map(CHARACTERS.map((character) => [character.identity, character]));
 const ALLIES = new Map(CHARACTERS.flatMap(({ allies = [], clip }) => allies.map((id) => [id, clip] as const)));
 
+const OF_ONE_CARD = new Map(CHARACTERS.flatMap(({ cards }) => Object.entries(cards ?? {})));
+
 /** The card a power comes from. */
 export interface PowerSource {
   readonly role: MotionRole;
@@ -179,9 +181,12 @@ export function powerClip({ role, cardId, identityId, signature }: PowerSource):
 export const usualClip = (clip: PowerClip): PowerClip =>
   CHARACTERS.find(({ cards }) => Object.values(cards ?? {}).includes(clip))?.clip ?? clip;
 
-/** Every clip these identities and allies may need, the ones for a single card last. */
+/**
+ * Every clip these identities, allies and cards in hand may need, in their order, then those of single cards that are
+ * not among them.
+ */
 export function clipsOf(cardIds: readonly string[]): readonly PowerClip[] {
-  const usual = cardIds.flatMap((id) => HEROES.get(id)?.clip ?? ALLIES.get(id) ?? []);
+  const usual = cardIds.flatMap((id) => HEROES.get(id)?.clip ?? ALLIES.get(id) ?? OF_ONE_CARD.get(id) ?? []);
   const ofOneCard = cardIds.flatMap((id) => Object.values(HEROES.get(id)?.cards ?? {}));
   return [...new Set([...usual, ...ofOneCard])];
 }

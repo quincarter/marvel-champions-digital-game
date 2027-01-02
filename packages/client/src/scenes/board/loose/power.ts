@@ -75,8 +75,9 @@ function keptSheet({ name, share }: ClipSheet): Kept | null {
 
 /**
  * Has ready everyone's powers and their allies', as far as this device's budget goes, and lets go of any other. What is
- * `playing` comes first, whatever became of who uses it, then whoever is looked at and whose turn it is, then the rest.
- * One still on its way when it is wanted is simply not played.
+ * `playing` comes first, whatever became of who uses it, then what whoever is looked at and whose turn it is can do next
+ * (themselves, a card of theirs being played or in hand, their allies), then the rest. One still on its way when it is
+ * wanted is simply not played.
  */
 export function readyPowers(
   scene: Phaser.Scene,
@@ -90,12 +91,14 @@ export function readyPowers(
   const near = [...new Set([perspectiveId, turn])].flatMap(
     (id) => game.players.find(({ playerId }) => playerId === id) ?? [],
   );
-  const ids = [near, game.players.filter((player) => !near.includes(player))]
-    .flatMap((players) => [
-      ...players.map((player) => player.identity.instanceId),
-      ...players.flatMap((player) => player.playArea),
-    ])
-    .flatMap((id) => getInstance(game, id)?.cardId ?? []);
+  const others = game.players.filter((player) => !near.includes(player));
+  const ids = [
+    ...near.map((player) => player.identity.instanceId),
+    ...near.flatMap((player) => [...player.resolving, ...player.hand]),
+    ...near.flatMap((player) => player.playArea),
+    ...others.map((player) => player.identity.instanceId),
+    ...others.flatMap((player) => player.playArea),
+  ].flatMap((id) => getInstance(game, id)?.cardId ?? []);
   let left = powerBudget().bytes;
   const sheets = [...new Set([...playing, ...clipsOf(ids)])].flatMap((clip) => {
     const all: Kept[] = [];

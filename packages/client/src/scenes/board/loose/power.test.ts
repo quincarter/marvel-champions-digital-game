@@ -21,6 +21,11 @@ vi.mock("../../../art/power-art.js", () => ({
       "storm",
       "storm-sky",
       "storm-marks",
+      "spider-man",
+      "spider-man-marks",
+      "spider-man-kick",
+      "msm",
+      "drs",
     ].map((name) => [name, { key: `art/powers/${name}`, url: `mcart:powers/${name}.webp` }]),
   ),
 }));
@@ -38,8 +43,8 @@ const game = (turn: string): GameState =>
   ({
     step: { activePlayerId: turn },
     players: [
-      { playerId: "p1", identity: { instanceId: "one" }, playArea: ["ally"] },
-      { playerId: "p2", identity: { instanceId: "two" }, playArea: [] },
+      { playerId: "p1", identity: { instanceId: "one" }, playArea: ["ally"], hand: [], resolving: [] },
+      { playerId: "p2", identity: { instanceId: "two" }, playArea: [], hand: [], resolving: [] },
     ],
     instances: { one: { cardId: "06001a" }, two: { cardId: "01029a" }, ally: { cardId: "32041" } },
   }) as unknown as GameState;
@@ -85,6 +90,36 @@ describe("the sheets of the powers", () => {
     for (const [listener] of pictures.onPictureLoadFailed.mock.calls) listener("art/powers/thor");
     readyPowers(scene, game("p1"), p1);
     expect(loaded()).toEqual(["asset://thor.webp", "asset://iron-man.webp", "asset://iron-man.webp"]);
+  });
+
+  it("has the power of a card in hand, or being played, before the other heroes' on a phone", () => {
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 10)", maxTouchPoints: 5 });
+    install("spider-man", "spider-man-marks", "spider-man-kick", "msm", "drs");
+    const baked = (): string[] => pictures.ensureBakedPictureLoaded.mock.calls.map(([, { key }]) => key.slice(11));
+    const spiderMan = { hand: [] as string[], resolving: [] as string[] };
+    const draw = (): void => {
+      pictures.ensureBakedPictureLoaded.mockClear();
+      const player = (id: string) => ({
+        playerId: id,
+        identity: { instanceId: id },
+        playArea: [],
+        hand: [],
+        resolving: [],
+      });
+      const players = [{ ...player("p1"), ...spiderMan }, player("p2"), player("p3")];
+      const cards = { p1: "01001a", p2: "05001a", p3: "09001a", kick: "01005" };
+      const instances = Object.fromEntries(Object.entries(cards).map(([id, cardId]) => [id, { cardId }]));
+      readyPowers(scene, { ...game("p1"), players, instances } as unknown as GameState, p1);
+    };
+    draw();
+    expect(baked()).toEqual(["spider-man", "spider-man-marks", "msm", "drs"]);
+    spiderMan.hand = ["kick"];
+    draw();
+    expect(baked()).toEqual(["spider-man", "spider-man-marks", "spider-man-kick", "msm"]);
+    spiderMan.hand = [];
+    spiderMan.resolving = ["kick"];
+    draw();
+    expect(baked()).toContain("spider-man-kick");
   });
 
   it("keeps the power being played though the ally who used it is gone", () => {
