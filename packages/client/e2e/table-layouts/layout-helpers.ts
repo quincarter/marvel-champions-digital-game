@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { waitFor, zoneRect } from "../helpers.js";
+import { artStill, waitFor, zoneRect } from "../helpers.js";
 import { PAD, padTap } from "../pad-e2e-helpers.js";
 import type { Rect } from "../wave6-helpers-b.js";
 
@@ -145,3 +145,22 @@ export async function walkTo(
 /** `walkTo` with the D-pad. */
 export const padTo = (page: Page, target: string): Promise<void> =>
   walkTo(page, target, (way) => padTap(page, PAD[way]));
+
+/**
+ * Counts each time the table's first object is a new one, which is a table drawn from scratch. Starts once the card
+ * pictures are in: each batch of them draws the table, whatever the test is doing.
+ */
+export async function countBuilds(page: Page): Promise<void> {
+  await artStill(page);
+  await page.evaluate(() => {
+    const board = window.__mcGame!.scene.getScene("Board");
+    let first = board.children.list[0];
+    const count = window as unknown as { __builds: number };
+    count.__builds = 0;
+    board.events.on("postupdate", () => {
+      if (board.children.list[0] === first) return;
+      first = board.children.list[0];
+      count.__builds++;
+    });
+  });
+}

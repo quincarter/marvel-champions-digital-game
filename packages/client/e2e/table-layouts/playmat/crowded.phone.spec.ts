@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { focusRect, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
 import { gameFacts, openApp } from "../../wave6-helpers-b.js";
-import { countBuilds, facts, fannedOut, finger, inPlayOf, seesEvery, splashGone, stops } from "../shared.js";
+import { countBuilds } from "../layout-helpers.js";
+import { facts, fannedOut, finger, inPlayOf, seesEvery, splashGone, stops } from "../shared.js";
 import { centre, keepLayout, laidOut } from "./helpers.js";
 
 /**
