@@ -28,6 +28,7 @@ const SOUNDS = {
   "card-slams": {},
   "card-dealt": { takes: 3 },
   "encounter-dealt": { takes: 2 },
+  "deck-shuffle": {},
   "token-lands": {},
   // A turn
   "card-spent": { takes: 2 },

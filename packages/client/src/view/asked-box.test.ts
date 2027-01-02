@@ -1,7 +1,14 @@
 import { describe, expect, test } from "vitest";
+import type { PendingChoice } from "@mc/engine";
 import { gameDeps } from "../content/game-deps.js";
 import { LocalEngineHost } from "../engine/local-host.js";
-import { startOneOfEffects, startResponse, startSchemePick, startTwoResponses } from "../store/dev-asked-box-game.js";
+import {
+  startNumber,
+  startOneOfEffects,
+  startResponse,
+  startSchemePick,
+  startTwoResponses,
+} from "../store/dev-asked-box-game.js";
 import { startKillerInstinctGame } from "../store/dev-killer-instinct-game.js";
 import { SessionStore } from "../store/session-store.js";
 import { answersInBox, askedBoxOf, type BoxAsked } from "./asked-box.js";
@@ -41,8 +48,9 @@ describe("the box that asks beside the asking card", () => {
     const drawn = box();
     expect(drawn.asker?.name).toBe("Nick Fury");
     expect(drawn.direct).toBe(true);
-    expect(drawn.rows.map((row) => row.kind)).toEqual(["barred", "option", "option"]);
-    expect(drawn.rows[0]).toMatchObject({ why: "Not available: no scheme has threat on it." });
+    // The barred effect is the card's first, and goes after the two that can be chosen (#1827).
+    expect(drawn.rows.map((row) => row.kind)).toEqual(["option", "option", "barred"]);
+    expect(drawn.rows[2]).toMatchObject({ why: "Not available: no scheme has threat on it." });
     expect(drawn.lines.join(" ")).not.toContain("choose one");
   }, 120_000);
 
@@ -129,3 +137,111 @@ describe("the box that asks beside the asking card", () => {
     expect(answersInBox(state, choice)).toBe(false);
   }, 120_000);
 });
+
+describe("numbers, a yes or no and keywords in the box", () => {
+  const numbers = (most: number): PendingChoice["options"] =>
+    Array.from({ length: most + 1 }, (_, n) => ({ optionId: String(n), label: String(n), ref: { kind: "none" } }));
+
+  test("a few numbers are a button each, and one press answers", async () => {
+    const { state, choice, box } = await asked(startOneOfEffects);
+    const few: PendingChoice = { ...choice, prompt: { kind: "chooseNumber", min: 0, max: 3 }, options: numbers(3) };
+    expect(answersInBox(state, few)).toBe(true);
+    const drawn = box({ choice: few });
+    expect(drawn.rows.map((row) => row.label)).toEqual(["0", "1", "2", "3"]);
+    expect(drawn).toMatchObject({ direct: true, number: null, asker: { name: "Nick Fury" } });
+  }, 120_000);
+
+  test("many numbers are stepped through and confirmed", async () => {
+    const { state, choice, box } = await asked(startOneOfEffects);
+    const many: PendingChoice = { ...choice, prompt: { kind: "chooseNumber", min: 0, max: 30 }, options: numbers(30) };
+    expect(answersInBox(state, many)).toBe(true);
+    expect(box({ choice: many })).toMatchObject({ rows: [], direct: false, number: { min: 0, max: 30 } });
+  }, 120_000);
+
+  test("the minutes of a break keep their clock on the sheet", async () => {
+    const { state, choice } = await asked(startOneOfEffects);
+    const minutes: PendingChoice = {
+      ...choice,
+      prompt: { kind: "reportFact", fact: "minutesAway", answer: "wholeNumber" },
+      options: [],
+    };
+    expect(answersInBox(state, minutes)).toBe(false);
+  }, 120_000);
+
+  test("keywords to order are named with what they do, and picked in turn", async () => {
+    const { state, choice, box } = await asked(startOneOfEffects);
+    const instanceId = state.activeVillainId;
+    const ref = { kind: "card", instanceId } as const;
+    const order: PendingChoice = {
+      ...choice,
+      prompt: { kind: "orderKeywords", instanceId },
+      options: [
+        { optionId: "quickstrike", label: "Quickstrike", ref },
+        { optionId: "teamwork", label: "Teamwork", ref },
+      ],
+      minSelections: 2,
+      maxSelections: 2,
+      ordered: true,
+    };
+    expect(answersInBox(state, order)).toBe(true);
+    const drawn = box({ choice: order });
+    expect(drawn.direct).toBe(false);
+    expect(drawn.rows.map((row) => row.label)).toEqual(["Quickstrike", "Teamwork"]);
+    expect(drawn.rows.every((row) => row.kind === "option" && row.notes.length === 1)).toBe(true);
+  }, 120_000);
+});
+
+test("a real number of counters to remove is asked by its card, a button for each", async () => {
+  const { state, choice, box } = await asked(startNumber);
+  expect(choice.prompt.kind).toBe("chooseCostCounters");
+  expect(answersInBox(state, choice)).toBe(true);
+  const drawn = box();
+  expect(drawn.asker?.name).toBe("Gambit");
+  expect(drawn.rows).toHaveLength(choice.options.length);
+}, 120_000);
+
+test("the other questions in words and of order keep their counts, their minions and their rows", async () => {
+  const { state, choice, box } = await asked(startNumber);
+  const none = { kind: "none" } as const;
+  const drawn = (change: Partial<PendingChoice>) => {
+    const question = { ...choice, ordered: false, ...change } as PendingChoice;
+    expect(answersInBox(state, question)).toBe(true);
+    return box({ choice: question });
+  };
+  const words = (...labels: string[]) => labels.map((label, index) => ({ optionId: `${index}`, label, ref: none }));
+  const { instanceId } = state.players[0]!.identity;
+  const villain = state.activeVillainId;
+
+  const list = drawn({
+    prompt: { kind: "chooseFromList", list: "cardType" } as unknown as PendingChoice["prompt"],
+    options: words("Ally", "Event", "Support"),
+    minSelections: 1,
+    maxSelections: 1,
+  });
+  expect([list.direct, list.rows.map((row) => row.label)]).toEqual([true, ["Ally", "Event", "Support"]]);
+
+  const counters = drawn({
+    prompt: { kind: "chooseCounters", instanceId } as unknown as PendingChoice["prompt"],
+    options: words("charge", "charge", "acceleration"),
+    minSelections: 2,
+    maxSelections: 2,
+  });
+  expect(counters.direct).toBe(false);
+  expect(counters.rows).toHaveLength(3);
+  expect(counters.lines.join(" ")).toMatch(/2/);
+
+  const loop = drawn({
+    prompt: { kind: "orderLoopKeywords" },
+    options: [villain, instanceId].map((id) => ({
+      optionId: `quickstrike:${id}`,
+      label: `Quickstrike: ${id}`,
+      ref: { kind: "card", instanceId: id },
+    })) as unknown as PendingChoice["options"],
+    minSelections: 2,
+    maxSelections: 2,
+    ordered: true,
+  });
+  expect(loop.direct).toBe(false);
+  expect(loop.rows.map((row) => row.kind === "option" && row.card?.name)).toEqual(["Rhino", "Gambit"]);
+  expect(loop.rows[0]).toMatchObject({ notes: expect.arrayContaining([expect.stringContaining("Rhino")]) });
+}, 120_000);

@@ -69,12 +69,30 @@ const CONFUSE_AND_DAMAGE = actionEvent("vul-confuse-and-damage", [confuse, damag
 const DAMAGE_AND_CONFUSE = actionEvent("vul-damage-and-confuse", [damage(2), confuse]);
 /** "Deal 3 damage to that minion. Then, stun it.": the damage resolves first (RRG 1.8 "'Then'", p. 44). */
 const DAMAGE_THEN_STUN = actionEvent("vul-damage-then-stun", [damage(3), { kind: "then", effects: [stun] }]);
+/** "Move 3 damage from your identity to that minion and stun it." */
+const MOVE_AND_STUN = actionEvent("vul-move-and-stun", [
+  {
+    kind: "moveDamage",
+    moveDamageFrom: { kind: "identityOf", player: { kind: "controller" } },
+    target: theMinion,
+    amount: n(3),
+  },
+  stun,
+]);
 /** An attack that deals 3 damage with overkill and stuns. */
 const OVERKILL_AND_STUN = actionEvent("vul-overkill-and-stun", [
   { kind: "attack", target: theMinion, amount: n(3), overkill: true },
   stun,
 ]);
-const EVENTS = [STUN, CONFUSE, CONFUSE_AND_DAMAGE, DAMAGE_AND_CONFUSE, DAMAGE_THEN_STUN, OVERKILL_AND_STUN];
+const EVENTS = [
+  STUN,
+  CONFUSE,
+  CONFUSE_AND_DAMAGE,
+  DAMAGE_AND_CONFUSE,
+  DAMAGE_THEN_STUN,
+  MOVE_AND_STUN,
+  OVERKILL_AND_STUN,
+];
 
 const deps: EngineDeps = depsOf(PLACES_THREAT, GAINS_VULNERABLE, ...EVENTS.map((e) => e.ability));
 const CARDS = [...MINIONS, BLANK, ...EVENTS.map((e) => e.card)];
@@ -153,6 +171,17 @@ describe("§3.1 vulnerable (RRG 1.8 p. 48)", () => {
       expect(defeats(events)).toBe(0);
       expect(threatOn(state)).toBe(threatOn(before));
     }
+  });
+
+  it("damage moved to it with the stun is no different: discarded, nothing healed or dealt, not defeated", () => {
+    const { state: engaged, id } = withMinion(GUARD);
+    const hero = engaged.players[0]!.identity.instanceId;
+    const hurt = { ...mustInstance(engaged, hero), damage: 3 };
+    const { state, events } = play({ ...engaged, instances: { ...engaged.instances, [hero]: hurt } }, MOVE_AND_STUN);
+    expect(inEncounterDiscard(state, id)).toBe(true);
+    expect(discardedAsVulnerable(events, id)).toHaveLength(1);
+    expect(mustInstance(state, hero).damage).toBe(3);
+    expect(defeats(events)).toBe(0);
   });
 
   it("an overkill attack for 3 that also stuns deals no excess damage to the villain", () => {

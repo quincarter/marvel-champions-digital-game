@@ -4,10 +4,14 @@
  * falls back to the sheet. Pure.
  */
 
-import type { GameState, InstanceId, PendingChoice } from "@mc/engine";
+import type { EngineDeps, GameState, InstanceId, PendingChoice } from "@mc/engine";
 import { answersInBox } from "./asked-box.js";
+import { choiceInstructionOf, choiceSourceOf } from "./choice-source.js";
+import { asksForCards } from "./found-cards.js";
 import { asksWhichForm } from "./form-panels.js";
 import type { Rect } from "./layout.js";
+import { isSpendChoice, shownSpendChoice } from "./spend-choice.js";
+import { spendQuestionOf } from "./spend-question.js";
 
 export type AskSurface = "box" | "table" | "hand" | "sheet";
 
@@ -36,24 +40,40 @@ export interface AskFacts {
   readonly instruction: boolean;
   /** Cards turned up for one player alone, behind a tap to show them. */
   readonly lookAtGate: boolean;
+  /** Cards found in a pile, which lie facedown over the table until the player who may look turns them over. */
+  readonly found: boolean;
   /** The log lies over the whole table. */
   readonly logCovers: boolean;
   /** The Board's own question (a cost of a play under way), not a decision of the engine's. */
   readonly local: boolean;
-  /** The hand can ask it: cards of the hand, or a payment out of it. */
+  /** The hand can ask it: cards of the hand, a payment out of it, or cards found in a pile and held as one. */
   readonly hand: boolean;
   /** Every answer is a card in play, asked for by a card. */
   readonly inPlay: boolean;
   /** A small screen's table has a box for a question. */
   readonly smallRoom: boolean;
-  /** A wide table's own prompt box takes a pick among cards in play. */
+  /** A wide table's own prompt box takes a pick among cards in play, or a payment. */
   readonly wideRoom: boolean;
+  /** It is paid for with cards, of the hand and in play. */
+  readonly payment: boolean;
+}
+
+/**
+ * Whether a table of loose cards has a way of its own to ask `choice`, on its cards or with the cards that pay for it:
+ * a villain phase steps off the table for it (`askSurfaceOf` then says where it goes). What this leaves out is asked on
+ * the sheet, docked beside that phase.
+ */
+export function tableCanAsk(state: GameState, choice: PendingChoice, deps: EngineDeps): boolean {
+  if (choiceSourceOf(state, choice) === null && choiceInstructionOf(state, choice) !== null) return false;
+  return isSpendChoice(choice)
+    ? spendQuestionOf(state, choice, shownSpendChoice(choice), [], "", deps) !== null
+    : asksForCards(state, choice);
 }
 
 export function askSurfaceOf(facts: AskFacts): AskSurface {
   const { state, choice, looseTable, replay, canPeek, host, guided, instruction, lookAtGate } = facts;
   // The table is not there to be asked on: something else holds the sheet, or what it asks about is not the table's.
-  if (!canPeek || host || guided || lookAtGate) return "sheet";
+  if (!canPeek || host || guided || (lookAtGate && !facts.found)) return "sheet";
   if (
     looseTable &&
     !replay &&
@@ -63,7 +83,7 @@ export function askSurfaceOf(facts: AskFacts): AskSurface {
   )
     return "box";
   if (instruction) return "sheet";
-  if (facts.hand && facts.smallRoom) return "hand";
+  if (facts.hand && (facts.smallRoom || (facts.payment && facts.wideRoom))) return "hand";
   if (facts.inPlay && (facts.smallRoom || facts.wideRoom)) return "table";
   return "sheet";
 }

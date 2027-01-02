@@ -1,0 +1,3 @@
+kind: Engine
+body: A move of threat or damage that is not made in full now skips the "then" after it, also when something cancels or shortens it on the way. Daredevil (from the SP//dr pack) is no longer offered his response with no damage on him to move (#1827).
+time: 2027-01-01T16:05:20.2279293-05:00

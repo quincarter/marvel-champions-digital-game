@@ -333,6 +333,7 @@ const EXCLUSION_WORDING: Record<ExclusionCode, string> = {
   anotherPlayerUsedDefense: "another player already used a defense card for this attack",
   cannotDefend: "cannot defend",
   cannotRemoveThreat: "this card can't remove threat from it",
+  cannotMoveDamage: "damage can't be moved from or to it",
   mustDefendWithAlly: "a ready ally must defend instead",
   deckTopPlayLimitUsed: "top card already played this phase",
 };

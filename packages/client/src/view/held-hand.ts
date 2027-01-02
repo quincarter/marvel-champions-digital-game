@@ -5,6 +5,7 @@
  */
 
 import { hit } from "../tokens.js";
+import { ASKED_GAP, ASKED_PAD, askedFoot, ASKER_SIZE } from "./asked-box-layout.js";
 import { hitRectAround } from "./hit-rect.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
 import { isPhoneSetup, setupPanelParts, setupPanelRect } from "./setup-table-places.js";
@@ -22,6 +23,8 @@ const GAP = 8;
 const EDGE = 8;
 /** Between the cards and what they stay clear of above, and the panel below. */
 const CLEAR = 5;
+/** What is written under each card of a row whose cards say more than their faces do, the gap over it included. */
+export const HELD_CAPTION = 50;
 /** How much of the card at a scrolling row's end shows, so it is seen to go on. */
 const PEEK = { least: 0.25, most: 0.75 } as const;
 
@@ -35,6 +38,12 @@ const ASKED_LEAST = hit.target * 2;
  */
 const PEEK_WIDTH = { phone: 84, wider: 188 } as const;
 const PHONE_BACK = { width: 92, height: 34 } as const;
+/**
+ * The yellow box in its corner, of the parts of the one beside a card (`asked-box-layout.ts`): under a title of two
+ * lines, the asking card beside the words, the answers, and the ways out of it.
+ */
+const CORNER_TITLE = 36;
+const CORNER_HEIGHT = ASKED_PAD * 2 + CORNER_TITLE + ASKER_SIZE.wide.height + ASKED_GAP * 3 + hit.target * 2;
 
 export interface HeldHandInput {
   readonly viewport: Rect;
@@ -53,10 +62,17 @@ export interface HeldHandInput {
   readonly inSight?: readonly Rect[];
   /** The same for as long as the cards stay large by it: the hero's health. */
   readonly inSightIfRoom?: readonly Rect[];
+  /** Each card has words under it (`HELD_CAPTION`). */
+  readonly captions?: boolean;
   /** The panel says a card's own question, with its picture: on a phone it takes more lines than a discard's. */
   readonly roomy?: boolean;
   /** The panel has a way back over its answers, a second row of buttons. */
   readonly back?: boolean;
+  /**
+   * The cards came out of a pile, and the hand keeps its place: the table's own yellow box asks, in its corner, and the
+   * cards stand over the hand (`floor`).
+   */
+  readonly corner?: { readonly x: number; readonly width: number; readonly bottom: number; readonly floor: number };
 }
 
 export interface HeldHand {
@@ -73,10 +89,11 @@ interface Span {
 }
 
 export function heldHand(input: HeldHandInput): HeldHand {
-  const { viewport, count, sides, hero, piles } = input;
-  const right = viewport.x + viewport.width;
+  const { viewport } = input;
+  // Its own look whatever width a docked log leaves the table, which on a tablet may be a phone's.
+  if (input.corner) return cornered(input, input.corner);
+  const whole: Span = { left: viewport.x + EDGE, right: viewport.x + viewport.width - EDGE };
   const foot = viewport.y + viewport.height;
-  const whole: Span = { left: viewport.x + EDGE, right: right - EDGE };
   if (isPhoneSetup(viewport)) {
     const tallestPanel = input.roomy ? PHONE_PANEL.roomy : PHONE_PANEL.height;
     if (viewport.width > viewport.height) {
@@ -91,7 +108,12 @@ export function heldHand(input: HeldHandInput): HeldHand {
     return { ...rowOf(input, whole, panel.y - CLEAR), panel };
   }
   const panel = setupPanelRect(viewport);
-  const bottom = panel.y - 12;
+  return { ...rowOf(input, spanOf(input, whole), panel.y - 12), panel };
+}
+
+/** Between the hero's card and the piles, or the two sides, where the cards fit there; else the whole width. */
+function spanOf(input: HeldHandInput, whole: Span): Span {
+  const { viewport, count, sides, hero, piles } = input;
   const middle = viewport.x + viewport.width / 2;
   const beside: Span = sides
     ? { left: sides.hero.x + sides.hero.width + EDGE, right: sides.villain.x - EDGE }
@@ -99,8 +121,24 @@ export function heldHand(input: HeldHandInput): HeldHand {
         left: hero && hero.x < middle ? Math.max(whole.left, hero.x + hero.width + EDGE * 2) : whole.left,
         right: piles && piles.x > middle ? piles.x - EDGE * 2 : whole.right,
       };
-  const fits = fitted(beside, count) >= (sides ? LEAST_WIDTH.wider : BESIDE_WIDTH);
-  return { ...rowOf(input, fits ? beside : whole, bottom), panel };
+  return fitted(beside, count) >= (sides ? LEAST_WIDTH.wider : BESIDE_WIDTH) ? beside : whole;
+}
+
+/** The yellow box in its corner, and the cards over the hand beside it, or over the box where they need the width. */
+function cornered(input: HeldHandInput, corner: NonNullable<HeldHandInput["corner"]>): HeldHand {
+  const { viewport } = input;
+  const panel = { x: corner.x, y: corner.bottom - CORNER_HEIGHT, width: corner.width, height: CORNER_HEIGHT };
+  const span = spanOf(input, { left: viewport.x + EDGE, right: viewport.x + viewport.width - EDGE });
+  const placed = rowOf(input, span, corner.floor);
+  const last = placed.row ?? placed.cards.at(-1);
+  if (!last || corner.floor <= panel.y || last.x + last.width <= panel.x - EDGE) return { ...placed, panel };
+  const beside = rowOf(input, { ...span, right: Math.min(span.right, panel.x - EDGE) }, corner.floor);
+  if (!beside.row && beside.cards[0]!.width >= BESIDE_WIDTH) return { ...beside, panel };
+  // Too narrow beside it to read, or to see more than one: they stand over the box instead, with the whole span.
+  const over = rowOf(input, span, panel.y - EDGE);
+  const width = beside.cards[0]!.width;
+  const shows = beside.row === null || beside.row.width >= width * 2;
+  return { ...(shows && over.cards[0]!.width < Math.min(WHOLE_WIDTH.phone, width) ? beside : over), panel };
 }
 
 const clamp = (low: number, value: number, high: number): number => Math.max(low, Math.min(high, value));
@@ -117,10 +155,11 @@ const footOf = (rects: readonly Rect[] | undefined, span: Span): number =>
       .map((r) => r.y + r.height),
   );
 
-/** One row in `span`, standing on `bottom`. */
-function rowOf(input: HeldHandInput, span: Span, bottom: number): Pick<HeldHand, "cards" | "row"> {
+/** One row in `span`, standing on `foot` with any words under the cards. */
+function rowOf(input: HeldHandInput, span: Span, foot: number): Pick<HeldHand, "cards" | "row"> {
   const { viewport, count } = input;
-  const size = isPhoneSetup(viewport) ? "phone" : "wider";
+  const bottom = input.captions ? foot - HELD_CAPTION : foot;
+  const size = !input.corner && isPhoneSetup(viewport) ? "phone" : "wider";
   const least = LEAST_WIDTH[size];
   // The hand keeps to the player's half of the table; a phone held sideways has no lower half.
   const above = viewport.y + viewport.height * (size === "phone" && viewport.width > viewport.height ? 0.14 : 0.3);
@@ -198,8 +237,9 @@ const SHORT = { title: 30, words: 13, commit: 32 } as const;
 export function heldButtons(
   panel: Rect,
   viewport: Rect,
-  has: { decline: boolean; back: boolean; source?: boolean; peek?: boolean },
+  has: { decline: boolean; back: boolean; source?: boolean; peek?: boolean; corner?: boolean },
 ): HeldButtons {
+  if (has.corner) return cornerButtons(panel, has);
   const phone = isPhoneSetup(viewport);
   const parts = phone
     ? phoneParts(panel, has.back, has.source ?? false)
@@ -255,6 +295,41 @@ export function heldButtons(
     back: parts.back,
     peek,
     press,
+  };
+}
+
+function cornerButtons(
+  panel: Rect,
+  has: { decline: boolean; back: boolean; source?: boolean; peek?: boolean },
+): HeldButtons {
+  const x = panel.x + ASKED_PAD;
+  const width = panel.width - ASKED_PAD * 2;
+  const title = { x, y: panel.y + ASKED_PAD, width, height: CORNER_TITLE };
+  const y = title.y + title.height + ASKED_GAP;
+  const source = has.source ? { x, y, ...ASKER_SIZE.wide } : null;
+  const left = source ? source.width + ASKED_PAD : 0;
+  const words = { x: x + left, y, width: width - left, height: ASKER_SIZE.wide.height };
+  const answersAt = y + ASKER_SIZE.wide.height + ASKED_GAP;
+  const row = (top: number, count: number): Rect[] =>
+    askedFoot(panel.x, panel.width, count).rects.map((rect) => ({ ...rect, y: top + rect.y }));
+  const answers = row(answersAt, has.decline ? 2 : 1);
+  const ways = row(answersAt + hit.target + ASKED_GAP, Number(has.back) + Number(has.peek ?? false));
+  const buttons = {
+    confirm: answers[0]!,
+    decline: answers[1] ?? null,
+    back: has.back ? ways[0]! : null,
+    peek: has.peek ? ways.at(-1)! : null,
+  };
+  return {
+    source,
+    cardText: { x: words.x, width: words.width },
+    title,
+    titleLines: 2,
+    words,
+    // The count, and who asks; the card's own text takes the rest.
+    wordLines: 2,
+    ...buttons,
+    press: buttons,
   };
 }
 
