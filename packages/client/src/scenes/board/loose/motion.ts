@@ -50,11 +50,12 @@ import {
   throwPoses,
   type EventThrow,
 } from "../../../view/loose-throw.js";
-import { numberPop } from "../../../view/number-pop.js";
+import { comesFromRight, numberPop, numberSpot } from "../../../view/number-pop.js";
 import { LUNGE_TIMES, lungePoses, lungeReach, type LungeKind } from "../../../view/loose-lunge.js";
 import { isPhoneBar } from "../../../view/loose-online.js";
 import {
   campaignStepPlan,
+  DEFEAT_AFTER_HIT,
   HAND_CLOSE_MS,
   handLandsAt,
   pileLandsAt,
@@ -66,11 +67,12 @@ import {
   type MotionTone,
   sideCardHeight,
 } from "../../../view/loose-motion.js";
+import { screenRect } from "../../../view/screen-rect.js";
 import type { Place } from "../../../view/loose-motion-special.js";
 import { MotionClock } from "../../../view/motion-clock.js";
 import { clampedProgress, cubicBezier, easeBoth, lerp } from "../../../view/motion-math.js";
 import { fitsPictures } from "../../../view/motion-picture-rules.js";
-import { clipTime, powerClip, usualClip } from "../../../view/power-clips.js";
+import { clipTime, placeClip, powerClip, usualClip } from "../../../view/power-clips.js";
 import { handArrivalsFrom } from "../../../view/travel.js";
 import { closingBoxes } from "./closing-boxes.js";
 import { STONE_DECK } from "../../../view/loose-campaign-changes.js";
@@ -217,6 +219,8 @@ export class LooseMotion {
   #rects = new Map<string, Rect>();
   /** Who filled a side of the table as this plan landed. */
   #sided: ReadonlySet<InstanceId> = new Set();
+  /** And where their own card was shown on it. */
+  #shownCards: ReadonlyMap<InstanceId, Rect> = new Map();
   #resolved = false;
   #released = true;
   /** A draw is due, once no press is down. */
@@ -573,6 +577,11 @@ export class LooseMotion {
     this.#remember(drawn.frame);
     this.#rememberWas(drawn.frame);
     this.#sided = new Set(drawn.frame.sideShapes.keys());
+    this.#shownCards = new Map(
+      [...drawn.frame.characterCards].flatMap(([id, { mode, rest }]) =>
+        mode === "shown" ? [[id, rest] as const] : [],
+      ),
+    );
     this.#seat = drawn.model?.perspectiveId ?? null;
     this.#moments = [];
     this.#clock = new MotionClock();
@@ -1064,10 +1073,15 @@ export class LooseMotion {
     for (const place of this.#placers) place(this.#clock.at);
   }
 
+  /** The whole screen. Its size is read by name: Phaser's `Size` has getters, which a spread leaves behind. */
+  #screen(): Rect {
+    return screenRect(this.#scene.scale.gameSize);
+  }
+
   #special(still: boolean): SpecialDraw {
     return {
       scene: this.#scene,
-      window: this.#window ?? { x: 0, y: 0, ...this.#scene.scale.gameSize },
+      window: this.#window ?? this.#screen(),
       still,
       phone: isPhoneBar(this.#formFactor),
       seat: this.#landing?.model?.perspectiveId ?? null,
@@ -1241,7 +1255,7 @@ export class LooseMotion {
       );
     const from = this.#rects.get(act.card) ?? null;
     if (act.kind === "lunge") {
-      const target = this.#rects.get(act.target);
+      const target = this.#goal(act.target);
       if (from && target) this.#lunge(act, from, target);
       return;
     }
@@ -1324,7 +1338,7 @@ export class LooseMotion {
     const card = this.#card(act.card, up);
     const from = source ?? up;
     const fromScale = Math.max(MIN_CARD_H, from.height) / tall;
-    const goal = act.target ? this.#rects.get(act.target) : act.pile ? (this.#pile(act.pile) ?? undefined) : undefined;
+    const goal = act.target ? this.#goal(act.target) : act.pile ? (this.#pile(act.pile) ?? undefined) : undefined;
     const sends = this.#sendsPower(act.card, act.target);
     const goalScale = sends ? 1 : goal ? Math.max(MIN_CARD_H * 0.8, Math.min(goal.height, tall)) / tall : 1;
     if (act.from === "hand" && act.target && goal) {
@@ -1473,14 +1487,29 @@ export class LooseMotion {
 
   /**
    * Where a hit lands: where its target stood, whatever the blow did to the rows. A villain who has lost their side to
-   * it is hit in the place they now have, or the hit would lie on the villain who has the side instead.
+   * it is hit in the place they now have, or the hit would lie on the villain who has the side instead. One whose own
+   * card is shown on their side is hit on that.
    */
   #struck(id: InstanceId): { rect: Rect; side: boolean } | undefined {
     const now = this.#frame;
     const sided = this.#sided.has(id);
     const offSide = sided && now && !now.sideShapes.has(id) ? now.hitRects.get(id) : undefined;
-    const rect = offSide ?? this.#rects.get(id);
-    return rect && { rect, side: sided && !offSide };
+    const shown = sided && !offSide ? this.#shownCards.get(id) : undefined;
+    const rect = offSide ?? shown ?? this.#rects.get(id);
+    return rect && { rect, side: sided && !offSide && !shown };
+  }
+
+  /** What a card strikes at: theirs, shown on their side, or where they stood, as it was before the blow. */
+  #goal(id: InstanceId): Rect | undefined {
+    return (this.#sided.has(id) && this.#shownCards.get(id)) || this.#rects.get(id);
+  }
+
+  /** What is seen of one hit at `rect` from the blow on: a beaten one is a card, narrower than a phone's tile of it. */
+  #hitCard(id: InstanceId, rect: Rect): Rect {
+    if (!this.#plan!.acts.some((each) => each.kind === "defeat" && each.card === id)) return rect;
+    const size = this.#copySize(id, rect, this.#game!);
+    const middle = centerOf(rect);
+    return { ...size, x: middle.x - size.width / 2, y: middle.y - size.height / 2 };
   }
 
   /** It is being played, or its sheet is ready for when it is. */
@@ -1506,23 +1535,26 @@ export class LooseMotion {
     );
   }
 
+  /** Where a card strikes from: held up over the table if it is thrown, or setting out from its place. */
+  #source(card: InstanceId): Rect | undefined {
+    const thrown = this.#plan!.acts.find((act) => act.kind === "throw" && act.card === card);
+    return thrown?.kind === "throw"
+      ? this.#heldUpRect(thrown.from === "hand")
+      : (this.#frame?.characterCards.get(card)?.out ?? this.#rects.get(card));
+  }
+
   /** Where a power sets out from and what it hits, settled as it is first drawn: the blow may move any of them. */
   #course(act: Extract<MotionAct, { kind: "power" }>): { from: Point; target: Rect; marked: readonly Marked[] } | null {
     const main = this.#mainTarget(act);
     const target = main && this.#struck(main)?.rect;
-    const thrown = this.#plan!.acts.find((each) => each.kind === "throw" && each.card === act.card);
-    // Where the card is when its power gathers: held up over the table, or setting out from its place.
-    const source =
-      thrown?.kind === "throw"
-        ? this.#heldUpRect(thrown.from === "hand")
-        : (this.#frame?.characterCards.get(act.card)?.out ?? this.#rects.get(act.card));
+    const source = this.#source(act.card);
     if (!target || !source) return null;
     // What it leaves on a card goes as that card lifts off in defeat.
     const marked = [act.target, ...act.also].flatMap((id) => {
       const struck = this.#struck(id);
       const falls = this.#plan!.acts.find((each) => each.kind === "defeat" && each.card === id);
-      const until = falls?.kind === "defeat" ? falls.lift - act.hit : null;
-      return struck ? [{ ...struck, until }] : [];
+      const until = falls?.kind === "defeat" ? falls.lift - act.hit : act.gone.includes(id) ? DEFEAT_AFTER_HIT : null;
+      return struck ? [{ ...struck, within: falls && this.#hitCard(id, struck.rect), until }] : [];
     });
     return { from: centerOf(source), target, marked };
   }
@@ -1543,11 +1575,34 @@ export class LooseMotion {
     this.#placers.push((now) => played.place(clipTime(act, now)));
   }
 
+  /** Where the blow this number tells of comes from: whoever lunged, or the card thrown or played, as it lands. */
+  #striker({ target, start }: Extract<MotionAct, { kind: "burst" }>): Rect | null {
+    const blows = this.#plan!.acts.flatMap((act) =>
+      (act.kind === "lunge" || act.kind === "throw") && act.hit === start ? [act] : [],
+    );
+    // One blow on several names only the first of them.
+    const blow = blows.find((act) => act.target === target) ?? blows[0];
+    return (blow && this.#source(blow.card)) ?? null;
+  }
+
+  /** Whether that blow comes from the right for who has `place`, as the table has it: a power that plays may stand on
+   * the other side than its card, for room. */
+  #fromRight(burst: Extract<MotionAct, { kind: "burst" }>, place: Rect): boolean {
+    for (const act of this.#plan!.acts) {
+      if (act.kind !== "power" || act.hit !== burst.start || ![act.target, ...act.also].includes(burst.target))
+        continue;
+      const aim = this.#missed.has(act) ? null : (this.#aimed.get(act) ?? this.#course(act));
+      if (aim) return placeClip(act.clip, aim.from, place, this.#scene.scale.gameSize).power.flip;
+    }
+    return comesFromRight(place, this.#striker(burst));
+  }
+
   #burst(act: Extract<MotionAct, { kind: "burst" }>, still: boolean): void {
-    const rect = this.#struck(act.target)?.rect;
-    if (!rect) return;
+    const lay = this.#struck(act.target)?.rect;
+    if (!lay) return;
+    const rect = this.#hitCard(act.target, lay);
     const scene = this.#scene;
-    const radius = Math.max(30, Math.min(74, Math.min(rect.width, rect.height) * 0.4));
+    const radius = Math.max(30, Math.min(74, Math.min(rect.width, rect.height) * 0.3));
     const points = Array.from({ length: 22 }, (_, i) => {
       const r = i % 2 === 0 ? radius : radius * 0.68;
       const a = (Math.PI * 2 * i) / 22;
@@ -1557,7 +1612,7 @@ export class LooseMotion {
     star.fillStyle(TONE[act.tone], 1).fillPoints(points, true);
     star.lineStyle(3, surface.ink.hex, 1).strokePoints(points, true, true);
     const words = act.texts.map((text, index) => {
-      const size = index === 0 ? radius * 0.72 : radius * 0.32;
+      const size = index === 0 ? radius * 0.72 : radius * 0.43;
       const label = scene.add
         .text(0, 0, text, {
           ...textStyle(typeRole.stat, surface.paper.hex),
@@ -1566,11 +1621,12 @@ export class LooseMotion {
           strokeThickness: 5,
         })
         .setOrigin(0.5);
-      label.setY(index === 0 ? 0 : radius * 0.5 + (index - 1) * size);
+      label.setY(index === 0 ? 0 : radius * 0.58 + (index - 1) * size);
       fitText(label, Math.max(radius * 2.2, rect.width), size);
       return label;
     });
-    const at = centerOf(rect);
+    const half = { width: Math.max(radius * 1.2, ...words.map((word) => word.width / 2)), height: radius };
+    const at = numberSpot(rect, this.#fromRight(act, lay), half, this.#window ?? this.#screen());
     const box = this.#add(scene.add.container(at.x, at.y, [star, ...words]).setDepth(998));
     this.#placers.push((now) => {
       box.setVisible(now >= act.start && now < act.end);

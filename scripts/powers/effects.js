@@ -5,8 +5,12 @@
  * hit.
  */
 import { blades } from "./blades.js";
+import { energy } from "./energy.js";
+import { magic } from "./magic.js";
 import { parts, samples } from "./moves.js";
+import { shots } from "./shots.js";
 import { strength } from "./strength.js";
+import { webs } from "./webs.js";
 
 export const W = 1100,
   H = 730;
@@ -2044,6 +2048,6 @@ Object.assign(
 /** How long after the one before it the frame being drawn is, in ms: `render.mjs` says so. */
 export const frame = { gap: 18 };
 const KIT = parts({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, stand, frame });
-Object.assign(FX3, strength(KIT), blades(KIT));
+Object.assign(FX3, strength(KIT), blades(KIT), energy(KIT), magic(KIT), shots(KIT), webs(KIT));
 /** The ready-made moves as they come, to be looked at. */
 export const SAMPLES = samples(KIT);

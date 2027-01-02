@@ -13,7 +13,7 @@ import {
   DEFEATED_BEAT_MS,
 } from "./loose-motion.js";
 import { CARD_ASPECT } from "./layout.js";
-import { powerAfterMs } from "./power-clips.js";
+import { powerAfterMs, type PowerClip } from "./power-clips.js";
 
 const p1 = "p1" as PlayerId;
 const id = (value: string): InstanceId => value as InstanceId;
@@ -362,17 +362,20 @@ describe("loose card motion", () => {
       expect(made.endAt).toBeGreaterThan(LOOSE_MOTION_CAP_MS);
     });
 
-    it("keeps a card it defeats on the table until what it draws there has been read", () => {
+    it("keeps a card it defeats on the table until it is done with it", () => {
       const list = events(
         damage("hero", "minion"),
         { type: "characterDefeated", instanceId: "minion" },
         moved("minion"),
       );
-      const after = (clip: "thor" | "deadpool"): number => {
+      const after = (clip: PowerClip): number => {
         const made = plan(list, { power: () => clip })!;
         return actsOf(made.acts, "defeat")[0]!.lift - powers(made)[0]!.hit;
       };
-      expect(after("thor")).toBe(620);
+      expect(after("iron-man")).toBe(620);
+      // Redwing still pecks at it 780 ms after the blow.
+      expect(after("falcon")).toBeGreaterThan(900);
+      // What he draws is read first.
       expect(after("deadpool")).toBe(powerAfterMs("deadpool"));
     });
 
@@ -394,7 +397,10 @@ describe("loose card motion", () => {
       const gone = plan(beaten, draws)!;
       expect(powers(gone)).toEqual([]);
       expect(actsOf(gone.acts, "lunge")).toHaveLength(1);
-      expect(powers(plan(beaten, { power }))).toHaveLength(1);
+      // Any other still plays, and knows that what it leaves there cannot stay.
+      for (const clip of ["thor", "falcon"] as const)
+        expect(powers(plan(beaten, { power: () => clip }))).toMatchObject([{ clip, gone: ["minion"] }]);
+      expect(powers(plan(beaten.slice(0, 1), { power }))).toMatchObject([{ gone: [] }]);
       const shuffled = {
         type: "cardMoved",
         instanceId: "minion",

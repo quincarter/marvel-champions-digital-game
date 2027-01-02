@@ -51,7 +51,7 @@ import {
   type VillainTone,
 } from "../../../view/loose-villain-motion.js";
 import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
-import { numberPop } from "../../../view/number-pop.js";
+import { comesFromRight, numberPop, numberSpot } from "../../../view/number-pop.js";
 import { pileKey, type BoardFrame } from "../context.js";
 import { focusKey } from "../selection.js";
 
@@ -77,6 +77,8 @@ interface Running {
   readonly before: GameState | null;
   /** Where each card this step shows something at lay as it landed (`placesFor`). */
   readonly places: ReadonlyMap<InstanceId, Rect>;
+  /** And where the card of each character lay whose side showed it: the blow may move it, or take it off the table. */
+  readonly cards: ReadonlyMap<InstanceId, Rect>;
 }
 
 /** What the Board last drew, as a step of the phase lands on it. */
@@ -143,12 +145,13 @@ export class VillainMotion {
   /** Where each step's cards lay, and the table they came from, for "Show that again" after a blow removed one. */
   #memory = new WeakMap<
     VillainMotionPlan,
-    { readonly seat: PlayerId | undefined; readonly places: Running["places"]; readonly before: GameState | null }
+    Pick<Running, "places" | "cards" | "before"> & { readonly seat: PlayerId | undefined }
   >();
   /** The places of the last step taken, for tests. */
   lastPlaces: ReadonlyMap<InstanceId, Rect> = new Map();
   /** Where each card lay on the table as last drawn, and nothing older. */
   readonly #seen = new Map<InstanceId, Rect>();
+  #shownCards: Running["cards"] = new Map();
   /** When each card last struck was, or is to be, hit. */
   readonly #struckAt = new Map<InstanceId, number>();
   #objects: Phaser.GameObjects.GameObject[] = [];
@@ -284,7 +287,8 @@ export class VillainMotion {
         },
       );
     const before = kept ? kept.before : landing.game;
-    this.#memory.set(step, { seat, places, before });
+    const cards = kept?.cards ?? this.#shownCards;
+    this.#memory.set(step, { seat, places, cards, before });
     this.lastPlaces = places;
     const running: Running = {
       plan,
@@ -293,6 +297,7 @@ export class VillainMotion {
       slots: this.#slotsFor(plan),
       before,
       places,
+      cards,
     };
     this.#running.push(running);
     // A step that holds nothing leaves an earlier lunge's hold until it strikes.
@@ -366,6 +371,8 @@ export class VillainMotion {
     this.#phone = phone;
     this.#seen.clear();
     for (const [id, rect] of frame.hitRects) this.#seen.set(id, rect);
+    const shown = [...frame.characterCards].filter(([, spot]) => spot.mode === "shown");
+    this.#shownCards = new Map(shown.map(([id, { rest }]) => [id, rest]));
     for (const [key, rect] of frame.focusRects)
       if (key.startsWith("card:") && !frame.hitRects.has(key.slice(5) as InstanceId))
         this.#seen.set(key.slice(5) as InstanceId, rect);
@@ -471,12 +478,24 @@ export class VillainMotion {
     if (act.kind === "discard") return this.#discard(act, running, frame);
     const target = this.#rect(frame, act.target, running);
     if (!target) return;
-    if (act.kind === "burst") return this.#burst(act, startedAt, target, still, running.slots.get(act) ?? 0);
+    // Everything lands on their card: their own, where their side showed it as the step landed, or what a beaten one's
+    // tile turns into.
+    const beaten = running.plan.acts.some((each) => each.kind === "defeat" && each.card === act.target);
+    const on = running.cards.get(act.target) ?? (beaten ? cardSized(target, target.height) : target);
+    if (act.kind === "burst") {
+      // Whoever else the same attack hurts is hit from there too, but for the attacker.
+      const blow = running.plan.acts.find((each) => each.kind === "lunge");
+      const from =
+        blow?.kind === "lunge" && blow.card !== act.target
+          ? (frame.characterCards.get(blow.card)?.out ?? this.#rect(frame, blow.card, running))
+          : null;
+      return this.#burst(act, startedAt, on, from, still, running.slots.get(act) ?? 0);
+    }
     const from = this.#rect(frame, act.card, running);
     const game = getInstance(this.#game!, act.card) ? this.#game : running.before;
     const spot = frame.characterCards.get(act.card);
     if (from && game) {
-      this.#lunge(act, startedAt, spot?.out ?? from, target, game, this.#slot(frame, act.card), spot);
+      this.#lunge(act, startedAt, spot?.out ?? from, on, game, this.#slot(frame, act.card), spot);
       if (act.struck) this.#struck(act, startedAt, target, running, frame);
     }
   }
@@ -747,11 +766,12 @@ export class VillainMotion {
     act: Extract<TimedVillainAct, { kind: "burst" }>,
     startedAt: number,
     rect: Rect,
+    from: Rect | null,
     still: boolean,
     slot: number,
   ): void {
     const scene = this.#scene;
-    const radius = Math.max(30, Math.min(64, Math.min(rect.width, rect.height) * 0.4));
+    const radius = Math.max(30, Math.min(64, Math.min(rect.width, rect.height) * 0.3));
     const points = Array.from({ length: 22 }, (_, i) => {
       const r = i % 2 === 0 ? radius : radius * 0.68;
       const a = (Math.PI * 2 * i) / 22;
@@ -770,7 +790,8 @@ export class VillainMotion {
       })
       .setOrigin(0.5);
     fitText(number, radius * 2, radius * 0.75);
-    const at = centerOf(rect);
+    const half = { width: Math.max(radius * 1.2, number.width / 2), height: radius };
+    const at = this.#window ? numberSpot(rect, comesFromRight(rect, from), half, this.#window) : centerOf(rect);
     const y = this.#window ? burstY(at.y, radius, radius * 1.4, slot, this.#window) : at.y;
     const burst = this.#add(scene.add.container(at.x, y, [star, number]).setDepth(DEPTH + 2));
     this.#placers.push((now) => {

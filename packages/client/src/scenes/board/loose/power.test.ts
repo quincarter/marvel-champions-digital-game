@@ -65,6 +65,8 @@ it("lifts a card with Jessica Jones only where there is one, however large it is
   const side = { ...at, width: 260, height: 900 };
   const tile = { ...at, width: 245, height: 129 };
   expect([card, side, tile].map((rect) => marksFit("jessica-jones", rect))).toEqual([true, false, false]);
+  // A villain's part of a side two of them share may have a card's shape.
+  expect(marksFit("jessica-jones", card, true)).toBe(false);
   expect(marksFit("iron-man", side)).toBe(true);
 });
 
@@ -338,6 +340,15 @@ describe("the sheets of the powers", () => {
     install("thor");
     const waiting = { textures: { exists: () => false }, scale: { gameSize: { width: 1440, height: 900 } } } as never;
     expect(playPower(waiting, "thor", { x: 0, y: 0 }, { x: 300, y: 0, width: 60, height: 87 }, [])).toBeNull();
+  });
+
+  it("ends them at the card a beaten one's wide tile turns into", () => {
+    install("gamora", "gamora-marks");
+    const { drawn, table } = drawing();
+    const rect = { x: 600, y: 100, width: 175, height: 135 };
+    const within = { x: 640, y: 100, width: 95, height: 135 };
+    playPower(table, "gamora", { x: 200, y: 800 }, rect, [{ rect, within, until: null }])!.place(200);
+    expect(drawn[1]!.uniforms().uHalf).toEqual([47.5, 67.5]);
   });
 
   it("ends marks that are turned at the edges of the card, from either side", () => {

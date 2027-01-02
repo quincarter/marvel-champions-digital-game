@@ -6,10 +6,15 @@
 
 /** `kit`, the drawing tools of `effects.js`, with the parts below added. */
 export function parts(kit) {
-  const { G, F, FIG, cl, lerpA } = kit;
+  const { G, F, FIG, frame, cl, lerpA } = kit;
+  /** From 0 to 1, fast at first. */
   const ease = (u) => 1 - Math.pow(1 - cl(u), 3);
   /** A number for a shader: one below 0 in brackets, or `t-` before it would read as `t--`. */
   const fx = (v) => (v < 0 ? `(${v.toFixed(3)})` : v.toFixed(3));
+  /** From 0 to 1, slow at both ends. */
+  const smooth = (u) => u * u * (3 - 2 * u);
+  /** Blurred over all the time since the last frame, or a fast figure would show twice in between. */
+  const smear = () => Math.max(18, frame.gap);
   const at2 = ([x, y]) => `vec2(${fx(x)},${fx(y)})`;
   const ON = "(1.-P(900.,1400.))";
   /** While frames are few (until `way`, and from `out`) a figure is blurred over all the time between two of them. */
@@ -71,8 +76,11 @@ export function parts(kit) {
         ny = ((to[0] - from[0]) / len) * k;
       return how(q + i * 7, [from[0] + nx, from[1] + ny], [to[0] + nx, to[1] + ny], opts);
     }).join("");
-  const SPARKS = (q, seed, col, v = 250, at = [0, 0]) =>
-    `b+=sparks(p,G+${at2(at)},(t-${fx(q)})/1000.,${fx(seed)},${fx(v)},${col},.75,300.);`;
+  const SPARKS = (q, seed, col, v = 250, at = [0, 0], fade = "") =>
+    `b+=sparks(p,G+${at2(at)},(t-${fx(q)})/1000.,${fx(seed)},${fx(v)},${col},.75,300.)${fade && `*${fade}`};`;
+  /** Marks fade out inside the card: one that ran to its edge would stop there in a straight line. */
+  const EDGE = (none = 4, all = 28) =>
+    `b=mix(base(p),b,smoothstep(${fx(none)},${fx(all)},min(104.-abs(p.x-G.x),145.-abs(p.y-G.y))));`;
   const LIT = (col, rest = 0.14) => FIG(col, `exp(-max(t,0.)/170.)*smoothstep(-70.,0.,t)+${rest}`);
   /** Rings of light going out from a point, from `q` on. */
   const RING = (q, c, col, R = 150, w = 3, long = 420) => `
@@ -103,6 +111,9 @@ export function parts(kit) {
   return {
     ...kit,
     ease,
+    smooth,
+    smear,
+    EDGE,
     fx,
     at2,
     ON,
@@ -129,10 +140,8 @@ export function parts(kit) {
  * `p` the pixel, `t` the time and `b` the color so far.
  */
 export function moves(kit) {
-  const { G, G2, SHK, BOOM, FLASH, FIG, frame, pin, pt, stand, cl } = kit;
-  const { fx, at2, ON, leap, along, far, slash, mark, rake, SPARKS, RING } = kit;
-  /** Blurred over all the time since the last frame, or a fast figure would show twice in between. */
-  const smear = () => Math.max(18, frame.gap);
+  const { G, G2, SHK, BOOM, FLASH, FIG, pin, pt, stand, cl } = kit;
+  const { fx, at2, smear, ON, leap, along, far, slash, mark, rake, SPARKS, RING } = kit;
   const TAU = Math.PI * 2;
   const STEEL = "vec3(.8,.9,1.)";
   const SPARK = "vec3(1.,.8,.5)";

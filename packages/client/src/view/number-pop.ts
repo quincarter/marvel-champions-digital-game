@@ -1,4 +1,6 @@
+import { CARD_ASPECT, type Rect } from "./layout.js";
 import { clampedProgress, cubicBezier } from "./motion-math.js";
+import { MOST_HIT } from "./power-clips.js";
 
 /**
  * How a number bursts over a card that was hit, thwarted or schemed on: it grows past its size with a twist, settles,
@@ -46,5 +48,34 @@ export function numberPop(elapsed: number): NumberPopFrame {
     angle: mix(from.angle, to.angle),
     alpha: mix(from.alpha, to.alpha),
     dy: mix(from.dy, to.dy),
+  };
+}
+
+/** How much bigger than its size a number gets as it pops. */
+const POP = Math.max(...KEYS.map((key) => key.scale));
+
+/** Whether a blow on `rect` from the card at `from` comes from the right: not if that card is unknown. */
+export const comesFromRight = (rect: Rect, from: Rect | null): boolean =>
+  from !== null && from.x + from.width / 2 > rect.x + rect.width / 2;
+
+/**
+ * The middle of the number on what was hit in `rect`: its top corner, so the blow on its middle is seen. It is the
+ * corner away from the side the blow came from, and a number `half` its size each way stays inside `window`.
+ */
+export function numberSpot(
+  rect: Rect,
+  fromRight: boolean,
+  half: { readonly width: number; readonly height: number },
+  window: Rect,
+): { readonly x: number; readonly y: number } {
+  const x = rect.x + rect.width / 2;
+  const y = rect.y + rect.height / 2;
+  const height = Math.min(rect.height, window.height * MOST_HIT);
+  const width = Math.min(rect.width, height * (rect.width > rect.height ? 1 / CARD_ASPECT : CARD_ASPECT));
+  const inside = (at: number, start: number, size: number, reach: number): number =>
+    Math.max(start + reach * POP, Math.min(start + size - reach * POP, at));
+  return {
+    x: inside(x + (fromRight ? -width : width) / 2, window.x, window.width, half.width),
+    y: inside(y - height / 2, window.y, window.height, half.height),
   };
 }

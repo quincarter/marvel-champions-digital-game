@@ -1,5 +1,24 @@
 /** The powers of strength and fists, drawn with the helpers of `effects.js`. */
-export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, stand, RUSH, DUST, ROCKS }) {
+export function strength({
+  G,
+  F,
+  G2,
+  SHK,
+  FIG,
+  BOOM,
+  FLASH,
+  cl,
+  lerpA,
+  pin,
+  pt,
+  stand,
+  RUSH,
+  DUST,
+  ROCKS,
+  fx,
+  at2,
+  smooth,
+}) {
   const o = {};
   /** From the card to what is hit: a figure or a fist that lands with its `px` on `to` at 0, and falls back after. */
   const lunge = ({ from = [60, -40], to = [0, 0], s, r = [0, 0], arc = 60, lead = -480, pace = 2.4, stay = 220 }) => ({
@@ -817,7 +836,7 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
                   P(${q - 30}.,${q + 40}.)*1.1,exp(-max(t-${q}.,0.)/220.),vec3(1.,.5,.4),1.);`,
             ).join("") +
               `
-                // a round head, two eyes, a grin and a heart, big enough to be seen round the damage's number
+                // a round head, two eyes, a grin and a heart, large enough to be read on a phone
                 {
                   vec2 w=(p+(vec2(ns(p*.06),ns(p*.06+9.))-.5)*7.-G)/1.35;
                   float d=9e3,k=P(${FACE[0]}.,${FACE[1]}.);
@@ -970,6 +989,516 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
           t,
           { art: "echo", pin: pn, at: way.at, al: way.al(t) },
         );
+      },
+    };
+  }
+  // Quicksilver: round it in a blink, and only when he has stopped to brush off his hands does the card feel any of it
+  {
+    const STOP = [490, 268];
+    // the dents, each where and when and how big; the first is the one the hit falls on
+    const DENTS = [
+      [0, 0, 1, 47],
+      [90, -35, -62, 25],
+      [150, 38, -32, 27],
+      [210, -32, 46, 26],
+      [265, 32, 67, 23],
+      [320, 15, -77, 21],
+      [370, -45, -10, 20],
+    ];
+    // where his afterimages hang round it, how each leans, and when he passes
+    const GHOSTS = [
+      [-160, -92, 0.6, -420],
+      [6, -132, 1.15, -385],
+      [170, -66, 1.75, -345],
+      [150, 132, 2.6, -305],
+      [-52, 176, -2.6, -265],
+    ];
+    const at = (q) => {
+      const skid = Math.pow(1 - cl((q + 240) / 90), 3),
+        b = Math.pow(cl((q - 560) / 190), 2);
+      return {
+        x: STOP[0] - skid * 110 - b * 330,
+        y: STOP[1] - skid * 20 + b * 130,
+        s: 0.29 * (1 - 0.45 * b),
+        r: -0.14 * skid - 0.2 * b + 0.01 * Math.sin(q / 140),
+      };
+    };
+    // a fist's print: four knuckles and the flat of the hand beaten into the card, lit from above, with a bright lip
+    // and a few fine cracks
+    const punched = (q, to, R, i) => `
+      if(t>${fx(q)}){
+        vec2 d=p-G-${at2(to)};
+        float op=eo(P(${fx(q)},${fx(q + 50)})),on=1.-P(1000.,1500.);
+        // gone before the card's edges, or it would end there in a straight line
+        on*=(1.-smoothstep(88.,103.,abs(p.x-G.x)))*(1.-smoothstep(128.,144.,abs(p.y-G.y)));
+        float R=max(${fx(R)}*op,.5);
+        if(length(d)<R*2.6){
+          // how far from the print's edge, here and a little along each way, for which side it faces
+          vec3 sd;
+          for(int j=0;j<3;j++){
+            vec2 w=(d+(j==1?vec2(1.5,0.):j==2?vec2(0.,1.5):vec2(0.)))*rot(${fx(((i * 2.4) % 1.4) - 0.7)});
+            vec2 m=abs(w-vec2(0.,R*.16))-vec2(R*.88,R*.62)+R*.36;
+            float v=length(max(m,0.))+min(max(m.x,m.y),0.)-R*.36;
+            for(int k=0;k<4;k++)v=min(v,length(w-vec2((float(k)-1.5)*R*.43,-R*.46+abs(float(k)-1.5)*R*.07))-R*.25);
+            sd[j]=v+(fbm((p+(j==1?vec2(1.5,0.):j==2?vec2(0.,1.5):vec2(0.)))*.07+${fx(i * 3)})-.5)*R*.08;
+          }
+          float side=dot(normalize(vec2(sd.y-sd.x,sd.z-sd.x)+1e-4),vec2(.45,.89));
+          float bowl=smoothstep(1.,-1.,sd.x),wall=smoothstep(-R*.38,0.,sd.x)*bowl;
+          ov(b,vec3(.1,.12,.18),smoothstep(R*.55,0.,sd.x)*.3*on);
+          ov(b,mix(vec3(.14,.15,.2),vec3(.34,.36,.44),fbm(p*.09)),bowl*.68*on);
+          ov(b,vec3(.01,.01,.03),wall*clamp(-side,0.,1.)*.85*on);
+          b+=vec3(.75,.78,.9)*wall*clamp(side,0.,1.)*.5*on;
+          float rim=exp(-sq((sd.x-2.5)/2.2))*on;
+          ov(b,vec3(.03,.03,.06),rim*clamp(-side+.15,0.,1.)*.75);
+          b+=vec3(1.,1.,1.08)*rim*clamp(side+.15,0.,1.)*.75;
+          // the creases between the fingers
+          vec2 w=d*rot(${fx(((i * 2.4) % 1.4) - 0.7)});
+          for(int k=0;k<3;k++){
+            vec2 g=seg(w,vec2((float(k)-1.)*R*.43,-R*.5),vec2((float(k)-1.)*R*.38,R*.06));
+            ov(b,vec3(.02,.02,.05),exp(-sq(g.x/(R*.04+.6)))*.65*bowl*on);
+            b+=vec3(.7,.74,.86)*exp(-sq((g.x-R*.09)/(R*.04+.6)))*.25*bowl*on;
+          }
+          float an=atan(d.y,d.x);
+          for(int k=0;k<4;k++){
+            float f=float(k)+${fx(i * 7)},g=TAU*(float(k)+.7*h1(f))/4.,l=R*(1.35+.45*h1(f+.5));
+            vec2 e=vec2(cos(g),sin(g));
+            float x=dot(d,e),y=dot(d,vec2(-e.y,e.x))+(ns(vec2(x*.11,f))-.5)*9.;
+            ov(b,vec3(.05,.05,.08),smoothstep(1.25*(1.-x/l)+.3,.1,abs(y))*step(0.,sd.x)*step(x,l)*.75*on);
+          }
+        }
+      }`;
+    const al = (q) => Math.min(cl((q + 240) / 40), 1 - cl((q - 640) / 130));
+    o["quicksilver"] = {
+      card(t) {
+        if (t < -10) return;
+        G2("qsd", DENTS.map(([q, x, y, r], i) => punched(q, [x, y], r, i)).join(""), t);
+      },
+      over(t) {
+        // the streak: out of his card, three times round what he hits, and away to where he pulls up
+        if (t > -520 && t < -130)
+          G2(
+            "qss",
+            `
+              {
+                vec2 rad=vec2(158.,168.);
+                float lap=(t+420.)/95.;
+                float head=lap*TAU+3.4;
+                vec2 w=(p-G)/rad;
+                float r=length(w),a=atan(w.y,w.x);
+                float on=P(-425.,-390.)*(1.-P(-230.,-170.));
+                for(int i=0;i<3;i++){
+                  float f=float(i);
+                  float back=mod(head-a-f*.35,TAU);
+                  float rr=1.+(f-1.)*.13+.07*sin(a*2.+f*2.1+floor(lap)*1.7)+(ns(vec2(a*6.+f*9.,t*.02))-.5)*.07;
+                  float d=(r-rr)*162.;
+                  float k=exp(-back*.85)*on*smoothstep(0.,.18,back);
+                  b+=vec3(.5,.75,1.25)*(exp(-sq(d/(3.+7.*exp(-back))))+.28*exp(-abs(d)/15.))*k*1.5;
+                  b+=vec3(1.5)*exp(-sq(d/1.7))*exp(-back*1.9)*on;
+                  ov(b,vec3(.72,.82,.96),exp(-sq(d/2.6))*k*.8);
+                }
+                // in from his card
+                vec2 e=G+vec2(-150.,60.);
+                float q=P(-520.,-420.),tl=ei(P(-470.,-370.));
+                if(q>tl){
+                  vec2 g=seg(p,mix(F,e,tl),mix(F,e,eo(q)));
+                  float y=g.x+(ns(vec2(p.x*.05,t*.02))-.5)*7.;
+                  b+=vec3(.5,.75,1.25)*(exp(-sq(y/9.))+.35*exp(-y/22.))*g.y;
+                  b+=vec3(1.5)*exp(-sq(y/2.4))*g.y;
+                }
+              }
+              {
+                // blows from every side: a white star where each lands, and nothing to show for it yet
+                for(int i=0;i<9;i++){
+                  float f=float(i),q=t+405.-f*22.;
+                  if(q<0.||q>130.)continue;
+                  float an=f*2.4+.6;
+                  vec2 h=G+vec2(cos(an)*88.,sin(an)*122.);
+                  float k=1.-q/130.;
+                  b+=flare(p,h,9.+10.*k,vec3(.75,.85,1.2),k*.65);
+                  b+=vec3(1.,1.15,1.5)*exp(-sq((length(p-h)-6.-q*.3)/2.2))*k*.6;
+                  b+=sparks(p,h,q/1000.,f+3.,170.,vec3(.8,.9,1.2),.5,60.)*k;
+                }
+              }`,
+            t,
+          );
+        // afterimages, silver, hanging where he passed until the card finds out
+        for (const [x, y, lean, q] of GHOSTS) {
+          const a = cl((t - q) / 30) * (1 - cl((t + 90) / 130));
+          if (t < q || a <= 0) continue;
+          const drift = (t - q) * 0.03;
+          G2(
+            "qsg",
+            `
+              {
+                vec4 a=artB(p);
+                float lu=dot(a.rgb,vec3(.3,.6,.1));
+                float e=clamp(a.a-art(p+vec2(2.5,2.5),NOW,1.).a,0.,1.);
+                ov(b,mix(vec3(.2,.34,.62),vec3(.95,.98,1.),smoothstep(.1,.68,lu)),a.a*uAl*.8);
+                b+=vec3(.6,.8,1.3)*e*uAl*.9;
+              }`,
+            t,
+            {
+              art: "qsrun",
+              pin: pin("qsrun", 340, 270),
+              at: () => ({
+                x: G.x + x - Math.sin(lean) * drift,
+                y: G.y + y + Math.cos(lean) * drift,
+                s: 0.132,
+                r: lean - 1.2,
+              }),
+              al: a,
+            },
+          );
+        }
+        // him, as if he had been standing there all along
+        if (t > -250)
+          G2(
+            "qso",
+            `
+              {
+                // what is left of his speed, settling behind him
+                float k=1.-P(-200.,-20.);
+                if(k>0.&&p.x<uQ.x){
+                  float y=p.y-uQ.y;
+                  float n=pow(ns(vec2(p.x*.012+t*.02,p.y*.13)),3.);
+                  b+=vec3(.6,.8,1.3)*n*k*exp(-sq(y/90.))*exp(-(uQ.x-p.x)/150.)*2.4*P(-250.,-215.);
+                }
+              }
+              if(uAl>0.)figure(b,p,vec3(.75,.88,1.2),G,.14+.25*exp(-max(t,0.)/200.)*step(0.,t));
+              {
+                // brushing off his hands: a few quick ticks and the dust falling from them
+                vec2 H[2]=vec2[2](uWas.xy,uWas.zw);
+                for(int i=0;i<2;i++){
+                  vec2 h=H[i];
+                  for(int j=0;j<2;j++){
+                    float q=t+170.-float(j)*85.-float(i)*30.;
+                    if(q<0.||q>260.)continue;
+                    float k=1.-q/260.;
+                    for(int m=0;m<3;m++){
+                      float an=-2.2+float(m)*.75+float(i)*.9;
+                      vec2 d=vec2(cos(an),sin(an));
+                      vec2 g=seg(p,h+d*(20.+q*.07),h+d*(34.+q*.11));
+                      b+=vec3(1.4,1.45,1.6)*exp(-sq(g.x/1.9))*sin(3.1416*g.y)*smoothstep(1.,.5,q/140.);
+                    }
+                    for(int m=0;m<12;m++){
+                      float f=float(m)+float(j)*13.+float(i)*29.;
+                      vec2 w=h+vec2((h1(f)-.5)*46.+(h1(f+.2)-.5)*q*.16,h1(f+.4)*16.+q*q*.00045+q*.04);
+                      float rr=length(p-w),sz=1.4+2.6*h1(f+.6);
+                      ov(b,vec3(.86,.86,.9),smoothstep(sz,sz*.3,rr)*k);
+                      b+=vec3(.5,.55,.7)*exp(-rr*rr/40.)*k*.25;
+                    }
+                  }
+                }
+              }
+              {
+                // away again, leaving a silver line behind
+                float u=P(570.,660.),tl=P(640.,800.);
+                if(u>0.&&tl<1.){
+                  vec2 g=seg(p,mix(uQ.xy,F,tl),mix(uQ.xy,F,u));
+                  b+=vec3(.5,.75,1.25)*(exp(-sq(g.x/10.))+.3*exp(-g.x/24.))*(1.-tl)*g.y;
+                  b+=vec3(1.5)*exp(-sq(g.x/2.5))*(1.-tl)*g.y;
+                }
+              }`,
+            t,
+            {
+              art: "qsstand",
+              pin: pin("qsstand", 310, 260),
+              at,
+              al: al(t),
+              q: [at(t).x, at(t).y, 0, 0],
+              was: [
+                ...pt("qsstand", at(t), pin("qsstand", 310, 260), 188, 365),
+                ...pt("qsstand", at(t), pin("qsstand", 310, 260), 495, 112),
+              ],
+            },
+          );
+        if (t > -10)
+          G2(
+            "qsf",
+            DENTS.map(
+              ([q, x, y, r]) => `{
+              float q=t-${fx(q)},R=${fx(r)};
+              if(q>=0.&&q<260.){
+                vec2 h=G+${at2([x, y])};
+                float k=1.-q/260.,d=length(p-h);
+                b+=flare(p,h,R*.4,vec3(.8,.9,1.25),exp(-q/45.)*.8);
+                b+=vec3(.7,.85,1.3)*exp(-sq((d-R*.5-eo(q/260.)*R*1.5)/3.))*k*k;
+                b+=sparks(p,h,q/1000.,R,R*6.,vec3(.85,.92,1.2),.45,200.)*k;
+              }}`,
+            ).join("") +
+              `
+              {
+                // and the card shudders, as if it had only just noticed: its own edge thrown to one side and the other
+                float e=exp(-max(t-60.,0.)/170.)*step(0.,t)*(1.-P(430.,560.));
+                for(int i=0;i<3;i++){
+                  float f=float(i);
+                  vec2 c=G+vec2(sin(t*.11-f*1.9)*(13.-f*2.)*e,cos(t*.073-f)*3.*e);
+                  vec2 m=abs(p-c)-vec2(100.,141.);
+                  float d=length(max(m,0.))+min(max(m.x,m.y),0.);
+                  b+=vec3(.5,.7,1.15)*exp(-sq(d/2.))*e*(.62-f*.18);
+                }
+              }`,
+            t,
+          );
+      },
+    };
+  }
+  // Falcon dives and cuts it in passing; half a second on, Redwing comes for a piece of it
+  {
+    const mix4 = (a, b, x, y = x, s = x, r = x) => ({
+      x: lerpA(a.x, b.x, x),
+      y: lerpA(a.y, b.y, y),
+      s: lerpA(a.s, b.s, s),
+      r: lerpA(a.r, b.r, r),
+    });
+    // Falcon: out of his card, hung at the top of his climb, down steeply, up past the card and hung again
+    const START = { x: 170, y: 520, s: 0.05, r: -0.5 },
+      TOP = { x: 390, y: 188, s: 0.28, r: -0.12 },
+      STRIKE = { x: 695, y: 335, s: 0.262, r: 1.1 },
+      UP = { x: 852, y: 196, s: 0.2, r: -0.42 },
+      GONE = { x: 930, y: 60, s: 0.13, r: -0.7 };
+    const at = (q) => {
+      if (q < -400) {
+        const u = 1 - Math.pow(1 - cl((q + 560) / 160), 3);
+        return mix4(START, TOP, u);
+      }
+      // dead still: every frame of it is the same picture, so none is mixed with another into a blur
+      if (q < -210) return TOP;
+      if (q < 0) {
+        const u = (q + 210) / 210;
+        return mix4(TOP, STRIKE, Math.pow(u, 2.1), Math.pow(u, 2.1), u * u, cl(u * 2.2));
+      }
+      if (q < 130) {
+        const u = q / 130,
+          out = 1 - (1 - u) * (1 - u);
+        return mix4(STRIKE, UP, out, u * u * (3 - 2 * u), out, out);
+      }
+      if (q < 260) return UP;
+      return mix4(UP, GONE, Math.pow(cl((q - 260) / 90), 2));
+    };
+    const al = (q) => Math.min(cl((q + 550) / 70), 1 - cl((q - 270) / 80));
+    // Redwing: its beak, its size and its lean. It comes up, hangs with its wings spread, pecks three times, holding
+    // at each, hangs again with what it tore off, and goes the way he went
+    const PECKS = [
+      [540, 2, 50],
+      [660, -34, 58],
+      [780, 36, 62],
+    ];
+    const SIZE = 0.64;
+    const FLOCK = [
+      [280, 470, 40, 0.24, 0.1],
+      [370, G.x + 38, G.y - 14, SIZE, -0.12],
+      [475, G.x + 38, G.y - 14, SIZE, -0.12],
+      [540, G.x + 2, G.y + 62, SIZE, 0.34],
+      [580, G.x + 2, G.y + 62, SIZE, 0.34],
+      [620, G.x - 36, G.y + 34, SIZE, -0.08],
+      [660, G.x - 42, G.y + 84, SIZE, 0.34],
+      [700, G.x - 42, G.y + 84, SIZE, 0.34],
+      [740, G.x, G.y + 52, SIZE, -0.08],
+      [780, G.x + 44, G.y + 98, SIZE, 0.34],
+      [820, G.x + 44, G.y + 98, SIZE, 0.34],
+      [875, G.x + 62, G.y - 4, SIZE, -0.14],
+      [965, G.x + 62, G.y - 4, SIZE, -0.14],
+      [1130, 975, 70, 0.38, -0.4],
+    ];
+    const birdAt = (q) => {
+      let i = 0;
+      while (i < FLOCK.length - 2 && q > FLOCK[i + 1][0]) i++;
+      const [t0, ...a] = FLOCK[i],
+        [t1, ...b] = FLOCK[i + 1],
+        u = smooth(cl((q - t0) / (t1 - t0)));
+      const [x, y, s, r] = a.map((v, k) => lerpA(v, b[k], u));
+      return { x, y, s, r };
+    };
+    const birdAl = (q) => Math.min(cl((q - 280) / 50), 1 - cl((q - 1060) / 70));
+    // sharp wherever it holds, blurred only on the way from one place to the next
+    const birdBlur = (q) =>
+      FLOCK.some(([t0, x], i) => i && x === FLOCK[i - 1][1] && q >= FLOCK[i - 1][0] && q <= t0 + 12) ? 1 : 14;
+    const BEAK = [304, 170];
+    const TIPS = [
+      [118, 150],
+      [590, 520],
+    ];
+    o["falcon"] = {
+      card(t) {
+        if (t < -5) return;
+        G2(
+          "fcc",
+          `
+            float fd=1.-P(1100.,1600.);
+            // the cut of a wing right across it, hot for a moment, and a thinner one under it
+            gouge(b,p,G+vec2(-94.,-84.),G+vec2(94.,34.),10.,eo(P(-5.,50.))*1.15,exp(-max(t,0.)/230.),
+              vec3(1.,.16,.08),fd);
+            gouge(b,p,G+vec2(-96.,-40.),G+vec2(72.,66.),5.,eo(P(20.,80.))*1.15,exp(-max(t,0.)/230.),
+              vec3(1.,.16,.08),fd);` +
+            PECKS.map(
+              ([q, x, y], i) => `
+            if(t>=${fx(q)}){
+              // a peck: a small hole right through, its torn edge stood up round it
+              vec2 d=p-G-${at2([x, y])};
+              float op=eo(P(${fx(q)},${fx(q + 35)}));
+              float an=atan(d.y,d.x),jag=1.+.34*abs(sin(an*3.5+${fx(i * 2)}))+(ns(p*.2+${fx(i)})-.5)*.4;
+              float r=length(d)/(11.*op+.01)/jag;
+              ov(b,vec3(.1,.07,.05),smoothstep(2.1,1.,r)*.35*fd);
+              float lip=exp(-sq((r-1.14)/.16))*fd*op,side=dot(normalize(d+.01),vec2(.45,.89));
+              ov(b,mix(vec3(.22,.17,.12),vec3(1.,.96,.88),clamp(side+.4,0.,1.)),lip*.95);
+              ov(b,vec3(.012,.008,.012),smoothstep(1.04,.9,r)*fd*op);
+              for(int k=0;k<3;k++){
+                float g=float(k)*2.1+${fx(i * 1.3)};
+                vec2 e=vec2(cos(g),sin(g));
+                float x=dot(d,e),y=dot(d,vec2(-e.y,e.x))+(ns(vec2(x*.2,g))-.5)*4.;
+                ov(b,vec3(.07,.04,.03),smoothstep(1.4*(1.-x/30.)+.2,0.,abs(y))*step(9.,x)*step(x,30.)*fd*op);
+              }
+            }`,
+            ).join(""),
+          t,
+        );
+      },
+      over(t) {
+        const pn = pin("falconhero", 300, 270);
+        if (t > -540 && t < 330)
+          for (const tip of TIPS) {
+            const where = (q) => pt("falconhero", at(q), pn, ...tip);
+            const a = where(t),
+              b = where(t - 70),
+              c = where(t - 150),
+              d = where(t - 260);
+            // his wing tips draw the air after them in red
+            G2(
+              "fct",
+              `
+                {
+                  vec2 P0=uQ.xy,P1=uQ.zw,P2=uWas.xy,P3=uWas.zw;
+                  float best=1e4,along=0.;
+                  vec2 was=P0;
+                  for(int j=1;j<=18;j++){
+                    float u=float(j)/6.;
+                    int k=int(min(floor(u),2.));
+                    float f=u-float(k);
+                    vec2 a0=k==0?P0:k==1?P0:P1,a1=k==0?P0:k==1?P1:P2,a2=k==0?P1:k==1?P2:P3,a3=k==0?P2:k==1?P3:P3;
+                    float f2=f*f,f3=f2*f;
+                    vec2 now=.5*(2.*a1+(a2-a0)*f+(2.*a0-5.*a1+4.*a2-a3)*f2+(3.*a1-a0-3.*a2+a3)*f3);
+                    vec2 g=seg(p,was,now);
+                    if(g.x<best){best=g.x;along=(float(j-1)+g.y)/18.;}
+                    was=now;
+                  }
+                  float k=(1.-.85*along)*uK1;
+                  float w=13.*(1.-along)+3.;
+                  ov(b,vec3(.95,.06,.08),exp(-sq(best/w))*k*.85);
+                  b+=vec3(1.,.1,.06)*exp(-best/(w*2.4))*k*.5;
+                  b+=vec3(1.,.8,.75)*exp(-sq(best/(w*.2+.5)))*k;
+                }`,
+              t,
+              { k1: al(t) * cl((t + 170) / 60) * (1 - cl((t - 180) / 80)), q: [...a, ...b], was: [...c, ...d] },
+            );
+          }
+        if (t > -10 && t < 520)
+          G2(
+            "fch",
+            `
+              if(t>0.){
+                // where the wing goes through: a red-white line, sparks along it and the air thrown off it
+                vec2 A=G+vec2(-150.,-121.),B=G+vec2(140.,61.);
+                vec2 g=seg(p,A,mix(A,B,eo(P(0.,60.))));
+                float k=exp(-t/70.);
+                b+=vec3(1.5,.25,.15)*exp(-g.x/9.)*k*1.2*sin(3.1416*clamp(g.y,.04,.96));
+                b+=vec3(1.7,1.5,1.4)*exp(-sq(g.x/(3.5*sin(3.1416*clamp(g.y,.02,.98))+.4)))*k;
+                for(int i=0;i<3;i++){
+                  float f=float(i);
+                  vec2 h=mix(G+vec2(-70.,-70.),G+vec2(70.,21.),f*.5);
+                  b+=sparks(p,h,s-f*.018,f+4.,190.,vec3(1.,.5,.25),.6,300.);
+                }
+                float r=length(p-G),e=P(0.,300.);
+                b+=vec3(1.,.5,.4)*exp(-sq((r-30.-eo(e)*160.)/4.))*pow(1.-e,2.)*.9;
+              }` + FLASH("vec3(1.5,1.1,1.)"),
+            t,
+          );
+        if (t < 355)
+          G2(
+            "fco",
+            `
+              if(uAl>0.){
+                float e=clamp(art(p+vec2(3.,3.),NOW,1.5).a-art(p,NOW,1.).a,0.,1.);
+                figure(b,p,vec3(1.35,.42,.3),G,.2+.3*exp(-max(t,0.)/120.)*step(0.,t));
+                vec4 a=artB(p);
+                b+=a.rgb*a.a*uAl*.18;
+                b+=vec3(1.2,.2,.14)*e*uAl*.35;
+              }`,
+            t,
+            { art: "falconhero", pin: pn, at, al: al(t), blur: t > -105 && t < 70 ? 9 : 1 },
+          );
+        if (t > 530 && t < 990)
+          G2(
+            "fcp",
+            PECKS.map(
+              ([q, x, y], i) => `{
+              float q=t-${fx(q)};
+              if(q>=0.&&q<200.){
+                vec2 h=G+${at2([x, y])};
+                float k=1.-q/200.;
+                b+=flare(p,h,9.,vec3(1.,.85,.65),exp(-q/30.));
+                b+=sparks(p,h,q/1000.,${fx(i + 7)},150.,vec3(1.,.85,.6),.4,420.)*k;
+                for(int j=0;j<7;j++){
+                  float f=float(j)+${fx(i * 7)};
+                  vec2 v=vec2((h1(f)-.5)*210.,-70.-120.*h1(f+.3));
+                  vec2 w=h+v*q/1000.+vec2(0.,380.*sq(q/1000.));
+                  vec2 u=(p-w)*rot(q*.02*(h1(f+.5)-.5)+f);
+                  ov(b,vec3(.94,.9,.82),smoothstep(1.,-.5,max(abs(u.x)-3.5,abs(u.y)-2.))*k);
+                }
+              }}`,
+            ).join(""),
+            t,
+          );
+        // Redwing
+        if (t > 275 && t < 1135) {
+          const b = birdAt(t),
+            pin_ = pin("redwing", ...BEAK),
+            got = cl((t - 795) / 20),
+            blur = birdBlur(t);
+          // its own colors a little brighter, and a thin light rim round all of it
+          const BIRD = `
+            if(uAl>0.){
+              float round_=1.,sh=art(p-vec2(10.,15.),NOW,3.).a;
+              for(int i=0;i<8;i++){
+                float an=float(i)*.7854;
+                round_=min(round_,art(p+vec2(cos(an),sin(an))*2.6,NOW,1.).a);
+              }
+              ov(b,vec3(.01,.01,.03),sh*uAl*.38);
+              vec4 a=artB(p);
+              ov(b,clamp((a.rgb-.45)*1.18+.52,0.,1.),a.a*uAl);
+              b+=vec3(1.,.92,.72)*clamp(a.a-round_,0.,1.)*uAl*.62;
+            }`;
+          G2(
+            "fcb",
+            BIRD +
+              `
+              if(uAl>0.){
+                // its eye
+                b+=vec3(1.4)*exp(-sq(length(p-uWas.xy-vec2(-1.,-1.))/1.4))*uAl;
+              }
+              // what it tore off and takes with it
+              if(uK1>0.&&uAl>0.){
+                vec2 w=(p-uQ.xy-vec2(6.,11.))*rot(.5+.12*sin(t*.02));
+                float d=max(abs(w.x)-22.,abs(w.y)-14.)+(ns(w*.2+3.)-.5)*10.;
+                ov(b,vec3(.03,.02,.02),smoothstep(4.,1.,d)*uAl*uK1*.9);
+                vec3 scrap=mix(vec3(.98,.95,.86),vec3(.75,.16,.13),step(4.,w.y));
+                scrap*=1.-.35*step(abs(w.y+3.),1.3)*step(abs(w.x+3.),14.)
+                  -.35*step(abs(w.y-2.5),1.)*step(abs(w.x+6.),11.);
+                ov(b,scrap,smoothstep(1.,-1.,d)*uAl*uK1);
+              }`,
+            t,
+            {
+              art: "redwing",
+              pin: pin_,
+              at: birdAt,
+              al: birdAl(t),
+              blur,
+              q: [b.x, b.y, 0, 0],
+              was: [...pt("redwing", b, pin_, 293, 162), 0, 0],
+              k1: got,
+            },
+          );
+        }
       },
     };
   }

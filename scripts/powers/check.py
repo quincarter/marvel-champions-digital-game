@@ -17,6 +17,8 @@ FROM, OUT = ".media/powers", ".media/powers/check"
 if not os.path.exists(f"{FROM}/layout.json"):
     sys.exit("no sheets yet: node scripts/powers/render.mjs <names>")
 LAYOUT = json.load(open(f"{FROM}/layout.json"))
+if "fades" not in LAYOUT:
+    sys.exit("older sheets: node scripts/powers/render.mjs <names>")
 FRAMES, COLUMNS = LAYOUT["frames"], LAYOUT["columns"]
 # The middle of what is hit and half a card, as shares of a frame
 HIT, HALF = LAYOUT["hit"], (LAYOUT["card"]["width"] / 2, LAYOUT["card"]["height"] / 2)
@@ -68,6 +70,25 @@ def card_edge(alpha):
     return worst
 
 
+def card_place(alpha):
+    w, h = alpha.size
+    (x, y), (across, down) = HIT, HALF
+    return alpha.crop([round(v) for v in ((x - across) * w, (y - down) * h, (x + across) * w, (y + down) * h)])
+
+
+def on_card(alpha):
+    """How much of a card's place is covered."""
+    place = card_place(alpha)
+    return count(place.point(lambda v: 255 if v > 150 else 0)) / (place.width * place.height)
+
+
+def shown(mark, over):
+    """How much of a card the marks cover, a faint one counting for less, where the figure and its light leave them to
+    be seen."""
+    place = card_place(ImageChops.multiply(mark, ImageChops.invert(over.resize(mark.size, Image.BOX))))
+    return sum(v * many for v, many in enumerate(place.histogram())) / 255 / (place.width * place.height)
+
+
 def check(name):
     """One sheet: a power's own, or its weather (`<name>-sky`)."""
     figure = frames(name)
@@ -81,8 +102,20 @@ def check(name):
     doubled = [i for i in range(FRAMES - 1) if twice(alpha[i], alpha[i + 1]) > 20]
     if doubled:
         said.append(f"may show twice after frames {runs(doubled)}: blur it over the time between two, or move it less")
+    gone = LAYOUT["gone"].get(name, -1)  # weather may stay
+    after = {i: on_card(alpha[i]) for i in range(gone, FRAMES)} if gone > 0 else {}
+    late = [i for i, share in after.items() if share > 0.1]
+    if late:
+        most = round(100 * max(after.values()))
+        said.append(f"still covers up to {most}% of the card in frames {runs(late)}, when a beaten one has left: unless")
+        said.append("  that is smoke, fire or someone on their way out, give it `holds` and render again")
     if os.path.exists(f"{FROM}/{name}-marks.webp"):
         marks = [f.split()[3] for f in frames(f"{name}-marks")]
+        seen = [shown(a, over) for a, over in zip(marks, alpha)]
+        fades = LAYOUT["fades"][name]
+        before, most = max(seen[:fades] if fades > 0 else seen), max(seen)
+        if most > 0.05 and before < 0.6 * most:
+            said.append(f"shows {before / most:.0%} of its marks before they fade from a beaten card: give it `holds`")
         cut = [i for i, a in enumerate(marks) if card_edge(a) > 14]
         if cut:
             said.append(f"has marks that end in a straight line at the card's edge in frames {runs(cut)}")

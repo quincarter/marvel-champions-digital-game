@@ -3,6 +3,7 @@ import type { GameEvent, GameState, InstanceId } from "@mc/engine";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { BoardModel } from "../../../view/board-model.js";
 import type { BoardFrame } from "../context.js";
+import { CARD_ASPECT } from "../../../view/layout.js";
 import { frameSignature } from "../../../ui/idle-render.js";
 import { HAND_CLOSE_MS } from "../../../view/loose-motion.js";
 import { closingBoxes } from "./closing-boxes.js";
@@ -32,6 +33,18 @@ const powers = vi.hoisted(() => ({
   releasePowers: vi.fn(),
 }));
 vi.mock("./power.js", () => powers);
+/** What each card that lunges goes at. */
+const goals = vi.hoisted(() => [] as object[]);
+vi.mock("../../../view/loose-lunge.js", async (original) => {
+  const real = await original<typeof import("../../../view/loose-lunge.js")>();
+  return {
+    ...real,
+    lungePoses: (...[aimed]: Parameters<typeof real.lungePoses>) => {
+      goals.push(aimed.goal);
+      return real.lungePoses(aimed);
+    },
+  };
+});
 vi.mock("../../../ui/rex.js", () => ({ setMask: () => undefined }));
 vi.mock("../../../session.js", () => ({ appSession: () => ({ settings: session }) }));
 // Read off whole games (`loose-campaign-motion.test.ts`); these tables are too little of one.
@@ -940,8 +953,12 @@ describe("a second deck's card in flight", () => {
       expect(target).toEqual(deckBox);
       expect(marked).toEqual([
         { rect: deckBox, until: null, side: false },
-        { rect: there, until: 620, side: true },
+        { rect: there, until: 620, side: true, within: expect.any(Object) },
       ]);
+      // Who falls is seen as a card in the middle of their place.
+      const { within } = (marked as { within: typeof there }[])[1]!;
+      expect(within.width / within.height).toBeCloseTo(CARD_ASPECT);
+      expect(within.x + within.width / 2).toBeCloseTo(there.x + there.width / 2);
     });
 
     it("still marks a side as one when the blow takes its villain off the table", () => {
@@ -1355,8 +1372,14 @@ describe("an event waiting for its payment", () => {
 });
 
 describe("a hit on a villain who fills a side of the table", () => {
-  /** Where the burst is drawn once the table after the blow is `after`. */
-  function burstAt(after: Partial<BoardFrame>) {
+  /** Where the numbers are drawn once the table after the blow is `after`. */
+  function numbersAt(
+    after: Partial<BoardFrame>,
+    moved = events,
+    played = game,
+    over: [string, object][] = [],
+    cards: [string, object][] = [],
+  ) {
     session.reducedMotion = false;
     const bursts: { x: number; y: number; depth: number }[] = [];
     const container = (x: number, y: number) => {
@@ -1365,33 +1388,163 @@ describe("a hit on a villain who fills a side of the table", () => {
       bursts.push(made.state);
       return made;
     };
+    const text = () => {
+      const made = drawn();
+      Object.assign(made, { width: 40 });
+      return made;
+    };
     const scene = {
       time: { now: 0 },
       input: { on: () => undefined, off: () => undefined, activePointer: { isDown: false } },
       scale: { gameSize: { width: 1440, height: 900 } },
-      add: { graphics: drawn, container, image: drawn, text: drawn },
+      add: { graphics: drawn, container, image: drawn, text },
       tweens: { add: () => ({ remove: () => undefined }), killTweensOf: () => undefined },
     };
     const motion = new LooseMotion(scene as never, () => undefined);
     const hits = new Map([
       ["ally", { x: 300, y: 500, width: 100, height: 140 }],
       ["minion", { x: 1100, y: 50, width: 300, height: 200 }],
+      ...over,
     ]);
-    const sided = { ...frame, hitRects: hits, sideShapes: new Map([["minion", []]]) } as unknown as BoardFrame;
-    motion.land(events, game, { frame: sided, model: before, game });
+    const sideShapes = new Map([["minion", []]]);
+    const sided = { ...frame, hitRects: hits, sideShapes, characterCards: new Map(cards) } as unknown as BoardFrame;
+    motion.land(moved, played, { frame: sided, model: before, game });
     motion.render({ ...sided, ...after } as BoardFrame);
     motion.reset();
-    return bursts.find((each) => each.depth === 998)!;
+    return bursts.filter((each) => each.depth === 998);
   }
+  const burstAt = (...table: Parameters<typeof numbersAt>) => numbersAt(...table)[0]!;
 
-  it("lands on the box they are left with when the blow costs them the side, not on who has it now", () => {
+  it("is numbered on the box they are left with when the blow costs them the side, not on who has it now", () => {
     const box = new Map([["minion", { x: 600, y: 100, width: 100, height: 60 }]]);
     const at = burstAt({ sideShapes: new Map(), hitRects: box } as unknown as BoardFrame);
-    expect(at).toMatchObject({ x: 650, y: 130 });
+    expect(at).toMatchObject({ x: 692, y: 100 });
   });
 
-  it("lands where they stood while they keep it", () => {
-    expect(burstAt({})).toMatchObject({ x: 1250, y: 150 });
+  it("is numbered where they stood while they keep it", () => {
+    const at = burstAt({});
+    // Its top corner away from the ally who struck, clear of the blow on its middle and inside the screen.
+    expect(at.x).toBeGreaterThan(1340);
+    expect(at.x).toBeLessThan(1400);
+    expect(at.y).toBeLessThan(80);
+  });
+
+  /** Vision is Wolverine or Falcon here, whose powers are in. */
+  const strikes = (cardId: string): GameState => {
+    powers.powerReady.mockReturnValue(true);
+    powers.playPower.mockReturnValue({ quads: [], place: () => undefined });
+    return {
+      ...game,
+      instances: { ...game.instances, ally: { ...game.instances["ally"], cardId } },
+      cardPool: { ...game.cardPool, [cardId]: { type: "ally" } },
+    } as unknown as GameState;
+  };
+  const lastPlayed = () => powers.playPower.mock.lastCall as unknown as [object, string, object, object, object[]];
+
+  it("lands on their own card where their side shows it, and on the side's middle where it does not", () => {
+    const wolverine = strikes("32041");
+    const rest = { x: 1150, y: 120, width: 120, height: 168 };
+    const card = (mode: string): [string, object][] => [["minion", { mode, rest, out: rest }]];
+    expect(burstAt({}, events, wolverine, [], card("shown"))).toMatchObject({ x: 1270, y: 120 });
+    expect(lastPlayed().slice(3)).toMatchObject([rest, [{ rect: rest, side: false }]]);
+    burstAt({}, events, wolverine, [], card("tucked"));
+    expect(lastPlayed().slice(3)).toMatchObject([{ x: 1100, width: 300 }, [{ side: true }]]);
+  });
+
+  it("is struck there too by a card with no power of its own", () => {
+    const rest = { x: 1150, y: 120, width: 120, height: 168 };
+    const card = (mode: string): [string, object][] => [["minion", { mode, rest, out: rest }]];
+    // It goes on to where the card was, though the blow took it off the table.
+    burstAt({ characterCards: new Map() }, events, game, [], card("shown"));
+    expect(goals.at(-1)).toMatchObject({ x: 1210, y: 204, width: 120 });
+    burstAt({}, events, game, [], card("tucked"));
+    expect(goals.at(-1)).toMatchObject({ x: 1250, y: 150, width: 300 });
+  });
+
+  it("leaves nothing for long on one who is gone from their place at the blow", () => {
+    const falcon = strikes("03011");
+    burstAt({}, events, falcon);
+    expect(lastPlayed()[4]).toMatchObject([{ until: null }]);
+    const shuffled = [
+      ...events,
+      { type: "characterDefeated", instanceId: "minion" },
+      { type: "cardMoved", instanceId: "minion", from: { kind: "playArea" }, to: { kind: "encounterDeck" } },
+    ] as unknown as GameEvent[];
+    burstAt({}, shuffled, falcon);
+    expect(lastPlayed()[4]).toMatchObject([{ until: 620 }]);
+  });
+
+  it("is numbered away from an event held up over the table, not from its place in the hand", () => {
+    const withSpell = {
+      ...game,
+      instances: { ...game.instances, spell: { instanceId: "spell", cardId: "storm", controllerId: "p1" } },
+      cardPool: { ...game.cardPool, storm: { type: "event" } },
+    } as unknown as GameState;
+    const cast = [
+      { type: "cardPlayed", playerId: "p1", instanceId: "spell" },
+      { type: "damageDealt", sourceInstanceId: "spell", targetInstanceId: "minion", amount: 2 },
+    ] as unknown as GameEvent[];
+    // It lies to the left of the minion, and comes at them from the middle of the screen, to their right.
+    const at = burstAt({}, cast, withSpell, [
+      ["spell", { x: 250, y: 750, width: 100, height: 140 }],
+      ["minion", { x: 450, y: 100, width: 100, height: 140 }],
+    ]);
+    expect(at).toMatchObject({ x: 450, y: 100 });
+  });
+
+  it("is numbered away from where Deadpool stands, who changes sides when his own has no room", () => {
+    const his = {
+      ...game,
+      instances: { ...game.instances, ally: { ...game.instances["ally"], cardId: "40024" } },
+      cardPool: { ...game.cardPool, "40024": { type: "ally" } },
+    } as unknown as GameState;
+    const places: [string, object][] = [
+      ["ally", { x: 0, y: 600, width: 60, height: 84 }],
+      ["minion", { x: 60, y: 100, width: 100, height: 140 }],
+    ];
+    expect(burstAt({}, events, his, places).x).toBe(160);
+    powers.powerReady.mockReturnValue(true);
+    powers.playPower.mockReturnValue({ quads: [], place: () => undefined });
+    expect(burstAt({}, events, his, places).x).toBeLessThan(100);
+
+    // Beaten, a phone's low and wide tile turns into a card: the number is on that card's corner, and he still stands
+    // where the tile gave him room, on the left.
+    const beaten = [
+      ...events,
+      { type: "characterDefeated", instanceId: "minion" },
+      { type: "cardMoved", instanceId: "minion", from: { kind: "playArea" }, to: { kind: "encounterDiscard" } },
+    ] as unknown as GameEvent[];
+    const tile: [string, object][] = [
+      ["ally", { x: 20, y: 600, width: 60, height: 84 }],
+      ["minion", { x: 55, y: 200, width: 190, height: 80 }],
+    ];
+    const { x } = burstAt({}, beaten, his, tile);
+    expect(x).toBeGreaterThan(150);
+    expect(x).toBeLessThan(200);
+  });
+
+  it("is numbered on each one's own far corner when one power hits on both sides", () => {
+    const wolverine = {
+      ...game,
+      instances: {
+        ...game.instances,
+        ally: { ...game.instances["ally"], cardId: "32041" },
+        other: { instanceId: "other", cardId: "thug" },
+      },
+      cardPool: { ...game.cardPool, "32041": { type: "ally" } },
+    } as unknown as GameState;
+    const both = [
+      ...events,
+      { type: "damageDealt", sourceInstanceId: "ally", targetInstanceId: "other", amount: 2 },
+    ] as unknown as GameEvent[];
+    powers.powerReady.mockReturnValue(true);
+    powers.playPower.mockReturnValue({ quads: [], place: () => undefined });
+    const numbers = numbersAt({}, both, wolverine, [
+      ["ally", { x: 600, y: 600, width: 100, height: 140 }],
+      ["minion", { x: 200, y: 100, width: 100, height: 140 }],
+      ["other", { x: 1000, y: 100, width: 100, height: 140 }],
+    ]);
+    expect(numbers.map(({ x }) => x)).toEqual([200, 1100]);
   });
 });
 
