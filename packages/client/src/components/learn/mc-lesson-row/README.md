@@ -1,6 +1,6 @@
 # mc-lesson-row
 
-One of the tutorial's five lessons on the How to play hub: an index badge, the title, and a ✓ DONE, a NEXT stamp or a quiet "▸".
+One of the tutorial's lessons on the How to play hub: an index badge, the title, and a ✓ DONE, a NEXT stamp or a quiet "▸".
 
 ## Usage
 

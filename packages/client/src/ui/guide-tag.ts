@@ -10,6 +10,7 @@
  * whenever the target's rect changes; `hide()` when the step (or its anchor) goes away.
  */
 import Phaser from "phaser";
+import { t } from "../i18n/translate.js";
 import { border, guideTag, surface, typeRole, type TypeSpec } from "../tokens.js";
 import { textStyle } from "./theme.js";
 import { skipEntrance } from "./transitions.js";
@@ -17,10 +18,7 @@ import type { Rect } from "../view/layout.js";
 
 export type McGuideTagVariant = "tryThis" | "guidePick";
 
-const LABEL: Readonly<Record<McGuideTagVariant, string>> = {
-  tryThis: "TRY THIS",
-  guidePick: "GUIDE PICK",
-};
+const LABEL = { tryThis: "lesson.tryThis", guidePick: "lesson.guidePick" } as const;
 
 const STAMP_TYPE: TypeSpec = { ...typeRole.label, size: 10 };
 
@@ -35,7 +33,7 @@ export class McGuideTag {
     this.#variant = variant;
     this.#box = scene.add.graphics();
     this.#label = scene.add
-      .text(0, 0, LABEL[variant], textStyle(STAMP_TYPE, surface.inkOnHue.hex))
+      .text(0, 0, t(LABEL[variant]), textStyle(STAMP_TYPE, surface.inkOnHue.hex))
       .setOrigin(0.5, 0.5)
       .setVisible(false);
     this.#box.setVisible(false);
@@ -44,7 +42,7 @@ export class McGuideTag {
   setVariant(variant: McGuideTagVariant): void {
     if (this.#variant === variant) return;
     this.#variant = variant;
-    this.#label.setText(LABEL[variant]);
+    this.#label.setText(t(LABEL[variant]));
   }
 
   get variant(): McGuideTagVariant {

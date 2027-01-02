@@ -16,7 +16,7 @@
  *    (its own `when`/`completes` gates still apply to whatever comes next), never the whole run. `skipLesson`
  *    (which *does* end scripted lessons for the run) is kept only for `stop()`, below.
  *  - `stop()` ("Stop tutorial") calls `skipLesson`, plus marks itself `stopped` (every later `view()` call reports
- *    nothing at all) and records `markTutorialSkipped` in the guide prefs — the game keeps going, only guidance
+ *    nothing at all) and calls `onStop` — the game keeps going, only guidance
  *    stops. The caller (the adapter) still has to clear the board's own input gate and tear down the panel/
  *    spotlight/tag itself; this module has no Phaser objects to hide.
  *  - Escape's own release (`GuideGate.onGateReleased`) counts the step as skipped, via the same `skip()`.
@@ -31,12 +31,13 @@
  *    anchor and no gate (nothing to spotlight or gate for "nothing's happening yet"), and a body naming the next
  *    not-done lesson and what starts it (`Lesson.waitingCopy`, built by `waitingPanelContent`).
  *  - **Complete** (every lesson is done): a short "Tutorial complete" panel with a `Close` primary action
- *    (`dismiss()`), also with no anchor/gate. The transition into this state is also where `markTutorialFinished`
- *    is recorded (`#apply`), once, the same moment `doneLessonIds` first reaches every lesson.
+ *    (`dismiss()`), also with no anchor/gate. The transition into this state is also where `onComplete` is
+ *    called (`#apply`), once, the same moment `doneLessonIds` first reaches every lesson.
  *  - **Hidden**: `stop()` (§3.10) or `dismiss()` closing the finished panel — `view()` reports `active: false`
  *    either way, via the shared `hidden` getter, so the board mount's `railOptionFor` reflows to full width
  *    without having to know which of the two ended the run.
  */
+import type { CardId } from "@mc/content";
 import { cardsInPlay, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import type { McGuidePanelContent, GuidePanelExtraRow, GuidePanelLessonRow } from "../ui/guide-panel.js";
 import type { McGuideTagVariant } from "../ui/guide-tag.js";
@@ -50,6 +51,7 @@ import {
   fillCopy,
   lessonList,
   observe,
+  previousStepIndex,
   progressOf,
   skipLesson,
   skipStep,
@@ -57,34 +59,20 @@ import {
   type Lesson,
   type LessonAnchor,
   type LessonObservation,
+  type LessonListEntry,
   type LessonResult,
   type LessonRunnerState,
   type LessonStep,
 } from "../view/lesson-model.js";
 import type { GuideGate } from "../scenes/board/guide-gate.js";
-import { guidePrefs, setGuidePrefs } from "./guide-store.js";
-import { markLessonDone, markTutorialFinished, markTutorialSkipped } from "./guide-prefs.js";
-
-const PRIMARY_LABEL = "Got it";
-const NUDGE_TEXT = "Want to do something else? Skip this step";
-/** Fallback for an `"await"` step whose copy has no `doThis` (`view/lesson-model.ts#LessonStepCopy`'s own doc
- * comment) — every scripted step in `guide/tutorial-lessons.ts` sets one, so this only ever shows for content
- * that hasn't been filled in yet. */
-const GENERIC_CONTINUE_HINT = "Do this to continue";
-/** The waiting state's own title, when there's no next-not-done lesson to name (shouldn't happen outside a test
- * fixture with a gap in its lesson data — `waitingPanelContent`'s own fallback). */
-const WAITING_FALLBACK_TITLE = "Up next";
-/** `GuideControllerOptions.runLabel`'s own fallback — every real caller sets one (`scenes/board.ts` passes
- * "First game" for the tutorial run), so this only shows for a test fixture that doesn't care what it says. */
-const DEFAULT_RUN_LABEL = "Guide";
-const COMPLETE_TITLE = "Tutorial complete";
-const COMPLETE_BODY =
-  "Nice work — you've learned the core loop. Keep playing, or find the aspect lessons any time from " +
-  "Settings ▸ Guide.";
-const COMPLETE_PRIMARY_LABEL = "Close";
+import { t } from "../i18n/translate.js";
+import { lessonWindowStart, LESSON_WINDOW } from "../view/lesson-window.js";
 
 export interface GuideControllerOptions {
   readonly lessons: readonly Lesson[];
+  /** A lesson worded for the player, asked for whenever its text is shown (`guide/tutorial-text.ts`). Omitted, a lesson
+   * shows its own text. Steps keep their ids, order and behavior. */
+  readonly wordLesson?: (lesson: Lesson) => Lesson;
   /** The tutorial's rule (#554): this run's gates hold, "Got it" steps hold the table, and a step naming its payers
    * leaves only those tappable. A Try-it leaves it off (`GuideGate.holds`). */
   readonly holdGate?: boolean;
@@ -114,11 +102,11 @@ export interface GuideControllerOptions {
    * This run's own name, shown beside the `GUIDE` stamp while waiting or complete (`waitingPanelContent`/
    * `completePanelContent`, below) — "FIRST GAME" for the tutorial. A current step's own panel never uses this:
    * it shows "Lesson N of M" instead (`view()`'s own `contextLabel`), which already names the run implicitly.
-   * Defaults to `DEFAULT_RUN_LABEL` ("Guide") for a caller that doesn't care, e.g. a test fixture — every real
+   * Defaults to "Guide" for a caller that doesn't care, e.g. a test fixture — every real
    * caller sets one, so a duplicated "GUIDE GUIDE" stamp+label (the `GUIDE` stamp is drawn separately,
    * `ui/guide-panel.ts`) never reaches a real run.
    */
-  readonly runLabel?: string;
+  readonly runLabel?: () => string;
   /**
    * True while something is playing over the board that the player is only watching (the villain-phase walkthrough
    * auto-advancing). While it is, a step change is *held*: `view()` keeps showing the step that was already on
@@ -127,21 +115,12 @@ export interface GuideControllerOptions {
    * overlay). Omit for never blocked.
    */
   readonly blocked?: () => boolean;
-  /**
-   * Records one finished lesson in the live guide prefs — called for every `lessonId` a reducer's own `lessonDone`
-   * returns (`#apply`, below). Defaults to the tutorial's own `markLessonDone` (`guide/guide-prefs.ts`), since the
-   * tutorial is still this module's only real caller until guided mode G10d's aspect "Try it" runs (`scenes/board.ts
-   * #syncGuide`) pass their own — an aspect run's single lesson has nothing worth recording per-step, only on
-   * completion (`onComplete`, below), so it can leave this at the default without it ever firing anything odd (a
-   * lesson id `guide/guide-prefs.ts` has never heard of is simply appended and never read back).
-   */
+  /** Called for each lesson as it is done. What a run records is its caller's: the tutorial passes `tutorialRecord`. */
   readonly onLessonDone?: (lessonId: string) => void;
-  /**
-   * Records the whole run finished — called once, the moment `doneLessonIds` first covers every lesson (`#apply`'s
-   * own "Complete" contract, this module's own header). Defaults to the tutorial's own `markTutorialFinished`. A
-   * guided mode G10d aspect run passes `() => setGuidePrefs(markAspectLessonDone(guidePrefs(), aspect))` instead.
-   */
+  /** Called once, the moment every lesson is done (this module's own header's "Complete"). */
   readonly onComplete?: () => void;
+  /** Called when the player presses "Stop tutorial" (§3.10). */
+  readonly onStop?: () => void;
   /** The complete state's own title/body/primary label (this module's own header's "Complete") — default to the
    * tutorial's own copy. An aspect run (G10d) names its own aspect instead of "Tutorial complete". */
   readonly completeTitle?: string;
@@ -186,7 +165,7 @@ export interface GuideControllerView {
  * source card to tap, then Pay), driven by live payment-bar state the lesson data can't see (it isn't part of
  * `LessonObservation` — a payment is client-side UI state, not engine `GameState`). The adapter (`scenes/board/
  * guide-mount.ts`) computes this from the live payment bar and calls `setOverride` before reading `view()`, the
- * same "the mount owns the tutorial-specific card code" shape `#syncChoicePick`'s own `BLACK_CAT` already uses —
+ * same "the mount owns the tutorial-specific card code" shape `#syncChoicePick` uses —
  * this stays a data override rather than a scattered conditional in the Phaser draw code itself.
  */
 export interface GuideStepOverride {
@@ -205,34 +184,23 @@ export class GuideController {
   #stopped = false;
   /** Set by `dismiss()` — the complete state's own "Close" (this module's own header's "Hidden"). */
   #dismissed = false;
-  #nudge: string | null = null;
+  /** Two taps landed outside the gate: the panel offers the way out. */
+  #nudged = false;
   #override: { readonly stepId: string; readonly override: GuideStepOverride } | null = null;
   readonly #extraFor: GuideControllerOptions["extraFor"];
   readonly #panelExtraFor: GuideControllerOptions["panelExtraFor"];
-  readonly #runLabel: string;
-  readonly #onLessonDone: (lessonId: string) => void;
-  readonly #onComplete: () => void;
-  readonly #completeTitle: string;
-  readonly #completeBody: string;
-  readonly #completePrimaryLabel: string;
+  readonly #options: GuideControllerOptions;
+  readonly #wordLesson: (lesson: Lesson) => Lesson;
   readonly #onLeave: (() => void) | undefined;
-  readonly #leaveLabel: string | null;
-  readonly #leaveShortLabel: string | null;
 
   constructor(options: GuideControllerOptions, observation: LessonObservation) {
     this.#blocked = options.blocked ?? (() => false);
     this.#holdGate = options.holdGate ?? false;
     this.#extraFor = options.extraFor;
     this.#panelExtraFor = options.panelExtraFor;
-    this.#runLabel = options.runLabel ?? DEFAULT_RUN_LABEL;
-    this.#onLessonDone = options.onLessonDone ?? ((id) => setGuidePrefs(markLessonDone(guidePrefs(), id)));
-    this.#onComplete = options.onComplete ?? (() => setGuidePrefs(markTutorialFinished(guidePrefs())));
-    this.#completeTitle = options.completeTitle ?? COMPLETE_TITLE;
-    this.#completeBody = options.completeBody ?? COMPLETE_BODY;
-    this.#completePrimaryLabel = options.completePrimaryLabel ?? COMPLETE_PRIMARY_LABEL;
+    this.#options = options;
+    this.#wordLesson = options.wordLesson ?? ((lesson) => lesson);
     this.#onLeave = options.onLeave;
-    this.#leaveLabel = options.onLeave ? (options.completeLeaveLabel ?? "Back to lessons") : null;
-    this.#leaveShortLabel = options.onLeave ? (options.completeLeaveShortLabel ?? this.#leaveLabel) : null;
     this.#state = startLessons(options.lessons, options.alreadyDone ?? []);
     this.#observation = observation;
     this.#runObserve();
@@ -262,7 +230,7 @@ export class GuideController {
 
   /**
    * The panel's second forward button. On a finished Try-it that is "Back to lessons" (`onLeave`); anywhere else it
-   * advances the way the primary does (lesson 5's "How do I stop it?").
+   * advances the way the primary does (the thwarting lesson's "How do I stop it?").
    */
   secondary(): void {
     if (this.hidden || this.#isHeld()) return;
@@ -276,8 +244,8 @@ export class GuideController {
   /** The footer's Back button. */
   back(): void {
     if (this.hidden || this.#isHeld()) return;
-    this.#nudge = null;
-    this.#apply(lessonBack(this.#state));
+    this.#nudged = false;
+    this.#apply(lessonBack(this.#state, this.#observation));
   }
 
   /** "Skip this step" (§3.10) — advances past only the current step (`view/lesson-model.ts#skipStep`), then
@@ -287,7 +255,7 @@ export class GuideController {
    * (`scenes/board/guide-mount.ts`). */
   skip(): void {
     if (this.hidden || this.#isHeld()) return;
-    this.#nudge = null;
+    this.#nudged = false;
     this.#apply(skipStep(this.#state));
     this.#runObserve();
   }
@@ -297,9 +265,9 @@ export class GuideController {
   stop(): void {
     if (this.hidden) return;
     this.#stopped = true;
-    this.#nudge = null;
+    this.#nudged = false;
     this.#apply(skipLesson(this.#state));
-    setGuidePrefs(markTutorialSkipped(guidePrefs()));
+    this.#options.onStop?.();
   }
 
   /** Closes the complete state's own panel (its "Close" primary action, routed there by `primary()`) — distinct
@@ -321,6 +289,18 @@ export class GuideController {
 
   get state(): LessonRunnerState {
     return this.#state;
+  }
+
+  /** The current step worded for the player: what the mount reads the payer, source and target lines from. */
+  get step(): LessonStep | null {
+    const { active, lessons } = this.#state;
+    const lesson = active === null ? undefined : lessons[active.lessonIndex];
+    return (active && lesson && this.#wordLesson(lesson).steps[active.stepIndex]) ?? null;
+  }
+
+  /** Every lesson of the run with its state, worded for the player. */
+  lessons(): readonly LessonListEntry[] {
+    return lessonList(this.#state).map((entry) => ({ ...entry, lesson: this.#wordLesson(entry.lesson) }));
   }
 
   /**
@@ -349,20 +329,17 @@ export class GuideController {
 
   /** Everything the Phaser adapter needs to draw this frame. */
   view(): GuideControllerView {
-    if (this.#isHeld()) {
+    if (!this.hidden && this.#isHeld()) {
       // Something is playing over the board and the guide has moved on underneath it: keep the last step on screen
       // (nothing at all if none was) until the board is waiting for the player again.
-      return (
-        this.#lastShown ?? {
-          step: null,
-          panel: null,
-          anchor: null,
-          tagVariant: null,
-          gate: null,
-          stripText: null,
-          active: false,
-        }
-      );
+      const last = this.#lastShown;
+      if (!last) {
+        return { step: null, panel: null, anchor: null, tagVariant: null, gate: null, stripText: null, active: false };
+      }
+      // What it asked for is done, so it stops asking: the rest of the villain phase only has to be watched.
+      if (!last.panel?.continueHint) return last;
+      const watch = t("lesson.watch");
+      return { ...last, panel: { ...last.panel, continueHint: watch }, stripText: last.stripText && watch };
     }
     const live = this.#liveView();
     this.#lastShown = live;
@@ -374,23 +351,29 @@ export class GuideController {
     if (this.hidden) {
       return { step: null, panel: null, anchor: null, tagVariant: null, gate: null, stripText: null, active: false };
     }
-    const step = currentStep(this.#state);
+    const step = this.step;
+    const options = this.#options;
+    const runLabel = options.runLabel?.() ?? t("lesson.guide");
     if (!step) {
       // Waiting or complete (this module's own header) — no anchor, no gate either way: waiting has nothing on
       // the board to spotlight yet, and the finished panel isn't teaching anything.
       const panel = this.#isComplete()
         ? {
             ...completePanelContent(
-              this.#runLabel,
-              this.#completeTitle,
-              this.#completeBody,
-              this.#completePrimaryLabel,
+              runLabel,
+              options.completeTitle ?? t("lesson.complete.title"),
+              options.completeBody ?? t("lesson.complete.body"),
+              options.completePrimaryLabel ?? t("lesson.complete.close"),
             ),
-            ...(this.#leaveLabel
-              ? { secondaryLabel: this.#leaveLabel, secondaryShortLabel: this.#leaveShortLabel }
+            ...(this.#onLeave
+              ? {
+                  secondaryLabel: options.completeLeaveLabel ?? t("lesson.backToLessons"),
+                  secondaryShortLabel:
+                    options.completeLeaveShortLabel ?? options.completeLeaveLabel ?? t("lesson.backToLessons"),
+                }
               : {}),
           }
-        : waitingPanelContent(this.#state, this.#runLabel);
+        : waitingPanelContent(this.lessons(), runLabel);
       return { step: null, panel, anchor: null, tagVariant: null, gate: null, stripText: null, active: true };
     }
     const override = this.#override?.stepId === step.id ? this.#override.override : null;
@@ -402,9 +385,9 @@ export class GuideController {
     const panelExtra = this.#panelExtraFor?.(step, this.#observation) ?? null;
     const panel: McGuidePanelContent = {
       contextLabel: progress
-        ? `Lesson ${progress.doneCount + 1} of ${progress.totalCount}`
-        : (lesson?.title ?? "Guide"),
-      lessons: lessonRowsOf(this.#state, progress),
+        ? t("lesson.of", { n: progress.doneCount + 1, total: progress.totalCount })
+        : (lesson?.title ?? t("lesson.guide")),
+      lessons: lessonRowsOf(this.lessons(), progress),
       stepLabel: copy.stepLabel ?? null,
       title: copy.title,
       body: copy.body,
@@ -414,13 +397,13 @@ export class GuideController {
       progressTicks: progress?.totalSteps ?? null,
       progressCurrent: progress?.stepIndex ?? null,
       // Back only onto a step that can be read again: an awaited step already done has nothing left to wait for.
-      backLabel: progress && this.#previousStep()?.mode === "acknowledge" ? "Back" : null,
+      backLabel: progress && this.#previousStep()?.mode === "acknowledge" ? t("lesson.back") : null,
       // Only meaningful alongside a primary button (an `"acknowledge"` step) — see `LessonStepCopy.secondaryLabel`'s
       // own doc comment for why both fire the same `primary()` call.
       secondaryLabel: step.mode === "acknowledge" ? (copy.secondaryLabel ?? null) : null,
-      primaryLabel: step.mode === "acknowledge" ? PRIMARY_LABEL : null,
-      continueHint: step.mode === "await" ? (override?.doThis ?? copy.doThis ?? GENERIC_CONTINUE_HINT) : null,
-      nudge: this.#nudge,
+      primaryLabel: step.mode === "acknowledge" ? t("lesson.gotIt") : null,
+      continueHint: step.mode === "await" ? (override?.doThis ?? copy.doThis ?? t("lesson.doThis")) : null,
+      nudge: this.#nudged ? t("lesson.nudge") : null,
     };
     const tagVariant = tagVariantOf(anchor);
     const gate = gateFor(step, this.#observation.game, this.#observation.perspectiveId, this);
@@ -430,8 +413,8 @@ export class GuideController {
 
   #previousStep(): LessonStep | null {
     const active = this.#state.active;
-    if (active === null || active.stepIndex === 0) return null;
-    return this.#state.lessons[active.lessonIndex]?.steps[active.stepIndex - 1] ?? null;
+    const index = previousStepIndex(this.#state, this.#observation);
+    return active === null || index === null ? null : this.#state.lessons[active.lessonIndex]!.steps[index]!;
   }
 
   /** `GuideControllerOptions.holdGate`, for `gateFor`. */
@@ -444,17 +427,17 @@ export class GuideController {
   }
 
   /**
-   * Applies a reducer's result, records every lesson it finished, and — the moment `doneLessonIds` first covers
-   * every lesson in this run — records `markTutorialFinished` too (this module's own header's "Complete"). Checked
+   * Applies a reducer's result, calls `onLessonDone` for every lesson it finished, and — the moment `doneLessonIds`
+   * first covers every lesson in this run — `onComplete` too (this module's own header's "Complete"). Checked
    * before/after rather than "did `lessonDone` include the last lesson", because `skipStep`/`acknowledge` are the
    * only reducers that ever add to `doneLessonIds` one at a time; comparing the whole set is simpler than trusting
-   * every call site to fold the last id correctly, and it's cheap (`lessons.length` is 5 in the tutorial).
+   * every call site to fold the last id correctly, and it's cheap (a run has a handful of lessons).
    */
   #apply(result: LessonResult): void {
     const wasComplete = this.#isComplete();
     this.#state = result.state;
-    for (const id of result.lessonDone) this.#onLessonDone(id);
-    if (!wasComplete && this.#isComplete()) this.#onComplete();
+    for (const id of result.lessonDone) this.#options.onLessonDone?.(id);
+    if (!wasComplete && this.#isComplete()) this.#options.onComplete?.();
   }
 
   /** True once every lesson in this run is done and none is current — the "complete" state (this module's own
@@ -481,26 +464,24 @@ export class GuideController {
   /** Two inert clicks landed outside the gate (§3.10) — arms the panel's nudge line rather than acting for
    * the player. Same visibility note as `onGateReleased`. */
   onGateEscaped(): void {
-    this.#nudge = NUDGE_TEXT;
+    this.#nudged = true;
   }
 }
 
 function lessonRowsOf(
-  state: LessonRunnerState,
+  lessons: readonly LessonListEntry[],
   progress: ReturnType<typeof progressOf>,
 ): readonly GuidePanelLessonRow[] {
-  return lessonList(state).map((entry) => ({
+  const current = lessons.findIndex((entry) => entry.status === "current");
+  const next = lessons.findIndex((entry) => entry.status !== "done");
+  const start = lessonWindowStart(lessons.length, current >= 0 ? current : next);
+  return lessons.slice(start, start + LESSON_WINDOW).map((entry, index) => ({
     id: entry.lesson.id,
+    number: start + index + 1,
     label: entry.lesson.title,
     status: entry.status,
     progress: entry.status === "current" && progress ? `${progress.stepIndex + 1} / ${progress.totalSteps}` : null,
   }));
-}
-
-/** The first not-done lesson, in this run's own order — the "next" lesson the waiting state names. `null` only
- * when every lesson is already done (`view()` shows the complete state in that case, so this is never called). */
-function nextNotDoneLesson(state: LessonRunnerState): Lesson | null {
-  return state.lessons.find((lesson) => !state.doneLessonIds.includes(lesson.id)) ?? null;
 }
 
 /**
@@ -509,13 +490,14 @@ function nextNotDoneLesson(state: LessonRunnerState): Lesson | null {
  * split across the panel's own Bangers title and body text. No `tip`/progress/back/primary/continueHint: there's
  * no step here to show any of that for.
  */
-function waitingPanelContent(state: LessonRunnerState, runLabel: string): McGuidePanelContent {
-  const next = nextNotDoneLesson(state);
+function waitingPanelContent(lessons: readonly LessonListEntry[], runLabel: string): McGuidePanelContent {
+  // None only when every lesson is done, which shows the complete state instead.
+  const next = lessons.find((entry) => entry.status !== "done")?.lesson;
   return {
     contextLabel: runLabel,
-    lessons: lessonRowsOf(state, null),
+    lessons: lessonRowsOf(lessons, null),
     stepLabel: null,
-    title: next ? `Next: ${next.title}` : WAITING_FALLBACK_TITLE,
+    title: next ? t("lesson.next", { title: next.title }) : t("lesson.upNext"),
     body: next?.waitingCopy ?? "",
     tip: null,
     progressTicks: null,
@@ -601,8 +583,11 @@ function gateFor(
     const instanceId = instanceOfCode(game, perspectiveId, anchor.code);
     if (instanceId !== null) cards.add(instanceId);
     const payWith = hold ? (step.copy.payWith ?? []) : [];
-    // A step naming its payers leaves only those tappable; otherwise any hand card can pay.
-    if (payWith.length === 0) for (const id of player?.hand ?? []) cards.add(id);
+    // A step naming its payers leaves only those tappable. With none named, or one the player no longer holds, any hand
+    // card can pay.
+    const held = (code: CardId): boolean => (player?.hand ?? []).some((id) => game.instances[id]?.cardId === code);
+    if (payWith.length === 0 || payWith.some((payer) => payer.kind === "handCard" && !held(payer.code)))
+      for (const id of player?.hand ?? []) cards.add(id);
     for (const payer of payWith) {
       if (payer.kind === "handCard") {
         for (const id of player?.hand ?? []) if (game.instances[id]?.cardId === payer.code) cards.add(id);

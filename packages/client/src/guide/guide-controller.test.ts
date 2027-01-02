@@ -2,7 +2,7 @@
  * Drives `GuideController` through `TUTORIAL_CONFIG`/`TUTORIAL_SCRIPT` (`guide/tutorial-config.ts`) via the real
  * session core — the same layer `guide/tutorial-config.test.ts` and `view/lesson-model.test.ts` already drive —
  * asserting the panel content and gate at each lesson point, plus Back, Skip, Stop and Escape (§3.10). Mirrors
- * `guide-store.test.ts`'s own `localStorage` fake so `markLessonDone`/`markTutorialSkipped` land somewhere real
+ * `guide-store.test.ts`'s own `localStorage` fake so `markLessonDone`/`endTutorialRun` land somewhere real
  * rather than throwing in a Vitest DOM-less environment.
  */
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -11,7 +11,9 @@ import { instanceId, playerId } from "@mc/engine";
 import { EngineSessionCore, type Snapshot } from "../engine/session-core.js";
 import { TUTORIAL_CONFIG, TUTORIAL_PLAYER_ID, TUTORIAL_SCRIPT } from "./tutorial-config.js";
 import { TUTORIAL_LESSONS } from "./tutorial-lessons.js";
-import { guidePrefs, resetGuidePrefsCacheForTests } from "./guide-store.js";
+import { startTutorialRun } from "./guide-prefs.js";
+import { tutorialRecord } from "./tutorial-record.js";
+import { guidePrefs, resetGuidePrefsCacheForTests, setGuidePrefs } from "./guide-store.js";
 import { GuideController } from "./guide-controller.js";
 import { currentStep, type LessonObservation } from "../view/lesson-model.js";
 import { waitingNoteKeyOf, waitingNoteVisible } from "../view/guide-waiting-note.js";
@@ -60,10 +62,17 @@ function observationOf(snapshot: Snapshot, perspectiveId = TUTORIAL_PLAYER_ID): 
   return { game: snapshot.state as unknown as LessonObservation["game"], lastEvents: snapshot.events, perspectiveId };
 }
 
-/** A fresh controller against `TUTORIAL_LESSONS`, lesson 1 already done (mirrors `scenes/board/guide-mount.ts`'s
- * own `BoardGuideMount` construction). */
+/** The lessons before the first play: the pre-game screen, and the look around the table. */
+const BEFORE_FIRST_PLAY = ["how-to-win", "the-table"];
+/** Every lesson of round 1's player turn. */
+const BEFORE_VILLAIN_PHASE = [...BEFORE_FIRST_PLAY, "paying-for-cards", "hero-and-alter-ego", "end-your-turn"];
+
+/** A fresh controller against `TUTORIAL_LESSONS`, at the first play. */
 function newController(observation: LessonObservation): GuideController {
-  return new GuideController({ lessons: TUTORIAL_LESSONS, alreadyDone: ["how-to-win"], holdGate: true }, observation);
+  return new GuideController(
+    { lessons: TUTORIAL_LESSONS, alreadyDone: BEFORE_FIRST_PLAY, holdGate: true, ...tutorialRecord("g1") },
+    observation,
+  );
 }
 
 /**
@@ -80,7 +89,7 @@ function run(core: EngineSessionCore, controller: GuideController, index: number
 }
 
 describe("GuideController — the tutorial script", () => {
-  test("starts on lesson 2's play-aunt-may step, gated to Aunt May and her payer", async () => {
+  test("opens on the play-aunt-may step, gated to Aunt May and her payer", async () => {
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = newController(observationOf(started.snapshot));
@@ -91,10 +100,15 @@ describe("GuideController — the tutorial script", () => {
     expect(view.anchor).toEqual({ kind: "card", code: "01006" });
     expect(view.tagVariant).toBe("tryThis");
     expect(view.panel?.title).toBe("Play Aunt May, as Peter Parker");
-    // Lesson 1 ("How to win") is already done — this run starts on lesson 2 of 5.
-    expect(view.panel?.contextLabel).toBe("Lesson 2 of 5");
-    expect(view.panel?.lessons?.[0]).toMatchObject({ id: "how-to-win", status: "done" });
-    expect(view.panel?.lessons?.[1]).toMatchObject({ id: "paying-for-cards", status: "current" });
+    expect(view.panel?.contextLabel).toBe("Lesson 3 of 11");
+    // The rail has room for five lessons: the one before, this one, and what comes next.
+    expect(view.panel?.lessons?.map((row) => [row.number, row.id, row.status])).toEqual([
+      [2, "the-table", "done"],
+      [3, "paying-for-cards", "current"],
+      [4, "hero-and-alter-ego", "upcoming"],
+      [5, "end-your-turn", "upcoming"],
+      [6, "villain-phase", "upcoming"],
+    ]);
     // The step's own `doThis` copy, not the generic fallback (G5c fix: every await step names its own action).
     expect(view.panel?.continueHint).toBe("Tap Aunt May to play her");
     expect(view.panel?.primaryLabel).toBeNull();
@@ -115,7 +129,7 @@ describe("GuideController — the tutorial script", () => {
     expect(controller.view().step?.id).toBe("play-aunt-may");
   });
 
-  test("each play in lesson 2 opens the next, then the flip", async () => {
+  test("each play opens the next, then the flip", async () => {
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = newController(observationOf(started.snapshot));
@@ -167,7 +181,7 @@ describe("GuideController — the tutorial script", () => {
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = new GuideController(
-      { lessons: TUTORIAL_LESSONS, alreadyDone: ["how-to-win"] },
+      { lessons: TUTORIAL_LESSONS, alreadyDone: BEFORE_FIRST_PLAY },
       observationOf(started.snapshot),
     );
     const gate = controller.view().gate;
@@ -248,7 +262,7 @@ describe("GuideController — the tutorial script", () => {
     ]);
   });
 
-  test("playing Black Cat completes lesson 2, marks it done, and opens lesson 3 on the flip step", async () => {
+  test("the last play finishes its lesson and opens the next on the flip step", async () => {
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = newController(observationOf(started.snapshot));
@@ -264,11 +278,11 @@ describe("GuideController — the tutorial script", () => {
     expect(view.gate?.actions.has("changeForm")).toBe(true);
     expect(view.gate?.cards.size).toBe(0);
 
-    // Lesson 2 is done in the live prefs (this module's own `markLessonDone` contract).
+    // The paying lesson is done in the live prefs (this module's own `markLessonDone` contract).
     expect(guidePrefs().tutorial.lessonsDone).toContain("paying-for-cards");
   });
 
-  test("attacking with Black Cat, then Spider-Man, are lesson 3's own last two steps", async () => {
+  test("attacking with Black Cat, then Spider-Man, leads to ending the turn", async () => {
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = newController(observationOf(started.snapshot));
@@ -294,19 +308,16 @@ describe("GuideController — the tutorial script", () => {
 
     run(core, controller, 6); // Spider-Man attacks Rhino
     expect(guidePrefs().tutorial.lessonsDone).toContain("hero-and-alter-ego");
-    // Round 1's own player turn still has nothing else scripted to teach (lesson 4 waits for the villain phase) —
-    // the guide surface stays up as the waiting state (G5c part 2), not gone (§4 G5c item 0).
-    const view = controller.view();
-    expect(view.active).toBe(true);
-    expect(view.step).toBeNull();
-    expect(view.anchor).toBeNull();
-    expect(view.gate).toBeNull();
-    expect(view.panel?.title).toBe("Next: The villain phase");
-    expect(view.panel?.body).toBe("It starts when you end your turn.");
-    expect(view.panel?.lessons?.[3]).toMatchObject({ id: "villain-phase", status: "upcoming" });
+    // Nothing left to do this turn, so the guide says how to end it rather than leaving the player waiting.
+    const endTurn = controller.view();
+    expect(endTurn.step?.id).toBe("end-turn");
+    expect(endTurn.gate?.actions.has("endTurn")).toBe(true);
+    run(core, controller, 7); // end the turn
+    // The discard question a new player stops at has its own step.
+    expect(controller.view().step?.id).toBe("keep-your-cards");
   });
 
-  test("lesson 4 opens once the villain phase starts, then GUIDE PICKs Black Cat on the defend step", async () => {
+  test("the villain phase opens its lesson, which recommends Spider-Sense, then Black Cat", async () => {
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = newController(observationOf(started.snapshot));
@@ -329,22 +340,25 @@ describe("GuideController — the tutorial script", () => {
     expect(orderStep.panel?.primaryLabel).toBe("Got it");
 
     controller.primary();
+    const sense = controller.view();
+    expect(sense.step?.id).toBe("spider-sense");
+    expect(sense.tagVariant).toBe("guidePick");
     run(core, controller, 9); // decline the Spider-Sense interrupt
 
     const defendStep = controller.view();
     expect(defendStep.step?.id).toBe("declare-defender");
-    expect(defendStep.anchor).toEqual({ kind: "choice", id: "defend" });
+    expect(defendStep.anchor).toMatchObject({ kind: "choice", pick: { kind: "defender", code: "01002" } });
     expect(defendStep.tagVariant).toBe("guidePick");
     // The defend sheet already owns input exclusively while it's open, so the board gate stays empty.
     expect(defendStep.gate).toBeNull();
   });
 
-  test("declaring Black Cat completes lesson 4 and opens lesson 5 on round 2", async () => {
+  test("declaring Black Cat finishes the villain phase lesson and opens the thwart lesson on round 2", async () => {
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = newController(observationOf(started.snapshot));
     for (let i = 0; i < 9; i++) run(core, controller, i);
-    controller.primary(); // acknowledge "villain-phase-order" (this module's own step 0 of lesson 4)
+    controller.primary(); // acknowledge "villain-phase-order" (this module's own step 0 of the villain phase lesson)
     run(core, controller, 9);
     run(core, controller, 10); // declare Black Cat as defender
 
@@ -362,6 +376,108 @@ describe("GuideController — the tutorial script", () => {
   });
 });
 
+describe("GuideController — the whole tutorial, rounds 1 to 3 (#1753)", () => {
+  test("every command of the script finds the guide on the step that teaches it, and the run ends complete", async () => {
+    const core = new EngineSessionCore();
+    const started = await core.start(TUTORIAL_CONFIG);
+    const controller = new GuideController(
+      { lessons: TUTORIAL_LESSONS, ...tutorialRecord("g1"), alreadyDone: ["how-to-win"], holdGate: true },
+      observationOf(started.snapshot),
+    );
+    const seen: string[] = [];
+    /** Presses Got it through the steps that only explain something, as a player does, then notes the one to act on. */
+    const settle = (): void => {
+      for (let view = controller.view(); view.panel?.primaryLabel === "Got it"; view = controller.view()) {
+        seen.push(view.step!.id);
+        controller.primary();
+      }
+      seen.push(controller.view().step?.id ?? controller.view().panel!.title);
+    };
+    run(core, controller, 0);
+    settle();
+    for (let index = 1; index < TUTORIAL_SCRIPT.length; index++) {
+      run(core, controller, index);
+      settle();
+    }
+    expect(seen).toEqual([
+      "table-villain",
+      "table-scheme",
+      "table-identity",
+      "table-hand",
+      "table-encounter",
+      "play-aunt-may",
+      "play-black-cat",
+      "play-interrogation-room",
+      "flip",
+      "attack-with-black-cat",
+      "attack-with-spidey",
+      "end-turn",
+      "keep-your-cards",
+      "villain-phase-order",
+      "spider-sense",
+      "declare-defender",
+      // Round 2
+      "spotlight-scheme",
+      "thwart",
+      "play-web-kick",
+      "play-web-kick", // its target is still being asked
+      "why-keep-cards",
+      "end-turn-again",
+      "end-turn-again", // the discard question
+      "boost-cards",
+      "take-the-hit",
+      "play-backflip",
+      "encounter-choice",
+      // Round 3
+      "spotlight-minion",
+      "play-jessica",
+      "attack-bomber",
+      "interrogation-room",
+      "interrogation-room", // which scheme
+      "attack-with-jessica",
+      "flip-back",
+      "aunt-may-heals",
+      "play-web-shooter",
+      "turn-in-short",
+      "Tutorial complete",
+    ]);
+    expect(guidePrefs().tutorial.finished).toBe(true);
+  });
+
+  test("a player who ends round 2's turn at once is not left on a step of it", async () => {
+    const core = new EngineSessionCore();
+    const started = await core.start(TUTORIAL_CONFIG);
+    const controller = newController(observationOf(started.snapshot));
+    for (let i = 0; i < 11; i++) run(core, controller, i);
+    controller.primary();
+    expect(controller.view().step?.id).toBe("thwart");
+    run(core, controller, 14); // end the turn without thwarting or playing anything
+    // Web Kick was never played, so there is no payment to explain either.
+    expect(controller.view().step?.id).toBe("end-turn-again");
+  });
+
+  test("a lesson is worded through wordLesson wherever its text shows", async () => {
+    const core = new EngineSessionCore();
+    const started = await core.start(TUTORIAL_CONFIG);
+    const controller = new GuideController(
+      {
+        lessons: TUTORIAL_LESSONS,
+        alreadyDone: BEFORE_FIRST_PLAY,
+        wordLesson: (lesson) => ({
+          ...lesson,
+          title: `<${lesson.title}>`,
+          steps: lesson.steps.map((step) => ({ ...step, copy: { ...step.copy, title: `<${step.copy.title}>` } })),
+        }),
+      },
+      observationOf(started.snapshot),
+    );
+    expect(controller.view().panel?.title).toBe("<Play Aunt May, as Peter Parker>");
+    expect(controller.view().panel?.lessons?.[1]?.label).toBe("<Paying for cards>");
+    expect(controller.lessons()[0]?.lesson.title).toBe("<How to win>");
+    expect(controller.step?.copy.title).toBe("<Play Aunt May, as Peter Parker>");
+  });
+});
+
 describe("GuideController — Back, Skip, Stop, Escape (§3.10)", () => {
   test("Back returns to the villain phase's first step", async () => {
     const core = new EngineSessionCore();
@@ -371,7 +487,7 @@ describe("GuideController — Back, Skip, Stop, Escape (§3.10)", () => {
     expect(controller.view().step?.id).toBe("villain-phase-order");
 
     controller.primary();
-    expect(controller.view().step?.id).toBe("declare-defender");
+    expect(controller.view().step?.id).toBe("spider-sense");
 
     controller.back();
     expect(controller.view().step?.id).toBe("villain-phase-order");
@@ -387,18 +503,19 @@ describe("GuideController — Back, Skip, Stop, Escape (§3.10)", () => {
     controller.skip();
     controller.skip();
     expect(controller.stopped).toBe(false);
-    // Skipping lesson 2's three plays finishes the lesson — and
-    // lesson 3 ("hero-and-alter-ego") has no `when` of its own, so it becomes current immediately (unlike the
+    // Skipping the paying lesson's three plays finishes the lesson — and
+    // the hero lesson ("hero-and-alter-ego") has no `when` of its own, so it becomes current immediately (unlike the
     // old order, where the flip lesson gated the payment lesson behind hero form).
     expect(guidePrefs().tutorial.lessonsDone).toContain("paying-for-cards");
     const flipStep = controller.view();
     expect(flipStep.active).toBe(true);
     expect(flipStep.step?.id).toBe("flip");
 
-    // The tutorial keeps running: flipping still advances lesson 3, same as if lesson 2's own step had completed
-    // normally rather than being skipped. (Black Cat was never actually played — lesson 2 was skipped, not
-    // completed — but the flip command doesn't depend on her.) The two "Attack Rhino" steps that follow the flip
-    // need no Black Cat: her own step passes itself, since she isn't in play, and skipping Spider-Man's finishes lesson 3.
+    // The tutorial keeps running: flipping still advances the hero lesson, same as if the paying lesson's own step had
+    // completed normally rather than being skipped. (Black Cat was never actually played — the paying lesson was
+    // skipped, not completed — but the flip command doesn't depend on her.) The two "Attack Rhino" steps that follow
+    // the flip need no Black Cat: her own step passes itself, since she isn't in play, and skipping Spider-Man's
+    // finishes the hero lesson.
     run(core, controller, 0);
     run(core, controller, 4);
     expect(controller.view().step?.id).toBe("attack-with-spidey");
@@ -410,11 +527,12 @@ describe("GuideController — Back, Skip, Stop, Escape (§3.10)", () => {
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = newController(observationOf(started.snapshot));
+    setGuidePrefs(startTutorialRun(guidePrefs(), "g1", ["how-to-win"]));
 
     controller.stop();
     expect(controller.stopped).toBe(true);
     expect(controller.view().active).toBe(false);
-    expect(guidePrefs().tutorial.skipped).toBe(true);
+    expect(guidePrefs().tutorial.run?.over).toBe(true);
   });
 
   test("Escape's own release (onGateReleased) advances past only the current step, same as Skip — the tutorial keeps running", async () => {
@@ -431,7 +549,7 @@ describe("GuideController — Back, Skip, Stop, Escape (§3.10)", () => {
     expect(controller.view().active).toBe(true);
     expect(controller.view().step?.id).toBe("play-black-cat");
 
-    // Lesson 3 finishes once the player flips and attacks with each character in turn — Escape never locked the
+    // The hero lesson finishes once the player flips and attacks with each character in turn — Escape never locked the
     // tutorial out of it.
     controller.skip(); // Black Cat
     controller.skip(); // Interrogation Room
@@ -457,7 +575,7 @@ describe("GuideController — Back, Skip, Stop, Escape (§3.10)", () => {
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = new GuideController(
-      { lessons: TUTORIAL_LESSONS, alreadyDone: ["how-to-win"] },
+      { lessons: TUTORIAL_LESSONS, alreadyDone: BEFORE_FIRST_PLAY },
       observationOf(started.snapshot, OTHER_PLAYER),
     );
     // The card anchor's own instance lookup is keyed to whichever `perspectiveId` the observation carries — a
@@ -476,13 +594,13 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
     const controller = new GuideController(
       {
         lessons: TUTORIAL_LESSONS,
-        alreadyDone: ["how-to-win", "paying-for-cards", "hero-and-alter-ego"],
-        runLabel: "First game",
+        alreadyDone: BEFORE_VILLAIN_PHASE,
+        runLabel: () => "First game",
       },
       observationOf(started.snapshot),
     );
 
-    // Lesson 4 ("villain-phase") waits on the villain phase starting, which the tutorial's own opening (round 1's
+    // The villain phase lesson waits on the villain phase starting, which the tutorial's own opening (round 1's
     // player phase) doesn't hold yet — nothing is current, but the guide surface stays up rather than going blank.
     const view = controller.view();
     expect(view.active).toBe(true);
@@ -495,7 +613,13 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
     expect(view.panel?.contextLabel).toBe("First game");
     expect(view.panel?.title).toBe("Next: The villain phase");
     expect(view.panel?.body).toBe("It starts when you end your turn.");
-    expect(view.panel?.lessons?.map((row) => row.status)).toEqual(["done", "done", "done", "upcoming", "upcoming"]);
+    expect(view.panel?.lessons?.map((row) => row.status)).toEqual([
+      "done",
+      "upcoming",
+      "upcoming",
+      "upcoming",
+      "upcoming",
+    ]);
     expect(view.panel?.primaryLabel).toBeNull();
     expect(view.panel?.continueHint).toBeNull();
 
@@ -522,7 +646,7 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = new GuideController(
-      { lessons: TUTORIAL_LESSONS, alreadyDone: ["how-to-win", "paying-for-cards", "hero-and-alter-ego"] },
+      { lessons: TUTORIAL_LESSONS, alreadyDone: BEFORE_VILLAIN_PHASE },
       observationOf(started.snapshot),
     );
 
@@ -541,15 +665,15 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = new GuideController(
-      { lessons: TUTORIAL_LESSONS, alreadyDone: ["how-to-win", "paying-for-cards", "hero-and-alter-ego"] },
+      { lessons: TUTORIAL_LESSONS, alreadyDone: BEFORE_VILLAIN_PHASE },
       observationOf(started.snapshot),
     );
 
     const dismissedKey = waitingNoteKeyOf(controller.view());
     expect(waitingNoteVisible(waitingNoteKeyOf(controller.view()), dismissedKey)).toBe(false);
 
-    // Lesson 4 starting, unaffected by the dismissed note above — the strip has no way to reach the controller at
-    // all, so this is exactly the same sequence the "names the next lesson" test above already drives.
+    // The villain phase lesson starting, unaffected by the dismissed note above — the strip has no way to reach the
+    // controller at all, so this is exactly the same sequence the "names the next lesson" test above already drives.
     run(core, controller, 0); // mulligan
     run(core, controller, 1); // play Aunt May
     run(core, controller, 2); // play Black Cat
@@ -566,9 +690,10 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
     expect(waitingNoteVisible(waitingNoteKeyOf(controller.view()), dismissedKey)).toBe(false);
     expect(controller.stopped).toBe(false);
 
-    // Finishing lesson 4 reaches lesson 5's own wait — a genuinely different note, never dismissed, so it shows
-    // even though the round-1 dismissal above is still recorded in `dismissedKey`.
+    // Finishing the villain phase lesson reaches the thwarting lesson's own wait — a genuinely different note, never
+    // dismissed, so it shows even though the round-1 dismissal above is still recorded in `dismissedKey`.
     controller.skip(); // villain-phase-order
+    controller.skip(); // spider-sense
     controller.skip(); // declare-defender
     const nextKey = waitingNoteKeyOf(controller.view());
     expect(nextKey).not.toBeNull();
@@ -580,7 +705,7 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = new GuideController(
-      { lessons: TUTORIAL_LESSONS, alreadyDone: ["how-to-win", "paying-for-cards", "hero-and-alter-ego"] },
+      { lessons: TUTORIAL_LESSONS, alreadyDone: BEFORE_VILLAIN_PHASE },
       observationOf(started.snapshot),
     );
     expect(controller.view().panel?.contextLabel).toBe("Guide");
@@ -590,7 +715,11 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = new GuideController(
-      { lessons: TUTORIAL_LESSONS, alreadyDone: TUTORIAL_LESSONS.map((lesson) => lesson.id), runLabel: "First game" },
+      {
+        lessons: TUTORIAL_LESSONS,
+        alreadyDone: TUTORIAL_LESSONS.map((lesson) => lesson.id),
+        runLabel: () => "First game",
+      },
       observationOf(started.snapshot),
     );
 
@@ -605,31 +734,32 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
     expect(view.panel?.lessons).toBeNull();
 
     // "Close" (the complete panel's own primary action, routed by `primary()`) hides the guide surface outright —
-    // unlike `stop()`, this never marks the tutorial skipped in prefs, since it finished normally. `hidden` (not
+    // unlike `stop()`, this changes nothing in prefs, since it finished normally. `hidden` (not
     // the narrower `stopped`, which only reflects "Stop tutorial") is the shared "nothing should show" check.
+    const before = guidePrefs();
     controller.primary();
     expect(controller.view().active).toBe(false);
     expect(controller.hidden).toBe(true);
-    expect(guidePrefs().tutorial.skipped).toBe(false);
+    expect(guidePrefs()).toBe(before);
   });
 
   test("finishing the last lesson records markTutorialFinished in the live guide prefs, once", async () => {
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const controller = new GuideController(
-      { lessons: TUTORIAL_LESSONS, alreadyDone: TUTORIAL_LESSONS.slice(0, -1).map((lesson) => lesson.id) },
+      {
+        lessons: TUTORIAL_LESSONS,
+        alreadyDone: TUTORIAL_LESSONS.slice(0, -1).map((lesson) => lesson.id),
+        ...tutorialRecord("g1"),
+      },
       observationOf(started.snapshot),
     );
     expect(guidePrefs().tutorial.finished).toBe(false);
 
-    // The game starts mid-setup (a mulligan step), so lesson 5's own `when` (the player's turn) doesn't hold
-    // until the mulligan resolves — same "waiting first" shape the rest of the tutorial script follows.
+    // Peter Parker with no damage and no Web-Shooter: every step of "Back to Peter" but its summary is already true.
     run(core, controller, 0); // mulligan
-    expect(controller.view().step?.id).toBe("spotlight-scheme");
-
-    // Skipping the lesson's two steps finishes it, and finishing the last lesson is what finishes the run.
-    controller.skip();
-    controller.skip();
+    expect(controller.view().step?.id).toBe("turn-in-short");
+    controller.primary();
 
     expect(guidePrefs().tutorial.finished).toBe(true);
     expect(controller.view().panel?.title).toBe("Tutorial complete");
@@ -637,24 +767,7 @@ describe("GuideController — waiting and complete (G5c part 2, §4 G5c item 0)"
 });
 
 describe("GuideController — custom onLessonDone/onComplete/complete copy (guided mode G10d)", () => {
-  test("a caller with no overrides gets the tutorial's own defaults (the run descriptor's tutorial path, unchanged)", async () => {
-    const core = new EngineSessionCore();
-    const started = await core.start(TUTORIAL_CONFIG);
-    const controller = newController(observationOf(started.snapshot));
-    run(core, controller, 0);
-    run(core, controller, 1); // play Aunt May
-    run(core, controller, 2); // play Black Cat
-    run(core, controller, 3); // play Interrogation Room
-    run(core, controller, 4);
-    run(core, controller, 5);
-    run(core, controller, 6);
-
-    // No `onLessonDone`/`onComplete` was passed — `#apply`'s own default still writes the tutorial's own prefs,
-    // exactly as it did before G10d generalized these into options (`guide-controller.ts`'s own header).
-    expect(guidePrefs().tutorial.lessonsDone).toContain("hero-and-alter-ego");
-  });
-
-  test("a caller with overrides never touches the tutorial's own prefs, and shows its own complete copy", async () => {
+  test("a Try-it, finished or stopped, leaves the tutorial's own record alone, and shows its own complete copy", async () => {
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
     const onLessonDone = vi.fn();
@@ -673,12 +786,14 @@ describe("GuideController — custom onLessonDone/onComplete/complete copy (guid
       observationOf(started.snapshot),
     );
 
+    setGuidePrefs(startTutorialRun(guidePrefs(), "g1", ["how-to-win"]));
+    const before = guidePrefs();
+    new GuideController({ lessons: TUTORIAL_LESSONS }, observationOf(started.snapshot)).stop();
     controller.primary(); // finishes the lesson's one step, and the run
 
     expect(onLessonDone).toHaveBeenCalledWith("solo");
     expect(onComplete).toHaveBeenCalledTimes(1);
-    expect(guidePrefs().tutorial.lessonsDone).not.toContain("solo");
-    expect(guidePrefs().tutorial.finished).toBe(false);
+    expect(guidePrefs()).toBe(before);
 
     const view = controller.view();
     expect(view.panel?.title).toBe("Aspect complete");

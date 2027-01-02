@@ -20,11 +20,11 @@ import type { RulesSceneData } from "./rules.js";
 const D01_CONTENT: McGuidePanelContent = {
   contextLabel: "First game",
   lessons: [
-    { id: "how-to-win", label: "How to win", status: "done" },
-    { id: "threat-thwarting", label: "Threat & thwarting", status: "current", progress: "2 / 3" },
-    { id: "paying-for-cards", label: "Paying for cards", status: "upcoming" },
-    { id: "villain-phase", label: "The villain phase", status: "upcoming" },
-    { id: "hero-alter-ego", label: "Hero vs alter-ego", status: "upcoming" },
+    { id: "how-to-win", number: 1, label: "How to win", status: "done" },
+    { id: "threat-thwarting", number: 2, label: "Threat & thwarting", status: "current", progress: "2 / 3" },
+    { id: "paying-for-cards", number: 3, label: "Paying for cards", status: "upcoming" },
+    { id: "villain-phase", number: 4, label: "The villain phase", status: "upcoming" },
+    { id: "hero-alter-ego", number: 5, label: "Hero vs alter-ego", status: "upcoming" },
   ],
   title: "Knock threat off with thwart",
   body: "Your hero's THW stat is how much [[threat]] you remove. Spider-Woman has 1 — [[thwart|thwarting]] now takes the plan from 4 down to 3. Thwarting uses your hero's action for the turn, just like attacking. Pick one.",
