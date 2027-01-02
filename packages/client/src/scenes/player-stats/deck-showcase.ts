@@ -7,6 +7,7 @@
 import type { Deck } from "@mc/content";
 import { POOL_VERSION } from "../../content/pool.js";
 import { startupPacksLoaded, startupPacksPending } from "../../packs/startup-packs.js";
+import { carriedNameOf } from "../../view/ancestor-name.js";
 import { tPlural } from "../../i18n/translate.js";
 import { deckStorage } from "../../session.js";
 import { deckKeyToString } from "../../view/results-history.js";
@@ -66,11 +67,11 @@ export function withCurrentNames(stats: PlayerStats, decks: StatsDecks, lang: Ca
       detail: [view.heroName, text, view.tally].filter((part) => part !== "").join(" · "),
     };
   };
-  /** What a copy's record carries on, and from which deck, under the name that deck has now if it still exists. */
+  /** What a copy's record carries on, and from which deck. */
   const carriedOf = (view: DeckView): string | null => {
-    const parent = view.carried && lineageOf(decks.get(view.id)!)?.from[0];
-    if (!parent) return null;
-    const name = nameOf(parent.key) ?? parent.name;
+    const line = view.carried && lineageOf(decks.get(view.id)!);
+    if (!line) return null;
+    const name = carriedNameOf(line, (key) => decks.get(key), lang);
     return tPlural("stats.deckRow.carried", view.carried!.games, { name }, lang);
   };
   return {
@@ -88,19 +89,19 @@ const showcaseStop = (deckKey: string): string => `showcase:${deckKey}`;
 
 /**
  * What Deck check is opened with: the deck, its Showcase already up, and the way back to its button on the Decks tab.
- * `playedAt` is given for a list taken from a game (#1827), which the picture says.
+ * `asPlayed` is given for a list taken from games (#1827), which the picture says.
  */
 export const showcaseFromStats = (
   deck: Deck,
   deckKey: string,
   data: PlayerStatsData,
-  playedAt?: number,
+  asPlayed?: DeckCheckSceneData["asPlayed"],
   /** The stop it comes back to. */
   focusKey: string = showcaseStop(deckKey),
 ): DeckCheckSceneData => ({
   deck,
   showcase: true,
-  ...(playedAt === undefined ? {} : { asPlayed: { at: playedAt, deckKey } }),
+  ...(asPlayed ? { asPlayed } : {}),
   returnTo: {
     scene: SCENES.playerStats,
     data: { ...data, tab: "decks", focusKey } satisfies PlayerStatsData,

@@ -46,6 +46,9 @@ export interface DeckVersion {
   readonly list: HistoryList | null;
   readonly games: number;
   readonly wins: number;
+  /** Card id to times played in its games, and to abilities used. */
+  readonly plays: Readonly<Record<string, number>>;
+  readonly activations: Readonly<Record<string, number>>;
   /** How many of its games were played with a deck this one was copied from, and how many in a campaign. */
   readonly carried: number;
   readonly campaign: number;
@@ -72,6 +75,8 @@ export interface DeckHistory {
   readonly carried: { readonly games: number; readonly wins: number };
   /** Oldest first. */
   readonly versions: readonly DeckVersion[];
+  /** The names of the cards that changed, as the games' own packs give them: one may be removed since. */
+  readonly cardNames: Readonly<Record<string, string>>;
 }
 
 const listOfDeck = (deck: HistoryList): HistoryList => ({
@@ -117,6 +122,12 @@ const tallyOf = (games: readonly SeatGame[]) => ({
   games: games.length,
   wins: games.filter((game) => game.won).length,
 });
+
+const sumOf = (games: readonly SeatGame[], counts: "plays" | "activations"): Record<string, number> => {
+  const out: Record<string, number> = {};
+  for (const game of games) for (const [id, n] of Object.entries(game[counts])) out[id] = (out[id] ?? 0) + n;
+  return out;
+};
 
 export function deckHistoryOf(saves: readonly SaveMeta[], names: StatsNames, query: DeckHistoryQuery): DeckHistory {
   const ownerOf = (raw: string): string => query.assigned[raw] ?? raw;
@@ -184,6 +195,34 @@ export function deckHistoryOf(saves: readonly SaveMeta[], names: StatsNames, que
     .sort((a, b) => (a.place === b.place ? 0 : a.place - b.place))
     .map(({ version }) => version);
 
+  const shown = ordered.map((version, at): DeckVersion => {
+    const before = ordered[at - 1]?.list;
+    const ends = version.games.map((game) => game.at);
+    return {
+      id: version.id,
+      list: version.list,
+      ...tallyOf(version.games),
+      plays: sumOf(version.games, "plays"),
+      activations: sumOf(version.games, "activations"),
+      carried: version.games.filter((game) => game.carried).length,
+      campaign: version.games.filter((game) => game.campaignId !== null).length,
+      playedFrom: ends.length > 0 ? Math.min(...ends) : null,
+      playedTo: ends.length > 0 ? Math.max(...ends) : null,
+      current: version.id === currentId,
+      parent: version.id === parentId,
+      published: version.published,
+      changes:
+        before && version.list
+          ? {
+              ...listChangesOf(before, version.list),
+              aspectsFrom:
+                before.aspects && version.list.aspects && !sameAspects(before.aspects, version.list.aspects)
+                  ? before.aspects
+                  : null,
+            }
+          : null,
+    };
+  });
   return {
     started: saves.some((meta) =>
       meta.config.players.some((_, index) => {
@@ -198,32 +237,15 @@ export function deckHistoryOf(saves: readonly SaveMeta[], names: StatsNames, que
       .reduce<number | null>((newest, game) => Math.max(newest ?? game.startedAt, game.startedAt), null),
     own: tallyOf(own),
     carried: tallyOf(carried),
-    versions: ordered.map((version, at): DeckVersion => {
-      const before = ordered[at - 1]?.list;
-      const ends = version.games.map((game) => game.at);
-      return {
-        id: version.id,
-        list: version.list,
-        ...tallyOf(version.games),
-        carried: version.games.filter((game) => game.carried).length,
-        campaign: version.games.filter((game) => game.campaignId !== null).length,
-        playedFrom: ends.length > 0 ? Math.min(...ends) : null,
-        playedTo: ends.length > 0 ? Math.max(...ends) : null,
-        current: version.id === currentId,
-        parent: version.id === parentId,
-        published: version.published,
-        changes:
-          before && version.list
-            ? {
-                ...listChangesOf(before, version.list),
-                aspectsFrom:
-                  before.aspects && version.list.aspects && !sameAspects(before.aspects, version.list.aspects)
-                    ? before.aspects
-                    : null,
-              }
-            : null,
-      };
-    }),
+    versions: shown,
+    cardNames: Object.fromEntries(
+      shown
+        .flatMap(({ changes }) => [...(changes?.added ?? []), ...(changes?.removed ?? [])])
+        .flatMap(({ cardId }) => {
+          const name = names.cardName(cardId);
+          return name === undefined ? [] : [[cardId, name] as const];
+        }),
+    ),
   };
 }
 

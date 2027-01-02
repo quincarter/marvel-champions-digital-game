@@ -79,6 +79,23 @@ describe("deckHistoryOf: a deck edited in place (#1827)", () => {
     expect(history.own).toEqual({ games: 3, wins: 2 });
   });
 
+  test("each version counts the cards its own games played, and the cards changed keep their names", () => {
+    const seat = {
+      identityCardId: "spidey",
+      aspects: ["justice"],
+      deckId: "d",
+      plays: { c2: 2 },
+      activations: { c3: 1 },
+    };
+    const summed = (meta: SaveMeta): SaveMeta => ({ ...meta, summary: { seats: [seat] } }) as unknown as SaveMeta;
+    const history = historyOf([summed(game("d", 10)), summed(game("d", 20)), summed(game("d", 30, B))], deckOf("d", B));
+    expect(history.versions.map((v) => [v.plays, v.activations])).toEqual([
+      [{ c2: 4 }, { c3: 2 }],
+      [{ c2: 2 }, { c3: 1 }],
+    ]);
+    expect(history.cardNames).toEqual({ x1: "x1", c1: "c1" });
+  });
+
   test("going back to an old list adds to that version, and every game is in exactly one", () => {
     const history = historyOf([game("d", 10), game("d", 20, B), game("d", 30)], deckOf("d", A));
     expect(rows(history).map(([games]) => games)).toEqual([2, 1]);

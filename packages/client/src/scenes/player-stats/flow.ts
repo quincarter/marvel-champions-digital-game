@@ -38,7 +38,7 @@ import { listKeysOf, pagedKeyOf, revealListStop, type StatsListPage } from "../p
 import { artLanguageNow } from "../../art/art-source.js";
 import { assignDeckGames, unassignDeckGames } from "../../platform/deck-assignments.js";
 import { assignModelOf, deckActionsOf, isLoose, playedDeckOf, type AssignState } from "./deck-actions.js";
-import { deckOfVersion, historyModelOf, type HistoryState } from "./deck-history-panel.js";
+import { historyModelOf, versionShowcaseOf, type HistoryState } from "./deck-history-panel.js";
 import { readDeckHistory, saveRecordKept } from "../../view/deck-history-now.js";
 import { cardNamesReady, loadCardNames, localizedNameOf } from "../../view/card-names.js";
 import { cardDisplayName } from "../../view/hero-names.js";
@@ -241,7 +241,8 @@ export class PlayerStatsFlow {
         isCard,
         cardName: (cardId) => {
           const card = currentCardsById().get(cardId);
-          const english = card ? cardDisplayName(card) : cardId;
+          if (!card) return null;
+          const english = cardDisplayName(card);
           return lang === "en" ? english : (localizedNameOf(cardId, lang) ?? english);
         },
         cardPicture: (cardId) => looks.deps.cardPicture(cardId),
@@ -532,7 +533,8 @@ export class PlayerStatsFlow {
     const deck =
       saved ?? (view && isLoose(view, this.#decks) ? playedDeckOf(view, (id) => currentCardsById().has(id)) : null);
     if (!deck) return;
-    this.#deps.host.leave(SCENES.deckCheck, showcaseFromStats(deck, deckKey, this.#st.data, view?.played?.at));
+    const asPlayed = view?.played ? { at: view.played.at, usage: { deckKey } } : undefined;
+    this.#deps.host.leave(SCENES.deckCheck, showcaseFromStats(deck, deckKey, this.#st.data, asPlayed));
   }
 
   /** Shows a step of the question; the keys land on its first deck, or on the answer. */
@@ -633,12 +635,12 @@ export class PlayerStatsFlow {
   /** A version's Showcase; closing it comes back to the row's History button. */
   #openVersion(at: number): void {
     const open = this.#history;
-    const version = open?.read?.history.versions[at];
-    const deck = open && version && deckOfVersion(open, version, (id) => currentCardsById().has(id));
-    if (!deck) return;
+    const isCard = (id: string): boolean => currentCardsById().has(id);
+    const shown = open && versionShowcaseOf(open, at, { lang: artLanguageNow(), isCard });
+    if (!shown) return;
     const key = open.view.id;
-    const playedAt = version.current && open.deck ? undefined : (version.playedTo ?? undefined);
-    this.#deps.host.leave(SCENES.deckCheck, showcaseFromStats(deck, key, this.#st.data, playedAt, `history:${key}`));
+    const data = showcaseFromStats(shown.deck, key, this.#st.data, shown.asPlayed, `history:${key}`);
+    this.#deps.host.leave(SCENES.deckCheck, data);
   }
 
   /**

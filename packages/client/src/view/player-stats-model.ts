@@ -668,7 +668,7 @@ function streaksOf(games: readonly GameFacts[]): {
   return { best, current: { result: last.result, n } };
 }
 
-function headerOf(games: readonly GameFacts[]): StatsHeader {
+function headerOf(games: readonly GameFacts[], lang: CardLanguage): StatsHeader {
   const { wins, losses } = tallyOf(games);
   const { best, current } = streaksOf(games);
   const currentLabel = current
@@ -677,7 +677,7 @@ function headerOf(games: readonly GameFacts[]): StatsHeader {
   return {
     record: record(wins, losses),
     rate: games.length > 0 ? `${percent(wins, games.length)} win rate` : "No games yet",
-    played: `${plural(games.length, "game")} played`,
+    played: tPlural("stats.played", games.length, {}, lang),
     streak: `Best streak ${best} · Current: ${currentLabel}`,
     fraction: games.length > 0 ? wins / games.length : 0,
   };
@@ -1732,6 +1732,9 @@ export interface SeatGame {
     readonly aspects: readonly string[] | null;
     readonly identityPrinting?: string;
   } | null;
+  /** Card id to times played and to abilities used; empty for a game without card numbers. */
+  readonly plays: Readonly<Record<string, number>>;
+  readonly activations: Readonly<Record<string, number>>;
 }
 
 /** Every game the Decks tab counts, a seat each, whatever the filter. */
@@ -1746,6 +1749,8 @@ export function seatGamesOf(saves: readonly SaveMeta[], names: StatsNames): Seat
       won: meta.status === "won",
       campaignId: meta.campaignId ?? null,
       list: listedCardsOf(seat),
+      plays: seat.summary?.plays ?? {},
+      activations: seat.summary?.activations ?? {},
     }));
   });
 }
@@ -2436,7 +2441,7 @@ export function playerStatsOf(
     (id) => names.cardName(id) ?? id,
   ).map(([id]) => id);
   const overview = overviewOf(games, concessions, older);
-  const header = headerOf(games);
+  const header = headerOf(games, lang);
   const sections: StatsSection[] = [overview];
   if (games.length === 0)
     return {

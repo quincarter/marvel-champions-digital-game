@@ -18,7 +18,10 @@ vi.mock("../player-stats-input.js", () => ({ statsInputOf: vi.fn(() => ({})) }))
 vi.mock("../../ui/glyph-hints.js", () => ({ specsForShortcuts: () => null }));
 vi.mock("./deck-showcase.js", () => ({
   withCurrentNames: (stats: unknown) => stats,
-  showcaseFromStats: (deck: unknown, _key: string, data: object) => ({ deck, showcase: true, data }),
+  showcaseFromStats: (deck: unknown, _key: string, data: object, asPlayed?: object, focusKey?: string) => ({
+    ...{ deck, showcase: true, data },
+    ...(asPlayed ? { asPlayed, focusKey } : {}),
+  }),
 }));
 vi.mock("../player-stats-looks.js", () => ({ playerStatsLooks: () => ({}) }));
 vi.mock("../../content/pool.js", () => ({ currentCardsById: () => new Map([["01001a", {}]]) }));
@@ -691,9 +694,13 @@ describe("PlayerStatsFlow: a deck's History (#1827)", () => {
   const counted = (games: number) =>
     ({
       parentName: "Webs",
+      carriedName: "Webs",
       history: {
+        cardNames: {},
         ...{ started: false, parentNewestStart: null, own: { games, wins: 0 }, carried: { games: 2, wins: 1 } },
-        versions: [{ id: "v", current: true, list: null, games, wins: 0, playedTo: 7 }],
+        versions: [
+          { id: "v", current: true, list: null, games, wins: 0, playedTo: 7, plays: { c: 2 }, activations: {} },
+        ],
       },
     }) as never;
   const modelOf = (s: ReturnType<typeof setup>) =>
@@ -752,11 +759,15 @@ describe("PlayerStatsFlow: a deck's History (#1827)", () => {
     expect(refused.reads).toHaveLength(1);
   });
 
-  it("opens the Showcase of the list the deck has now as the deck itself", async () => {
+  it("opens a version's Showcase under its name, with its own games", async () => {
     const s = await opened({ history: async () => counted(3) });
     await flush();
     s.flow.heard({ type: "history-showcase", version: 0 });
     expect(s.leave.mock.calls[0]![0]).toBe(SCENES.deckCheck);
-    expect(s.leave.mock.calls[0]![1].deck).toBe(copy);
+    expect(s.leave.mock.calls[0]![1]).toMatchObject({
+      deck: { id: "d1", name: "Tempo · Version 1" },
+      asPlayed: { at: 7, usage: { games: 3, plays: { c: 2 } } },
+      focusKey: "history:custom:d1",
+    });
   });
 });

@@ -174,6 +174,8 @@ describe("playerStatsOf: which games count", () => {
     );
     expect(stats.header.record).toBe("1–1");
     expect(stats.header.rate).toBe("50% win rate");
+    const spanish = playerStatsOf([meta()], NAMES, {}, "es").header.played;
+    expect(spanish).toBe("1 partida jugada");
     expect(row(section(stats.sections, "overview"), "ov:conceded").value).toBe("1");
   });
 

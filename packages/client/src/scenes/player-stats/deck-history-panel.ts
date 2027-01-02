@@ -16,6 +16,7 @@ import type { DeckHistoryNow } from "../../view/deck-history-now.js";
 import type { DeckVersion } from "../../view/deck-history.js";
 import { changesFromParent, lineageOf, type CardChange } from "../../view/deck-lineage.js";
 import { shareOf, type DeckView } from "../../view/player-stats-model.js";
+import type { DeckCheckSceneData } from "../deck-check.js";
 import { dayOf, playedDeckOf } from "./deck-actions.js";
 
 /** The panel while it is up. */
@@ -37,16 +38,13 @@ export interface HistoryEnv {
   /** The overlay over Settings or Pause cannot leave for Deck check. */
   readonly showcase: boolean;
   readonly isCard: (cardId: string) => boolean;
-  readonly cardName: (cardId: string) => string;
+  /** Null for a card that is not installed. */
+  readonly cardName: (cardId: string) => string | null;
   readonly cardPicture: (cardId: string) => PictureSource | null;
 }
 
 /** The deck `version` was: the saved deck itself for the list it has now, else one made of its list; null if unknown. */
-export function deckOfVersion(
-  { view, deck }: HistoryState,
-  version: DeckVersion,
-  isCard: HistoryEnv["isCard"],
-): Deck | null {
+function deckOfVersion({ view, deck }: HistoryState, version: DeckVersion, isCard: HistoryEnv["isCard"]): Deck | null {
   if (version.current && deck) return deck;
   if (!version.list) return null;
   const { cards, aspects, identityPrinting } = version.list;
@@ -58,6 +56,24 @@ export function deckOfVersion(
     ...(identityPrinting === undefined ? {} : { identityPrinting }),
   };
   return playedDeckOf({ ...view, played }, isCard);
+}
+
+const versionName = (at: number, lang: CardLanguage): string => t("stats.history.version", { number: at + 1 }, lang);
+
+/** What the Showcase of the version at `at` shows: its list under its own name, and its own games; null if unknown. */
+export function versionShowcaseOf(
+  state: HistoryState,
+  at: number,
+  { lang, isCard }: Pick<HistoryEnv, "lang" | "isCard">,
+): { readonly deck: Deck; readonly asPlayed: NonNullable<DeckCheckSceneData["asPlayed"]> } | null {
+  const version = state.read?.history.versions[at];
+  const deck = version && deckOfVersion(state, version, isCard);
+  if (!deck) return null;
+  const { games, wins, plays, activations, playedTo } = version;
+  return {
+    deck: { ...deck, name: `${state.view.name} · ${versionName(at, lang)}` },
+    asPlayed: { at: playedTo, usage: { games, wins, plays, activations } },
+  };
 }
 
 const resultOf = (games: number, wins: number, lang: CardLanguage): string =>
@@ -92,12 +108,13 @@ export function historyModelOf(state: HistoryState, env: HistoryEnv): StatsHisto
   const line = deck && lineageOf(deck);
   const keep = line?.keep === true;
   const parent = read.parentName ?? "";
+  const carriedFrom = read.carriedName ?? "";
   const cardsOf = (changes: readonly CardChange[], sign: "+" | "−", at: number): StatsCardModel[] =>
     changes.map(({ cardId, quantity }) => ({
       key: `history-card:${at}${sign}${cardId}`,
       cardId,
       value: `${sign}${quantity}`,
-      detail: env.cardName(cardId),
+      detail: env.cardName(cardId) ?? history.cardNames[cardId] ?? t("stats.history.cardGone", undefined, lang),
       picture: env.cardPicture(cardId),
     }));
 
@@ -105,7 +122,7 @@ export function historyModelOf(state: HistoryState, env: HistoryEnv): StatsHisto
     const { changes, playedFrom, playedTo, carried, campaign } = version;
     const from = playedFrom === null ? null : dayOf(playedFrom, lang);
     const to = playedTo === null ? null : dayOf(playedTo, lang);
-    const name = t("stats.history.version", { number: at + 1 }, lang);
+    const name = versionName(at, lang);
     const shown = env.showcase && deckOfVersion(state, version, env.isCard) !== null;
     return {
       key: version.id,
@@ -113,7 +130,7 @@ export function historyModelOf(state: HistoryState, env: HistoryEnv): StatsHisto
       result: resultOf(version.games, version.wins, lang),
       notes: [
         ...(from === null ? [] : [from === to ? from : `${from} – ${to}`]),
-        ...(carried > 0 ? [tPlural("stats.history.carried", carried, { name: parent }, lang)] : []),
+        ...(carried > 0 ? [tPlural("stats.history.carried", carried, { name: carriedFrom }, lang)] : []),
         ...(campaign > 0 ? [tPlural("stats.history.campaign", campaign, {}, lang)] : []),
         ...(version.parent ? [t("stats.history.copied", { name: parent }, lang)] : []),
         ...(changes?.aspectsFrom
@@ -146,7 +163,7 @@ export function historyModelOf(state: HistoryState, env: HistoryEnv): StatsHisto
     total: t("stats.history.total", { result: resultOf(total.games, total.wins, lang) }, lang),
     notes: [
       t("stats.history.scope", undefined, lang),
-      ...(kept.games > 0 ? [tPlural("stats.history.shared", kept.games, { name: parent }, lang)] : []),
+      ...(kept.games > 0 ? [tPlural("stats.history.shared", kept.games, { name: carriedFrom }, lang)] : []),
       ...(state.saveFailed ? [t("stats.assign.failed", undefined, lang)] : []),
     ],
     keep:

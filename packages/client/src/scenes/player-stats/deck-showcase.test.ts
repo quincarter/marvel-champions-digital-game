@@ -82,6 +82,10 @@ test("a copy's row says how many of its games are from the deck it came from (#1
   h.list.mockResolvedValue([copy]);
   const [orphan] = withCurrentNames({ decks: [view] } as unknown as PlayerStats, await readStatsDecks()).decks;
   expect(orphan!.detail).toBe("3 games · includes 2 games from Old name");
+  const third = { ...copy, lineage: lineageOfCopy({ ...copy, id: "second" as never, name: "Second" }, 9) } as Deck;
+  h.list.mockResolvedValue([mine, third]);
+  const [several] = withCurrentNames({ decks: [view] } as unknown as PlayerStats, await readStatsDecks()).decks;
+  expect(several!.detail).toBe("3 games · includes 2 games from earlier decks");
 });
 
 test("a precon no game has used, holding only moved games, goes by its own name in the screen's language", async () => {

@@ -5,7 +5,7 @@ import type { DeckView } from "../../view/player-stats-model.js";
 
 vi.mock("../../content/pool.js", () => ({ POOL_VERSION: "p1" }));
 
-const { deckOfVersion, historyModelOf } = await import("./deck-history-panel.js");
+const { historyModelOf, versionShowcaseOf } = await import("./deck-history-panel.js");
 const { lineageOfCopy, withRecordKept } = await import("../../view/deck-lineage.js");
 
 const listOf = (...ids: string[]) => ids.map((id) => ({ cardId: id as CardId, quantity: 1 }));
@@ -28,6 +28,8 @@ const version = (over: Partial<DeckVersion>): DeckVersion => ({
   wins: 0,
   carried: 0,
   campaign: 0,
+  plays: {},
+  activations: {},
   playedFrom: null,
   playedTo: null,
   current: false,
@@ -38,6 +40,7 @@ const version = (over: Partial<DeckVersion>): DeckVersion => ({
 });
 const DAY = Date.UTC(2027, 0, 1, 12);
 const history: DeckHistory = {
+  cardNames: {},
   started: true,
   parentNewestStart: 1,
   own: { games: 2, wins: 2 },
@@ -59,10 +62,10 @@ const env = {
   lang: "en" as const,
   showcase: true,
   isCard: () => true,
-  cardName: (id: string) => id.toUpperCase(),
+  cardName: (id: string): string | null => id.toUpperCase(),
   cardPicture: () => null,
 };
-const read = { history, parentName: "Webs" };
+const read = { history, parentName: "Webs", carriedName: "Webs" };
 
 describe("a deck's History panel (#1827)", () => {
   test("totals every version, says whose games are shared, and names the cards in and out", () => {
@@ -80,6 +83,15 @@ describe("a deck's History panel (#1827)", () => {
     expect(now).toMatchObject({ title: "Version 2 · now", notes: ["1 game in a campaign"] });
     expect(now!.added.map((c) => [c.value, c.detail])).toEqual([["+1", "X"]]);
     expect(now!.removed.map((c) => [c.value, c.detail])).toEqual([["−1", "B"]]);
+  });
+
+  test("names no one deck for games of several, and never shows a card's id", () => {
+    const several = { ...read, carriedName: "earlier decks", history: { ...history, cardNames: { x: "Web Kick" } } };
+    const model = historyModelOf({ view, deck: kept, read: several }, { ...env, cardName: () => null });
+    expect(model.notes[1]).toContain("2 games were played with earlier decks");
+    expect(model.versions[0]!.notes).toEqual(["Jan 1, 2027", "2 games with earlier decks", "Copied from Webs"]);
+    const [, now] = model.versions;
+    expect([now!.added[0]!.detail, now!.removed[0]!.detail]).toEqual(["Web Kick", "a card no longer installed"]);
   });
 
   test("a record started fresh totals its own games alone, with the switch still there", () => {
@@ -105,10 +117,17 @@ describe("a deck's History panel (#1827)", () => {
     expect([unsaved.failed, unsaved.notes.at(-1)]).toEqual([true, "This device could not save the choice."]);
   });
 
-  test("an old version's Showcase is its own list; the one it has now is the deck itself", () => {
+  test("a version's Showcase is its own list under its own name, and says how it was played", () => {
     const state = { view, deck: kept, read };
-    expect(deckOfVersion(state, history.versions[0]!, () => true)!.cards).toEqual(parent.cards);
-    expect(deckOfVersion(state, history.versions[1]!, () => true)).toBe(kept);
+    expect(versionShowcaseOf(state, 0, env)).toMatchObject({
+      deck: { id: "c", name: "Tempo · Version 1", cards: parent.cards },
+      asPlayed: { at: DAY, usage: { games: 2, wins: 0, plays: {} } },
+    });
+    // The list the deck has now is the deck itself, and no game was dated for this one.
+    expect(versionShowcaseOf(state, 1, env)).toMatchObject({
+      deck: { ...kept, name: "Tempo · Version 2" },
+      asPlayed: { at: null, usage: { games: 2, wins: 2 } },
+    });
     // A card of it is in a pack that is gone: no button, as the picture could not be drawn.
     const model = historyModelOf(state, { ...env, isCard: (id) => id !== "b" });
     expect(model.versions.map((v) => v.showcase !== null)).toEqual([false, true]);
