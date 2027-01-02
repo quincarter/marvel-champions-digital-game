@@ -11,7 +11,7 @@ vi.mock("../../session.js", async (original) => ({
 }));
 vi.mock("../../progression/deck-feats.js", () => ({ noteDeckFeat: () => false }));
 
-const { saveDeck } = await import("./builder-flows.js");
+const { goBack, saveDeck } = await import("./builder-flows.js");
 const { keepRecordModel } = await import("./model-deck.js");
 const { BuilderActions } = await import("./builder-actions.js");
 const { BuilderState } = await import("./builder-state.js");
@@ -55,8 +55,8 @@ beforeEach(() => put.mockClear());
 test("a few changed cards keep the record, and the row says whose and how many", async () => {
   const { state, host } = hostOf(copyOf(5));
   expect(keepRecordModel(state, state.deck!)).toEqual({
-    label: "Keep the record of Webs (7 games)",
-    detail: "5 cards changed",
+    label: "Keep the record (7 games)",
+    detail: "5 cards changed from Webs",
     keep: true,
   });
   await saveDeck(host);
@@ -108,6 +108,35 @@ test("a Save pressed before the games are read waits for them", async () => {
   state.recordFactsRead = Promise.resolve().then(() => void (state.recordFacts = { ...FACTS, parentNewestStart: 500 }));
   await saveDeck(host);
   expect(put.mock.calls[0]![0].lineage).toMatchObject({ keep: false, from: [{ at: 501 }] });
+});
+
+test("a Save waiting for the games holds Back, and takes the newest count of them", async () => {
+  const { state, host } = hostOf(copyOf(8), null);
+  const leave = vi.fn();
+  Object.assign(host, { screen: { leave } });
+  let older = (): void => undefined;
+  state.recordFactsRead = new Promise((resolve) => (older = resolve));
+  const saving = saveDeck(host);
+  goBack(host);
+  goBack(host);
+  expect(leave).not.toHaveBeenCalled();
+  // A newer read began, so the older one's answer was dropped: the Save waits for the newer.
+  state.recordFactsRead = new Promise<void>((resolve) => setTimeout(resolve)).then(
+    () => void (state.recordFacts = { ...FACTS, parentNewestStart: 500 }),
+  );
+  older();
+  await saving;
+  expect(put.mock.calls[0]![0].lineage).toMatchObject({ from: [{ at: 501 }] });
+  goBack(host);
+  expect(leave).toHaveBeenCalledOnce();
+});
+
+test("with no card changed the row says what it was copied from, or that the printing is another", () => {
+  const detailOf = (deck: Deck) => keepRecordModel(hostOf(deck).state, deck)!.detail;
+  expect(detailOf(copyOf(0))).toBe("Copied from Webs");
+  const printed = { identityPrinting: "x.lost" as never };
+  expect(detailOf({ ...copyOf(0), ...printed })).toBe("Another printing of the hero · Webs");
+  expect(detailOf({ ...copyOf(1), ...printed })).toBe("1 card changed from Webs");
 });
 
 test("the row is there again after it was turned off on a played copy of another aspect", () => {

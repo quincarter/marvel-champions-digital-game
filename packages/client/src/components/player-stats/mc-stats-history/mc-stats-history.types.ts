@@ -27,7 +27,7 @@ export interface StatsHistoryModel {
   /** Every version together; null with a message. */
   readonly total: string | null;
   readonly notes: readonly string[];
-  /** "Keep the record of <deck>", on a copy whose parent has games. */
+  /** "Keep the record", on a copy whose parent has games. */
   readonly keep: { readonly label: string; readonly detail: string; readonly checked: boolean } | null;
   /** Oldest first. */
   readonly versions: readonly StatsHistoryVersion[];

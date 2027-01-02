@@ -14,7 +14,8 @@ import { t, tPlural } from "../../i18n/translate.js";
 import { aspectName } from "../../view/aspect-stamp.js";
 import type { DeckHistoryNow } from "../../view/deck-history-now.js";
 import type { DeckVersion } from "../../view/deck-history.js";
-import { changesFromParent, lineageOf, type CardChange } from "../../view/deck-lineage.js";
+import { lineageOf, type CardChange } from "../../view/deck-lineage.js";
+import { keepRecordWords } from "../../view/keep-record-words.js";
 import { shareOf, type DeckView } from "../../view/player-stats-model.js";
 import type { DeckCheckSceneData } from "../deck-check.js";
 import { dayOf, playedDeckOf } from "./deck-actions.js";
@@ -169,8 +170,7 @@ export function historyModelOf(state: HistoryState, env: HistoryEnv): StatsHisto
     keep:
       deck && line && history.carried.games > 0
         ? {
-            label: tPlural("deckBuilder.keepRecord", history.carried.games, { deck: parent }, lang),
-            detail: tPlural("deckBuilder.keepRecord.changes", changesFromParent(deck) ?? 0, {}, lang),
+            ...keepRecordWords(deck, history.carried.games, parent, lang),
             checked: keep,
           }
         : null,

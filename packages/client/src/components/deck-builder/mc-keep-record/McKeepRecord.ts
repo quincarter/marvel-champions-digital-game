@@ -37,7 +37,6 @@ export class McKeepRecord extends BuilderElement {
     const model = this.model;
     if (!model) return nothing;
     return html`<mc-check-row
-      wrap
       data-stop="keep-record"
       .name=${model.label}
       .meta=${model.detail}

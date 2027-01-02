@@ -73,8 +73,8 @@ describe("a deck's History panel (#1827)", () => {
     expect(model.total).toBe("All together: 4 games · 50% won");
     expect(model.notes[1]).toContain("2 games were played with Webs");
     expect(model.keep).toEqual({
-      label: "Keep the record of Webs (2 games)",
-      detail: "1 card changed",
+      label: "Keep the record (2 games)",
+      detail: "1 card changed from Webs",
       checked: true,
     });
     const [first, now] = model.versions;

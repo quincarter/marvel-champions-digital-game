@@ -192,7 +192,7 @@ export class McDeckBuilderPage extends BuilderElement {
         }
       </section>
       <aside class="rail-right">
-        ${build.name ? html`<mc-deck-name .model=${build.name}></mc-deck-name>` : nothing}
+        ${build.name ? html`<mc-deck-name on-dark .model=${build.name}></mc-deck-name>` : nothing}
         ${build.keepRecord ? html`<mc-keep-record on-dark .model=${build.keepRecord}></mc-keep-record>` : nothing}
         <mc-legality-lines on-dark .model=${build.legality}></mc-legality-lines>
         <mc-rewards-strip .model=${build.rewards}></mc-rewards-strip>

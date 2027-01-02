@@ -133,7 +133,8 @@ test("the deck builder shows whose record a copy keeps, and Save stores the answ
   };
   await open();
   const keep = stop(page, "keep-record");
-  await expect(keep).toContainText("Keep the record of Web of Justice (3 games)");
+  await expect(keep).toContainText("Keep the record (3 games)");
+  await expect(keep).toContainText("Web of Justice");
   await expect(keep).toContainText("2 cards changed");
   if (phone) {
     await swipeOver(page, "keep-record", BUILDER);

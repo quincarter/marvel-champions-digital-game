@@ -6,7 +6,7 @@ export const McKeepRecordStyles = [
   css`
     :host {
       display: block;
-      --mc-check-row-height: 48px;
+      --mc-check-row-height: 44px;
     }
     /* The rail's ink ground: paper words (mc-check-row's onink drops its border, so it lines up with the name field). */
     :host([on-dark]) {

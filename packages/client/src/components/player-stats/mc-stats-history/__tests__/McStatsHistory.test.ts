@@ -11,7 +11,7 @@ const model: StatsHistoryModel = {
   failed: false,
   total: "All together: 4 games · 50% won",
   notes: ["Every finished game counts here."],
-  keep: { label: "Keep the record of Webs (2 games)", detail: "1 card changed", checked: true },
+  keep: { label: "Keep the record (2 games)", detail: "1 card changed from Webs", checked: true },
   versions: [
     {
       key: "1",

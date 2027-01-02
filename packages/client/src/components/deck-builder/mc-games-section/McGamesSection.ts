@@ -13,17 +13,23 @@ import type { GamesSectionModel } from "./mc-games-section.types.js";
  *
  * @element mc-games-section
  * @prop model - The section (`GamesSectionModel`).
+ * @attr on-dark - On the ink panel: paper words.
  */
 export class McGamesSection extends LitElement {
   static override styles = [ThemeStyles, McGamesSectionStyles];
 
-  static override properties: PropertyDeclarations = { model: { attribute: false } };
+  static override properties: PropertyDeclarations = {
+    model: { attribute: false },
+    onDark: { type: Boolean, attribute: "on-dark", reflect: true },
+  };
 
   declare model: GamesSectionModel | null;
+  declare onDark: boolean;
 
   constructor() {
     super();
     this.model = null;
+    this.onDark = false;
   }
 
   override render() {
@@ -33,7 +39,7 @@ export class McGamesSection extends LitElement {
       ${repeat(
         model.rows,
         (row) => row.cardId,
-        (row) => html`<mc-games-row .model=${row} .section=${model.id}></mc-games-row>`,
+        (row) => html`<mc-games-row ?on-dark=${this.onDark} .model=${row} .section=${model.id}></mc-games-row>`,
       )}`;
   }
 }

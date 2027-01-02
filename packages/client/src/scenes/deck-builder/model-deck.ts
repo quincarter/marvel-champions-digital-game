@@ -24,8 +24,9 @@ import { deckCopiesOf, drawOdds, oddsGroupsOf, oddsRowsOf, percentText } from ".
 import { currentStarterDecks } from "../../content/pool.js";
 import { cardDisplayName } from "../../view/hero-names.js";
 import { switchedOffRuleCards } from "../../packs/game-packs.js";
-import { t, tPlural } from "../../i18n/translate.js";
-import { changesFromParent, lineageOf, settleLineage } from "../../view/deck-lineage.js";
+import { t } from "../../i18n/translate.js";
+import { lineageOf, settleLineage } from "../../view/deck-lineage.js";
+import { keepRecordWords } from "../../view/keep-record-words.js";
 import type { KeepRecordModel } from "../../components/deck-builder/mc-keep-record/mc-keep-record.types.js";
 import type { AspectPickerModel } from "../../components/deck-builder/mc-aspect-picker/mc-aspect-picker.types.js";
 import type { BuilderActionsModel } from "../../components/deck-builder/mc-builder-actions/mc-builder-actions.types.js";
@@ -333,13 +334,12 @@ export function deckListModel(state: BuilderState, deck: Deck, reviewInBar: bool
   };
 }
 
-/** "Keep the record of <deck>" on a copy, as Save would answer it now; null with no games to carry on (#1827). */
+/** "Keep the record" on a copy, as Save would answer it now; null with no games to carry on (#1827). */
 export function keepRecordModel(state: BuilderState, deck: Deck): KeepRecordModel | null {
   const facts = state.recordFacts;
   if (state.campaign || !facts || facts.carried === 0 || !lineageOf(deck)) return null;
   return {
-    label: tPlural("deckBuilder.keepRecord", facts.carried, { deck: facts.parentName }),
-    detail: tPlural("deckBuilder.keepRecord.changes", changesFromParent(deck) ?? 0),
+    ...keepRecordWords(deck, facts.carried, facts.parentName),
     keep: lineageOf(settleLineage(deck, facts.started))?.keep ?? false,
   };
 }

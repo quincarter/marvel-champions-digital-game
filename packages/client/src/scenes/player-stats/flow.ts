@@ -623,7 +623,7 @@ export class PlayerStatsFlow {
     if (this.#deps.byKeys()) void this.#show(`history:${open.view.id}`, "tab:decks");
   }
 
-  /** "Keep the record of <deck>", ticked or not: stored on the deck, then everything counted again. */
+  /** "Keep the record", ticked or not: stored on the deck, then everything counted again. */
   async #keepRecord(keep: boolean): Promise<void> {
     const open = this.#history;
     if (!open?.deck) return;
