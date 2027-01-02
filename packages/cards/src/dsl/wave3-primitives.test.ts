@@ -102,7 +102,7 @@ describe("§3.28–§3.31 compositions", () => {
       until: "endOfTurn",
       on: {
         on: "dealDamage",
-        sourceIs: { controller: "you", extensionOf: { kind: "controller" } },
+        sourceIs: { extensionOf: { kind: "controller" } },
         targetIs: { categories: ["enemy"] },
         eventAtLeast: { dealt: 1 },
       },

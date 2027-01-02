@@ -203,7 +203,7 @@ describe("§3.29 'the next superpower card you play this turn' (Deft Focus)", ()
 /** `on.youDealDamage(ENEMY)` from `@mc/cards`, written out: RRG 1.8 "You, Your" (p. 49), "Prevent" (p. 35). */
 const YOU_DEAL_DAMAGE_TO_AN_ENEMY: EventPattern = {
   on: "dealDamage",
-  sourceIs: { controller: "you", extensionOf: { kind: "controller" } },
+  sourceIs: { extensionOf: { kind: "controller" } },
   targetIs: { categories: ["enemy"] },
   eventAtLeast: { dealt: 1 },
 };

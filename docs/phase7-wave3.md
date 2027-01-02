@@ -477,7 +477,7 @@ Follow Through (Aggression): "Hero Interrupt: When your hero's attack deals any 
 >
 > **"Murdered You!" only (2027-01-02, issue #1889):** it reads the damage dealt again, so he draws 1 off that Nimrod. FFG ruling August 3, 2026 (6), issued after v1.8, names the card, and it does not count excess damage, which is what p. 31 covers. Into the Fray still reads the damage taken.
 
-- **`RuleSpec excessDamageBonus { attacker, amount, while? }`.** When an attack by a matching attacker deals excess damage, each matching rule adds its amount: to the `excessDealt` result ("for each point of excess damage dealt by this attack", Into the Fray; "after you deal excess damage", Rocket Raccoon) and to an overkill spill. `applyDamage` and the damage group (a divided attack) both apply it.
+- **`RuleSpec excessDamageBonus { attacker, amount, while? }`.** When an attack by a matching attacker deals excess damage, each matching rule adds its amount: to the `excessDealt` result ("for each point of excess damage dealt by this attack", Into the Fray), to the `excessAsDealt` result ("after you deal excess damage", Rocket Raccoon) and to an overkill spill. `applyDamage` and the damage group (a divided attack) both apply it.
 - **A reading, flagged (§4 Q10):** the card is an optional Hero Interrupt, modeled as a constant that always applies. Adding excess damage to the player's own attack never hurts that player in cycle 2 (every reader of hero-dealt excess is the player's own card), so declining it is never the better play; the interrupt window it would open has no other user.
 
 ### 3.19 The Power Stone: an attachment that moves between enemies and identities
@@ -608,8 +608,9 @@ Schadenfreude (16032): "Hero Action: Until the end of the turn, heal 2 damage fr
 
 - **`eachTimeUntil(until, on, ...effects)`** (`dsl/effects.ts`).
 - **`on.youDealDamage(to)`** (`dsl/abilities.ts`). It encodes two rules:
-  - **Who "you" is.** RRG 1.8 "You, Your" (p. 49; ruling Dec 17, 2025 (3)): "you" is your identity where able. Events you play, resources you spend and upgrades you control are "an extension of a player's identity". Allies and supports are "not considered to be performed by that player's identity". So the source must be one of your identity, event, resource or upgrade cards. An ally's attack and a support's damage do not heal (tested). **Known gap:** an upgrade attached to a _different_ friendly character is not an extension either, and the query still counts it. No printed card needs that case.
-  - **"Deal" means damage dealt.** RRG 1.8 "Prevent" (p. 35): prevention reduces what the target takes, "but the amount of damage 'dealt' is not reduced". So the pattern reads the event's own amount (`eventAtLeast: { amount: 1 }`), not the `amount` result (damage taken). A hit fully absorbed by the villain's tough status still heals (tested).
+  - **Who "you" is.** RRG 1.8 "You, Your" (p. 49; ruling Dec 17, 2025 (3)): "you" is your identity where able. Events you play, resources you spend and upgrades you control are "an extension of a player's identity". Allies and supports are "not considered to be performed by that player's identity". So the source must be your identity or an extension of it (`extensionOf`). An ally's attack, a support's damage and an upgrade attached to a _different_ friendly character (Power Gloves on an ally) do not heal (tested).
+  - **"Deal" means damage dealt.** RRG 1.8 "Prevent" (p. 35): prevention reduces what the target takes, "but the amount of damage 'dealt' is not reduced". So the pattern reads the event's amount dealt (`eventAtLeast: { dealt: 1 }`), not the `amount` result (damage taken). A hit fully absorbed by the villain's tough status still heals (tested).
+  - **`{ excess: true }`** (issue #1889): only damage dealt beyond the target's remaining hit points (`excessAsDealt`), once for each enemy: "Murdered You!".
 
 **Composition:** `heroAction(eachTimeUntil("endOfTurn", on.youDealDamage(query("enemy")), heal(2, yourIdentity)))`.
 

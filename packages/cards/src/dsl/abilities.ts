@@ -4098,9 +4098,7 @@ export const on = {
   youDealDamage: (to: Who, opts: { readonly excess?: boolean } = {}): EventPattern =>
     pattern(
       "dealDamage",
-      // `controller` beside `extensionOf`: damage no player deals (`noPlayer`) is refused only by a pattern that asks
-      // who controls its source.
-      { sourceIs: { controller: "you", extensionOf: { kind: "controller" } } },
+      { sourceIs: { extensionOf: { kind: "controller" } } },
       asTarget(to),
       { eventAtLeast: { dealt: 1 } },
       opts.excess ? { requireResults: { [EXCESS_AS_DEALT_RESULT]: 1 } } : {},
