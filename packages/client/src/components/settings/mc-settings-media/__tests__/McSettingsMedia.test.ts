@@ -129,6 +129,15 @@ describe("mc-settings-media", () => {
     expect(heard.map((detail) => "key" in detail && detail.key)).toEqual(["media:folder", "media:folder:default"]);
   });
 
+  it("turns only the first button of a line off when that one is blocked, and says why", async () => {
+    const more = [{ id: "leave", label: "Leave it" }];
+    const line = { label: "Move it", detail: "Move?", disabled: false, reason: "", blocked: "No room", more };
+    const el = await mount({ ...INPUT, folder: line });
+    const off = (stop: string) => el.shadowRoot!.querySelector(`[data-stop='${stop}']`)!.hasAttribute("disabled");
+    expect([off("row:media:folder"), off("row:media:folder:leave")]).toEqual([true, false]);
+    expect(el.shadowRoot!.querySelector("[data-part=folder] .reason")!.textContent).toBe("No room");
+  });
+
   it("draws a running download with its bar and Cancel", async () => {
     const el = await mount({
       ...INPUT,

@@ -106,13 +106,14 @@ export class McSettingsMedia extends LitElement {
         ${line.path ? html`<span class="path">${line.path}</span>` : nothing}
         ${line.status ? html`<span class="status" role="status">${line.status}</span>` : nothing}
         ${line.disabled && line.reason ? html`<span class="reason">${line.reason}</span>` : nothing}
+        ${line.blocked ? html`<span class="reason">${line.blocked}</span>` : nothing}
       </div>
       <div class="buttons">
         <mc-hint-button
           kind="secondary"
           data-stop=${`row:media:${id}`}
           .label=${line.label}
-          ?disabled=${line.disabled}
+          ?disabled=${line.disabled || !!line.blocked}
           @mc-press=${this.#press(`media:${id}`)}
         ></mc-hint-button>
         ${

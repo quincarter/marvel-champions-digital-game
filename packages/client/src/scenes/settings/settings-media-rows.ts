@@ -93,6 +93,7 @@ const FOLDER_PROBLEM: Record<Extract<MediaFolderOutcome, { kind: "refused" }>["p
   same: "media.settings.folder.same",
   inside: "media.settings.folder.inside",
   game: "media.settings.folder.game",
+  other: "media.settings.folder.otherGame",
   taken: "media.settings.folder.taken",
   readOnly: "media.settings.folder.readOnly",
   noRoom: "media.settings.folder.noRoom",
@@ -427,6 +428,7 @@ function folderLine(
       path: asking.path,
       disabled: busy,
       reason: "",
+      blocked: asking.fits ? "" : t("media.settings.folder.noMove", { size: bytesLabel(asking.needed, lang) }),
       more: [
         { id: "leave", label: t("media.settings.folder.leave") },
         { id: "keep", label: t("media.settings.cancel") },
@@ -467,6 +469,8 @@ function folderStatus(outcome: MediaFolderOutcome | null, lang: CardLanguage): s
       return outcome.left === null
         ? t("media.settings.folder.changed")
         : t("media.settings.folder.changedLeft", { path: outcome.left });
+    case "away":
+      return t("media.settings.folder.changedAway", { path: outcome.left });
     case "stopped":
       return t("media.settings.folder.stopped");
     case "failed":

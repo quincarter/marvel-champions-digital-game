@@ -96,12 +96,14 @@ export interface MediaState {
 export interface MediaFolderChoice {
   /** The game's own folder in the one picked. */
   readonly path: string;
-  /** Why it can't be used, or null. */
-  readonly problem: "same" | "inside" | "game" | "taken" | "readOnly" | "noRoom" | null;
+  /** Why it can't be used, or null. `other`: another install of the game keeps its files there. */
+  readonly problem: "same" | "inside" | "game" | "other" | "taken" | "readOnly" | "noRoom" | null;
   /** Something is downloaded that could be moved there. */
   readonly asks: boolean;
-  /** The free space it takes, in bytes. */
+  /** The free space it takes, with what is downloaded moved there, in bytes. */
   readonly needed: number;
+  /** There is that much: else the folder can be used, but nothing moved to it. */
+  readonly fits: boolean;
 }
 
 /** Desktop: where the media is kept (`src-tauri/src/media_folder.rs`). The shell remembers the folder last picked. */

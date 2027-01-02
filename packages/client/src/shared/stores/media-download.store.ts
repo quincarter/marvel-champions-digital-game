@@ -86,9 +86,10 @@ function browserOnline(): boolean {
 
 /**
  * What a `start` did: `started` a download (or follows the one under way that carries it), `queued` it behind another
- * start or run, or found `nothing` to download (every pack asked for is installed, or there is no native shell).
+ * start or run, found `nothing` to download (every pack asked for is installed, or there is no native shell), or did
+ * nothing because the folder the player chose is `missing`.
  */
-export type MediaStartResult = "started" | "queued" | "nothing";
+export type MediaStartResult = "started" | "queued" | "nothing" | "missing";
 
 /**
  * How the last `repair` went: `ok` nothing wrong, `repairing` the damaged packs are to be downloaded again, `done` they
@@ -364,7 +365,10 @@ export class MediaDownloadStore {
       const last = this.#state.get();
       if (stateKey(next) !== stateKey(last)) this.#state.set(next);
       // The chosen folder came back (its drive is plugged in again), or went: the game reads its files from there or not.
-      if (last && (last.missing === true) !== (next.missing === true)) await refreshNativeMedia();
+      if (last && (last.missing === true) !== (next.missing === true)) {
+        if (next.missing) this.folder?.forgetOutcome();
+        await refreshNativeMedia();
+      }
       // Busy with something this page did not start (Android's service, a check from before a reload): hear it end.
       if (next.running) await this.#listen(this.#bridge);
     } catch (error) {
@@ -387,6 +391,7 @@ export class MediaDownloadStore {
     if (options.replace) this.#forgetAsked();
     if (options.asked) for (const p of this.#wanted(lang, parts, options)) this.#askedFor.set(p.name, partOf(p, lang));
     if (this.repaired.get() !== "repairing") this.#repaired.set(null);
+    this.folder?.forgetOutcome();
     // What the player asks for next replaces what the last file did; a waiting part that goes on by itself (`skip`) does not.
     if (options.fromFile) this.#file.set("adding");
     else if (!options.skip && this.#file.get() !== "adding") this.#file.set(null);
@@ -483,7 +488,8 @@ export class MediaDownloadStore {
     if (!this.running.get()) this.#fileEnds();
     // Nothing to download (all installed): the run that would have released a queued start never happens.
     this.#runQueued();
-    return planned === 0 ? "nothing" : "started";
+    if (planned > 0) return "started";
+    return this.#state.get()?.missing ? "missing" : "nothing";
   }
 
   /** What a start would download now: the packs of its parts (or the ones it is limited to) that are not installed. */
@@ -637,9 +643,9 @@ export class MediaDownloadStore {
   }
 
   /** Downloads again what failed, once nothing is running, with the same Wi-Fi choice as the first start. */
-  async retry(): Promise<void> {
-    if (this.running.get()) return;
-    await this.start(this.#lang.get(), this.#parts, { wifiOnly: this.#wifiOnly, ...this.#limit() });
+  async retry(): Promise<MediaStartResult> {
+    if (this.running.get()) return "started";
+    return this.start(this.#lang.get(), this.#parts, { wifiOnly: this.#wifiOnly, ...this.#limit() });
   }
 
   /**
@@ -835,6 +841,7 @@ export class MediaDownloadStore {
   async #runRemoval(steps: readonly { readonly name: string; run(): Promise<void> }[]): Promise<boolean> {
     this.#repaired.set(null);
     this.#file.set(null);
+    this.folder?.forgetOutcome();
     return this.#hold(async () => {
       const failed: string[] = [];
       for (const { name, run } of steps) {
@@ -898,6 +905,7 @@ export class MediaDownloadStore {
     if (this.running.get() || this.#starting.get() || this.#removal) return this.#repairEnds("failed");
     this.#checking.set(true);
     this.#removeFailed.set(false);
+    this.folder?.forgetOutcome();
     const check = (async (): Promise<boolean> => {
       try {
         const damaged = await bridge.check(this.#packs);

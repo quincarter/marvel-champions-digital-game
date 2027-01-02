@@ -112,6 +112,8 @@ export interface SettingsMediaLineInput {
   readonly detail: string;
   readonly disabled: boolean;
   readonly reason: string;
+  /** Why this button alone cannot be pressed (the others on its line can), or "". */
+  readonly blocked?: string;
   /** What the last press did, or "". */
   readonly status?: string;
   /** A second button that opens a web page (`media:<line>:link`): its label. */

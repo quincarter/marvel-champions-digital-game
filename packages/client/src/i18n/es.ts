@@ -84,6 +84,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "title.mediaLeft": "Quedan {size} por descargar",
   "title.mediaFailed": "DESCARGA DETENIDA",
   "title.mediaNow": "Descargar ahora",
+  "title.mediaMissing": "FALTA LA CARPETA DE CONTENIDO",
+  "title.mediaMissingDetail": "Tus imágenes y tu música no están donde las guardas. ¿Está conectada esa unidad?",
+  "title.mediaMissingOpen": "Abrir Opciones",
   "title.savesStuck": "TUS PARTIDAS NO HAN CARGADO",
   "title.savesStuckDetail": "Recarga para reintentarlo. No se pierde nada.",
   "title.savesStuckReload": "Recargar",
@@ -8024,6 +8027,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.parts.total": "Total",
   "media.parts.freeAfter": "Espacio libre después",
   "media.parts.noRoom": "No hay espacio libre suficiente para esto. Libera espacio o desactiva una parte.",
+  "media.parts.noFolder":
+    "La carpeta que elegiste para las imágenes y la música no está. Conecta su unidad e inténtalo de nuevo, o elige otra carpeta en Opciones ▸ Más.",
   "media.parts.metered": "Estás usando datos móviles. ¿Descargar ahora o esperar al wifi?",
   "media.parts.download": "Descargar {size}",
   "media.parts.waitWifi": "Esperar al wifi",
@@ -8102,16 +8107,21 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.folder.changed": "Listo. Lo que descargues a partir de ahora se guarda aquí.",
   "media.settings.folder.changedLeft":
     "Listo. Lo que descargues a partir de ahora se guarda aquí. Lo anterior sigue en {path}, y puedes borrarlo tú.",
+  "media.settings.folder.changedAway":
+    "Listo. Lo que descargues a partir de ahora se guarda aquí. Puede que lo anterior siga en {path}, y puedes borrarlo tú.",
   "media.settings.folder.stopped": "Traslado cancelado. Todo sigue en esta carpeta.",
   "media.settings.folder.failed":
     "No se ha podido cambiar de carpeta, así que todo sigue como estaba. Comprueba la unidad e inténtalo de nuevo.",
   "media.settings.folder.same": "Esa carpeta ya se está usando.",
   "media.settings.folder.inside": "Esa carpeta está dentro de la que se usa ahora, o la contiene. Elige otra.",
   "media.settings.folder.game": "Esa carpeta es del propio juego y se vacía al desinstalarlo. Elige otra.",
+  "media.settings.folder.otherGame":
+    "Otra copia del juego, u otra persona de este ordenador, ya guarda ahí sus imágenes y su música. Elige otro sitio.",
   "media.settings.folder.taken":
     "Ahí ya hay una carpeta llamada Marvel Champions Media con otros archivos. Elige otro sitio.",
   "media.settings.folder.readOnly": "El juego no puede guardar archivos en esa carpeta. Elige otra.",
   "media.settings.folder.noRoom": "Ahí no hay espacio libre suficiente. Hacen falta {size}.",
+  "media.settings.folder.noMove": "Para moverlo hacen falta {size} libres ahí.",
   "media.settings.folder.missing":
     "La carpeta con tus imágenes y tu música no está. Si está en una unidad desconectada, conéctala y pulsa Buscar otra vez. Puedes jugar sin ella, y no se descarga nada hasta que vuelva o elijas otra carpeta.",
   "media.settings.folder.notFound": "No se encuentra:",

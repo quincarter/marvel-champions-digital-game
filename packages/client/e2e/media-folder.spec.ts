@@ -42,7 +42,9 @@ test("the player moves the downloads to another folder, and back", async ({ page
   expect(errors).toEqual([]);
 });
 
-test("a missing folder downloads nothing, and is used again once it is back", async ({ page }) => {
+test("the Title says a missing folder is missing; it downloads nothing, and is used again once it is back", async ({
+  page,
+}) => {
   const errors = trackPageErrors(page);
   await installMediaShell(page, ["card-art", "music"]);
   await page.addInitScript(() => {
@@ -57,7 +59,14 @@ test("a missing folder downloads nothing, and is used again once it is back", as
       JSON.stringify({ finished: true, whySeen: true, parts: ["cards", "art", "music"], removed: [] }),
     );
   });
-  await openFolder(page);
+  // No update on offer, whatever GitHub's latest release is: its banner goes before this one.
+  await page.route("https://api.github.com/**", (route) => route.abort());
+  await openApp(page);
+  const title = page.locator("mc-title-banner");
+  await expect(title).toContainText("MEDIA FOLDER NOT FOUND");
+  await title.locator('[data-stop="media-look"]').click();
+  await expect(title).toContainText("MEDIA FOLDER NOT FOUND");
+  await title.locator('[data-stop="media-folder"]').click();
   await expect(page.locator("mc-settings-media .notice")).toContainText("plug it in");
   await expect(page.locator("mc-settings-media .part")).toHaveCount(1);
   expect((await mediaShell(page)).installs).toEqual([]);
@@ -65,5 +74,6 @@ test("a missing folder downloads nothing, and is used again once it is back", as
   await button(page).click();
   await expect(page.locator("mc-settings-media [data-part=music]")).toBeVisible();
   await expect(page.locator("mc-settings-media .notice")).toHaveCount(0);
+  await expect(title).toHaveCount(0);
   expect(errors).toEqual([]);
 });

@@ -9,7 +9,7 @@ import type {
 import { MediaDownloadStore } from "./media-download.store.js";
 
 const PACK: MediaPackRequest = { name: "music-title", dir: "music/title", size: 10, url: "", sha256: "aa" };
-const CHOICE: MediaFolderChoice = { path: "D:/new", problem: null, asks: true, needed: 5 };
+const CHOICE: MediaFolderChoice = { path: "D:/new", problem: null, asks: true, needed: 5, fits: true };
 
 /** A desktop shell with the music installed in `C:/old`, whose next pick is `choice` (null: the dialog is closed). */
 function desktop(over: Partial<MediaFolderChoice> | null = {}) {
@@ -152,8 +152,51 @@ describe("the media folder", () => {
   it("downloads nothing while the folder is missing", async () => {
     const { shell, store } = desktop();
     shell.state = { ...shell.state, installed: [], missing: true };
-    expect(await store.start("en", new Set(["music"]), { asked: true })).toBe("nothing");
+    expect(await store.start("en", new Set(["music"]), { asked: true })).toBe("missing");
     expect(shell.installs).toBe(0);
     expect(store.stopped("en")).toEqual([]);
+  });
+
+  it("names a folder that is not there when the player leaves it: its files may still be in it", async () => {
+    const { shell, store } = desktop({ asks: false });
+    shell.state = { ...shell.state, installed: [], chosen: true, missing: true };
+    await store.refresh();
+    const leaving = store.folder!.useDefault();
+    await settled();
+    shell.state = { ...shell.state, missing: false };
+    shell.end();
+    await leaving;
+    expect(store.folder!.outcome.get()).toEqual({ kind: "away", left: "C:/old" });
+  });
+
+  it("moves nothing to a folder without room for it, and still takes the other answer", async () => {
+    const { shell, store } = desktop({ fits: false });
+    await store.folder!.pick("");
+    await store.folder!.answer(true);
+    expect(shell.used).toEqual([]);
+    expect(store.folder!.asking.get()).not.toBeNull();
+    const leaving = store.folder!.answer(false);
+    await settled();
+    expect(shell.used).toEqual([false]);
+    shell.end();
+    await leaving;
+  });
+
+  it("stops saying how the change went once a download, a removal or a repair begins, or the folder goes", async () => {
+    const after = async (next: (d: ReturnType<typeof desktop>) => Promise<unknown>) => {
+      const d = desktop();
+      await answer(d, true);
+      expect(d.store.folder!.outcome.get()).not.toBeNull();
+      await next(d);
+      return d.store.folder!.outcome.get();
+    };
+    expect(await after((d) => d.store.start("en", new Set(["music"])))).toBeNull();
+    expect(await after((d) => d.store.remove([PACK.name]))).toBeNull();
+    expect(await after((d) => d.store.repair("en"))).toBeNull();
+    const gone = after((d) => {
+      d.shell.state = { ...d.shell.state, missing: true };
+      return d.store.refresh();
+    });
+    expect(await gone).toBeNull();
   });
 });

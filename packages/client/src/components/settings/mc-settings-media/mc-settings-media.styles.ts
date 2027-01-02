@@ -53,7 +53,8 @@ export const McSettingsMediaStyles = [
       font-size: 14px;
       font-weight: 700;
     }
-    /* A path and up to three buttons: these go under it before it gets narrow. */
+    /* A path and up to three buttons: these go under it before it gets narrow. Phones never
+       draw this line; the desktop window goes down to 640 wide. */
     .part[data-part="folder"] .text {
       flex-basis: 340px;
     }

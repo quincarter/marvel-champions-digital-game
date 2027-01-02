@@ -31,7 +31,7 @@ export interface MediaShell {
   /** The folder in use, and whether it is a chosen one and is there. */
   folder: { root: string; chosen: boolean; missing: boolean };
   /** What the folder dialog "picks", or why it can't be used; null when the player closes it. */
-  picks: { path: string; problem?: string } | null;
+  picks: { path: string; problem?: string; fits?: boolean } | null;
   /** Milliseconds each of a move's ten steps takes. */
   moveMs: number;
 }
@@ -171,12 +171,12 @@ export async function installMediaShell(page: Page, installed: readonly string[]
             return null;
           }
           if (command === "media_folder_pick" || command === "media_folder_default") {
-            const pick = command === "media_folder_pick" ? shell.picks : { path: DEFAULT_ROOT };
+            const pick: MediaShell["picks"] = command === "media_folder_pick" ? shell.picks : { path: DEFAULT_ROOT };
             if (pick === null) return null;
             const problem = pick.problem ?? null;
             if (!problem) target = { root: pick.path, chosen: command === "media_folder_pick" };
             const asks = !problem && !shell.folder.missing && Object.keys(shell.installed).length > 0;
-            return { path: pick.path, problem, asks, needed: 3.2e9 };
+            return { path: pick.path, problem, asks, needed: 3.2e9, fits: pick.fits !== false };
           }
           if (command === "media_folder_use") {
             running = true;

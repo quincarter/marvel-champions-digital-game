@@ -1,6 +1,8 @@
 /**
  * The media the Title's banner tells the installed app's player about (#1721), for one past the first-launch flow:
  *
+ * - `missing`: the folder the player chose is not there (#1827), so the game has no pictures or music and downloads none.
+ *   Also before the first-launch flow's end, which does not open meanwhile. Closing it holds until the game starts again.
  * - `new`: a part they were never asked about (the art, for one whose first launch was before it was a download). It is
  *   offered until they download it or close the banner. A part they turned down or removed is not offered again. So are
  *   the version 2 style pictures, only while the Card art style setting asks for them.
@@ -35,6 +37,8 @@ export const MEDIA_OFFER_KEYS = {
   wifi: "media-wifi",
   now: "media-now",
   retry: "media-retry",
+  look: "media-look",
+  folder: "media-folder",
   close: "media-close",
 } as const;
 
@@ -81,9 +85,13 @@ function waitingPacks(store: MediaDownloadStore): MediaPackRequest[] {
 }
 
 type MediaNews =
+  | { readonly kind: "missing" }
   | { readonly kind: "waiting"; readonly packs: readonly MediaPackRequest[] }
   | { readonly kind: "failed"; readonly packs: readonly MediaPackRequest[]; readonly noRoom: boolean }
   | { readonly kind: "new"; readonly packs: readonly MediaPackRequest[]; readonly parts: ReadonlySet<MediaPart> };
+
+/** The stores whose missing folder the player has been told of and closed the banner for. */
+const missingClosed = new WeakSet<MediaDownloadStore>();
 
 /**
  * What there is to tell, which the words and the presses both go by. Null on the web, in a build that carries its media,
@@ -94,8 +102,9 @@ type MediaNews =
 function mediaNews(store: MediaDownloadStore | null, lang: CardLanguage): MediaNews | null {
   if (!store?.available || mediaBundled() || store.deciding.get()) return null;
   const state = store.mediaState.get();
-  // With the player's folder missing nothing can be downloaded: Settings says so.
-  if (state === null || state.missing || state.running || store.starting.get() || store.running.get()) return null;
+  // Nothing can be downloaded then, so there is no other news.
+  if (state?.missing) return missingClosed.has(store) ? null : { kind: "missing" };
+  if (state === null || state.running || store.starting.get() || store.running.get()) return null;
   if (store.removing.get() || store.checking.get()) return null;
   const noRoom = (packs: readonly MediaPackRequest[]): boolean =>
     state.freeBytes !== null && roomShort(bytesOf(packs), state.freeBytes, partialBytes(packs, state));
@@ -127,6 +136,16 @@ export function mediaOffer(store: MediaDownloadStore | null, lang: CardLanguage)
   const news = mediaNews(store, lang);
   if (!store || !news) return null;
   const { kind } = news;
+  if (news.kind === "missing")
+    return {
+      kind,
+      heading: t("title.mediaMissing"),
+      detail: t("title.mediaMissingDetail"),
+      buttons: [
+        { key: MEDIA_OFFER_KEYS.look, label: t("media.settings.folder.look"), kind: "primary" },
+        { key: MEDIA_OFFER_KEYS.folder, label: t("title.mediaMissingOpen"), kind: "secondary" },
+      ],
+    };
   const state = store.mediaState.get();
   // Never "0 MB": a small pack, or one that only has to be unpacked.
   const left = (): string =>
@@ -192,14 +211,17 @@ export function startPartsDownload(
   void store.start(lang, parts, { wifiOnly, asked: true });
 }
 
-/** Answers a press on the banner (`MEDIA_OFFER_KEYS`). */
+/** Answers a press on the banner (`MEDIA_OFFER_KEYS`), but for `folder`, which opens Settings (`scenes/title-banner.ts`). */
 export function pressMediaOffer(store: MediaDownloadStore | null, lang: CardLanguage, key: string): void {
   const news = mediaNews(store, lang);
   if (!store || !news) return;
   if (key === MEDIA_OFFER_KEYS.close) {
-    if (news.kind === "failed") store.forgetStopped();
+    if (news.kind === "missing") missingClosed.add(store);
+    else if (news.kind === "failed") store.forgetStopped();
     else if (news.kind === "waiting") markWaitKnown(news.packs);
     else markPartsAsked(news.parts);
+  } else if (news.kind === "missing") {
+    if (key === MEDIA_OFFER_KEYS.look) void store.refresh();
   } else if (news.kind === "failed") {
     if (key !== MEDIA_OFFER_KEYS.retry) return;
     forgetWaitKnown(news.packs);

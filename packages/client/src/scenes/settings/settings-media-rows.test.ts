@@ -45,7 +45,11 @@ function fakeStore(over: {
   repaired?: "ok" | "repairing" | "done" | "noRoom" | "failed";
   chosen?: boolean;
   missing?: boolean;
-  folder?: { asking?: { path: string; at: number }; outcome?: MediaFolderOutcome; done?: number };
+  folder?: {
+    asking?: { path: string; at: number; fits: boolean; needed: number };
+    outcome?: MediaFolderOutcome;
+    done?: number;
+  };
 }) {
   const calls: {
     start: unknown[][];
@@ -138,6 +142,8 @@ afterEach(() => {
 });
 
 describe("the media folder (#1827)", () => {
+  const ASKED = { path: "E:/Marvel Champions Media", at: -5000, fits: true, needed: 3.2e9 };
+
   it("shows nothing where the folder can't be chosen", () => {
     expect(rowOf({}).media.folder).toBeNull();
   });
@@ -156,7 +162,7 @@ describe("the media folder (#1827)", () => {
 
   it("asks whether to move what is downloaded, and takes no answer from a double press", () => {
     const now = vi.spyOn(performance, "now").mockReturnValue(1000);
-    const { item, media, calls } = rowOf({ folder: { asking: { path: "E:/Marvel Champions Media", at: 900 } } });
+    const { item, media, calls } = rowOf({ folder: { asking: { ...ASKED, at: 900 } } });
     expect(media.folder).toMatchObject({ label: "Move it", path: "E:/Marvel Champions Media" });
     item.press["media:folder"]!();
     expect(calls.folder).toEqual([]);
@@ -166,6 +172,14 @@ describe("the media folder (#1827)", () => {
     item.press["media:folder:keep"]!();
     expect(calls.folder).toEqual([true, false, "keep"]);
     now.mockRestore();
+  });
+
+  it("turns only Move it off where everything does not fit, and says how much room it takes", () => {
+    const { item, media, calls } = rowOf({ folder: { asking: { ...ASKED, fits: false } } });
+    expect(media.folder).toMatchObject({ disabled: false, blocked: "Moving it takes 3.2 GB of free space there." });
+    item.press["media:folder:leave"]!();
+    expect(calls.folder).toEqual([false]);
+    expect(rowOf({ folder: { asking: ASKED } }).media.folder!.blocked).toBe("");
   });
 
   it("shows how far a move is, with Cancel", () => {
@@ -181,6 +195,8 @@ describe("the media folder (#1827)", () => {
     expect(status({ kind: "refused", problem: "noRoom", needed: 3e9 })).toContain("3");
     expect(status({ kind: "changed", left: "C:/old" })).toContain("C:/old");
     expect(status({ kind: "moved", left: null })).toBe("Done. Everything was moved here.");
+    expect(status({ kind: "away", left: "E:/old" })).toContain("may still be in E:/old");
+    expect(status({ kind: "refused", problem: "other", needed: 0 })).toContain("another");
   });
 
   it("has only the ways out while the folder is missing", () => {

@@ -8,8 +8,9 @@ import { computed, state } from "./signals.js";
 
 /**
  * How the last change went: `refused` the folder can't be used (`problem`), `moved` and `changed` it is in use (`left`
- * names the old folder when files are still there), `stopped` the player cancelled the move, `failed` it did not work. The
- * old folder stays in use after the last two.
+ * names the old folder when files are still there), `away` it is in use and the old one (`left`) is not there to look at, so
+ * files may still be in it, `stopped` the player cancelled the move, `failed` it did not work. The old folder stays in use
+ * after the last two.
  */
 export type MediaFolderOutcome =
   | {
@@ -18,6 +19,7 @@ export type MediaFolderOutcome =
       readonly needed: number;
     }
   | { readonly kind: "moved" | "changed"; readonly left: string | null }
+  | { readonly kind: "away"; readonly left: string }
   | { readonly kind: "stopped" | "failed" };
 
 export class MediaFolderStore {
@@ -80,7 +82,8 @@ export class MediaFolderStore {
 
   /** The player's answer: move what is downloaded, or leave it and start fresh in the new folder. */
   async answer(move: boolean): Promise<void> {
-    if (this.#asking.get() === null) return;
+    const asking = this.#asking.get();
+    if (asking === null || (move && !asking.fits)) return;
     this.#asking.set(null);
     await this.#use(move);
   }
@@ -90,9 +93,14 @@ export class MediaFolderStore {
     this.#asking.set(null);
   }
 
+  /** What the last change did may not be true any more: a download, a removal or a repair begins, or the folder went. */
+  forgetOutcome(): void {
+    this.#outcome.set(null);
+  }
+
   async #use(move: boolean): Promise<void> {
     const before = this.#now();
-    const had = before !== null && !before.missing && (before.files === true || before.installed.length > 0);
+    const had = before !== null && (before.files === true || before.installed.length > 0);
     let stop: (() => void) | undefined;
     try {
       const clean = await this.#hold(async () => {
@@ -102,10 +110,11 @@ export class MediaFolderStore {
         }
         return this.#bridge.use(move);
       });
-      this.#outcome.set({
-        kind: move ? "moved" : "changed",
-        left: had && (!move || !clean) ? before.root : null,
-      });
+      this.#outcome.set(
+        before?.missing
+          ? { kind: "away", left: before.root }
+          : { kind: move ? "moved" : "changed", left: had && (!move || !clean) ? before.root : null },
+      );
     } catch (error) {
       const stopped = String(error).includes("cancelled");
       if (!stopped) console.warn("media folder", error);

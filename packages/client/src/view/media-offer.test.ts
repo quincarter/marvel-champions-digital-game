@@ -34,6 +34,7 @@ function storeOf(
   const value = <T>(v: T) => ({ get: () => v });
   const start = vi.fn(async () => "started");
   const stopWaiting = vi.fn(async () => {});
+  const refresh = vi.fn(async () => {});
   const installed = new Set(over.installed ?? READY);
   const store = {
     available: true,
@@ -55,8 +56,9 @@ function storeOf(
     }),
     start,
     stopWaiting,
+    refresh,
   } as unknown as MediaDownloadStore;
-  return { store, start, stopWaiting };
+  return { store, start, stopWaiting, refresh };
 }
 
 /** The record a build that offered only cards and music left behind. */
@@ -84,8 +86,19 @@ describe("a part that came to the game after the player's first launch (#1721)",
     expect(readMediaSetup().parts).toContain("art");
   });
 
-  it("is not offered while the folder the player chose is missing (#1827)", () => {
-    expect(mediaOffer(storeOf({ missing: true }).store, "en")).toBeNull();
+  it("gives way to the folder the player chose being missing, also before the first launch's end (#1827)", () => {
+    for (const before of [record, () => localStorage.clear()]) {
+      before();
+      const { store, start, refresh } = storeOf({ missing: true });
+      expect(mediaOffer(store, "en")).toMatchObject({ kind: "missing", heading: "MEDIA FOLDER NOT FOUND" });
+      expect(keys(store)).toEqual([MEDIA_OFFER_KEYS.look, MEDIA_OFFER_KEYS.folder]);
+      pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.look);
+      expect(refresh).toHaveBeenCalledOnce();
+      // Closed, it is not told again until the game starts again.
+      pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.close);
+      expect(mediaOffer(store, "en")).toBeNull();
+      expect(start).not.toHaveBeenCalled();
+    }
   });
 
   it("is not offered again once the banner is closed, and nothing downloads", () => {

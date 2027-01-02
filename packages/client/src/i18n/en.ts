@@ -74,6 +74,9 @@ export const en = {
   "title.mediaLeft": "{size} still to download",
   "title.mediaFailed": "DOWNLOAD STOPPED",
   "title.mediaNow": "Download now",
+  "title.mediaMissing": "MEDIA FOLDER NOT FOUND",
+  "title.mediaMissingDetail": "Your pictures and music aren't where you keep them. Is that drive plugged in?",
+  "title.mediaMissingOpen": "Open Settings",
   "title.savesStuck": "YOUR SAVES HAVEN'T LOADED",
   "title.savesStuckDetail": "Reload to try again. Nothing is lost.",
   "title.savesStuckReload": "Reload",
@@ -7895,6 +7898,8 @@ export const en = {
   "media.parts.total": "Total",
   "media.parts.freeAfter": "Free space after",
   "media.parts.noRoom": "There is not enough free space for this. Free some up, or turn a part off.",
+  "media.parts.noFolder":
+    "The folder you chose for the pictures and music isn't there. Plug its drive in and try again, or choose another folder in Settings ▸ More.",
   "media.parts.metered": "You're on mobile data. Download now, or wait for Wi-Fi?",
   "media.parts.download": "Download {size}",
   "media.parts.waitWifi": "Wait for Wi-Fi",
@@ -7972,6 +7977,8 @@ export const en = {
   "media.settings.folder.changed": "Done. New downloads go here.",
   "media.settings.folder.changedLeft":
     "Done. New downloads go here. The earlier ones are still in {path}, and you can delete them yourself.",
+  "media.settings.folder.changedAway":
+    "Done. New downloads go here. The earlier ones may still be in {path}, and you can delete them yourself.",
   "media.settings.folder.stopped": "Move cancelled. Everything is still in this folder.",
   "media.settings.folder.failed":
     "The folder could not be changed, so everything is still as it was. Check the drive, then try again.",
@@ -7979,10 +7986,13 @@ export const en = {
   "media.settings.folder.inside": "That folder is inside the one in use now, or around it. Choose another one.",
   "media.settings.folder.game":
     "That folder is the game's own, and is emptied when the game is uninstalled. Choose another one.",
+  "media.settings.folder.otherGame":
+    "Another copy of the game, or another person on this computer, already keeps its pictures and music there. Choose another place.",
   "media.settings.folder.taken":
     "There is a folder named Marvel Champions Media there already, with other files in it. Choose another place.",
   "media.settings.folder.readOnly": "The game can't save files in that folder. Choose another one.",
   "media.settings.folder.noRoom": "There isn't enough free space there. It takes {size}.",
+  "media.settings.folder.noMove": "Moving it takes {size} of free space there.",
   "media.settings.folder.missing":
     "The folder with your pictures and music isn't there. If it is on a drive that is unplugged, plug it in and press Look again. You can play without it, and nothing is downloaded until it is back or you choose another folder.",
   "media.settings.folder.notFound": "Not found:",
