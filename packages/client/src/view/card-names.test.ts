@@ -5,6 +5,7 @@ import { DeckSearchHost } from "./deck-search.js";
 import type { AnyCard } from "@mc/content";
 import { CARDS_BY_ID } from "../content/pool.js";
 import { CARD_NAMES_ES } from "../content/card-names-es.js";
+import { CARD_TEXT_ES } from "../content/card-text-es.js";
 
 afterEach(resetCardNamesForTest);
 
@@ -53,5 +54,10 @@ describe("Spanish card names in the search (issue #806)", () => {
   test("every key of the generated Spanish table is a card in the pool (scripts/card-names-es.mjs)", () => {
     const stray = Object.keys(CARD_NAMES_ES).filter((id) => !CARDS_BY_ID.has(id));
     expect(stray).toEqual([]);
+  });
+
+  test("a card has one Spanish name: this table's and the card text's are the same", () => {
+    const differ = Object.entries(CARD_NAMES_ES).filter(([id, name]) => (CARD_TEXT_ES[id]?.n ?? name) !== name);
+    expect(differ).toEqual([]);
   });
 });

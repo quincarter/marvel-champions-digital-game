@@ -1,5 +1,8 @@
-import type { InstanceId, PendingChoice } from "@mc/engine";
+import type { GameState, InstanceId, PendingChoice } from "@mc/engine";
 import { describe, expect, it } from "vitest";
+import { inLanguage } from "../i18n/translate.js";
+import { loadCardNames, resetCardNamesForTest } from "./card-names.js";
+import { handAskOf } from "./held-ask.js";
 import {
   heldBlockedOf,
   heldEnough,
@@ -8,6 +11,7 @@ import {
   heldLeastOf,
   heldPickLinesOf,
   heldTitleOf,
+  loneDiscardOf,
   withinTotal,
 } from "./held-pick.js";
 
@@ -45,6 +49,94 @@ describe("the questions a hand held large takes", () => {
     const cost = { kind: "chooseCostCards", instanceId: id("s"), abilityId: "x" as never, slot: "discard" } as const;
     expect(heldKindOf({ ...cost, mode: "discardFromHand" })).toBe("discardPick");
     expect(heldKindOf({ ...cost, mode: "exhaust" })).toBeNull();
+  });
+});
+
+describe("a discard that comes down to one card of the hand", () => {
+  const mine = (...cards: string[]) =>
+    ({
+      players: [{ playerId: "p1", identity: { instanceId: id("hero") }, hand: cards.map(id) }],
+      instances: {},
+      cardPool: {},
+    }) as unknown as GameState;
+  const last = (patch: Partial<PendingChoice> = {}): PendingChoice =>
+    choice({
+      playerId: "p1" as never,
+      prompt: { kind: "discardDownToHandSize", handSize: 5 },
+      maxSelections: 1,
+      options: [{ optionId: "a", label: "Backflip", ref: { kind: "card", instanceId: id("a") } }],
+      ...patch,
+    });
+  const ownDiscard = { kind: "chooseCards", slot: "x", ownHand: true, purpose: "discard" } as const;
+
+  it("is asked by the card's name, in either language", () => {
+    expect(loneDiscardOf(mine("a"), last())).toEqual({ optionId: "a", title: "Discard Backflip?" });
+    expect(loneDiscardOf(mine("a"), last({ prompt: ownDiscard }))?.optionId).toBe("a");
+    expect(inLanguage("es", () => loneDiscardOf(mine("a"), last())?.title)).toBe("¿Descartar Backflip?");
+  });
+
+  it("names the card as its Spanish printing does", async () => {
+    await loadCardNames("es", () => Promise.resolve({ "01003": "Voltereta hacia atrás" }));
+    const state = {
+      ...mine("a"),
+      instances: { a: { cardId: "01003" } },
+      cardPool: { "01003": { id: "01003", name: "Backflip" } },
+    } as unknown as GameState;
+    expect(inLanguage("es", () => loneDiscardOf(state, last())?.title)).toBe("¿Descartar Voltereta hacia atrás?");
+    resetCardNamesForTest();
+  });
+
+  it("is a yes or no on the hand held large: Discard is ready with nothing picked, and nothing is counted", () => {
+    const question = { optionIds: new Map([[id("a"), "a"]]), picked: new Set<InstanceId>() };
+    const ask = handAskOf(mine("a"), last(), "discard", question, [], "Discard Backflip?");
+    expect(ask).toMatchObject({
+      title: "Discard Backflip?",
+      peekTitle: "Discard Backflip?",
+      count: "",
+      confirm: { label: "Discard", enough: true },
+    });
+  });
+
+  it("leaves every other question as it is", () => {
+    const two = [...last().options, { optionId: "b", label: "", ref: { kind: "card", instanceId: id("b") } } as const];
+    const others: [string, PendingChoice][] = [
+      ["a second card", last({ options: two, maxSelections: 2 })],
+      ["a forced discard", last({ minSelections: 1 })],
+      ["a pick for something else", last({ prompt: { kind: "chooseCards", slot: "x", ownHand: true } })],
+      ["another player's pick", last({ playerId: "p2" as never })],
+      [
+        "a cost, whose refusal backs out of the ability",
+        last({
+          prompt: {
+            kind: "chooseCostCards",
+            instanceId: id("s"),
+            abilityId: "x" as never,
+            slot: "discard",
+            mode: "discardFromHand",
+          },
+        }),
+      ],
+      ["a cost an effect has the player pay", last({ prompt: { ...ownDiscard, cost: true } })],
+      [
+        "an additional cost to attack",
+        last({
+          prompt: {
+            kind: "chooseTarget",
+            slot: "discard",
+            abilityId: null,
+            purpose: "discard",
+            cost: true,
+            ownHand: true,
+          },
+        }),
+      ],
+      [
+        "a card over the question's own limit",
+        last({ prompt: { ...ownDiscard, maxTotal: { of: "printedCost", atMost: 1, values: { a: 3 } } } }),
+      ],
+    ];
+    for (const [what, asked] of others) expect(loneDiscardOf(mine("a", "b"), asked), what).toBeNull();
+    expect(loneDiscardOf(mine("b"), last()), "a card that is not in the hand").toBeNull();
   });
 });
 

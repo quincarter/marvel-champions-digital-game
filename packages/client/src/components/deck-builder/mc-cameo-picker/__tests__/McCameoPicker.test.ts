@@ -12,6 +12,7 @@ const option = (id: string, name: string) => ({
   name,
   hero: "Spider-Man",
   picture: { src: null },
+  need: null,
   selected: false,
   selectedLabel: "chosen",
 });
@@ -43,6 +44,16 @@ describe("mc-cameo-picker", () => {
       new CustomEvent("mc-search", { detail: { value: "cat" }, bubbles: true, composed: true }),
     );
     expect(events).toEqual([{ type: "cameo-search", text: "cat" }]);
+  });
+
+  it("marks an ally the deck cannot fully use, and still offers it", async () => {
+    const marked = { ...option("43003", "Honey Badger"), need: "Not in this deck: X-23" };
+    const el = await mount<McCameoPicker>("mc-cameo-picker", { model: model({ options: [marked] }) });
+    const ally = inner(el, "mc-cameo-option")!;
+    expect(ally.shadowRoot!.querySelector(".need")!.textContent).toBe("Not in this deck: X-23");
+    const events = builderEvents(el);
+    press(stop(el, "cameo:43003"));
+    expect(events).toEqual([{ type: "cameo-pick", cardId: "43003" }]);
   });
 
   it("says when nothing matches", async () => {

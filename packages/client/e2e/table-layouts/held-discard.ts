@@ -18,6 +18,7 @@ import { installPad, PAD, padTap, padWake } from "../pad-e2e-helpers.js";
 import { declineMulligans, gameFacts, openApp, startGame, type Rect } from "../wave6-helpers-b.js";
 import { teamUpGone } from "./layout-helpers.js";
 import { cardRect, centre, expectOnScreen, finger } from "./shared.js";
+import { reach } from "./villain-pick.js";
 
 /** A question answers no press for its first moment (`INLINE_ARM_MS`), and the hand takes its moment to come up. */
 const ready = async (page: Page) => {
@@ -128,6 +129,143 @@ function pickedAt(
   });
 }
 
+/**
+ * The last card of the hand is asked about by its name, with one press for each answer and nothing to pick first
+ * (#1827). Classic asks it on its decision sheet, the other tables with the card held large.
+ */
+export function lastCardTests(
+  keepLayout: (page: Page) => Promise<unknown>,
+  sizes: readonly { readonly width: number; readonly height: number }[],
+): void {
+  const open = async (page: Page, size: { width: number; height: number }) => {
+    await page.setViewportSize(size);
+    await keepLayout(page);
+    await endTurn(page, FIXTURE, 1);
+    const [card] = await handOf(page);
+    const name = await gameFacts<string>(
+      page,
+      "(s) => s.game.cardPool[s.game.instances[s.game.players[0].hand[0]].cardId].name",
+    );
+    expect(await hasText(page, `Discard ${name}?`), "asked by the card's name").toBe(true);
+    expect(await hasText(page, "select any number"), "nothing to count").toBe(false);
+    expect(await hasText(page, "Keep all"), "one card is not all").toBe(false);
+    return card!;
+  };
+  const answered = (page: Page) =>
+    waitFor(async () => (await pending(page)) !== "discardDownToHandSize", "the question answered");
+
+  for (const size of sizes) {
+    const at = `${size.width}x${size.height}`;
+    test(`one press discards the last card at ${at}`, async ({ page }) => {
+      test.setTimeout(150_000);
+      const errors = trackPageErrors(page);
+      const card = await open(page, size);
+      const discard = (await answer(page, "confirm"))!;
+      expectOnScreen(page, discard, "Discard");
+      await page.mouse.click(centre(discard).x, centre(discard).y);
+      await answered(page);
+      expect(await discardOf(page)).toEqual([card]);
+      expect(errors).toEqual([]);
+    });
+
+    test(`one press keeps the last card at ${at}`, async ({ page }) => {
+      test.setTimeout(150_000);
+      const errors = trackPageErrors(page);
+      const card = await open(page, size);
+      const keep = (await answer(page, "decline"))!;
+      expectOnScreen(page, keep, "Keep");
+      await page.mouse.click(centre(keep).x, centre(keep).y);
+      await answered(page);
+      expect(await discardOf(page)).toEqual([]);
+      expect(await handOf(page)).toContain(card);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("a stray Enter does not throw the last card away, and Enter on Discard does", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    const card = await open(page, sizes[0]!);
+    await page.keyboard.press("Enter");
+    await ready(page);
+    expect(await pending(page), "still asked").toBe("discardDownToHandSize");
+    expect(await handOf(page)).toEqual([card]);
+    const focused = () =>
+      page.evaluate(() =>
+        (window as unknown as { __mcChoiceDebug: { focusKey(): string | null } }).__mcChoiceDebug.focusKey(),
+      );
+    for (let i = 0; i < 6 && (await focused()) !== "confirm"; i++) {
+      await page.keyboard.press("Tab");
+      await settle(page);
+    }
+    expect(await focused(), "Discard with the ring, and no card picked").toBe("confirm");
+    await page.keyboard.press("Enter");
+    await answered(page);
+    expect(await discardOf(page)).toEqual([card]);
+    expect(errors).toEqual([]);
+  });
+}
+
+/**
+ * A card effect that may discard one card (#1827) is not answered by a stray key, in one's own turn or in the docked
+ * villain phase: the end-of-turn discard never started with a pick, an effect's lone card would.
+ */
+export function effectDiscardTests(keepLayout: (page: Page) => Promise<unknown>): void {
+  const strayKeys = async (page: Page, card: string) => {
+    await page.keyboard.press("Enter");
+    await ready(page);
+    expect(await pending(page), "Enter with nothing focused sends nothing").toBe("chooseCards");
+    await padWake(page);
+    await padTap(page, PAD.start);
+    await ready(page);
+    expect(await pending(page), "nor does Start").toBe("chooseCards");
+    expect(await handOf(page)).toContain(card);
+    // Start had nothing to send, so it was the pause menu's: B shuts it.
+    await padTap(page, PAD.b);
+    await ready(page);
+  };
+  const cardAsked = (page: Page) => gameFacts<string>(page, "(s) => s.game.pendingChoice.options[0].ref.instanceId");
+  const discards = async (page: Page, card: string) => {
+    const discard = (await answer(page, "confirm"))!;
+    await page.mouse.click(centre(discard).x, centre(discard).y);
+    await waitFor(async () => (await pending(page)) !== "chooseCards", "one press answers");
+    // Read off the hand: with the deck empty, the discard pile is shuffled straight back into it.
+    expect(await handOf(page)).not.toContain(card);
+  };
+
+  test("an effect's one card to discard waits for its answer", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await installPad(page);
+    await keepLayout(page);
+    await openApp(page, "screen=board&unlock=all&fixture=lone-discard&pick=scout", { landing: "Board" });
+    await waitFor(async () => (await pending(page)) === "chooseCards", "the question", 60_000);
+    await ready(page);
+    expect(await hasText(page, "iscard Bamf!?"), "asked by the card's name").toBe(true);
+    const card = await cardAsked(page);
+    await strayKeys(page, card);
+    await discards(page, card);
+    expect(errors).toEqual([]);
+  });
+
+  test.describe("in the docked villain phase", () => {
+    test.use({ hasTouch: true });
+
+    test("an effect's one card to discard waits for its answer", async ({ page }) => {
+      test.setTimeout(150_000);
+      const errors = trackPageErrors(page);
+      await installPad(page);
+      await keepLayout(page);
+      await reach(page, "lone-discard&pick=villain");
+      await ready(page);
+      const card = await cardAsked(page);
+      await strayKeys(page, card);
+      await discards(page, card);
+      expect(errors).toEqual([]);
+    });
+  });
+}
+
 export function heldDiscardPhoneTests(keepLayout: (page: Page) => Promise<unknown>): void {
   for (const size of [
     { width: 375, height: 667, cards: 8 },
@@ -136,6 +274,7 @@ export function heldDiscardPhoneTests(keepLayout: (page: Page) => Promise<unknow
     { width: 860, height: 360, cards: 6 },
   ])
     pickedAt(keepLayout, size);
+  lastCardTests(keepLayout, [{ width: 375, height: 667 }]);
 
   for (const { width, height } of [
     { width: 375, height: 667 },
@@ -180,9 +319,11 @@ export function heldDiscardTests(keepLayout: (page: Page) => Promise<unknown>): 
     { width: 768, height: 1024, cards: 9 },
     { width: 1024, height: 768, cards: 5 },
     { width: 1440, height: 900, cards: 8 },
-    { width: 2560, height: 957, cards: 1 },
+    { width: 2560, height: 957, cards: 2 },
   ])
     pickedAt(keepLayout, size);
+  lastCardTests(keepLayout, [{ width: 2560, height: 957 }]);
+  effectDiscardTests(keepLayout);
 
   test("the hand is picked from with the keys alone, and each card can be read", async ({ page }) => {
     test.setTimeout(150_000);
