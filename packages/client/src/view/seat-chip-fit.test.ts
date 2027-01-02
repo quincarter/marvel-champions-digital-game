@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  SEAT_CHIP_MIN,
-  seatChipFit,
-  seatChipFitFor,
-  seatChipReserve,
-  seatTextBudget,
-  type SeatChipButton,
-} from "./seat-chip-fit.js";
+import { SEAT_CHIP_MIN, seatChipFit, seatChipFitFor, seatChipReserve, type SeatChipButton } from "./seat-chip-fit.js";
 
 /** A pad combo (LB + B) or a keyboard chord (F2, Shift F2) at a base height, scaled by a hint size percent. */
 const size = (width: number, base: number, percent: number) => ({
@@ -123,10 +116,7 @@ describe("seatChipFit (#1079)", () => {
   });
 
   it("keeps the hero's text room on a row whose text shares the chips' line", () => {
-    expect(seatTextBudget("one-line", 22)).toBeGreaterThan(0);
-    expect(seatTextBudget("two-line", 40)).toBeGreaterThan(0);
-    expect(seatTextBudget("two-line", 76)).toBe(0);
-    const budget = seatTextBudget("one-line", 22);
+    const budget = 96;
     const fit = seatChipFit({
       rowWidth: 260,
       chipHeight: 20,

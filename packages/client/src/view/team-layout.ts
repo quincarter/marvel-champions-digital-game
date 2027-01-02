@@ -35,6 +35,8 @@ export interface TeamLayout {
   readonly rowStyle: "two-line" | "one-line";
   /** Per row: the strip under it for that seat's usable cards (`view/other-seat-abilities.ts`), or null. */
   readonly chips: readonly (Rect | null)[];
+  /** The height every row has before any grows for its Team-Up blurb or lends to one that does. */
+  readonly plainHeight: number;
 }
 
 /** A row's strip of tappable card chips, and the gap above it. */
@@ -55,11 +57,14 @@ export const seatChipsTop = (row: Rect): number => row.y + row.height - (row.hei
 /** The least any row shrinks to, so another can hold its blurb: its chips stay below its detail line (22, 11 tall). */
 export const TEAM_ROW_LENDS = 22 + 11 + 2 + 26;
 
+/** The least a row that pictures a card shrinks to: a shorter picture is under `THUMB_MIN_WIDTH`, and is not drawn. */
+export const TEAM_ROW_PICTURED = SEAT_THIRD_LINE + 33 + 4;
+
 /** What a seat's row asks of the panel beyond an even share. */
 export interface RowAsk {
   /** Height wanted on top of `TEAM_ROW_MAX`. */
   readonly grows: number;
-  /** The height it may shrink to for a row that grows (`TEAM_ROW_LENDS`, or more for what it shows). */
+  /** The height that still holds all it shows: it lends no more, and a waiting row that can't grow asks for this. */
   readonly least: number;
 }
 
@@ -69,36 +74,42 @@ export function seatRowAsk(seat: {
   readonly pipsOrNotes: boolean;
   readonly pictured: boolean;
 }): RowAsk {
-  // A pictured card needs the whole row.
-  const least = seat.pictured ? TEAM_ROW_MAX : TEAM_ROW_LENDS;
+  const least = seat.pictured ? TEAM_ROW_PICTURED : TEAM_ROW_LENDS;
   if (!seat.waits) return { grows: 0, least };
   const notes = seat.pipsOrNotes ? TEAM_ROW_NOTES : 0;
   // Without the height it asks for, the blurb can still sit beside the chips, under any pips and notes.
   return { grows: TEAM_ROW_BLURB + notes, least: Math.max(least, SEAT_THIRD_LINE + notes + SEAT_BLURB_HEIGHT) };
 }
 
+const plainRow = (share: number): number => Math.min(TEAM_ROW_MAX, share);
+
 /**
- * Each row's height when `share` is an even split: up to `TEAM_ROW_MAX`. A row that asks to grow gets all it asks for,
- * from the panel's spare room or from the other rows, or nothing; the smallest asks are met first.
+ * Each row's height when `share` is an even split: a plain row, unless one asks to grow. That row gets all it asks for,
+ * from the panel's spare room or from the other rows, smallest ask first; failing that, its `least`, or nothing.
  */
 function rowHeights(share: number, count: number, asks: readonly RowAsk[]): readonly number[] {
   const total = share * count;
-  const heights = Array.from({ length: count }, (_row, index) =>
-    Math.min(share, TEAM_ROW_MAX, asks[index]?.least ?? TEAM_ROW_MAX),
-  );
+  const plain = plainRow(share);
+  // A row already too short for all it shows has nothing to protect.
+  const heights = Array.from({ length: count }, (_row, index) => {
+    const least = asks[index]?.least ?? TEAM_ROW_MAX;
+    return Math.min(plain, least <= share ? least : TEAM_ROW_LENDS);
+  });
   const used = (): number => heights.reduce((sum, height) => sum + height, 0);
+  const waiting = asks.flatMap(({ grows, least }, index) => (grows > 0 ? [{ grows, least, index }] : []));
+  const wanted = [
+    ...waiting.sort((a, b) => a.grows - b.grows).map(({ grows, index }) => ({ index, height: TEAM_ROW_MAX + grows })),
+    ...waiting.map(({ least, index }) => ({ index, height: least })),
+  ];
   const grown = new Set<number>();
-  const wanting = asks.map(({ grows }, index) => ({ grows, index })).filter(({ grows }) => grows > 0);
-  for (const { grows, index } of wanting.sort((a, b) => a.grows - b.grows)) {
-    if (used() - heights[index]! + TEAM_ROW_MAX + grows > total) continue;
-    heights[index] = TEAM_ROW_MAX + grows;
+  for (const { index, height } of wanted) {
+    if (grown.has(index) || height <= plain || used() - heights[index]! + height > total) continue;
+    heights[index] = height;
     grown.add(index);
   }
-  if (grown.size === 0) return heights.map(() => Math.min(TEAM_ROW_MAX, share));
+  if (grown.size === 0) return heights.map(() => plain);
   // What is left goes back to the rows that lent, evenly.
-  const lent = heights.flatMap((height, index) =>
-    !grown.has(index) && height < Math.min(share, TEAM_ROW_MAX) ? [index] : [],
-  );
+  const lent = heights.flatMap((height, index) => (!grown.has(index) && height < plain ? [index] : []));
   const back = (total - used()) / Math.max(1, lent.length);
   for (const index of lent) heights[index] = Math.min(TEAM_ROW_MAX, heights[index]! + back);
   return heights;
@@ -131,15 +142,18 @@ export function teamLayout(
 }
 
 function baseLayout(rect: Rect, count: number, asks: readonly RowAsk[]): Omit<TeamLayout, "chips"> {
-  if (count <= 0) return { header: true, rows: [], rowStyle: "two-line" };
+  if (count <= 0) return { header: true, rows: [], rowStyle: "two-line", plainHeight: TEAM_ROW_MAX };
   const width = rect.width - SIDE * 2;
   const heights = (share: number): readonly number[] => rowHeights(share, count, asks);
   const roomy = (rect.height - 28) / count - GAP;
-  if (roomy >= 40) return stacked(rect, width, heights(roomy), rect.y + HEADER, GAP, true);
+  if (roomy >= 40)
+    return { ...stacked(rect, width, heights(roomy), rect.y + HEADER, GAP, true), plainHeight: plainRow(roomy) };
   const tight = (rect.height - TIGHT_PAD * 2 - TIGHT_GAP * (count - 1)) / count;
   const top = rect.y + TIGHT_PAD;
-  if (tight >= TEAM_ROW_MIN) return stacked(rect, width, heights(tight), top, TIGHT_GAP, false);
-  return { ...stacked(rect, width, heights(Math.max(14, tight)), top, TIGHT_GAP, false), rowStyle: "one-line" };
+  if (tight >= TEAM_ROW_MIN)
+    return { ...stacked(rect, width, heights(tight), top, TIGHT_GAP, false), plainHeight: plainRow(tight) };
+  const line = Math.max(14, tight);
+  return { ...stacked(rect, width, heights(line), top, TIGHT_GAP, false), rowStyle: "one-line", plainHeight: line };
 }
 
 function stacked(
@@ -149,7 +163,7 @@ function stacked(
   top: number,
   gap: number,
   header: boolean,
-): Omit<TeamLayout, "chips"> {
+): Omit<TeamLayout, "chips" | "plainHeight"> {
   let y = top;
   const rows = heights.map((height) => {
     const row: Rect = { x: rect.x + SIDE, y, width, height };
@@ -177,4 +191,29 @@ export function seatBlurbWidth(row: Rect, left: number, top: number, least: numb
 /** Where the name and detail lines sit inside a row of this height (the roomy rows keep their original offsets). */
 export function seatLineOffsets(rowHeight: number): { readonly name: number; readonly detail: number } {
   return rowHeight >= 40 ? { name: 5, detail: 22 } : { name: 3, detail: 17 };
+}
+
+/** Width a row keeps for the hero's name and HP where they share the chips' line (`seat-chip-fit.ts`). */
+const SEAT_LINE_TEXT = 96;
+
+/** Where a seat's Team-Up blurb goes: under the name and HP lines, and under any pips or notes. */
+export const seatBlurbTop = (row: Rect, pipsOrNotes: boolean): number =>
+  row.y + SEAT_THIRD_LINE + (pipsOrNotes ? TEAM_ROW_NOTES : 0);
+
+/**
+ * The widths a row's own text wants left of its chips, the most wanted first (`seatChipFitFor`): with the Team-Up blurb
+ * (`blurbLeast`, its shortest wording, null when this hero holds no pair back), then with the status pips alone.
+ */
+export function seatTextBudgets(
+  row: Rect,
+  rowStyle: TeamLayout["rowStyle"],
+  seat: { readonly blurbLeast: number | null; readonly pipsWidth: number; readonly pipsOrNotes: boolean },
+): readonly number[] {
+  if (rowStyle === "one-line" || row.height < 52) return [SEAT_LINE_TEXT];
+  const pips = besideSeatChips(row, row.y + SEAT_THIRD_LINE) ? seat.pipsWidth : 0;
+  const top = seatBlurbTop(row, seat.pipsOrNotes);
+  // A blurb above the chips, or one that would run out of the row, takes none of their width.
+  if (seat.blurbLeast === null || !besideSeatChips(row, top) || seatBlurbWidth(row, row.x + 6, top, 0, 0) === null)
+    return [pips];
+  return [Math.max(pips, seat.blurbLeast + 6), pips];
 }
