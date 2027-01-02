@@ -112,6 +112,20 @@ export function localizedShownLabel(
 }
 
 /**
+ * A card's English label ("Spider-Man (Otto Octavius)") with its title in `lang`, read by the card's own id, so a title
+ * two cards share is never another card's. The qualifier stays as printed (`localizedLabelOf` does the same for decks).
+ */
+export function cardLabelIn(
+  card: { readonly id: unknown; readonly name: string } | undefined,
+  label: string,
+  lang: CardLanguage = languageNow(),
+): string {
+  if (!card || lang === "en" || !label.startsWith(card.name)) return label;
+  const local = localizedNameOf(card.id as string, lang) ?? localizedFaceOf(card.id as string, lang)?.n;
+  return local ? local + label.slice(card.name.length) : label;
+}
+
+/**
  * Card names in `lang` for the cards of this game, by their English name: the Spanish card-name table where it has the
  * card, else the Spanish card text's name. A name two cards share takes the first card that has a Spanish one. Worded
  * for a log line (`namingCardsAsWords`), a card is named by `cardWord` instead, so the line names it (and links it) in

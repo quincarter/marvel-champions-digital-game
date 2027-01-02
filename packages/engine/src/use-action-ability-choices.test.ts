@@ -491,7 +491,13 @@ describe("useActionAbility: the PR #903 review's cases (#890 item 6)", () => {
     expect(mustInstance(after.state, ids.shield![0]!).counters.ready).toBe(1);
     expect(mustPlayer(after.state, P1).discard).toContain(chosen);
     // What the client words the pick by (#659).
-    expect(after.picks).toContainEqual({ kind: "chooseCards", slot: "discard", purpose: "discard", ownHand: true });
+    expect(after.picks).toContainEqual({
+      kind: "chooseCards",
+      slot: "discard",
+      purpose: "discard",
+      cost: true,
+      ownHand: true,
+    });
   });
 
   it("'this and up to 2 others' (The Elephant's Trunk): the card is kept in the pick, the player chooses the others", () => {
