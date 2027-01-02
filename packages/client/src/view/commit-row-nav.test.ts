@@ -49,4 +49,11 @@ describe("the opening hand's commit row", () => {
     expect(commitStepUp("option:2", null, of, route)).toBeNull();
     expect(commitStepUp("confirm", "option:4", of, route)).toBe("option:4");
   });
+
+  test("Continue, in the answers' place while a new hand is read, is stepped to and from like them (#1827)", () => {
+    const of = (key: string): Rect | undefined =>
+      key === "continue" ? r(40, 260) : rects[key]?.y === 0 && key.startsWith("option:") ? rects[key] : undefined;
+    expect(commitStepDown("option:f", of, ["option:a", "option:f"])).toBe("continue");
+    expect(commitStepUp("continue", "option:f", of, ["option:f", "continue"])).toBe("option:f");
+  });
 });

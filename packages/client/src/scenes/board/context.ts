@@ -182,6 +182,8 @@ export interface BoardFrame {
   readonly barStops: BarStop[];
   /** Where the open mode's prompt box was drawn this draw (`BoardLayout.prompt`), grown to what it holds. */
   promptBox: Rect | null;
+  /** The ally whose numbers the basic powers' block shows in place of the identity's (#1827); null otherwise. */
+  powersAlly: InstanceId | null;
   /** Every one of them: beside a hand its words and its buttons are two boxes. */
   readonly promptBoxes: Rect[];
   /** "Which form?" in pictures, sized before the table is drawn; null where it is not open or is asked in words. */
@@ -297,6 +299,7 @@ export const emptyFrame = (): BoardFrame => ({
   seatActs: new Map(),
   barStops: [],
   promptBox: null,
+  powersAlly: null,
   promptBoxes: [],
   formBox: null,
   payersShown: false,

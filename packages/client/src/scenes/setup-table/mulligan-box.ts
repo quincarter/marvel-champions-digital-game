@@ -21,8 +21,29 @@ export interface BoxLink {
   readonly press: () => void;
 }
 
+/** What the box and a phone's heading say: the mulligan's own, or the wait after it (#1827). */
+export interface BoxWords {
+  readonly title: string;
+  /** The box's words off a phone, and a phone heading's line. */
+  readonly words: string;
+  readonly tap: string;
+}
+
+export const mulliganWords = (): BoxWords => ({
+  title: t("setupScreen.mulligan"),
+  words: `${t("setupScreen.box.pick")}\n${t("setupScreen.box.discards")}`,
+  tap: t("setupScreen.box.tap"),
+});
+
+export const reviewWords = (): BoxWords => ({
+  title: t("setupScreen.review.title"),
+  words: `${t("setupScreen.review.words")}.\n${t("setupScreen.box.discards")}`,
+  tap: t("setupScreen.review.words"),
+});
+
 export interface MulliganBoxInput {
   readonly scene: Phaser.Scene;
+  readonly said: BoxWords;
   readonly box: Rect;
   readonly parts: MulliganBoxParts;
   readonly phone: boolean;
@@ -41,21 +62,18 @@ const heading = (size: number): TypeSpec => ({ ...typeRole.barTitle, size });
 const small: TypeSpec = { ...typeRole.label, size: 10, letterSpacing: 0.6 };
 const onYellow = surface.inkOnHue.hex;
 
-/** What the box says off a phone: what to do, and where the cards let go of are. */
-const boxWords = (): string => `${t("setupScreen.box.pick")}\n${t("setupScreen.box.discards")}`;
-
 const HEADING_SIZE = 27;
 const wordsStyle = () => textStyle({ ...typeRole.body, size: 13, weight: 700 }, onYellow);
 
 /** The heading and words as they will be drawn, for the box to size itself by. */
-export function measureBoxText(scene: Phaser.Scene, refused: string | null): BoxText {
-  const title = scene.add.text(0, 0, t("setupScreen.mulligan"), textStyle(heading(HEADING_SIZE), onYellow));
+export function measureBoxText(scene: Phaser.Scene, refused: string | null, words = mulliganWords()): BoxText {
+  const title = scene.add.text(0, 0, words.title, textStyle(heading(HEADING_SIZE), onYellow));
   const wide = title.width;
   title.destroy();
   return {
     heading: wide,
     words: (width) => {
-      const said = scene.add.text(0, 0, refused ?? boxWords(), wordsStyle()).setWordWrapWidth(width, true);
+      const said = scene.add.text(0, 0, refused ?? words.words, wordsStyle()).setWordWrapWidth(width, true);
       const tall = said.height;
       said.destroy();
       return tall;
@@ -100,12 +118,7 @@ export function drawMulliganBox(input: MulliganBoxInput): void {
 
   const head = parts.head;
   if (head) {
-    const title = scene.add.text(
-      head.x,
-      head.y + 6,
-      t("setupScreen.mulligan"),
-      textStyle(heading(HEADING_SIZE), onYellow),
-    );
+    const title = scene.add.text(head.x, head.y + 6, input.said.title, textStyle(heading(HEADING_SIZE), onYellow));
     fitText(title, head.width, HEADING_SIZE);
     if (input.name) {
       const x = title.x + title.displayWidth + 10;
@@ -115,7 +128,7 @@ export function drawMulliganBox(input: MulliganBoxInput): void {
   }
   const words = parts.words;
   if (words) {
-    const said = scene.add.text(words.x, words.y, input.refused ?? boxWords(), wordsStyle());
+    const said = scene.add.text(words.x, words.y, input.refused ?? input.said.words, wordsStyle());
     fitWrapped(said, words.width, Math.ceil(words.height / 16), 13);
     if (!parts.stacked) said.setY(words.y + (words.height - said.height) / 2);
   }
@@ -142,6 +155,7 @@ export function drawHandHeading(
   name: string | null,
   refused: string | null,
   discards: boolean,
+  words = mulliganWords(),
 ): void {
   addPressShield(scene, rect);
   scene.add
@@ -157,11 +171,9 @@ export function drawHandHeading(
   }
   const two = name !== null && rect.height >= 34;
   const first = two ? rect.y + 11 : rect.y + rect.height / 2;
-  const title = scene.add
-    .text(rect.x, first, t("setupScreen.mulligan"), textStyle(heading(21), paper))
-    .setOrigin(0, 0.5);
+  const title = scene.add.text(rect.x, first, words.title, textStyle(heading(21), paper)).setOrigin(0, 0.5);
   fitText(title, rect.width * 0.5, 21);
-  const tap = discards ? `${t("setupScreen.box.tap")}. ${t("setupScreen.box.discards")}` : t("setupScreen.box.tap");
+  const tap = discards ? `${words.tap}. ${t("setupScreen.box.discards")}` : words.tap;
   const style = textStyle({ ...typeRole.body, size: 12, weight: 700 }, paper);
   let beside = title.x + title.displayWidth + 8;
   if (name !== null) {
@@ -169,10 +181,10 @@ export function drawHandHeading(
     fitText(who, rect.x + rect.width - beside, 12);
     beside += who.displayWidth + 14;
   }
-  const words = scene.add
+  const line = scene.add
     .text(two ? rect.x : beside, two ? rect.y + rect.height - 9 : first, tap, style)
     .setOrigin(0, 0.5);
-  fitText(words, rect.x + rect.width - words.x, 12);
+  fitText(line, rect.x + rect.width - line.x, 12);
 }
 
 /** A picked card's mark beside its red frame: a word, so the state is not color alone. */

@@ -374,14 +374,16 @@ export function mulliganBoxStep(
 ): string | null {
   const back = cameFrom !== null && rectOf(cameFrom) ? cameFrom : null;
   if (focus !== null && focus === seat) return direction === "up" ? back : direction === "down" ? "log" : null;
-  const swap = rectOf("confirm");
+  // Continue stands where the two answers did while a new hand is read (#1827), and is stepped to and from like them.
+  const answer = rectOf("confirm") ? "confirm" : "continue";
+  const swap = rectOf(answer);
   const over = (key: string): boolean => {
     const rect = rectOf(key);
     return rect !== undefined && swap !== undefined && rect.y + rect.height <= swap.y;
   };
-  if (focus === "confirm" && direction === "up") return over("log") ? "log" : null;
+  if (focus === answer && direction === "up") return over("log") ? "log" : null;
   if ((focus !== "guide" && focus !== "log") || !over(focus)) return null;
-  if (direction === "down") return "confirm";
+  if (direction === "down") return answer;
   if (direction === "up") return seat ?? back;
   return null;
 }
