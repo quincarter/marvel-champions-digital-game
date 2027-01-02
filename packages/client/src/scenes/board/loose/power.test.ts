@@ -29,6 +29,8 @@ vi.mock("../../../art/power-art.js", () => ({
       "drs",
       "deadpool",
       "deadpool-marks",
+      "gamora",
+      "gamora-marks",
     ].map((name) => [name, { key: `art/powers/${name}`, url: `mcart:powers/${name}.webp` }]),
   ),
 }));
@@ -274,6 +276,7 @@ describe("the sheets of the powers", () => {
     size: number;
     visible: boolean;
     scale: number[];
+    turned: number;
     uniforms: () => Record<string, unknown>;
   }
   const drawing = () => {
@@ -294,13 +297,14 @@ describe("the sheets of the powers", () => {
             size: rest[2] as number,
             visible: true,
             scale: [] as number[],
+            turned: 0,
             uniforms: () => {
               const all: Record<string, unknown> = {};
               config.setupUniforms((name, value) => void (all[name] = value));
               return all;
             },
             setOrigin: () => quad,
-            setRotation: () => quad,
+            setRotation: (by: number) => ((quad.turned = by), quad),
             setPosition: (x: number, y: number) => ((quad.at = [x, y]), quad),
             setScale: (x: number, y: number) => ((quad.scale = [x, y]), quad),
             setVisible: (on: boolean) => ((quad.visible = on), quad),
@@ -334,6 +338,26 @@ describe("the sheets of the powers", () => {
     install("thor");
     const waiting = { textures: { exists: () => false }, scale: { gameSize: { width: 1440, height: 900 } } } as never;
     expect(playPower(waiting, "thor", { x: 0, y: 0 }, { x: 300, y: 0, width: 60, height: 87 }, [])).toBeNull();
+  });
+
+  it("ends marks that are turned at the edges of the card, from either side", () => {
+    install("gamora", "gamora-marks");
+    const rect = { x: 600, y: 100, width: 120, height: 174 };
+    for (const x of [200, 1100]) {
+      const { drawn, table } = drawing();
+      const clip = playPower(table, "gamora", { x, y: 800 }, rect, [{ rect, until: null }])!;
+      clip.place(200);
+      const [figure, marks] = drawn.map((quad) => quad.uniforms());
+      expect(marks!.uHalf).toEqual([60, 87]);
+      expect((figure!.uHalf as number[])[0]).toBeGreaterThan(1440);
+      // A step across a frame and one down it, as the turned quad lays them on the table.
+      const { scale, turned } = drawn[1]!;
+      const [across, down] = [scale[0]! * 0.5, scale[1]! * 0.5];
+      const [cos, sin] = [Math.cos(turned), Math.sin(turned)];
+      expect(Math.abs(turned)).toBeGreaterThan(0.1);
+      for (const [i, value] of [cos * across, -sin * down, sin * across, cos * down].entries())
+        expect((marks!.uTurn as number[])[i]).toBeCloseTo(value);
+    }
   });
 
   it("marks everyone it hit from the blow on, each until their card falls", () => {
