@@ -1244,7 +1244,7 @@ export class BoardScene extends Phaser.Scene {
     // A decision stepped aside for the open log, or came back: the log makes room for its banner, or has the screen.
     if (this.#model && this.#logOpen && choicePeeking() !== this.#drawnPeeking) this.#draw();
     this.#swap.update();
-    this.#motion.loose.tick();
+    this.#motion.loose.tick(this.#motion.moving || this.#villainMotion?.running);
     this.#aim?.tick();
     this.#pull?.tick();
     // A layout picked anywhere (Table view, Settings, another device) plays the same switch here.

@@ -769,21 +769,30 @@ describe("a second deck's card in flight", () => {
       const ticks = async (): Promise<void> => {
         for (let i = 0; i < 5; i++) await Promise.resolve();
       };
-      for (const [sheet, end] of [
-        ["finished", () => motion.finish()],
-        ["closed", () => motion.reset()],
-      ] as const) {
-        motion.land(events, hawkeye, { frame, model: before, game: hawkeye });
-        ask(sheet);
+      const land = (): unknown => motion.land(events, hawkeye, { frame, model: before, game: hawkeye });
+      const tick = async (elsewhere?: boolean): Promise<void> => {
+        motion.tick(elsewhere);
         await ticks();
-        expect(landed).not.toContain(sheet);
-        end();
-        await ticks();
-        expect(landed).toContain(sheet);
-      }
-      ask("still");
+      };
+      land();
+      ask("first");
+      ask("second");
+      await tick();
+      // The next action cuts this one short: still moving.
+      land();
+      await tick();
+      motion.finish();
+      await tick(true);
+      expect(landed).toEqual([]);
+      await tick();
+      expect(landed).toEqual(["first"]);
+      await tick();
+      expect(landed).toEqual(["first", "second"]);
+      land();
+      ask("closed");
+      motion.reset();
       await ticks();
-      expect(landed).toContain("still");
+      expect(landed).toContain("closed");
     });
 
     it("carries a card on to the scheme it thwarts while its power goes for the enemy it also hurts", () => {

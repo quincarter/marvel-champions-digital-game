@@ -282,11 +282,12 @@ export class LooseMotion {
     return this.#plan !== null;
   }
 
-  readonly #untilOver: (() => void)[] = [];
-  /** Resolves once nothing moves. */
-  readonly #quiet = async (): Promise<void> => {
-    while (this.#plan) await new Promise<void>((over) => this.#untilOver.push(over));
-  };
+  readonly #untilQuiet: (() => void)[] = [];
+  /**
+   * Resolves on a frame when nothing on the table moves, one caller a frame, so two large pictures never share one.
+   * Actions that cut each other short leave no such frame: a picture that comes in meanwhile waits for the last.
+   */
+  readonly #quiet = (): Promise<void> => new Promise((land) => this.#untilQuiet.push(land));
 
   /** True while the Board is to draw the table as it was. */
   get holding(): boolean {
@@ -679,6 +680,7 @@ export class LooseMotion {
     this.#cued = Number.POSITIVE_INFINITY;
     this.#openSounds = NOTHING_OPEN;
     this.#drop();
+    for (const land of this.#untilQuiet.splice(0)) land();
     this.#owed = false;
     this.#then = null;
     this.dropped = null;
@@ -700,7 +702,6 @@ export class LooseMotion {
     this.#deferred = false;
     this.#timed = false;
     this.#plan = null;
-    for (const over of this.#untilOver.splice(0)) over();
     this.#landing = null;
     this.#game = null;
     this.#before = null;
@@ -725,8 +726,10 @@ export class LooseMotion {
   }
 
   /** Once a frame: moves what is drawn, fires what is due and meets the plan's moments. */
-  tick(): void {
+  /** `elsewhere`: something else on the table moves, such as a drawn card or the villain's. */
+  tick(elsewhere = false): void {
     this.#pay();
+    if (!elsewhere && !this.#plan) this.#untilQuiet.shift()?.();
     const plan = this.#plan;
     if (!plan) return;
     const shown = this.#clock.at;

@@ -65,6 +65,16 @@ describe("the sheets of the powers", () => {
     expect(loaded()).toEqual(["asset://thor.webp", "asset://thor-marks.webp", "asset://wolverine.webp"]);
   });
 
+  it("has each wait for a still table, in full size and a phone's", () => {
+    install("thor");
+    const quiet = (): Promise<void> => Promise.resolve();
+    readyPowers(scene, game("p1"), p1, [], quiet);
+    expect(pictures.ensurePictureLoaded.mock.lastCall?.at(-1)).toBe(quiet);
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile" });
+    readyPowers(scene, game("p1"), p1, [], quiet);
+    expect(pictures.ensureBakedPictureLoaded.mock.lastCall?.at(-1)).toBe(quiet);
+  });
+
   it("loads nothing where the art is not downloaded", () => {
     readyPowers(scene, game("p1"), p1);
     expect(loaded()).toEqual([]);

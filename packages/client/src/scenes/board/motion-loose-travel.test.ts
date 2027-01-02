@@ -108,8 +108,9 @@ function flights(from: ZoneId, to: ZoneId, shown: { replaying?: boolean; spotlit
   const made: unknown[][] = [];
   const plain: string[] = [];
   const object: unknown = new Proxy(() => undefined, { get: () => () => object });
+  const time = { now: 0 };
   const motion = new BoardMotion({
-    time: { now: 0 },
+    time,
     add: {
       graphics: () => (plain.push("graphics"), object),
       container: (_x: number, _y: number, parts: unknown[]) => (made.push(parts), object),
@@ -124,7 +125,8 @@ function flights(from: ZoneId, to: ZoneId, shown: { replaying?: boolean; spotlit
   const { replaying = false, spotlit = false } = shown;
   motion.startTravels(frame(0), now, layout, { replaying, spotlit: () => spotlit });
   motion.renderTravels(now);
-  return { made, plain };
+  const moving = [0, 9000].map((at) => ((time.now = at), motion.moving));
+  return { made, plain, moving };
 }
 
 const pairs = zones.flatMap((from) => zones.map((to) => [from, to] as const));
@@ -153,9 +155,13 @@ describe("a flight across a table of loose cards", () => {
     expect(flown).toBeGreaterThan(20);
   });
 
+  it("has the table moving until it is over", () => {
+    expect(flights(zones[4]!, zones[3]!).moving).toEqual([true, false]);
+  });
+
   it("is nothing at all while its picture is not loaded", () => {
     table.loaded = new Set();
-    expect(flights(zones[4]!, zones[3]!)).toEqual({ made: [], plain: [] });
+    expect(flights(zones[4]!, zones[3]!)).toMatchObject({ made: [], plain: [] });
   });
 
   it("is the card's back where it has no scan, or its scan's file is gone", () => {
@@ -516,8 +522,10 @@ describe("a deck shuffled on a table of loose cards", () => {
     expect(draw(300)).toBeGreaterThan(0);
     expect(motion.shufflesPlayed).toBe(1);
     expect(motion.shuffleLeft).toBeGreaterThan(0);
+    expect(motion.moving).toBe(true);
     expect(draw(5000)).toBe(0);
     expect(motion.shuffleLeft).toBe(0);
+    expect(motion.moving).toBe(false);
   });
 
   it("is gone with the command that is undone, before it was seen", () => {
