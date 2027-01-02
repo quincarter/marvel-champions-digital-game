@@ -270,8 +270,8 @@ describe("Inspect's Right now facts", () => {
     expect(facts.lines.map((line) => `${line.lead} ${line.text}`)).toEqual([
       "Puede golpear a. Hydra Mercenary",
       "No a Rhino. Hydra Mercenary tiene Guardia, así que todavía no se puede atacar a Rhino.",
-      // A trait whose Spanish print is not in the catalog (`trait-names.ts`) keeps the English one.
-      "Rasgos. Aéreo, Attack, Superpower",
+      // The traits as the Spanish cards print them (`trait-names.ts`).
+      "Rasgos. Aéreo, Ataque, Superpoder",
     ]);
   });
 

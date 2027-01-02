@@ -7,6 +7,8 @@ export interface PlannedAllyModel {
   /** The hero whose set the ally belongs to; empty when unknown. */
   readonly hero: string;
   readonly picture: PictureSource;
+  /** What the ally's ability looks for and the deck lacks, in a few words; null when the deck gives it all. */
+  readonly need: string | null;
 }
 
 export interface CameoSectionModel {

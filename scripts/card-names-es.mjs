@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { sideless } from "../packages/content/scripts/spanish-name.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(root, "packages/client/src/content/card-names-es.ts");
@@ -45,6 +46,7 @@ const UNTRANSLATED = {
   21116: "Santuario",
 };
 for (const [code, name] of Object.entries(UNTRANSLATED)) es.set(code, name);
+for (const [code, name] of es) es.set(code, sideless(name.trim(), code, en.get(code) ?? ""));
 
 const names = [...es]
   .filter(

@@ -4,9 +4,10 @@
  * traits, keywords, type and aspect translated from the same ones the English search reads (so an identity, which
  * English finds by no trait, has none here either), and the packs' Spanish names.
  *
- * The tables are loaded on demand (`loadSpanishSearch`), so an English player never downloads them. Every thread that
- * matches or builds search documents has its own copy of this module and loads them itself. Until they are in, and if
- * they fail to load, a card has no Spanish words and the search reads the English data.
+ * The tables are loaded on demand (`loadSpanishSearch`), so an English player never downloads them; only the trait
+ * names (`trait-names.ts`, about 5 KB) are always in, since the app's own sentences read them at once. Every thread
+ * that matches or builds search documents has its own copy of this module and loads them itself. Until they are in, and
+ * if they fail to load, a card has no Spanish words and the search reads the English data.
  */
 import type { AnyCard, KeywordInstance } from "@mc/content";
 import type { CardFace } from "../art/art-source.js";
@@ -30,7 +31,6 @@ export interface SpanishWords {
 
 /** The generated and hand-written Spanish tables the words come from, besides the cards' text. */
 export interface SpanishTables {
-  readonly traits: Readonly<Record<string, string>>;
   readonly glossary: Readonly<Record<string, GlossaryTextEs>>;
   /** Pack names by the English one. */
   readonly sets: Readonly<Record<string, string>>;
@@ -46,12 +46,11 @@ export const spanishSearchReady = (lang: CardLanguage): boolean =>
 /** Brings in the Spanish tables; tests inject their own. */
 type TablesImporter = () => Promise<SpanishTables>;
 const importTables: TablesImporter = async () => {
-  const [traits, glossary, sets] = await Promise.all([
-    import("../content/trait-names-es.js"),
+  const [glossary, sets] = await Promise.all([
     import("../content/glossary-es.js"),
     import("../content/set-names-es.js"),
   ]);
-  return { traits: traits.TRAIT_NAMES_ES, glossary: glossary.GLOSSARY_ES, sets: sets.PACK_NAMES_ES };
+  return { glossary: glossary.GLOSSARY_ES, sets: sets.PACK_NAMES_ES };
 };
 
 /**
@@ -153,13 +152,8 @@ function aspectWordsOf(card: AnyCard): readonly string[] {
   return aspect === "basic" ? [...words, "Básica"] : words;
 }
 
-/** The hand-written Spanish trait and the printed cards' one: either finds the card. A trait with neither keeps its English. */
-function traitWordsOf(trait: string): readonly string[] {
-  const hand = localizedTraitOf(trait, "es");
-  const printed = tables?.traits[trait.toUpperCase()];
-  const words = [...new Set([hand, printed].filter((word): word is string => !!word))];
-  return words.length > 0 ? words : [trait];
-}
+/** The Spanish trait; one with no Spanish word keeps its English. */
+const traitWordsOf = (trait: string): readonly string[] => [localizedTraitOf(trait, "es") ?? trait];
 
 const keywordWordsOf = (keyword: KeywordInstance): readonly string[] => {
   const name = keywordNameOf(keyword);
