@@ -372,7 +372,7 @@ describe("loose card motion", () => {
         const made = plan(list, { power: () => clip })!;
         return actsOf(made.acts, "defeat")[0]!.lift - powers(made)[0]!.hit;
       };
-      expect(after("thor")).toBe(620);
+      expect(after("iron-man")).toBe(620);
       // Redwing still pecks at it 780 ms after the blow.
       expect(after("falcon")).toBeGreaterThan(900);
       // What he draws is read first.
@@ -391,14 +391,16 @@ describe("loose card motion", () => {
       expect(made.flown.has(id("minion"))).toBe(true);
     });
 
-    it("leaves out a power that is not done with who is gone from their place at the blow, and no other", () => {
+    it("leaves out a drawing on one who is gone from their place at the blow, and no other power", () => {
       const beaten = events(damage("hero", "minion"), { type: "characterDefeated", instanceId: "minion" });
       const draws = { power: () => "deadpool" as const };
       const gone = plan(beaten, draws)!;
       expect(powers(gone)).toEqual([]);
       expect(actsOf(gone.acts, "lunge")).toHaveLength(1);
-      expect(powers(plan(beaten, { power }))).toHaveLength(1);
-      expect(powers(plan(beaten, { power: () => "falcon" }))).toEqual([]);
+      // Any other still plays, and knows that what it leaves there cannot stay.
+      for (const clip of ["thor", "falcon"] as const)
+        expect(powers(plan(beaten, { power: () => clip }))).toMatchObject([{ clip, gone: ["minion"] }]);
+      expect(powers(plan(beaten.slice(0, 1), { power }))).toMatchObject([{ gone: [] }]);
       const shuffled = {
         type: "cardMoved",
         instanceId: "minion",

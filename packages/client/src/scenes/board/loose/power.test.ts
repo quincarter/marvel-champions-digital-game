@@ -65,6 +65,8 @@ it("lifts a card with Jessica Jones only where there is one, however large it is
   const side = { ...at, width: 260, height: 900 };
   const tile = { ...at, width: 245, height: 129 };
   expect([card, side, tile].map((rect) => marksFit("jessica-jones", rect))).toEqual([true, false, false]);
+  // A villain's part of a side two of them share may have a card's shape.
+  expect(marksFit("jessica-jones", card, true)).toBe(false);
   expect(marksFit("iron-man", side)).toBe(true);
 });
 

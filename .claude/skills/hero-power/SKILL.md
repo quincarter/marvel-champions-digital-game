@@ -130,7 +130,10 @@ seconds: go round until it looks right there before rendering.
 - **Off the card.** What touches the card goes in `card`, and is turned with the figure by `prints`. Left in `over`, it
   hangs in the air when a beaten card lifts off, 560 ms after the hit. When something has to touch the card later, say
   until when the card stays: `holds: 960` in `SPECS`. What is in `card` fades with it in the 150 ms before, so that is 150
-  ms after the last touch, and a mark made later than 400 ms needs it too. `check.py` names what stays too long.
+  ms after the last touch. Marks that the blow's own light hides until later than 400 ms need it too. `check.py` names
+  who stays too long, and whose marks fade before they are seen.
+- **Joined to the card.** One who holds it in several places, as Silk by her threads, is `upright` with `stands`: turned
+  toward a card above them on a phone, each thread would end beside its own place.
 - **Mirror writing.** The picture is mirrored when they strike to their left. Draw no words and no numbers on it, only
   signs that read the same both ways.
 - **Under the number.** For about 650 ms after the hit the damage is shown on the card's top corner, on the far side from

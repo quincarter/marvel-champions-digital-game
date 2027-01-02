@@ -29,7 +29,7 @@ export function magic(kit) {
         go = cl((q - 320) / (SLAP - 320)),
         on = (go + smooth(go)) / 2,
         off = cl((q - SLAP) / 320),
-        x = q < 360 ? way(q) : lerpA(482, 648, on),
+        x = q < 360 ? way(q) : lerpA(482, 672, on),
         slope = Math.atan((track(x + 20) - track(x - 20)) / 40),
         kick = q > -90 ? 9 * Math.exp(-Math.max(0, q - 40) / 200) * cl((q + 90) / 60) * (1 - on) : 0;
       return {
@@ -331,9 +331,9 @@ export function magic(kit) {
           vec2 bc=(bi+.2+.6*h22(bi+8.))*23.;
           float br=1.5+3.*h2(bi+1.),bd=length(p-bc);
           ov(b,vec3(.95,1.,1.),exp(-sq((bd-br)/.9))*step(.82,h2(bi+3.))*.7*ice);
-          // his hand, melted into it where he slapped it
+          // his hand, melted into it where he slapped it: near the middle, since he comes in turned and the ice is not
           if(t>590.){
-            vec2 h=(p-G-vec2(-36.,26.))*rot(.5)/1.62;
+            vec2 h=(p-G-vec2(-12.,3.))*rot(.5)/1.62;
             float sd=(length((h-vec2(0.,9.))/vec2(16.,18.))-1.)*16.;
             sd=min(sd,seg(h,vec2(-11.,-3.),vec2(-21.,-29.)).x-4.6);
             sd=min(sd,seg(h,vec2(-4.,-7.),vec2(-7.,-40.)).x-5.);

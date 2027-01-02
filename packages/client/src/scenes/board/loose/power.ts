@@ -205,9 +205,9 @@ interface Shown {
   readonly within?: Rect | undefined;
 }
 
-/** Whether what a clip leaves fits `target`: one that lifts a card needs a card's shape, not a side or a wide tile. */
-export function marksFit(clip: PowerClip, { width, height }: Rect): boolean {
-  return !CLIPS[clip].onCard || Math.abs(width / height / CARD_ASPECT - 1) < 0.15;
+/** Whether what a clip leaves fits what it hit: one that lifts a card needs a card's shape, not a side or a wide tile. */
+export function marksFit(clip: PowerClip, { width, height }: Rect, side = false): boolean {
+  return !CLIPS[clip].onCard || (!side && Math.abs(width / height / CARD_ASPECT - 1) < 0.15);
 }
 
 /** What draws the clip, lowest first, and what sets it to `t` ms from the hit; null while it is not loaded. */
@@ -220,12 +220,13 @@ export function playPower(
 ): { readonly quads: readonly Phaser.GameObjects.Shader[]; readonly place: (t: number) => void } | null {
   if (!powerReady(scene, clip)) return null;
   const table = scene.scale.gameSize;
-  const { power, sky, dash } = placeClip(clip, from, target, table);
+  const onSide = marked.some(({ rect, side }) => rect === target && side);
+  const { power, sky, dash } = placeClip(clip, from, target, table, onSide);
   const layers = sheetsOf(clip).flatMap((sheet) => {
     const places =
       sheet.layer === "marks"
         ? marked
-            .filter(({ rect }) => marksFit(clip, rect))
+            .filter(({ rect, side }) => marksFit(clip, rect, side))
             .map(({ rect, until, side }) => ({
               at: placeMarks(clip, from, rect, table, side),
               until,

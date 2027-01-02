@@ -1356,7 +1356,13 @@ describe("an event waiting for its payment", () => {
 
 describe("a hit on a villain who fills a side of the table", () => {
   /** Where the numbers are drawn once the table after the blow is `after`. */
-  function numbersAt(after: Partial<BoardFrame>, moved = events, played = game, over: [string, object][] = []) {
+  function numbersAt(
+    after: Partial<BoardFrame>,
+    moved = events,
+    played = game,
+    over: [string, object][] = [],
+    cards: [string, object][] = [],
+  ) {
     session.reducedMotion = false;
     const bursts: { x: number; y: number; depth: number }[] = [];
     const container = (x: number, y: number) => {
@@ -1373,8 +1379,7 @@ describe("a hit on a villain who fills a side of the table", () => {
     const scene = {
       time: { now: 0 },
       input: { on: () => undefined, off: () => undefined, activePointer: { isDown: false } },
-      // As Phaser's own, whose sides are getters: a spread leaves them out.
-      scale: { gameSize: Object.create({ width: 1440, height: 900 }) },
+      scale: { gameSize: { width: 1440, height: 900 } },
       add: { graphics: drawn, container, image: drawn, text },
       tweens: { add: () => ({ remove: () => undefined }), killTweensOf: () => undefined },
     };
@@ -1384,7 +1389,8 @@ describe("a hit on a villain who fills a side of the table", () => {
       ["minion", { x: 1100, y: 50, width: 300, height: 200 }],
       ...over,
     ]);
-    const sided = { ...frame, hitRects: hits, sideShapes: new Map([["minion", []]]) } as unknown as BoardFrame;
+    const sideShapes = new Map([["minion", []]]);
+    const sided = { ...frame, hitRects: hits, sideShapes, characterCards: new Map(cards) } as unknown as BoardFrame;
     motion.land(moved, played, { frame: sided, model: before, game });
     motion.render({ ...sided, ...after } as BoardFrame);
     motion.reset();
@@ -1404,6 +1410,41 @@ describe("a hit on a villain who fills a side of the table", () => {
     expect(at.x).toBeGreaterThan(1340);
     expect(at.x).toBeLessThan(1400);
     expect(at.y).toBeLessThan(80);
+  });
+
+  /** Vision is Wolverine or Falcon here, whose powers are in. */
+  const strikes = (cardId: string): GameState => {
+    powers.powerReady.mockReturnValue(true);
+    powers.playPower.mockReturnValue({ quads: [], place: () => undefined });
+    return {
+      ...game,
+      instances: { ...game.instances, ally: { ...game.instances["ally"], cardId } },
+      cardPool: { ...game.cardPool, [cardId]: { type: "ally" } },
+    } as unknown as GameState;
+  };
+  const lastPlayed = () => powers.playPower.mock.lastCall as unknown as [object, string, object, object, object[]];
+
+  it("lands on their own card where their side shows it, and on the side's middle where it does not", () => {
+    const wolverine = strikes("32041");
+    const rest = { x: 1150, y: 120, width: 120, height: 168 };
+    const card = (mode: string): [string, object][] => [["minion", { mode, rest, out: rest }]];
+    expect(burstAt({}, events, wolverine, [], card("shown"))).toMatchObject({ x: 1270, y: 120 });
+    expect(lastPlayed().slice(3)).toMatchObject([rest, [{ rect: rest, side: false }]]);
+    burstAt({}, events, wolverine, [], card("tucked"));
+    expect(lastPlayed().slice(3)).toMatchObject([{ x: 1100, width: 300 }, [{ side: true }]]);
+  });
+
+  it("leaves nothing for long on one who is gone from their place at the blow", () => {
+    const falcon = strikes("03011");
+    burstAt({}, events, falcon);
+    expect(lastPlayed()[4]).toMatchObject([{ until: null }]);
+    const shuffled = [
+      ...events,
+      { type: "characterDefeated", instanceId: "minion" },
+      { type: "cardMoved", instanceId: "minion", from: { kind: "playArea" }, to: { kind: "encounterDeck" } },
+    ] as unknown as GameEvent[];
+    burstAt({}, shuffled, falcon);
+    expect(lastPlayed()[4]).toMatchObject([{ until: 620 }]);
   });
 
   it("is numbered away from an event held up over the table, not from its place in the hand", () => {

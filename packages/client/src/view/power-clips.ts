@@ -85,7 +85,7 @@ interface ClipSpec {
   readonly marksFrom?: number;
   /**
    * Until when a card it defeats stays on the table, in ms from the hit: for one who still touches it later than half a
-   * second after the blow. Its marks start to fade 150 ms before.
+   * second after the blow, or whose marks the blow's own light hides that long. They start to fade 150 ms before.
    */
   readonly holds?: number;
   /** One with more to see after the blow than most takes longer over it, with the same number of frames. */
@@ -102,6 +102,7 @@ const SPECS = {
   // The cocoon stays on his card until it bursts.
   "adam-warlock": {
     marks: true,
+    holds: 780,
     dash: [-310, -130],
     pace: [
       { until: -360, fps: 24 },
@@ -126,6 +127,7 @@ const SPECS = {
   bishop: {
     marks: true,
     prints: "figure",
+    holds: 950,
     marksFrom: -450,
     dash: [-545, -455],
     pace: [
@@ -136,10 +138,11 @@ const SPECS = {
     ],
   },
   "black-panther": { marks: true, holds: 750, prints: "figure", pace: BUSY, dash: LEAP },
-  "black-widow": { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
+  "black-widow": { marks: true, prints: "figure", holds: 860, pace: BUSY, dash: LEAP },
   cable: {
     marks: true,
-    holds: 850,
+    prints: "figure",
+    holds: 1090,
     // The first shot is run backwards before the second, whose hole then stays up.
     pace: [
       { until: -200, fps: 28 },
@@ -220,14 +223,14 @@ const SPECS = {
       { until: 1190, fps: 30 },
     ],
   },
-  gambit: { marks: true },
+  gambit: { marks: true, holds: 790 },
   gamora: { marks: true, prints: "figure" },
   // Three beats of the drum, the last 370 ms after the blow.
   "ghost-spider": { marks: true, pace: STEADY, dash: LEAP },
   groot: { holds: 880 },
   hawkeye: {},
   hercules: { marks: true, holds: 1000 },
-  hulk: { marks: true },
+  hulk: { marks: true, holds: 730 },
   hulkling: { marks: true },
   iceman: {
     marks: true,
@@ -260,7 +263,7 @@ const SPECS = {
   // The big shell bursts half a second after the blow, and its glitter is a long time coming down.
   jubilee: {
     marks: true,
-    holds: 850,
+    holds: 1290,
     pace: [
       { until: -250, fps: 22 },
       { until: 950, fps: 27 },
@@ -297,11 +300,12 @@ const SPECS = {
     ],
   },
   msm: {},
-  nebula: { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
+  nebula: { marks: true, prints: "figure", holds: 790, pace: BUSY, dash: LEAP },
   "nick-fury": { marks: true },
   // He is on the card after the number has gone, and his smoke after him.
   nightcrawler: {
     marks: true,
+    prints: "figure",
     holds: 1300,
     marksFrom: -340,
     dash: [-POWER_LEAD_MS, -370],
@@ -351,6 +355,7 @@ const SPECS = {
   rogue: { marks: true },
   "scarlet-witch": {
     marks: true,
+    holds: 900,
     // The card splits into other realities, and what they leave on it stays to be seen.
     pace: [
       { until: -200, fps: 25 },
@@ -362,7 +367,7 @@ const SPECS = {
   // Lockheed's fire comes after her, and the card is still smouldering long after it.
   shadowcat: {
     marks: true,
-    holds: 1000,
+    holds: 1130,
     marksFrom: -150,
     pace: [
       { until: -250, fps: 25 },
@@ -374,8 +379,16 @@ const SPECS = {
   "she-hulk": { marks: true },
   // Her third shot lands 220 ms after the first, and its ring takes as long again.
   shuri: { marks: true, prints: "figure", pace: STEADY },
-  // Her threads reach the card before the blow, and she pulls them tight after it.
-  silk: { marks: true, marksFrom: -120, holds: 800, pace: STEADY },
+  // Her threads reach the card before the blow, each at its own place on it, and she pulls them tight after it.
+  silk: {
+    marks: true,
+    upright: true,
+    stands: { x: 300, y: 163 },
+    dash: [-POWER_LEAD_MS, -255],
+    marksFrom: -120,
+    holds: 800,
+    pace: STEADY,
+  },
   "sp-dr": { marks: true, holds: 930, upright: true, stands: { x: 360, y: 110 }, dash: [-460, -300], pace: STEADY },
   spectrum: { marks: true },
   "spider-ham": {},
@@ -386,6 +399,7 @@ const SPECS = {
   "star-lord": {
     marks: true,
     prints: "figure",
+    holds: 730,
     marksFrom: -330,
     dash: [-POWER_LEAD_MS, -335],
     pace: [
@@ -397,11 +411,11 @@ const SPECS = {
   },
   storm: { marks: true, sky: true, upright: true, stays: true },
   // His hammer is raised over his card, and only then crosses the table.
-  thor: { marks: true, upright: true, stands: { x: 207, y: 185 }, dash: [-260, -40] },
-  tigra: { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
+  thor: { marks: true, holds: 750, upright: true, stands: { x: 207, y: 185 }, dash: [-260, -40] },
+  tigra: { marks: true, prints: "figure", holds: 840, pace: BUSY, dash: LEAP },
   valkyrie: { marks: true, prints: "figure", pace: STEADY },
   venom: {},
-  vision: { marks: true },
+  vision: { marks: true, holds: 730 },
   // The last missile waits in the card before it goes off.
   "war-machine": {
     marks: true,
@@ -733,6 +747,8 @@ const REACH = Math.hypot(HIT.x - FIGURE.x, HIT.y - FIGURE.y);
  */
 const BODY_BESIDE = 240;
 const SWORD_BESIDE = 302;
+/** How far one who is never turned reaches behind where they stand. */
+const HALF_BODY = 60;
 const DRAWN_TURN = Math.atan2(HIT.y - FIGURE.y, HIT.x - FIGURE.x);
 const clamp = (value: number, least: number, most: number): number => Math.max(least, Math.min(most, value));
 
@@ -747,22 +763,27 @@ const fullScale = (target: Rect, table: Size): number => Math.min(target.height,
 /**
  * Lays a clip so its figure stands at the card it comes from and it lands on the middle of what it hits. It is turned
  * and sized for that only as far as it still looks right, and what it hits wins: across a wide table the figure stands
- * short of its card, `dash` being the way back to it. A `sky` lies upright over the target.
+ * short of its card, `dash` being the way back to it. A `sky` lies upright over the target. One who has hold of a card
+ * is the size of that card's marks, unless it is a `side` of the table.
  */
 export function placeClip(
   clip: PowerClip,
   from: Point,
   target: Rect,
   table: Size,
+  side = false,
 ): { readonly power: ClipPlace; readonly sky: ClipPlace; readonly dash: Point } {
   const { upright, stays, draws, onCard, stands: { x: across, y: up } = FIGURE } = CLIPS[clip];
   const x = target.x + target.width / 2;
   const y = target.y + target.height / 2;
   const full = fullScale(target, table);
   const right = from.x > x;
-  const room = (right ? table.width - x : x) >= SWORD_BESIDE * full;
   const beside = draws || onCard;
-  const flip = beside && !room ? x < table.width / 2 : right;
+  // Storm rises from her own card, wherever that is.
+  const placed = beside || (upright && !stays);
+  const needs = (upright ? HIT.x - across + HALF_BODY : SWORD_BESIDE) * full;
+  const room = (right ? table.width - x : x) >= needs;
+  const flip = placed && !room ? x < table.width / 2 : right;
   const at = { x, y, flip };
   const sky = { ...at, scale: full * 1.5, rotation: 0 };
   if (stays) {
@@ -771,7 +792,7 @@ export function placeClip(
     return { power: { ...risen, flip, scale: full, rotation: 0 }, sky, dash: { x: 0, y: 0 } };
   }
   const scale = beside
-    ? Math.min(full, Math.max(x, table.width - x) / BODY_BESIDE)
+    ? Math.min(onCard && !side ? target.height / HIT.height : full, Math.max(x, table.width - x) / BODY_BESIDE)
     : upright
       ? full
       : clamp(Math.hypot(x - from.x, y - from.y) / REACH, full * 0.7, full * 1.5);
@@ -792,7 +813,7 @@ export function placeClip(
  * table is no card, and too large to go round.
  */
 export function placeMarks(clip: PowerClip, from: Point, target: Rect, table: Size, side = false): ClipPlace {
-  const { power } = placeClip(clip, from, target, table);
+  const { power } = placeClip(clip, from, target, table, side);
   const { draws, prints, onCard, around } = CLIPS[clip];
   const whole = onCard || (around && !side);
   return {

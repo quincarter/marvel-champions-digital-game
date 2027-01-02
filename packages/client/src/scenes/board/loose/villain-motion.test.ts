@@ -215,7 +215,7 @@ describe("the number on who the villain hits", () => {
   const over = { x: 0, y: 0, width: 1440, height: 900 };
   const hero = { x: 600, y: 300, width: 100, height: 140 };
   /** Where the number bursts when the villain lies at `x`. */
-  const burstFrom = (x: number, hurt = "hero"): number => {
+  const burstFrom = (x: number, hurt = "hero", hers: object[] = [], then: object[] = []): number => {
     const made = (): object =>
       new Proxy({ width: 40 }, { get: (from, key) => (key in from ? from.width : () => made()) }) as never;
     const spots: number[] = [];
@@ -236,14 +236,20 @@ describe("the number on who the villain hits", () => {
       ["rhino", { x, y: 600, width: 100, height: 140 }],
       ["hero", hero],
       ["ally", hero],
+      // As a phone has a minion: a tile wider than the card it turns into.
+      ["tile", { x: 600, y: 300, width: 200, height: 140 }],
     ]);
     const empty = new Map();
     const others = ["focusRects", "pileRects", "sideShapes", "cardArt", "inPlay"].map((each) => [each, empty]);
     // His card, which the blow sets out from, lies on the right of the place he has.
-    const characterCards = new Map([["rhino", { mode: "shown", out: { x: x + 20, y: 600, width: 100, height: 140 } }]]);
+    const characterCards = new Map<string, object>([
+      ["rhino", { mode: "shown", rest: places.get("rhino"), out: { x: x + 20, y: 600, width: 100, height: 140 } }],
+      ...hers.map((spot) => ["hero", spot] as const),
+    ]);
     const table = { ...Object.fromEntries(others), hitRects: places, characterCards } as never;
     motion.render(table, {} as never, over);
-    motion.land({ ...plan, acts: plan.acts.filter((act) => act.kind === "burst" || act.kind === "lunge") }, landed);
+    const acts = plan.acts.filter((act) => act.kind === "burst" || act.kind === "lunge");
+    motion.land({ ...plan, acts: [...(then as typeof acts), ...acts] }, landed);
     motion.render(table, {} as never, over);
     return spots.at(-1)!;
   };
@@ -255,5 +261,14 @@ describe("the number on who the villain hits", () => {
     // The ally is only hurt by it, and the villain by what comes back.
     expect(burstFrom(1250, "ally")).toBe(600);
     expect(burstFrom(1250, "rhino")).toBe(1350);
+  });
+
+  it("is on their own card where their side shows it, and on the card a beaten one turns into", () => {
+    const rest = { x: 620, y: 340, width: 60, height: 84 };
+    expect(burstFrom(50, "hero", [{ mode: "shown", rest, out: rest }])).toBe(680);
+    expect(burstFrom(50, "hero", [{ mode: "tucked", rest, out: rest }])).toBe(700);
+    const beaten = { kind: "defeat", card: "tile", start: 0, hit: 900, end: 1300 };
+    expect(burstFrom(50, "tile")).toBe(798);
+    expect(burstFrom(50, "tile", [], [beaten])).toBe(750);
   });
 });

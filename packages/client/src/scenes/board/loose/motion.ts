@@ -55,6 +55,7 @@ import { LUNGE_TIMES, lungePoses, lungeReach, type LungeKind } from "../../../vi
 import { isPhoneBar } from "../../../view/loose-online.js";
 import {
   campaignStepPlan,
+  DEFEAT_AFTER_HIT,
   HAND_CLOSE_MS,
   handLandsAt,
   pileLandsAt,
@@ -66,6 +67,7 @@ import {
   type MotionTone,
   sideCardHeight,
 } from "../../../view/loose-motion.js";
+import { screenRect } from "../../../view/screen-rect.js";
 import type { Place } from "../../../view/loose-motion-special.js";
 import { MotionClock } from "../../../view/motion-clock.js";
 import { clampedProgress, cubicBezier, easeBoth, lerp } from "../../../view/motion-math.js";
@@ -217,6 +219,8 @@ export class LooseMotion {
   #rects = new Map<string, Rect>();
   /** Who filled a side of the table as this plan landed. */
   #sided: ReadonlySet<InstanceId> = new Set();
+  /** And where their own card was shown on it. */
+  #shownCards: ReadonlyMap<InstanceId, Rect> = new Map();
   #resolved = false;
   #released = true;
   /** A draw is due, once no press is down. */
@@ -573,6 +577,11 @@ export class LooseMotion {
     this.#remember(drawn.frame);
     this.#rememberWas(drawn.frame);
     this.#sided = new Set(drawn.frame.sideShapes.keys());
+    this.#shownCards = new Map(
+      [...drawn.frame.characterCards].flatMap(([id, { mode, rest }]) =>
+        mode === "shown" ? [[id, rest] as const] : [],
+      ),
+    );
     this.#seat = drawn.model?.perspectiveId ?? null;
     this.#moments = [];
     this.#clock = new MotionClock();
@@ -1066,8 +1075,7 @@ export class LooseMotion {
 
   /** The whole screen. Its size is read by name: Phaser's `Size` has getters, which a spread leaves behind. */
   #screen(): Rect {
-    const { width, height } = this.#scene.scale.gameSize;
-    return { x: 0, y: 0, width, height };
+    return screenRect(this.#scene.scale.gameSize);
   }
 
   #special(still: boolean): SpecialDraw {
@@ -1479,14 +1487,16 @@ export class LooseMotion {
 
   /**
    * Where a hit lands: where its target stood, whatever the blow did to the rows. A villain who has lost their side to
-   * it is hit in the place they now have, or the hit would lie on the villain who has the side instead.
+   * it is hit in the place they now have, or the hit would lie on the villain who has the side instead. One whose own
+   * card is shown on their side is hit on that.
    */
   #struck(id: InstanceId): { rect: Rect; side: boolean } | undefined {
     const now = this.#frame;
     const sided = this.#sided.has(id);
     const offSide = sided && now && !now.sideShapes.has(id) ? now.hitRects.get(id) : undefined;
-    const rect = offSide ?? this.#rects.get(id);
-    return rect && { rect, side: sided && !offSide };
+    const shown = sided && !offSide ? this.#shownCards.get(id) : undefined;
+    const rect = offSide ?? shown ?? this.#rects.get(id);
+    return rect && { rect, side: sided && !offSide && !shown };
   }
 
   /** It is being played, or its sheet is ready for when it is. */
@@ -1530,7 +1540,7 @@ export class LooseMotion {
     const marked = [act.target, ...act.also].flatMap((id) => {
       const struck = this.#struck(id);
       const falls = this.#plan!.acts.find((each) => each.kind === "defeat" && each.card === id);
-      const until = falls?.kind === "defeat" ? falls.lift - act.hit : null;
+      const until = falls?.kind === "defeat" ? falls.lift - act.hit : act.gone.includes(id) ? DEFEAT_AFTER_HIT : null;
       return struck ? [{ ...struck, until }] : [];
     });
     return { from: centerOf(source), target, marked };

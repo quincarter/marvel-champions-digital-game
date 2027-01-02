@@ -19,7 +19,7 @@ import {
   SPEND_MS,
 } from "./loose-throw.js";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
-import { POWER_LEAD_MS, powerAfterMs, powerExtraMs, powerHoldsMs, type PowerClip } from "./power-clips.js";
+import { CLIPS, POWER_LEAD_MS, powerAfterMs, powerExtraMs, powerHoldsMs, type PowerClip } from "./power-clips.js";
 import type { CampaignChange } from "./loose-campaign-changes.js";
 import { planCampaignMotion, stillCampaign, type CampaignAct } from "./loose-campaign-motion.js";
 import {
@@ -115,6 +115,8 @@ export type MotionAct =
       readonly target: InstanceId;
       /** The others the same blow hit: only what the power leaves shows on them. */
       readonly also: readonly InstanceId[];
+      /** Everyone it damaged who leaves their place at the blow: what it leaves there is soon over. */
+      readonly gone: readonly InstanceId[];
       readonly clip: PowerClip;
       readonly start: number;
       readonly hit: number;
@@ -194,7 +196,7 @@ const DISCARD = { fly: 1110, hit: 1500, total: 1500 };
  * command's `HELD_HIT_MS`, that is the drawn hold when the pick follows at once.
  */
 const PRELUDE_MS = EVENT_RISE_MS + 380;
-const DEFEAT_AFTER_HIT = 620;
+export const DEFEAT_AFTER_HIT = 620;
 const DEFEAT_AFTER_DROP = 900 - DROPPED.hit;
 const DEFEAT_MS = 650;
 const DEFEAT_LANDS = 650;
@@ -436,9 +438,8 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     // Not on a scheme its excess damage thwarts, or a friend it also touches.
     const [struck, ...also] = act.damaged.filter((target) => card(target).role === "enemy");
     const power = struck !== undefined ? (input.power?.(act.card) ?? null) : null;
-    // One who is not done with the card at the blow would go on over the bare table, or on who has just come in: then
-    // the blow is the lunge alone.
-    const clip = power && powerHoldsMs(power) > 0 && act.damaged.some((target) => gone.has(target)) ? null : power;
+    // A drawing to be read would be drawn on the bare table, or on who has just come in: the blow is the lunge alone.
+    const clip = power && CLIPS[power].draws && act.damaged.some((target) => gone.has(target)) ? null : power;
     // One the cap would cut short is left out. One longer than most may run past it by that much.
     const room = LOOSE_MOTION_CAP_MS + (clip ? powerExtraMs(clip) : 0);
     if (struck !== undefined && clip && next.hit + powerAfterMs(clip) <= room) {
@@ -448,6 +449,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
         card: act.card,
         target: struck,
         also: also.slice(0, MARKED_MOST - 1),
+        gone: act.damaged.filter((target) => gone.has(target)),
         clip,
         start: Math.max(next.start, next.hit - POWER_LEAD_MS),
         hit: next.hit,

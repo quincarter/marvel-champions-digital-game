@@ -154,12 +154,14 @@ describe("where a clip lies", () => {
     ["a phone, the villain above", { x: 195, y: 620 }, { x: 250, y: 60, width: 120, height: 160 }, 844, 390],
     ["a minion across the table", { x: 130, y: 700 }, { x: 800, y: 100, width: 90, height: 130 }, 900, 1440],
     ["a villain's side, ultrawide", { x: 200, y: 700 }, { x: 2960, y: 0, width: 480, height: 1440 }, 1440, 3440],
+    ["a phone, a minion over its card", { x: 50, y: 490 }, { x: 8, y: 265, width: 175, height: 135 }, 844, 390],
     ["a villain to the left", { x: 1200, y: 700 }, { x: 200, y: 60, width: 180, height: 250 }, 900, 1440],
   ])("on %s", (_, from, far, height, width) => {
+    const side = far.height === height;
     it.each(Object.keys(CLIPS) as PowerClip[])(
       "%s comes out of its card, and stands on the screen to strike",
       (clip) => {
-        const placed = placeClip(clip, from, far, { width, height });
+        const placed = placeClip(clip, from, far, { width, height }, side);
         const { x, y } = CLIPS[clip].stands ?? { x: 120, y: 250 };
         const stands = figure(placed, x, y);
         const at = (t: number) => ({
@@ -231,6 +233,14 @@ describe("where a clip lies", () => {
     expect(placeMarks(clip, { x: 60, y: 700 }, card, table).scale * HIT.height).toBeCloseTo(card.height);
   });
 
+  it("sizes Jessica Jones to the card she has hold of, but not to a side of the table", () => {
+    const card = { x: 1000, y: 200, width: 243, height: 340 };
+    const laptop = { width: 1366, height: 768 };
+    const scale = (side: boolean) => placeClip("jessica-jones", { x: 60, y: 700 }, card, laptop, side).power.scale;
+    expect(scale(false)).toBe(placeMarks("jessica-jones", { x: 60, y: 700 }, card, laptop).scale);
+    expect(scale(true)).toBeLessThan(scale(false));
+  });
+
   it("needs the marks of one whose blow or drawing is in them, and no one else's", () => {
     const needed = (clip: PowerClip) => sheetsOf(clip).find(({ layer }) => layer === "marks")?.needed;
     expect((["magik", "deadpool", "iron-man"] as const).map(needed)).toEqual([true, true, false]);
@@ -249,10 +259,12 @@ describe("where a clip lies", () => {
     "elektra",
     "black-panther",
     "black-widow",
+    "cable",
     "captain-america",
     "daredevil",
     "gamora",
     "nebula",
+    "nightcrawler",
     "shuri",
     "tigra",
     "valkyrie",
@@ -271,7 +283,8 @@ describe("where a clip lies", () => {
       { x: 620, y: 400 },
       { x: 60, y: 860 },
     ])
-      for (const clip of ["drax", "thor"] as const)
+      // And Silk's threads end where they hold the card.
+      for (const clip of ["drax", "thor", "silk"] as const)
         expect(placeClip(clip, from, target, table).power).toEqual(placeMarks(clip, from, target, table));
   });
 

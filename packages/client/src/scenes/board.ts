@@ -448,6 +448,7 @@ import { sourceFocusKey } from "../view/guide-source-override.js";
 import { drawSourceBar } from "./board/controller-bar.js";
 import { aimedAt, basicPowerOf, dragAxisOf, exhaustedWords, type LabelRoom } from "../view/drag-aim.js";
 import { drawTableMark, type VillainCardMark } from "../ui/loose-villain-mark.js";
+import { screenRect } from "../view/screen-rect.js";
 import { sideMarkPlace, type Point } from "../view/side-panel-layout.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
 import { playerPickOnTable, type PlayerPick } from "../view/player-pick.js";
@@ -1532,8 +1533,7 @@ export class BoardScene extends Phaser.Scene {
     this.#formFanT = 0;
     this.#formFanTween = null;
     const dragTable: AimTable = {
-      view: () =>
-        this.#layout?.viewport ?? { x: 0, y: 0, width: this.scale.gameSize.width, height: this.scale.gameSize.height },
+      view: () => this.#layout?.viewport ?? screenRect(this.scale.gameSize),
       labels: () => this.#labelRoom(),
       rectOf: (id) => this.#shownRect(id),
       shapeOf: (id) => this.#frame.sideShapes.get(id),

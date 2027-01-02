@@ -478,7 +478,11 @@ export class VillainMotion {
         blow?.kind === "lunge" && blow.card !== act.target
           ? (frame.characterCards.get(blow.card)?.out ?? this.#rect(frame, blow.card, running))
           : null;
-      return this.#burst(act, startedAt, target, from, still, running.slots.get(act) ?? 0);
+      // On their card: their own, shown on their side of the table, or what a beaten one's tile turns into.
+      const shown = frame.characterCards.get(act.target);
+      const beaten = running.plan.acts.some((each) => each.kind === "defeat" && each.card === act.target);
+      const on = shown?.mode === "shown" ? shown.rest : beaten ? cardSized(target, target.height) : target;
+      return this.#burst(act, startedAt, on, from, still, running.slots.get(act) ?? 0);
     }
     const from = this.#rect(frame, act.card, running);
     const game = getInstance(this.#game!, act.card) ? this.#game : running.before;

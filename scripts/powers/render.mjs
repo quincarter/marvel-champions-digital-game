@@ -334,7 +334,10 @@ try {
     // And the first frame after a beaten card has left: 560 ms after the hit, or when the clip says
     const left = (name) => frameTimes(name).findIndex((t) => t > Math.max(560, powerHoldsMs(name)));
     const gone = Object.fromEntries(Object.keys(CLIPS).map((name) => [name, left(name)]));
-    const layout = { frames: FRAMES, columns: SHEET.columns, hit: [hit.x, hit.y], card, gone };
+    // And the first in which its marks fade, in the last 150 ms of a card that leaves 620 ms after an ordinary blow
+    const fading = (name) => frameTimes(name).findIndex((t) => t > Math.max(620, powerHoldsMs(name)) - 150);
+    const fades = Object.fromEntries(Object.keys(CLIPS).map((name) => [name, fading(name)]));
+    const layout = { frames: FRAMES, columns: SHEET.columns, hit: [hit.x, hit.y], card, gone, fades };
     await fs.writeFile(path.join(out, "layout.json"), JSON.stringify(layout));
   }
   if (flags.put && wanted.length > 0) {
