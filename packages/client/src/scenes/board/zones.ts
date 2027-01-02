@@ -120,7 +120,16 @@ import {
   type SeatChipButton,
 } from "../../view/seat-chip-fit.js";
 import { glyphSetOf } from "../../view/input-mode.js";
-import { seatLineOffsets, teamLayout, type TeamLayout } from "../../view/team-layout.js";
+import {
+  seatLineOffsets,
+  teamLayout,
+  type TeamLayout,
+  SEAT_CHIPS_RISE,
+  TEAM_ROW_BLURB,
+  TEAM_ROW_MAX,
+  TEAM_ROW_NOTES,
+  seatBlurb,
+} from "../../view/team-layout.js";
 import {
   encounterPileSlots,
   pileChipsOf,
@@ -1999,6 +2008,11 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     rect,
     model.team.length,
     model.team.map((seat) => !seat.eliminated && usable.some((card) => card.seatId === seat.playerId)),
+    model.team.map((seat) =>
+      !seat.eliminated && ctx.teamUpRings?.waiting.has(seat.playerId)
+        ? TEAM_ROW_MAX + TEAM_ROW_BLURB + (seatHasNotes(seat) ? TEAM_ROW_NOTES : 0)
+        : TEAM_ROW_MAX,
+    ),
   );
   if (layout.header)
     label(scene, rect.x + 8, rect.y + 6, t("board.otherHeroes"), typeRole.label, surface.ink.hex, ink.label);
@@ -2045,10 +2059,10 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
       measure: measure ? (button, base) => measure(button, seatIndex, base) : null,
     });
     const reserve = seatChipReserve(fit, views, acts);
-    const chips = reserve.chips;
-    const chipReserve = reserve.all;
     if (seat.eliminated) drawEliminatedSeat(scene, drawn, seat, layout.rowStyle);
-    const pictures = seat.eliminated ? [] : drawLiveSeat(ctx, drawn, seat, layout.rowStyle, chipReserve, chips);
+    const { pictures, hidesGlyph } = seat.eliminated
+      ? { pictures: [], hidesGlyph: false }
+      : drawLiveSeat(ctx, drawn, seat, layout.rowStyle, reserve);
     ctx.makeTapTarget(drawn, seat.identityInstanceId, () => ctx.inspect(seat.identityInstanceId));
     // After the row, so a card pictured on it wins the pointer: hover and tap read the card, not the hero.
     for (const { rect: at, id } of pictures) {
@@ -2068,7 +2082,7 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
           }
         : {
             x: drawn.x + drawn.width - fit.chip - fit.gap - fromRight,
-            y: drawn.y + drawn.height - 28,
+            y: drawn.y + drawn.height - SEAT_CHIPS_RISE,
             width: fit.chip,
             height: 24,
           };
@@ -2078,14 +2092,14 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
         ctx,
         chipAt(acts ? fit.chip + fit.gap + fit.actGap : 0),
         seat.playerId,
-        fit.viewGlyph && fit.glyph !== null ? { height: fit.glyph, room: fit.leadGap - 3 } : null,
+        fit.viewGlyph && fit.glyph !== null && !hidesGlyph ? { height: fit.glyph, room: fit.leadGap - 3 } : null,
       );
     if (acts)
       drawSeatAct(
         ctx,
         chipAt(0),
         seat.playerId,
-        fit.actGlyph && fit.glyph !== null
+        fit.actGlyph && fit.glyph !== null && (views || !hidesGlyph)
           ? { height: fit.glyph, room: views ? fit.actGap + fit.gap - 3 : fit.leadGap - 3 }
           : null,
       );
@@ -2330,20 +2344,30 @@ export function drawSeatChips(ctx: BoardDrawContext, strip: Rect, cards: readonl
   });
 }
 
+/** Whether a seat's row has pips or notes under its detail line, which push the Team-Up blurb down a line. */
+const seatHasNotes = (seat: SeatRow): boolean =>
+  seat.statuses.length > 0 ||
+  seat.attachments.length > 0 ||
+  seat.effects.length > 0 ||
+  seat.borrowed.length > 0 ||
+  seat.shownTop !== null;
+
+/** What drawing a seat's row leaves for the rail: the cards pictured on it, and whether its first glyph stays off. */
+interface LiveSeat {
+  readonly pictures: readonly { readonly rect: Rect; readonly id: InstanceId }[];
+  readonly hidesGlyph: boolean;
+}
+
 function drawLiveSeat(
   ctx: BoardDrawContext,
   row: Rect,
   seat: SeatRow,
   rowStyle: TeamLayout["rowStyle"],
-  /** Width the Act and View chips take at the row's right end, and View's combo glyph, which text on their lines keeps clear of. */
-  chipReserve = 0,
-  /**
-   * The chips alone: the yellow Team-Up blurb wraps to two short lines and keeps clear of only these, since View's
-   * glyph (shown only with a pad in hand) would leave it too narrow to read.
-   */
-  chipsOnly = chipReserve,
-): readonly { readonly rect: Rect; readonly id: InstanceId }[] {
+  /** Width the View and Act chips take at the row's right end, with and without the shortcut glyph before them. */
+  reserve: { readonly all: number; readonly chips: number },
+): LiveSeat {
   const { scene } = ctx;
+  const chipReserve = reserve.all;
   const attached = seat.attachments.map((attachment) => attachment.name);
   const rg = scene.add.graphics();
   paintPanel(rg, row, "card", targetState(ctx.controller.selection, seat.identityInstanceId));
@@ -2381,7 +2405,7 @@ function drawLiveSeat(
       row.width - 18 - right.width - chipReserve,
       typeRole.rowTitle.size,
     );
-    return [];
+    return { pictures: [], hidesGlyph: false };
   }
   // Facedown cards dealt to this hero ride on the name line (`dealt-pile.ts`): the name gives up the width they take.
   const pile = seat.dealtFacedown.length > 0 ? dealtPileParts(row, "seat") : null;
@@ -2429,7 +2453,7 @@ function drawLiveSeat(
 
   // Third line: statuses as the design's pips, then anything aimed at or lent
   // to this seat — the things that change what this hero can do next.
-  if (row.height < 52) return [];
+  if (row.height < 52) return { pictures: [], hidesGlyph: false };
   const lineY = row.y + 37;
   let cursor = row.x + 6;
   // The encounter cards on this hero (the Power Stone) as small pictures down the row's left, where it is tall enough
@@ -2478,13 +2502,10 @@ function drawLiveSeat(
   ];
   // The yellow Team-Up blurb, under the name and HP lines (and under any status or note chips): this hero's alter-ego
   // is what keeps a present pair from being playable. Skipped when the row has no room for it.
-  const blurbTop = lineY + (seat.statuses.length > 0 || notes.length > 0 ? 20 : 0);
-  const blurb = ctx.teamUpRings?.waiting.has(seat.playerId) === true && blurbTop + 14 <= row.y + row.height;
-  if (blurb) {
-    // Clear of the Act button that sits at the row's bottom right while this seat holds an Action for the turn.
-    // And clear of View beside it (`drawSeatView`).
-    drawTeamUpBlurb(scene, textLeft, blurbTop, row.x + row.width - 6 - textLeft - chipsOnly, dim);
-  }
+  const blurbTop = lineY + (seatHasNotes(seat) ? TEAM_ROW_NOTES : 0);
+  const waits = ctx.teamUpRings?.waiting.has(seat.playerId) === true && blurbTop + 14 <= row.y + row.height;
+  const blurb = waits ? seatBlurb(row, textLeft, blurbTop, reserve) : null;
+  if (blurb) drawTeamUpBlurb(scene, textLeft, blurbTop, blurb.width, dim);
   if (notes.length > 0) {
     const room = Math.max(0, row.x + row.width - 6 - cursor - chipReserve);
     const cg = scene.add.graphics();
@@ -2503,7 +2524,7 @@ function drawLiveSeat(
     cg.fillStyle(signal.caution.hex, dim).fillRect(cursor, lineY, 3, height);
     fitText(words, room - 10, typeRole.label.size);
   }
-  return pictures;
+  return { pictures, hidesGlyph: blurb?.hidesGlyph ?? false };
 }
 
 /**
