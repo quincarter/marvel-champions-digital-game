@@ -15,6 +15,7 @@ import { Thumb } from "../../../view/stack-fan.js";
 import type { FrontKey } from "../../../view/stack-state.js";
 import { makeAttachedTap } from "../character-panel.js";
 import type { BoardDrawContext, BoardFrame } from "../context.js";
+import { tagPicture, tagPictureOver } from "./card-parts.js";
 import { drawTileArt } from "./tiles/tile-parts.js";
 
 /** Over a group's cards. */
@@ -79,13 +80,23 @@ export function paintCardFace(
   ctx.frame.hitRects.set(id, shown);
   ctx.frame.hoverSizeRects.set(id, shown);
   const from = scene.children.list.length;
-  fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, 1), rect);
+  const ground = (g: Phaser.GameObjects.Graphics, at: Rect): void => {
+    fillCardShape(g.fillStyle(surface.ink.hex, 1), at);
+  };
+  const edge = (g: Phaser.GameObjects.Graphics, at: Rect): void => {
+    if (card.dark) fillCardShape(g.fillStyle(surface.ink.hex, 0.62), at);
+    strokeCardShape(g.lineStyle(card.usable ? 2.5 : 1.5, card.usable ? signal.caution.hex : surface.ink.hex, 1), at);
+  };
+  const under = scene.add.graphics();
+  ground(under, rect);
   if (picture) picture();
-  else drawTileArt(ctx, rect, card.art);
+  else {
+    const art = drawTileArt(ctx, rect, card.art);
+    if (art) tagPicture(art, { window: rect, under: ground, parts: [under] });
+  }
   const over = scene.add.graphics();
-  if (card.dark) fillCardShape(over.fillStyle(surface.ink.hex, 0.62), rect);
-  const edge = card.usable ? signal.caution.hex : surface.ink.hex;
-  strokeCardShape(over.lineStyle(card.usable ? 2.5 : 1.5, edge, 1), rect);
+  edge(over, rect);
+  tagPictureOver(scene, from, edge, over, under);
   ownArt(ctx.frame, scene, id, from);
 }
 

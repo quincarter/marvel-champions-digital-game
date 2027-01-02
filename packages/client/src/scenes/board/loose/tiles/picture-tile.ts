@@ -4,7 +4,9 @@
  * whole card does (`../../character-panel.ts`).
  */
 
+import type Phaser from "phaser";
 import { ownArt } from "../../card-lift.js";
+import { tagPictureOver } from "../card-parts.js";
 import type { InstanceId } from "@mc/engine";
 import { appSession } from "../../../../session.js";
 import { accent, looseStatHue, surface } from "../../../../tokens.js";
@@ -155,7 +157,14 @@ export function drawPictureTile(
   hitShake(ctx, id, firstDrawn, rect);
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(id));
   const turning = ctx.motion.exhaustMotion(id);
-  if (panel.exhausted) fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, TILT_SHADE), rect);
+  if (panel.exhausted) {
+    const dark = (g: Phaser.GameObjects.Graphics, at: Rect, grow = 3): void => {
+      fillCardShape(g.fillStyle(surface.ink.hex, TILT_SHADE), at, grow);
+    };
+    const shade = scene.add.graphics();
+    dark(shade, rect, 0);
+    tagPictureOver(scene, firstDrawn, dark, shade);
+  }
   if (panel.exhausted || turning)
     turnSideways(scene, rect, scene.children.list.slice(firstDrawn), panel.exhausted, turning, true);
   drawDefeatFlash(scene, rect, ctx.motion.defeatFlash(id));

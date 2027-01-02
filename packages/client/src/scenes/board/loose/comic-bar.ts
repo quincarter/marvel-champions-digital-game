@@ -16,6 +16,7 @@ import {
   wordsThatFit,
 } from "../../../view/comic-bar.js";
 import type { Rect } from "../../../view/layout.js";
+import { tagPlate } from "./card-parts.js";
 
 /** A skewed comic bar: `rect` leaning about its middle line `middle`. */
 export function skewPath(g: Phaser.GameObjects.Graphics, rect: Rect, middle: number): Phaser.GameObjects.Graphics {
@@ -82,12 +83,19 @@ export class ComicBar {
     this.#type = barType(words.height);
     const { big, rest, word, comic } = this.#type;
     this.graphics = scene.add.graphics();
+    const asBar = <T extends object>(made: T): T => {
+      tagPlate([made], "bar", rect);
+      return made;
+    };
+    asBar(this.graphics);
     const face = comic ? typeRole.stat : typeRole.rowTitle;
     const text = (size: number, type = face): Phaser.GameObjects.Text =>
-      scene.add
-        .text(0, 0, "", { ...textStyle({ ...type, size, letterSpacing: 0.5 }, surface.paperOnInk.hex, look.alpha) })
-        .setOrigin(0, 0)
-        .setStroke(cssOf(surface.inkOnHue.hex, look.alpha), 3);
+      asBar(
+        scene.add
+          .text(0, 0, "", { ...textStyle({ ...type, size, letterSpacing: 0.5 }, surface.paperOnInk.hex, look.alpha) })
+          .setOrigin(0, 0)
+          .setStroke(cssOf(surface.inkOnHue.hex, look.alpha), 3),
+      );
     this.#number = text(big);
     this.#rest = text(comic ? rest : big);
     this.#word = text(word, typeRole.rowTitle);

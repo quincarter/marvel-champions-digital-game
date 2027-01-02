@@ -9,6 +9,7 @@ export const TABLE_VIEW_EVENT = "mc-table-view";
 export type TableViewEventDetail =
   | { readonly type: "layout"; readonly id: string }
   | { readonly type: "minions"; readonly value: string }
+  | { readonly type: "stacks"; readonly value: string }
   | { readonly type: "forms"; readonly value: string }
   | { readonly type: "labels"; readonly value: string }
   | { readonly type: "all-settings" }
@@ -34,6 +35,8 @@ export interface TableViewPageModel {
   readonly note: string | null;
   /** The Minions choice, on a layout that lays them as the player picks; null elsewhere. */
   readonly minions: TableViewChoice | null;
+  /** What the front card of a closed stack shows, on the same layouts; null elsewhere. */
+  readonly stacks: TableViewChoice | null;
   /** The Forms choice, on a layout that asks "Which form?" in a yellow box; null elsewhere. */
   readonly forms: TableViewChoice | null;
   /** Where the villain's labels stand, on a layout that moves them; null elsewhere. */

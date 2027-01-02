@@ -1,0 +1,67 @@
+/**
+ * What a card on the table is drawn from, told apart so that it can be moved as a card and not as a finished drawing
+ * (`card-zoom.ts`): the one picture of it, and the plates whose numbers stay in sight while the picture changes size.
+ */
+
+import type Phaser from "phaser";
+import type { Rect } from "../../../view/layout.js";
+
+type Made = Phaser.GameObjects.GameObject;
+type Paint = (g: Phaser.GameObjects.Graphics, window: Rect) => void;
+
+export interface CardPicture {
+  /** What shows of the card's scan: all of it, or a cut of the art. */
+  readonly window: Rect;
+  /** What lies under the picture and over it (a shadow, an edge, the dark of an exhausted card), for any window. */
+  readonly under?: Paint;
+  readonly over?: Paint;
+  /** What those were drawn with. */
+  readonly parts: readonly Made[];
+}
+
+export interface CardPlate {
+  /** The same on every look of a card: its health is one bar, whether under a strip or across the whole card. */
+  readonly key: string;
+  readonly at: Rect;
+}
+
+const pictures = new WeakMap<object, CardPicture>();
+const plates = new WeakMap<object, CardPlate>();
+
+export const pictureOf = (object: object): CardPicture | undefined => pictures.get(object);
+export const plateOf = (object: object): CardPlate | undefined => plates.get(object);
+
+export const tagPicture = (image: object, picture: CardPicture): void => void pictures.set(image, picture);
+
+const pictureIn = (drawn: readonly Made[]): Made | undefined => {
+  for (const made of drawn) {
+    if (pictures.has(made)) return made;
+    const held = (made as { readonly list?: readonly Made[] }).list;
+    const inside = Array.isArray(held) ? pictureIn(held) : undefined;
+    if (inside) return inside;
+  }
+  return undefined;
+};
+
+/** Lays `over` on the picture drawn since `from`, whoever drew it, over what already lies on it. */
+export function tagPictureOver(scene: Phaser.Scene, from: number, over: Paint, ...parts: Made[]): void {
+  const image = pictureIn(scene.children?.list.slice(from) ?? []);
+  const picture = image && pictures.get(image);
+  if (!picture) return;
+  const both: Paint = (g, window) => {
+    picture.over?.(g, window);
+    over(g, window);
+  };
+  pictures.set(image, { ...picture, over: both, parts: [...picture.parts, ...parts] });
+}
+
+export function tagPlate(objects: readonly object[], key: string, at: Rect): void {
+  for (const object of objects) plates.set(object, { key, at });
+}
+
+/** Everything drawn since `from` is the plate `key`. */
+export const plateSince = (scene: Phaser.Scene, from: number, key: string, at: Rect): void =>
+  tagPlate(scene.children?.list.slice(from) ?? [], key, at);
+
+/** How many objects are drawn, for `plateSince`. */
+export const drawnSoFar = (scene: Phaser.Scene): number => scene.children?.list.length ?? 0;

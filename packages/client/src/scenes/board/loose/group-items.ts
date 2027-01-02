@@ -1,6 +1,7 @@
 /** How each kind of card is drawn in a group (`card-group.ts`): whole, as a tile of its picture, or as a strip. */
 
 import type { InstanceId } from "@mc/engine";
+import { appSession } from "../../../session.js";
 import { statHue } from "../../../tokens.js";
 import type { ArtSource } from "../../../art/art-source.js";
 import { pipLabel, type CharacterPanel, type SchemePanel } from "../../../view/board-model.js";
@@ -30,6 +31,7 @@ import {
 } from "./scheme-tile.js";
 import { paintStrip } from "./stacks.js";
 import { drawPictureTile, type PictureTileOptions } from "./tiles/picture-tile.js";
+import { drawnSoFar, plateSince } from "./card-parts.js";
 import { drawTilePlate } from "./tiles/tile-parts.js";
 
 const PLATE = 17;
@@ -191,9 +193,13 @@ export function schemeItem(scheme: SchemePanel): GroupItem {
   };
 }
 
+/** A player who asked for the full card gets it smaller too. */
+const SCHEME_LEAST = 110;
+const schemeRead = (): number => (appSession().settings.stackFront === "card" ? SCHEME_LEAST : SCHEME_READ);
+
 /** Whether `scheme` is drawn as its whole card there, not as the tile that says more. */
 export const showsWhole = (ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): boolean =>
-  rect.width / rect.height < 2 && rect.width >= SCHEME_READ && !saysMore(ctx, scheme);
+  rect.width / rect.height < 2 && rect.width >= schemeRead() && !saysMore(ctx, scheme);
 
 /** A scheme's whole card, or its tile where that says more. */
 export function paintScheme(ctx: BoardDrawContext, rect: Rect, shown: Rect, scheme: SchemePanel): void {
@@ -266,8 +272,13 @@ export function playItem(panel: CharacterPanel, pays: PaymentSourceView | undefi
       drawNumbers(ctx, rect, shown, { ...panel, stats: [] });
       drawHolds(ctx, rect, shown);
       const count = panel.counters[0]?.count;
-      if (count !== undefined)
-        drawTilePlate(ctx.scene, { x: shown.x + 1, y: rect.y + 4, width: 16, height: 15 }, `${count}`, "ability");
+      if (count !== undefined) {
+        const at = { x: shown.x + 1, y: rect.y + 4, width: 16, height: 15 };
+        const from = drawnSoFar(ctx.scene);
+        drawTilePlate(ctx.scene, at, `${count}`, "ability");
+        // The counter the whole card shows, so it slides from one to the other.
+        plateSince(ctx.scene, from, "counter", at);
+      }
       pay(ctx, shown);
     },
   };

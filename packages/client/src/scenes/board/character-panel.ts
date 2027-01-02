@@ -30,6 +30,7 @@ import { countTween, ownTween } from "../../ui/bound-tween.js";
 import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { drawArt, type ArtFit } from "../../art/card-art.js";
+import { tagPicture } from "./loose/card-parts.js";
 import type { ArtSource } from "../../art/art-source.js";
 import {
   CHIP_THUMB_HEIGHTS,
@@ -105,7 +106,15 @@ import { drawTuckedRow, openTuckedCards, type TuckedRowDrawn } from "./tucked-ro
 import { statWords } from "../../view/stat-words.js";
 import { TUCKED_HEADER_HEIGHT } from "../../view/tucked-row-layout.js";
 import { panelRings, ringDiameterFor } from "../../view/team-up-layout.js";
-import { fillCardFoot, fillCardShape, paintCardPanel, paintLooseCard, strokeCardShape } from "../../ui/card-frame.js";
+import {
+  CARD_TILE_INSET,
+  fillCardFoot,
+  fillCardShape,
+  grown,
+  paintCardPanel,
+  paintLooseCard,
+  strokeCardShape,
+} from "../../ui/card-frame.js";
 
 export interface DrawCharacterOptions {
   /**
@@ -1041,6 +1050,12 @@ function drawCardShapedPanel(
   const inner: Rect = { x: rect.x + 3, y: rect.y + 3, width: rect.width - 6, height: rect.height - 6 };
   const key = ctx.art.request(scene, panel.art);
   const scan = drawArt(scene, key, inner, { fit: "cover", alpha: dim });
+  if (scan && ctx.looseCards) {
+    const edge = sharedEdge(ctx, panel.instanceId);
+    const under = (g: Phaser.GameObjects.Graphics, at: Rect): void =>
+      paintLooseCard(g, grown(at, CARD_TILE_INSET), edge);
+    tagPicture(scan, { window: inner, under, parts: [scene.children.list[firstDrawn]!] });
+  }
   if (!scan) {
     const ground = scene.add.graphics();
     ground.fillStyle(surface.parchment.hex, dim).fillRect(inner.x, inner.y, inner.width, inner.height);
@@ -1889,7 +1904,12 @@ export function drawAttachmentThumb(
   fillCardShape(frame.fillStyle(surface.ink.hex, dim), rect, 2);
   fillCardShape(frame.fillStyle(surface.paper.hex, dim), rect, 1);
   const key = ctx.art.request(scene, attachment.art);
-  drawArt(scene, key, rect, { fit: "cover", alpha: dim });
+  const scan = drawArt(scene, key, rect, { fit: "cover", alpha: dim });
+  const under = (g: Phaser.GameObjects.Graphics, at: Rect): void => {
+    fillCardShape(g.fillStyle(surface.ink.hex, dim), at, 2);
+    fillCardShape(g.fillStyle(surface.paper.hex, dim), at, 1);
+  };
+  if (scan) tagPicture(scan, { window: rect, under, parts: [frame] });
   if (!tagged) return;
   strokeCardShape(scene.add.graphics().lineStyle(1.5, surface.paper.hex, dim), rect);
   const damage = attachmentChipDamage(attachment);

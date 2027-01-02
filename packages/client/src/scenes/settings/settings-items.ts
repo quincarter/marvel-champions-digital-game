@@ -116,8 +116,10 @@ import { tableDensityOffered, tableLayoutFor } from "../../view/table-view-model
 import {
   formPickerRowInfoOf,
   minionLayoutRowInfoOf,
+  stackFrontRowInfoOf,
   nextSettingsAfterFormPicker,
   nextSettingsAfterMinionLayout,
+  nextSettingsAfterStackFront,
   nextSettingsAfterTableDensity,
   nextSettingsAfterVillainLabels,
   tableDensityRowInfoOf,
@@ -303,6 +305,9 @@ export class SettingsItems {
     );
     choice("minion-layout", minionLayoutRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterMinionLayout(appSession().settings, v)),
+    );
+    choice("stack-front", stackFrontRowInfoOf(settings), (v) =>
+      this.#set(nextSettingsAfterStackFront(appSession().settings, v)),
     );
     choice("form-picker", formPickerRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterFormPicker(appSession().settings, v)),

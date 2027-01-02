@@ -2071,6 +2071,12 @@ export const en = {
   "tableView.minions.stack": "Stack",
   "tableView.minions.row": "Row",
   "tableView.minions.grid": "Grid",
+  "tableView.stacks": "Stacked cards",
+  "tableView.stacks.detail":
+    "What the front card of a closed stack shows. Automatic shows the full card where it's large enough to read, and its art where it isn't.",
+  "tableView.stacks.auto": "Automatic",
+  "tableView.stacks.art": "Zoomed-in art",
+  "tableView.stacks.card": "Full card",
   "tableView.forms": "Forms",
   "tableView.forms.detail":
     "How the forms are shown when a hero with several, such as Ant-Man, Angel or Spectrum, chooses which to change to.",

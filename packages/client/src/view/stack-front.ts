@@ -1,0 +1,43 @@
+/** How the front card of a closed stack lies, as the player chose (`Settings.stackFront`). Pure geometry. */
+
+import type { GroupCard, GroupLie } from "./card-group.js";
+import type { Rect } from "./layout.js";
+
+/** `auto`: the whole card where it is wide enough to read, else a cut of its art. */
+export const STACK_FRONTS = ["auto", "art", "card"] as const;
+export type StackFront = (typeof STACK_FRONTS)[number];
+
+/** A strip takes no more than this of what a narrower front card leaves. */
+const STRIP_MOST = 64;
+
+/** `lie` with its front card as `choice` has it; `aspect` is a card's width for its height. */
+export function withStackFront(lie: GroupLie, choice: StackFront, aspect: number): GroupLie {
+  const front = lie.mode === "stack" ? lie.cards.find((card) => card.front) : undefined;
+  if (!front) return lie;
+  if (choice === "art")
+    return { ...lie, cards: lie.cards.map((card) => (card === front ? { ...card, look: "tile" as const } : card)) };
+  if (choice !== "card" || front.look === "whole") return lie;
+  const { rect } = front;
+  const width = Math.floor(Math.min(rect.width, rect.height * aspect));
+  const height = Math.floor(width / aspect);
+  const strips = lie.cards.length - 1;
+  const spare = strips > 0 ? (rect.width - width) / strips : 0;
+  let x = Math.min(...lie.cards.map(({ shown }) => shown.x));
+  const cards = lie.cards.map((card): GroupCard => {
+    const left = x;
+    if (card === front) {
+      x += width;
+      const whole: Rect = { x: left, y: rect.y, width, height };
+      return { ...card, rect: whole, shown: whole, look: "whole" };
+    }
+    const each = Math.floor(Math.max(card.shown.width, Math.min(STRIP_MOST, card.shown.width + spare)));
+    x += each;
+    const more = each - card.shown.width;
+    const before = card.index < front.index;
+    // It goes on under its neighbor as far as it did, and is no taller than the card it lies beside.
+    const size = { width: card.rect.width + more, height: card.rect.height - (rect.height - height) };
+    const shown: Rect = { ...card.shown, x: left, width: each, height: size.height };
+    return { ...card, rect: { ...card.rect, ...size, x: before ? left : left + each - size.width }, shown };
+  });
+  return { ...lie, cards };
+}

@@ -1,29 +1,41 @@
 /**
  * The cards of a table moving at once as a group fans out, folds, or turns to another card
- * (`view/stack-state.ts`). The table is drawn with every card where it ends up; what a card was drawn with then starts
- * from where the card lay and is moved, sized and turned frame by frame, never redrawn.
+ * (`view/stack-state.ts`). The table is drawn with every card where it ends up; each then starts from where it lay and
+ * is moved and turned frame by frame, one that changes its size or its look as one picture that zooms (`card-zoom.ts`).
+ * Never a redraw: that is too slow for a phone.
  */
 
 import type Phaser from "phaser";
 import { markRenderDirty } from "../../../ui/idle-render.js";
 import type { BoardDrawContext } from "../context.js";
 import type { Rect } from "../../../view/layout.js";
-import { clampedProgress, lerp } from "../../../view/motion-math.js";
+import {
+  middleOf,
+  onlyMoved,
+  sameRect,
+  shapeAt,
+  startShape,
+  type CardShape,
+  type Point,
+} from "../../../view/card-zoom.js";
+import { lerp } from "../../../view/motion-math.js";
 import { FAN_MS } from "../../../view/stack-fan.js";
 import type { StackState } from "../../../view/stack-state.js";
-import { swipeEase, windowAt } from "../../../view/stack-slide.js";
+import { swipeEase } from "../../../view/stack-slide.js";
 import { slideKeyOf } from "../slide-tag.js";
+import { CardZoom, readCard, type Anatomy, type Movable } from "./card-zoom.js";
 
-/** Where a card lies: the whole card, also of one that shows only a strip, and how it leans. */
+/** Where a card (or a heading) lies, and how it leans. */
 export interface Pose {
   readonly rect: Rect;
   readonly angle: number;
 }
 
-/** When the look a card loses as it moves fades, in shares of the time: at once as it comes out from under its neighbors. */
-const FADES_OUT: readonly [number, number] = [0, 0.65];
-/** A card slides under its neighbors solid, and only turns into a strip once it is about there. */
-const FADES_FOLDING: readonly [number, number] = [0.35, 0.95];
+/** What a card was drawn in: a box turned about its middle, and in it the card itself in the table's own places. */
+export interface CardBox {
+  readonly box: Phaser.GameObjects.Container;
+  readonly card: Phaser.GameObjects.Container;
+}
 
 /** How a card was drawn: `draw` draws it so again, over `rect`. */
 export interface Drawn {
@@ -35,58 +47,48 @@ export interface Drawn {
 /** A card this much larger or smaller is laid out another way, its numbers and words too. */
 const RESIZED = 1.2;
 
-/** Whether a card is not only elsewhere but looks different, so the old look has to fade off the new one. */
+/** Whether a card is not only elsewhere but says other things, so that the old words have to fade off it. */
 export function looksOther(was: Drawn, now: Drawn): boolean {
   const width = was.rect.width / now.rect.width;
   const height = was.rect.height / now.rect.height;
   return was.look !== now.look || Math.max(width, height, 1 / width, 1 / height) > RESIZED;
 }
 
-/** How large something drawn over `drawn` is where it has to stay inside `at`, whatever shape each is. */
-const fitting = (at: Rect, drawn: Rect): number => Math.min(at.width / drawn.width, at.height / drawn.height);
-
-/** A look a card is losing for as long as the cards move, however often the table is drawn meanwhile. */
-interface Fading {
-  readonly was: Drawn;
-  readonly fades: readonly [number, number];
-  /** How solid it starts: a card turned back on the way still shows some of what it is turning back into. */
-  from: number;
-  alpha: number;
-}
-
-type Movable = Phaser.GameObjects.GameObject & {
-  x: number;
-  y: number;
-  scaleX: number;
-  scaleY: number;
-  angle: number;
-  visible: boolean;
-  mask?: unknown;
-  setVisible(visible: boolean): unknown;
-};
-
-interface Moved {
-  readonly object: Movable;
-  readonly x: number;
-  readonly y: number;
-  readonly scaleX: number;
-  readonly scaleY: number;
+/** A card as the last draw left it. */
+interface Seen {
+  readonly shape: CardShape;
   readonly angle: number;
-  readonly from: Pose;
-  readonly to: Pose;
+  readonly plates: ReadonlyMap<string, Rect>;
 }
 
-const same = (a: Pose, b: Pose): boolean =>
-  Math.abs(a.rect.x - b.rect.x) < 0.5 &&
-  Math.abs(a.rect.y - b.rect.y) < 0.5 &&
-  Math.abs(a.rect.width - b.rect.width) < 0.5 &&
-  Math.abs(a.rect.height - b.rect.height) < 0.5 &&
-  a.angle === b.angle;
+/** Where a card started from as the cards were set moving, kept however often the table is drawn meanwhile. */
+interface Start extends Seen {
+  /** The look it is losing. */
+  readonly was: Drawn | null;
+  readonly old: number;
+  readonly fresh: number;
+}
 
-const between = (from: Pose, to: Pose, share: number): Pose => ({
-  rect: windowAt(from.rect, to.rect, share),
-  angle: lerp(from.angle, to.angle, share),
-});
+interface Given {
+  readonly pose: Pose;
+  readonly drawn: CardBox | Phaser.GameObjects.Container | null;
+}
+
+/** One card or heading on its way. */
+interface Moving {
+  readonly objects: readonly Movable[];
+  /** Where each was drawn. */
+  readonly at: readonly Point[];
+  readonly drawn: CardBox | null;
+  readonly start: Start;
+  readonly end: Seen;
+  /** Left out for what only changes its place. */
+  readonly zoom: CardZoom | null;
+}
+
+const isCardBox = (drawn: Given["drawn"]): drawn is CardBox => drawn !== null && "card" in drawn;
+
+const same = (a: Seen, b: Seen): boolean => sameRect(a.shape.window, b.shape.window) && a.angle === b.angle;
 
 const motions = new WeakMap<StackState, GroupMotion>();
 
@@ -100,15 +102,14 @@ export function groupMotionOf(stacks: StackState): GroupMotion {
 export class GroupMotion {
   /** How each card was last drawn. */
   readonly #looks = new Map<string, Drawn>();
-  /** This draw's cards that were given in themselves, with their boxes. */
-  readonly #given = new Map<string, { readonly pose: Pose; readonly box: Movable | null }>();
-  #fading = new Map<string, Fading>();
-  /** What `#fading` is drawn in, lying in the card's own box or loose over the card. */
+  /** This draw's cards that were given in themselves, with what they were drawn in. */
+  readonly #given = new Map<string, Given>();
+  /** The look a card loses, drawn over its new one, lying in the card's own box or loose over the card. */
   readonly #ghosts = new Map<string, Phaser.GameObjects.Container>();
   #over: readonly Phaser.GameObjects.GameObject[] = [];
-  #poses = new Map<string, Pose>();
-  #from = new Map<string, Pose>();
-  #moved: Moved[] = [];
+  #seen = new Map<string, Seen>();
+  #starts = new Map<string, Start>();
+  #moving = new Map<string, Moving>();
   #marks: Movable[] = [];
   /** What the last draw drew cards and headings as. */
   #own = new Set<object>();
@@ -125,7 +126,6 @@ export class GroupMotion {
     this.#given.clear();
     this.#ghosts.clear();
     this.#over = [];
-    this.#moved = [];
     this.#marks = [];
     this.#own.clear();
   }
@@ -137,29 +137,34 @@ export class GroupMotion {
   looks(key: string, now: Drawn, version: number, still: boolean): Drawn | null {
     const was = this.#looks.get(key);
     this.#looks.set(key, now);
-    if (version !== this.#version) {
-      const turning = this.#fading.get(key);
-      this.#fading.delete(key);
-      // A card the last draw did not show has no look to lose.
-      if (this.#willMove(version, still) && was && this.#poses.has(key) && looksOther(was, now)) {
-        const from = turning && !looksOther(turning.was, now) ? 1 - turning.alpha : 1;
-        this.#fading.set(key, { was, fades: now.look === "strip" ? FADES_FOLDING : FADES_OUT, from, alpha: from });
-      }
+    if (still) return null;
+    if (version === this.#version) {
+      const losing = this.#share() < 1 ? (this.#starts.get(key)?.was ?? null) : null;
+      // Kept, as the draw itself may yet bring another card forward.
+      this.#losing.set(key, losing);
+      return losing;
     }
-    return (still ? null : this.#fading.get(key)?.was) ?? null;
+    // A card the last draw did not show has no look to lose.
+    const shown = was && this.#willMove(version, still) && this.#seen.has(key);
+    const loses = shown && looksOther(was, now) ? was : null;
+    this.#losing.set(key, loses);
+    return loses;
   }
+
+  /** What `looks` gave back in the draw that is setting the cards moving. */
+  readonly #losing = new Map<string, Drawn | null>();
 
   /** Whether the draw under way will set the cards moving. */
   #willMove(version: number, still: boolean): boolean {
-    return !still && version !== this.#version && this.#poses.size > 0;
+    return !still && version !== this.#version && this.#seen.size > 0;
   }
 
-  /** A card (or a heading) and the box all of it was drawn in; without a box, where it will be found as it comes out. */
-  put(key: string, pose: Pose, box: Phaser.GameObjects.Container | null): void {
-    this.#given.set(key, { pose, box: box as Movable | null });
+  /** A card (or a heading) and what all of it was drawn in; null, where it will be found as it comes out. */
+  put(key: string, pose: Pose, drawn: Given["drawn"]): void {
+    this.#given.set(key, { pose, drawn });
   }
 
-  /** What the look given back by `looks` was drawn in, which fades as the cards move. */
+  /** What the look given back by `looks` was drawn in. */
   ghost(key: string, ghost: Phaser.GameObjects.Container): void {
     this.#ghosts.set(key, ghost);
   }
@@ -171,7 +176,8 @@ export class GroupMotion {
 
   /** Puts `#over` right over the last card that moves, and so still under everything that lies on the table. */
   #lift(scene: Phaser.Scene): void {
-    const top = this.#moved.reduce((last, { object }) => Math.max(last, scene.children.getIndex(object)), -1);
+    const moved = [...this.#moving.values()].flatMap(({ objects }) => objects);
+    const top = moved.reduce((last, object) => Math.max(last, scene.children.getIndex(object)), -1);
     for (const card of this.#over) if (scene.children.getIndex(card) < top) scene.children.moveTo(card, top);
   }
 
@@ -187,51 +193,126 @@ export class GroupMotion {
     still: boolean,
   ): void {
     const share = this.#share();
-    const before = this.#poses;
-    const under = this.#from;
     const starts = this.#willMove(version, still);
     const going = !starts && !still && share < 1;
+    const before = this.#seen;
+    const under = this.#starts;
+    const live = this.#moving;
     this.#version = version;
-    const objects = new Map<string, Movable[]>();
-    this.#poses = new Map();
-    for (const [key, { pose, box }] of this.#given) {
-      this.#poses.set(key, pose);
-      if (box) objects.set(key, [box]);
+    this.#moving = new Map();
+    this.#starts = new Map();
+    this.#seen = new Map();
+    const cards = this.#read(scene, rectOf);
+    this.#own = new Set([...cards.values()].flatMap(({ objects }) => objects));
+    if (!starts && !going) {
+      this.#losing.clear();
+      return this.#end();
     }
-    for (const made of scene.children.list) {
-      const key = slideKeyOf(made);
-      if (!key || this.#given.has(key)) continue;
-      const rect = rectOf(key);
-      if (!rect) continue;
-      this.#poses.set(key, { rect, angle: 0 });
-      objects.set(key, [...(objects.get(key) ?? []), made as Movable]);
-    }
-    this.#own = new Set([...objects.values()].flat().filter((object) => !object.mask));
-    this.#from = new Map();
-    if (!starts && !going) return this.#end();
-    if (starts) {
-      this.#startedAt = performance.now();
-      // A card drawn before the draw itself brought another one forward fades on from where it was.
-      for (const fading of this.#fading.values()) fading.from = fading.alpha;
-    }
-    for (const [key, to] of this.#poses) {
+    if (starts) this.#startedAt = performance.now();
+    for (const [key, { objects, anatomy, drawn, end }] of cards) {
       const last = before.get(key);
-      const start = under.get(key);
-      // Turned round on the way: from where the card is by now.
-      const from = going ? start : last && (start && share < 1 ? between(start, last, share) : last);
-      if (!from || (going && last && !same(last, to)) || same(from, to)) continue;
-      this.#from.set(key, from);
-      for (const object of objects.get(key) ?? []) {
-        if (object.mask) continue;
-        const { x, y, scaleX, scaleY, angle } = object;
-        this.#moved.push({ object, x, y, scaleX, scaleY, angle, from, to });
-      }
+      const start = going ? under.get(key) : last && this.#startOf(key, last, under.get(key), live.get(key), share);
+      if (!start || (going && last && !same(last, end))) continue;
+      if (!start.was && onlyMoved(start.shape, end.shape) && same(start, end)) continue;
+      this.#starts.set(key, start);
+      if (objects.length === 0) continue;
+      const at = objects.map(({ x, y }) => ({ x, y }));
+      const zoom = anatomy && this.#zoom(scene, key, start, anatomy, objects, drawn);
+      this.#moving.set(key, { objects, at, drawn, start, end, zoom });
     }
+    this.#losing.clear();
     this.#lift(scene);
     this.#marks = marks.map((mark) => mark as Movable).filter((mark) => mark.visible);
     for (const mark of this.#marks) mark.setVisible?.(false);
     this.#pose();
     this.#run(scene);
+  }
+
+  /** Every card and heading of this draw, and where each ended up (`#seen`). */
+  #read(scene: Phaser.Scene, rectOf: (key: string) => Rect | undefined) {
+    const loose = new Map<string, Movable[]>();
+    const ghosts = new Set<object>(this.#ghosts.values());
+    for (const made of scene.children.list) {
+      const key = slideKeyOf(made);
+      if (!key || this.#given.has(key) || ghosts.has(made) || !rectOf(key)) continue;
+      loose.set(key, [...(loose.get(key) ?? []), made as Movable]);
+    }
+    const cards = new Map<
+      string,
+      { objects: readonly Movable[]; anatomy: Anatomy | null; drawn: CardBox | null; end: Seen }
+    >();
+    const add = (
+      key: string,
+      { rect, angle }: Pose,
+      objects: readonly Movable[],
+      drawn: CardBox | null,
+      card: boolean,
+    ) => {
+      const inside = drawn ? [...drawn.card.list].filter((made) => !ghosts.has(made)) : objects;
+      const anatomy = card ? readCard(inside as readonly Movable[], rect) : null;
+      const shape = anatomy?.shape ?? { window: rect, art: null, turn: 0 };
+      const plates = new Map([...(anatomy?.plates ?? [])].map(([name, plate]) => [name, plate.rect]));
+      const end: Seen = { shape, angle, plates };
+      this.#seen.set(key, end);
+      cards.set(key, { objects: objects.filter((object) => !object.mask), anatomy, drawn, end });
+    };
+    for (const [key, { pose, drawn }] of this.#given) {
+      const box = isCardBox(drawn) ? drawn.box : drawn;
+      add(key, pose, box ? [box as unknown as Movable] : [], isCardBox(drawn) ? drawn : null, isCardBox(drawn));
+    }
+    for (const [key, objects] of loose) {
+      const clear = objects.filter((object) => !object.mask);
+      add(key, { rect: rectOf(key)!, angle: 0 }, clear, null, clear.length > 0);
+    }
+    return cards;
+  }
+
+  /** From where a card sets off: its place at rest, or wherever it is by now when it is turned round on the way. */
+  #startOf(key: string, last: Seen, under: Start | undefined, live: Moving | undefined, share: number): Start {
+    const was = this.#losing.get(key) ?? null;
+    if (!under || share >= 1) return { ...last, was, old: 1, fresh: 0 };
+    const shape = shapeAt(startShape(under.shape, last.shape), last.shape, share);
+    const midway = live?.zoom?.live;
+    const now = this.#looks.get(key);
+    // Turned back to the look it was losing, it still shows some of that.
+    const back = under.was && now && !looksOther(under.was, now);
+    return {
+      shape,
+      angle: lerp(under.angle, last.angle, share),
+      plates: midway?.plates ?? last.plates,
+      was,
+      old: midway?.comes ?? 1,
+      fresh: back ? (midway?.goes ?? 0) : 0,
+    };
+  }
+
+  /** A card that changes its size, its cut or its look; null for one that only goes elsewhere. */
+  #zoom(
+    scene: Phaser.Scene,
+    key: string,
+    start: Start,
+    now: Anatomy,
+    objects: readonly Movable[],
+    drawn: CardBox | null,
+  ): CardZoom | null {
+    const from = startShape(start.shape, now.shape);
+    const ghost = this.#ghosts.get(key);
+    if (!ghost && onlyMoved(from, now.shape)) return null;
+    const was = ghost && start.was ? readCard([ghost as unknown as Movable], start.was.rect) : null;
+    const looks = { now: this.#looks.get(key)?.look ?? "whole", was: start.was?.look };
+    const zoom = new CardZoom({ ...start, shape: from }, now, was, looks);
+    const lens = zoom.lens(scene);
+    // The picture lies under everything, and what the card still says of its old look under what it says now.
+    for (const made of [ghost, lens]) {
+      if (!made) continue;
+      // `addAt` leaves one that is in the card already, as its old look is, where it was.
+      if (drawn) drawn.card.add(made).sendToBack(made);
+      else {
+        this.#own.add(made);
+        scene.children.moveTo(made, Math.min(...objects.map((object) => scene.children.getIndex(object))));
+      }
+    }
+    return zoom;
   }
 
   /** Whether `object` is, as last drawn, a card's or a heading's, or holds some (a fan cut to its row): where those go is decided here. */
@@ -247,31 +328,23 @@ export class GroupMotion {
 
   #pose(): void {
     const share = this.#share();
-    for (const { object, x, y, scaleX, scaleY, angle, from, to } of this.#moved) {
-      if (!object.scene) continue;
-      const at = between(from, to, share);
-      // A card drawn to another shape stays inside where it lay.
-      const scale = fitting(at.rect, to.rect);
-      const middle = (rect: Rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
-      const [now, end] = [middle(at.rect), middle(to.rect)];
-      object.x = now.x + (x - end.x) * scale;
-      object.y = now.y + (y - end.y) * scale;
-      object.scaleX = scaleX * scale;
-      object.scaleY = scaleY * scale;
-      if (from.angle !== to.angle) object.angle = angle + at.angle - to.angle;
-    }
-    const passed = this.#startedAt === null ? 1 : (performance.now() - this.#startedAt) / FAN_MS;
-    for (const [key, ghost] of this.#ghosts) {
-      const fading = this.#fading.get(key);
-      const to = this.#poses.get(key)?.rect;
-      if (!ghost.scene || !fading || !to) continue;
-      const { was, fades, from } = fading;
-      const at = windowAt(this.#from.get(key)?.rect ?? to, to, share);
-      // Its box is sized for the new look: a tile that turns from tall to wide would swell the old one with it.
-      const box = ghost.parentContainer ? fitting(at, to) : 1;
-      ghost.setScale(fitting(at, was.rect) / box);
-      fading.alpha = from * (1 - clampedProgress(passed - fades[0], fades[1] - fades[0]));
-      ghost.setAlpha(fading.alpha);
+    for (const { objects, at, drawn, start, end, zoom } of this.#moving.values()) {
+      if (objects.every((object) => !object.scene)) continue;
+      const shape = shapeAt(startShape(start.shape, end.shape), end.shape, share);
+      const [now, last] = [middleOf(shape.window), middleOf(end.shape.window)];
+      const angle = lerp(start.angle, end.angle, share);
+      if (drawn && zoom) {
+        // The card is moved inside its box, which only turns it about the middle it has by now.
+        drawn.card.setPosition(-now.x, -now.y);
+        drawn.box.setPosition(now.x, now.y).setAngle(angle);
+      } else if (!zoom)
+        objects.forEach((object, index) => {
+          if (!object.scene) return;
+          object.x = at[index]!.x + now.x - last.x;
+          object.y = at[index]!.y + now.y - last.y;
+          if (start.angle !== end.angle) object.angle = angle;
+        });
+      zoom?.pose(shape, share);
     }
   }
 
@@ -292,15 +365,23 @@ export class GroupMotion {
     scene.events.once("shutdown", stop);
   }
 
-  /** Everything in place. */
+  /** Everything in place, and nothing left of what was only there to move. */
   #end(): void {
     this.#startedAt = null;
     this.#pose();
+    for (const { zoom, drawn, at } of this.#moving.values()) {
+      zoom?.end();
+      if (!zoom || !drawn?.box.scene) continue;
+      // Its own middle again, which is not quite its picture's.
+      drawn.box.setPosition(at[0]!.x, at[0]!.y);
+      drawn.card.setPosition(-at[0]!.x, -at[0]!.y);
+    }
+    for (const ghost of this.#ghosts.values()) if (ghost.scene) ghost.destroy();
     for (const mark of this.#marks) if (mark.scene) mark.setVisible?.(true);
-    this.#moved = [];
+    this.#moving.clear();
+    this.#ghosts.clear();
     this.#marks = [];
-    this.#from.clear();
-    this.#fading.clear();
+    this.#starts.clear();
     this.#stop?.();
   }
 
@@ -308,7 +389,7 @@ export class GroupMotion {
   reset(): void {
     this.#end();
     this.#given.clear();
-    this.#poses.clear();
+    this.#seen.clear();
     this.#looks.clear();
   }
 }

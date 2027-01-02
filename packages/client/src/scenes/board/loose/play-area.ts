@@ -47,6 +47,7 @@ import { countedLaid } from "./counted.js";
 import { playItem } from "./group-items.js";
 import { drawOwnCards } from "./own-cards.js";
 import { slidesAs } from "../slide-tag.js";
+import { drawnSoFar, plateSince } from "./card-parts.js";
 import { strikeStack } from "./struck-card.js";
 
 /** The most a character's health strip takes of the foot of its card (`drawCharacter`). */
@@ -438,6 +439,7 @@ export function drawCounterBadges(ctx: BoardDrawContext, card: Rect, panel: Char
   const { scene } = ctx;
   let y = card.y + (cornerMarked(panel, card) ? 36 : 3);
   for (const counter of panel.counters) {
+    const from = drawnSoFar(scene);
     const number = scene.add
       .text(0, 0, String(counter.count), textStyle(typeRole.stat, surface.ink.hex))
       .setOrigin(0.5);
@@ -448,6 +450,7 @@ export function drawCounterBadges(ctx: BoardDrawContext, card: Rect, panel: Char
     fitText(number, badge.width - 6, typeRole.stat.size);
     scene.children.bringToTop(number);
     number.setPosition(badge.x + badge.width / 2, badge.y + badge.height / 2);
+    plateSince(scene, from, "counter", badge);
     y += badge.height + 3;
   }
 }

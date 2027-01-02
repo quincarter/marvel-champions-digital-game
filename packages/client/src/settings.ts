@@ -8,6 +8,7 @@
 
 import type { FormPicker } from "./view/form-picker.js";
 import type { MinionLayout } from "./view/minion-layout.js";
+import type { StackFront } from "./view/stack-front.js";
 import type { VillainLabels } from "./view/villain-labels.js";
 import type { TableDensity } from "./view/table-density.js";
 import type { CustomPlacement } from "./packs/custom-content-prefs.js";
@@ -113,6 +114,8 @@ export interface Settings {
   readonly tableLayout: string | null;
   /** How the engaged minions lie on a table that offers the choice (`view/minion-layout.ts`). Defaults to "auto". */
   readonly minionLayout: MinionLayout;
+  /** The front card of a closed stack, on the same tables: its art or the full card (`view/stack-front.ts`). Defaults to "auto". */
+  readonly stackFront: StackFront;
   /**
    * How "Which form?" shows a hero's forms on a table that offers the choice (`view/form-picker.ts`). Defaults to
    * "panels".
@@ -737,6 +740,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     darkMode: false,
     tableLayout: null,
     minionLayout: "auto",
+    stackFront: "auto",
     formPicker: "panels",
     villainLabels: "health",
     tableDensity: "desktop",

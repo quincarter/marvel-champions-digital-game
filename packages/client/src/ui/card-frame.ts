@@ -18,7 +18,7 @@ export function cardFrameRadius(rect: Pick<Rect, "width" | "height">): number {
 export const CARD_TILE_INSET = 3;
 
 /** `rect` grown by `by` on every side. */
-function grown(rect: Rect, by: number): Rect {
+export function grown(rect: Rect, by: number): Rect {
   return { x: rect.x - by, y: rect.y - by, width: rect.width + by * 2, height: rect.height + by * 2 };
 }
 
