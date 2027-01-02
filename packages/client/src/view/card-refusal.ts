@@ -2,10 +2,14 @@
  * A press on a hand card that cannot be played, on the new tables: the card hops and a line says why
  * (`scenes/board/refusal-note.ts`). The words are the engine's own reason, never a judgement made here.
  */
+import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import { languageNow, t } from "../i18n/translate.js";
 import { basicRefusalWords } from "./basic-refusal-words.js";
+import { formLockedSentence, neededForm } from "./form-locked-ability.js";
+import type { IllegalReason } from "./highlights.js";
 import { rectsOverlap, type BoardLayout, type Rect } from "./layout.js";
 import { bezier } from "./setup-timeline.js";
+import { teamUpWhyNot } from "./team-up-model.js";
 
 export const REFUSAL = { hopMs: 320, rise: 18, top: 0.4, noteMs: 4000 } as const;
 
@@ -27,6 +31,26 @@ export function refusalWords(message: string, tag: string | null, barredBy: stri
   const words = basicRefusalWords(message);
   const line = languageNow() !== "en" && words === message && tag ? tag : words;
   return `${line.charAt(0).toUpperCase()}${line.slice(1).replace(/\.$/, "")}.`;
+}
+
+/**
+ * `refusalWords` for a card in `seat`'s hand, in Inspect's words where the engine's sentence is a log line: a card the
+ * player's form rules out says which form to change to, and a Team-Up card says which character needs what, as Inspect does: the engine's
+ * "needs Gwen Stacy in play" reads as false while she is in play on her other side.
+ */
+export function handRefusalWords(
+  game: GameState,
+  seat: PlayerId,
+  id: InstanceId,
+  reason: Pick<IllegalReason, "code" | "message">,
+  tag: string | null,
+  barredBy: string | null,
+): string {
+  const { code, message } = reason;
+  const form = code === "wrong_form" ? neededForm(game, seat) : null;
+  const said = form ? formLockedSentence(form) : teamUpWhyNot(game, id, message);
+  // Worded already, so there is no gap in the translation for the tag to fill.
+  return refusalWords(said, said === message ? tag : null, barredBy);
 }
 
 /**
