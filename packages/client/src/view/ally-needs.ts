@@ -201,7 +201,7 @@ function workAsks({ trigger, cost, effects }: AbilityDefinition): Asks {
   const conditions = [
     ...modifiers.map((one) => (Number(one.amount) > 0 ? one.while : undefined)),
     ...costModifiers.map((one) => (Number(one.delta) < 0 ? one.while : undefined)),
-    ...keywordGrants.map((one) => one.while),
+    ...keywordGrants.map((one) => (one.loses ? undefined : one.while)),
     ...rules.map((rule) => (rule.kind === "excludedFromAllyLimit" ? rule.while : undefined)),
     ...rules.map((rule) => (rule.kind === "reduceDamageTaken" ? rule.consequential?.if : undefined)),
   ];
@@ -306,11 +306,23 @@ export interface AllyNeedsEnv {
  * What `ally`'s abilities ask for that `deck` does not hold and its hero is not. Empty (quiet) when the hero fits, when
  * the deck or the hero's own set (a permanent form card) holds a card that fits, and for an ally of that set.
  */
-export function allyNeedsOf(
-  ally: AnyCard,
-  deck: Pick<Deck, "identityCardId" | "identityPrinting" | "cards" | "cameoAlly">,
-  env: AllyNeedsEnv,
-): readonly AllyNeed[] {
+export function allyNeedsOf(ally: AnyCard, deck: NeedsDeck, env: AllyNeedsEnv): readonly AllyNeed[] {
+  let read = READ.get(deck);
+  if (read?.cardsById !== env.cardsById || read.abilities !== env.abilities || read.lifts !== env.lifts) {
+    const { cardsById, abilities, lifts } = env;
+    READ.set(deck, (read = { cardsById, abilities, lifts, needs: new Map() }));
+  }
+  let needs = read.needs.get(ally);
+  if (!needs) read.needs.set(ally, (needs = readNeeds(ally, deck, env)));
+  return needs;
+}
+
+type NeedsDeck = Pick<Deck, "identityCardId" | "identityPrinting" | "cards" | "cameoAlly">;
+
+/** By deck, never changed in place: the builder asks the same of it several times on every redraw. */
+const READ = new WeakMap<NeedsDeck, AllyNeedsEnv & { readonly needs: Map<AnyCard, readonly AllyNeed[]> }>();
+
+function readNeeds(ally: AnyCard, deck: NeedsDeck, env: AllyNeedsEnv): readonly AllyNeed[] {
   if (ally.type !== "ally") return [];
   const identity = env.cardsById.get(deck.identityCardId as string);
   if (identity?.type !== "hero_identity") return [];

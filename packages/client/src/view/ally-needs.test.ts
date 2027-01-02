@@ -317,6 +317,12 @@ describe("allyNeedsOf on a community pack's cards", () => {
     ["an opponent's search", { effect: { kind: "findCard", query: xForce, owner: { kind: "eventPlayer" } } }],
     ["its own attack", after({ on: "attack", playerIs: "controller", sourceIs: xForce })],
     ["a card you play", after({ on: "cardPlayed", playerIs: "controller", targetIs: xForce })],
+    [
+      "a lost keyword",
+      constant({
+        keywordGrants: [{ keyword: { name: "toughness" }, loses: true, while: { kind: "exists", query: mine } }],
+      }),
+    ],
     ["a penalty", constant({ modifiers: [{ stat: "atk", amount: -1, while: { kind: "exists", query: mine } }] })],
   ])("says nothing about %s", (_, { trigger, effect }) => {
     const { card, env: pack } = packAlly(effect ?? { kind: "draw" });
@@ -375,6 +381,14 @@ describe("allyNeedsOf on a community pack's cards", () => {
     };
     expect(allyNeedsOf(ally("12014"), deck(NEBULA), pack)).toHaveLength(1);
     expect(allyNeedsOf(ally("12014"), deck(NEBULA, [], { identityPrinting: cardId("x.p.02") }), pack)).toEqual([]);
+  });
+
+  it("says what each of two allies of one title lacks", () => {
+    const other = { ...ally("12002"), id: "x.t.03", name: ally("43003").name } as unknown as AnyCard;
+    const pack = { ...env, cardsById: new Map([...cardsById, ["x.t.03", other]]) };
+    const lines = (cards: readonly string[]) => deckAllyNeedLines(deck(NEBULA, cards), pack);
+    expect(lines(["43003", "x.t.03"])).toEqual([...lines(["43003"]), ...lines(["x.t.03"])]);
+    expect(lines(["43003", "x.t.03"])).toHaveLength(2);
   });
 
   it("takes a grant it cannot read as giving the trait, but not one that takes it away", () => {

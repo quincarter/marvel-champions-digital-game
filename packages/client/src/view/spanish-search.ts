@@ -4,10 +4,10 @@
  * traits, keywords, type and aspect translated from the same ones the English search reads (so an identity, which
  * English finds by no trait, has none here either), and the packs' Spanish names.
  *
- * The tables are loaded on demand (`loadSpanishSearch`), so an English player never downloads them; only the trait names
- * (`trait-names.ts`, about 5 KB) are always in, since the app's own sentences read them at once. Every thread that
- * matches or builds search documents has its own copy of this module and loads them itself. Until they are in, and if
- * they fail to load, a card has no Spanish words and the search reads the English data.
+ * The tables are loaded on demand (`loadSpanishSearch`), so an English player never downloads them; only the trait
+ * names (`trait-names.ts`, about 5 KB) are always in, since the app's own sentences read them at once. Every thread
+ * that matches or builds search documents has its own copy of this module and loads them itself. Until they are in, and
+ * if they fail to load, a card has no Spanish words and the search reads the English data.
  */
 import type { AnyCard, KeywordInstance } from "@mc/content";
 import type { CardFace } from "../art/art-source.js";

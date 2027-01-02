@@ -52,7 +52,7 @@ export function sharesTitleWithAny(state: GameState, id: InstanceId, others: rea
   });
 }
 
-/** "Black Panther/T'Challa" → `["Black Panther", "T'Challa"]`; a plain name → null ("SP//dr" is one: its "//" is printed). */
+/** "Black Panther/T'Challa" → `["Black Panther", "T'Challa"]`; else null ("SP//dr" too: its "//" is printed). */
 function slashName(name: string): readonly [string, string] | null {
   const slash = name.indexOf("/");
   if (slash < 0 || name[slash + 1] === "/") return null;

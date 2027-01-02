@@ -112,8 +112,8 @@ export function allyNeedMark(ally: AnyCard, deck: Deck, env: AllyNeedWordsEnv): 
 const NAMED = 2;
 
 /**
- * The deck's note: one ally's own sentence, or one line naming several (each has its own mark for what it lacks), so the
- * deck list keeps its room however many there are; the allies that can't be played at all have a line of their own.
+ * The deck's note: one ally's own sentence, or one line naming several (each has its own mark for what it lacks), so
+ * the deck list keeps its room however many there are; the allies that can't be played at all have a line of their own.
  * Reads every ally in the deck, then Cameo's planned one.
  */
 export function deckAllyNeedLines(deck: Deck, env: AllyNeedWordsEnv): readonly string[] {
@@ -147,7 +147,7 @@ function lineOf(
 ): readonly string[] {
   // Two allies of one title (the two Colossus) read as one name.
   const names = [...new Set(lacking.map((ally) => allyName(ally, env)))];
-  if (names.length <= 1) return lacking.slice(0, 1).flatMap((ally) => allyNeedLines(ally, deck, env));
+  if (names.length <= 1) return [...new Set(lacking.flatMap((ally) => allyNeedLines(ally, deck, env)))];
   const more = names.length - NAMED;
   const shown = more > 0 ? [...names.slice(0, NAMED), t("allyNeed.more", { count: more })] : names;
   return [t(several, { allies: listAnd(shown, env.lang) })];

@@ -1,7 +1,8 @@
 /**
  * Printed traits in Spanish, for the sentences the app words itself ("aliado Vengador") and the card search. Keyed by
- * the English trait in upper case, as the card data holds it: the Spanish cards' own words (`content/trait-names-es.ts`,
- * generated), and here only what no official Spanish card translates. A trait in neither is shown as the English one.
+ * the English trait in upper case, as the card data holds it: the Spanish cards' own words
+ * (`content/trait-names-es.ts`, generated), and here only what no official Spanish card translates. A trait in
+ * neither is shown as the English one.
  */
 import { BASE_CARD_LANGUAGE, type CardLanguage } from "../art/card-language.js";
 import { TRAIT_NAMES_ES } from "../content/trait-names-es.js";

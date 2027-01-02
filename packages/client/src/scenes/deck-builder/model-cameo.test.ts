@@ -44,6 +44,12 @@ describe("the builder's Cameo ally models (issue #1655)", () => {
     expect(options.filter((option) => option.need !== null).map((option) => option.id)).toEqual(["01002"]);
   });
 
+  it("reads what an option lacks with it as the plan, not beside the ally chosen now", () => {
+    const planned = setCameoAlly(deck, cardId("60039"));
+    const plans: CameoModelEnv = { ...env, need: (_ally, { cameoAlly }) => cameoAlly as string };
+    expect(cameoPickerModel(planned, ALL, plans).options.every((option) => option.need === option.id)).toBe(true);
+  });
+
   it("searches by the ally's name and by the hero's, forgiving a typo and accents", () => {
     const all = cameoPickerModel(deck, ALL, env).options;
     expect(all.length).toBeGreaterThan(30);

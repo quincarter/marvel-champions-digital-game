@@ -7,7 +7,7 @@ import type { AnyCard, Deck } from "@mc/content";
 import type { CardLanguage } from "../../art/card-language.js";
 import { artFor, type ArtSource } from "../../art/art-source.js";
 import { t } from "../../i18n/translate.js";
-import { cameoAllyChoices, deckHoldsCameo, plannedCameoAlly } from "../../view/cameo.js";
+import { cameoAllyChoices, deckHoldsCameo, plannedCameoAlly, setCameoAlly } from "../../view/cameo.js";
 import { localizedLabelOf, localizedFaceOf } from "../../view/card-text.js";
 import type { SearchDocument } from "../../view/deck-search.js";
 import { qualifiedHeroName } from "../../view/hero-names.js";
@@ -98,7 +98,8 @@ export function cameoPickerModel(deck: Deck, search: CameoSearch, env: CameoMode
     options: cards.map((card) => ({
       id: card.id as string,
       ...view(card, env),
-      need: env.need(card, deck),
+      // As the plan, in place of the one chosen now: that one may be what this ally looks for.
+      need: env.need(card, setCameoAlly(deck, card.id)),
       selected: card.id === chosen,
       selectedLabel: t("cameo.chosen"),
     })),

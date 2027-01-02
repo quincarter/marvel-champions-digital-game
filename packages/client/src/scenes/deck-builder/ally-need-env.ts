@@ -1,6 +1,6 @@
 /**
- * What `view/ally-need-words.ts` reads, as the builder has it now: the pool and its abilities, with community packs (in a
- * campaign's deck edit, the run's own copies of both). `lifts` are the pack settings the deck is judged under.
+ * What `view/ally-need-words.ts` reads, as the builder has it now: the pool and its abilities, with community packs (in
+ * a campaign's deck edit, the run's own copies of both). `lifts` are the pack settings the deck is judged under.
  */
 import type { DeckLiftSettings } from "@mc/engine";
 import { artLanguageNow } from "../../art/art-source.js";
