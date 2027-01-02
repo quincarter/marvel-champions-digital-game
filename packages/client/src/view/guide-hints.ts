@@ -4,12 +4,12 @@
  * threat from completing, flipping into a scheme that completes unopposed, and a payment that spends more (or a
  * better card) than it needs to.
  *
- * Each heuristic is a pure function over engine queries only — `characterProfile`, `mainSchemeValue`, `iconsInPlay`,
- * `legalActions`, `schemePanel` — never its own arithmetic over hidden state. In particular nothing here reads a
- * facedown boost card or the encounter deck's order (`view/visibility.ts`'s rule): `schemeFinishHint` stops at "the
- * villain's own SCH plus what's already on the table", and `lethalHint` stops at the villain's and engaged minions'
- * own ATK against the best possible block, exactly as §5.2 specifies, so a boost card that hasn't been flipped never
- * moves the number a hint shows.
+ * Each heuristic is a pure function over engine queries only — `characterProfile`, `comingActivationStat`,
+ * `mainSchemeValue`, `iconsInPlay`, `legalActions`, `schemePanel` — never its own arithmetic over hidden state. In
+ * particular nothing here reads a facedown boost card or the encounter deck's order (`view/visibility.ts`'s rule):
+ * `schemeFinishHint` stops at "the villain's own SCH plus what's already on the table", and `lethalHint` stops at the
+ * villain's and engaged minions' own ATK against the best possible block, exactly as §5.2 specifies, so a boost card
+ * that hasn't been flipped never moves the number a hint shows.
  *
  * `hintsFor` is the one export a controller (G9b) calls: it picks which heuristics apply to the command about to
  * go out (`HintTrigger`), and drops anything the player has silenced or that the guide level says should stay
@@ -19,6 +19,7 @@ import {
   activeVillain,
   cardOf,
   characterProfile,
+  comingActivationStat,
   getPlayer,
   hasKeyword,
   iconsInPlay,
@@ -35,6 +36,7 @@ import {
   type LegalActions,
   type PaymentSource,
   type PlayerId,
+  type PlayerState,
   type ResourcePool,
 } from "@mc/engine";
 import { thwartUsesAtk } from "./attacker-choice.js";
@@ -72,6 +74,14 @@ function stepOneThreatOf(state: GameState, deps: EngineDeps): number {
   );
 }
 
+/** What that step 1 adds, plus the villain's scheme against a player in alter-ego form. */
+function projectedThreatOf(state: GameState, deps: EngineDeps, player: PlayerState): number {
+  const villain = activeVillain(state);
+  const schemes = !villain.defeated && player.identity.form === "alterEgo";
+  const sch = schemes ? comingActivationStat(state, deps, villain.instanceId, player.playerId, "scheme") : 0;
+  return stepOneThreatOf(state, deps) + sch;
+}
+
 /**
  * Ending the turn, with the main scheme's threat plus the minimum visible threat next villain phase adds (step
  * one, plus the villain's SCH if the deciding player is in alter-ego) reaching its target (§5.2).
@@ -88,10 +98,7 @@ export function schemeFinishHint(state: GameState, deps: EngineDeps, playerId: P
   const remaining = panel.target - panel.threat;
   if (remaining <= 0) return null; // already at/over target — `mainSchemeCalloutOf`'s warning covers that moment.
 
-  const villain = activeVillain(state);
-  const villainProfile = villain.defeated ? undefined : characterProfile(state, villain.instanceId, deps);
-  const schAgainstAlterEgo = player.identity.form === "alterEgo" ? (villainProfile?.sch ?? 0) : 0;
-  const projected = stepOneThreatOf(state, deps) + schAgainstAlterEgo;
+  const projected = projectedThreatOf(state, deps, player);
   if (projected < remaining) return null;
 
   const loses = mainSchemeCompletionLoses(state, state.mainScheme.instanceId);
@@ -158,10 +165,7 @@ export function schemeCloseHint(state: GameState, deps: EngineDeps, playerId: Pl
   const remaining = panel.target - panel.threat;
   if (remaining <= 0) return null;
 
-  const villain = activeVillain(state);
-  const villainProfile = villain.defeated ? undefined : characterProfile(state, villain.instanceId, deps);
-  const schAgainstAlterEgo = player.identity.form === "alterEgo" ? (villainProfile?.sch ?? 0) : 0;
-  const projected = stepOneThreatOf(state, deps) + schAgainstAlterEgo;
+  const projected = projectedThreatOf(state, deps, player);
   if (projected >= remaining) return null; // completes (or worse) — `schemeFinishHint`'s job, not this one's.
 
   const away = remaining - projected;
@@ -196,8 +200,8 @@ interface QueuedAttacker {
 
 /**
  * The visible attacks next villain phase would make against `playerId` — villain ATK plus each engaged minion's
- * ATK, boost never counted (§5.2) — largest first, skipping a stunned attacker (a stunned enemy doesn't activate,
- * RRG 1.8 "Stun", p. 41).
+ * ATK, each with the ±1 of its weakened or empowered card, boost never counted (§5.2) — largest first, skipping a
+ * stunned attacker (a stunned enemy doesn't activate, RRG 1.8 "Stun", p. 41).
  */
 function queuedAttacksAgainst(state: GameState, deps: EngineDeps, playerId: PlayerId): readonly QueuedAttacker[] {
   const villain = activeVillain(state);
@@ -205,7 +209,7 @@ function queuedAttacksAgainst(state: GameState, deps: EngineDeps, playerId: Play
   if (!villain.defeated && !statusActive(state, villain.instanceId, "stunned", deps)) {
     attackers.push({
       instanceId: villain.instanceId,
-      atk: characterProfile(state, villain.instanceId, deps)?.atk ?? 0,
+      atk: comingActivationStat(state, deps, villain.instanceId, playerId, "attack"),
       overkill: hasKeyword(state, villain.instanceId, "overkill", deps),
     });
   }
@@ -213,7 +217,7 @@ function queuedAttacksAgainst(state: GameState, deps: EngineDeps, playerId: Play
     if (statusActive(state, id, "stunned", deps)) continue;
     attackers.push({
       instanceId: id,
-      atk: characterProfile(state, id, deps)?.atk ?? 0,
+      atk: comingActivationStat(state, deps, id, playerId, "attack"),
       overkill: hasKeyword(state, id, "overkill", deps),
     });
   }
@@ -329,7 +333,7 @@ export function flipDangerHint(
 
   const villain = activeVillain(state);
   if (villain.defeated) return null;
-  const villainSch = characterProfile(state, villain.instanceId, deps)?.sch ?? 0;
+  const villainSch = comingActivationStat(state, deps, villain.instanceId, playerId, "scheme");
   const projected = stepOneThreatOf(state, deps) + villainSch;
   if (projected < remaining) return null;
 

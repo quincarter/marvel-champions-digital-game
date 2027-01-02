@@ -16,7 +16,7 @@ import { paintStatusBox } from "../../../ui/status-paint.js";
 import { skin, textStyle } from "../../../ui/theme.js";
 import { fitText, hatchRect } from "../../../ui/widgets.js";
 import { pipLabel, type BoardModel, type SeatRow } from "../../../view/board-model.js";
-import { pipSpans } from "../../../view/status-pips.js";
+import { pipRow, type PipSpan } from "../../../view/status-pips.js";
 import { dealtPileParts, dealtWords } from "../../../view/dealt-pile.js";
 import { heroTagColour } from "../../../view/hero-hues.js";
 import type { Rect } from "../../../view/layout.js";
@@ -583,30 +583,41 @@ function drawCount(ctx: BoardDrawContext, at: Rect, count: number, words: string
   fitText(word, at.width - 4, 9);
 }
 
-/** Each status as its hue and its letter (never the hue alone), with a count past one. */
 /** A pip's height where the row has it to give; it is wider than this for two characters. */
 const PIP_HEIGHT = 17;
 
+/**
+ * Each status as its hue and its letter (never the hue alone), with a count past one. A tag too narrow for them all
+ * counts the last ones in a plain pip ("+2").
+ */
 function drawPips(ctx: BoardDrawContext, at: Rect, seat: SeatRow): void {
-  const labels = seat.statuses.map(pipLabel);
-  const spans = pipSpans(labels, 2, at.width);
-  const last = spans.at(-1);
+  const { spans, more } = pipRow(seat.statuses.map(pipLabel), 2, at.width);
+  const last = more ?? spans.at(-1);
   const left = at.x + (at.width - (last ? last.x + last.width : 0)) / 2;
-  seat.statuses.forEach(({ status: name }, index) => {
-    const { width } = spans[index]!;
-    const height = Math.min(at.height, PIP_HEIGHT);
-    const x = left + spans[index]!.x;
-    const g = ctx.scene.add.graphics();
-    paintStatusBox(g, { x, y: at.y, width, height }, name, { edge: surface.inkOnHue.hex, width: 2 });
+  const height = Math.min(at.height, PIP_HEIGHT);
+  const boxOf = (span: PipSpan): Rect => ({ x: left + span.x, y: at.y, width: span.width, height });
+  const letter = (box: Rect, label: string, ink: number): void => {
     const text = ctx.scene.add
-      .text(x + width / 2, at.y + height / 2, labels[index]!, {
-        ...textStyle(typeRole.statSmall, statusInk[name]),
+      .text(box.x + box.width / 2, box.y + height / 2, label, {
+        ...textStyle(typeRole.statSmall, ink),
         fontSize: "11px",
       })
       .setOrigin(0.5);
     // A narrow tag shrinks the letters: cut to an ellipsis, "▼1" would lose its number.
-    text.setScale(Math.min(1, (width - 4) / text.width));
+    text.setScale(Math.min(1, (box.width - 4) / text.width));
+  };
+  spans.forEach((span, index) => {
+    const pip = seat.statuses[index]!;
+    const box = boxOf(span);
+    paintStatusBox(ctx.scene.add.graphics(), box, pip.status, { edge: surface.inkOnHue.hex, width: 2 });
+    letter(box, pipLabel(pip), statusInk[pip.status]);
   });
+  if (!more) return;
+  const box = boxOf(more);
+  const g = ctx.scene.add.graphics();
+  g.fillStyle(NEUTRAL, 1).fillRect(box.x, box.y, box.width, box.height);
+  g.lineStyle(2, surface.inkOnHue.hex, 1).strokeRect(box.x, box.y, box.width, box.height);
+  letter(box, `+${more.count}`, LIGHT);
 }
 
 function stamp(ctx: BoardDrawContext, at: Rect, words: string): void {

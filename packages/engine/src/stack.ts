@@ -406,6 +406,16 @@ export type StackFrame =
        */
       readonly takesFirstShare?: true;
       /**
+       * On an attack resolved against a further enemy (`EffectSpec resolveAttackAgainst`): the frame of the attack it
+       * is, by `attackFrameIdOf`. One use of a basic power with it (`sharesOfOneUse`). Absent on an older save.
+       */
+      readonly additionalOf?: FrameId;
+      /**
+       * On an enemy's attack: the part of `vars.atkBonus` its weakened or empowered card gave. Only this part goes on
+       * to the same attack resolved against other players (`giveStatusBonusToResolution`).
+       */
+      readonly statusBonus?: number;
+      /**
        * Events whose *response* window was deferred to the end of this activation: RRG 1.8 "Defend, Defense" (p. 16),
        * "Abilities that trigger after a character defends an attack resolve after that attack ends." Only an
        * activation event frame (`enemyAttack`) carries these; `resolve/event.ts` opens them in its `done` stage.
@@ -1767,10 +1777,19 @@ const USE_EFFECTS: ReadonlySet<string> = new Set(["attack", "thwart"]);
 type EventFrame = Extract<StackFrame, { kind: "event" }>;
 
 /**
- * Whether two event frames are shares of one divided basic attack (`dividedAttackLeader`) or thwart (`dividedAmong`).
+ * The frame that stands for the whole attack an event frame is part of: the attack a further resolution is of
+ * (`additionalOf`), a divided one's leader, or the frame itself.
+ */
+export const attackFrameIdOf = (frame: EventFrame): FrameId =>
+  frame.additionalOf ?? frame.dividedAttackLeader ?? frame.frameId;
+
+/**
+ * Whether two event frames are one use: shares of one divided basic attack (`dividedAttackLeader`) or thwart
+ * (`dividedAmong`), or an attack and its resolution against a further enemy (`additionalOf`). Told by the frame, never
+ * by the attacker alone, who may make another attack inside this one.
  */
 function sharesOfOneUse(a: EventFrame, b: EventFrame): boolean {
-  if (a.dividedAttackLeader !== undefined) return a.dividedAttackLeader === b.dividedAttackLeader;
+  if (attackFrameIdOf(a) === attackFrameIdOf(b)) return true;
   if (a.event.kind !== "thwart" || b.event.kind !== "thwart" || a.event.dividedAmong === undefined) return false;
   return (
     a.event.thwarterInstanceId === b.event.thwarterInstanceId &&
@@ -1778,7 +1797,7 @@ function sharesOfOneUse(a: EventFrame, b: EventFrame): boolean {
   );
 }
 
-/** Whether two frames are one use of a basic power: the same event, or shares of one divided attack or thwart. */
+/** Whether two frames are one use of a basic power: the same event, or parts of one (`sharesOfOneUse`). */
 export function isSameUse(stack: readonly StackFrame[], a: FrameId, b: FrameId): boolean {
   if (a === b) return true;
   const [first, second] = [a, b].map((id) => stack.find((f) => f.frameId === id));
@@ -1790,7 +1809,8 @@ export function isSameUse(stack: readonly StackFrame[], a: FrameId, b: FrameId):
  * thwart, defense or recovery resolving: what "+N to that power for this use" counts for. False while another one
  * resolves inside it: another basic power, an enemy's attack, or an "(attack)" or "(thwart)" ability, which "is
  * considered to be an attack made by that player's identity" (RRG 1.8 "Labeled Ability", p. 26) of its own, whether its
- * event is yet to be made, resolving or waiting for the ability. The shares of a divided basic power are one use.
+ * event is yet to be made, resolving or waiting for the ability. The shares of a divided basic power are one use, and
+ * so are the resolutions of one attack against further enemies (Thor 25013, Two-Gun Kid 56010).
  */
 export function useIsInnermost(stack: readonly StackFrame[], useFrameId: FrameId, abilities: AbilityRegistry): boolean {
   for (const frame of stack) {

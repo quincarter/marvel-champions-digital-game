@@ -333,6 +333,8 @@ export interface LastKnownCard {
   readonly attachments?: readonly InstanceId[];
   /** Absent: not recorded, so `hasStatus` / `hasAnyStatus` read the live card. */
   readonly statuses?: StatusCounts;
+  /** Absent: not recorded, so `hasStatusTrait` reads the live card's counters for a pack's own status. */
+  readonly counters?: Readonly<Record<string, number>>;
   /** The player it was engaged with (null: no one). Absent: not recorded, so the engagement clauses read it live. */
   readonly engagedWith?: PlayerId | null;
 }
@@ -1842,15 +1844,17 @@ export function explainQuery(
   if (query.hasAccelerationToken && accelerationTokensOnCard(state, id) <= 0) return "missingCounter";
   if (query.damaged !== undefined && instance.damage > 0 !== query.damaged)
     return query.damaged ? "notDamaged" : "damaged";
-  // The status cards of a card that has left play are its last known ones (`EffectContext.lastKnown`).
-  const statuses =
+  // The statuses of a card that has left play are its last known ones (`EffectContext.lastKnown`).
+  const was =
     query.hasStatus || query.hasStatusTrait || query.hasAnyStatus !== undefined
-      ? (lastKnownOf(state, id, context)?.statuses ?? instance.statuses)
-      : instance.statuses;
+      ? lastKnownOf(state, id, context)
+      : undefined;
+  const statuses = was?.statuses ?? instance.statuses;
+  const counters = was?.counters ?? instance.counters;
   if (query.hasStatus && statusesHeld(statuses, query.hasStatus) <= 0) return "missingStatus";
   if (
     query.hasStatusTrait &&
-    traitStatusesOn(state, context, id, query.hasStatusTrait, { statuses, counters: instance.counters }).length === 0
+    traitStatusesOn(state, context, id, query.hasStatusTrait, { statuses, counters }).length === 0
   )
     return "missingStatus";
   // "A status card in play": a character carrying at least one of any type (RRG 1.8 "Status Cards", p. 42 lists

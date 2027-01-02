@@ -3,12 +3,13 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_DEPS } from "../abilities.js";
 import { mustInstance, mustPlayer } from "../query.js";
+import type { StatusName } from "../spec.js";
 import type { GameState } from "../state.js";
 import type { InstanceId } from "../ids.js";
 import { depsOf, stubAbility } from "../testing/abilities.js";
 import { stubMinion } from "../testing/fixtures.js";
 import { copiesOf, gameAtFirstTurn, minionEngagedWith, P1, P2 } from "../testing/wave3.js";
-import { comingActivations } from "./coming-activations.js";
+import { comingActivations, comingActivationStat } from "./coming-activations.js";
 
 const GOON = stubMinion({ id: "goon", atk: 1, sch: 1, hp: 3 });
 const PLOTTER = stubMinion({ id: "plotter", atk: null, sch: 2, hp: 3 });
@@ -17,7 +18,7 @@ const inForm = (state: GameState, form: "hero" | "alterEgo"): GameState => ({
   ...state,
   players: state.players.map((p) => (p.playerId === P1 ? { ...p, identity: { ...p.identity, form } } : p)),
 });
-const withStatus = (state: GameState, id: InstanceId, status: "stunned" | "confused"): GameState => {
+const withStatus = (state: GameState, id: InstanceId, status: StatusName): GameState => {
   const instance = mustInstance(state, id);
   return {
     ...state,
@@ -85,6 +86,22 @@ describe("comingActivations", () => {
     expect(comingActivations(both("hero"), DEFAULT_DEPS, P2)?.enemyIds).toEqual([villain, ...theirs]);
     // It schemes against the first player, so the stun is still there for the second.
     expect(comingActivations(both("alterEgo"), DEFAULT_DEPS, P2)?.enemyIds).toEqual(theirs);
+  });
+
+  it("gives the ATK or SCH with the enemy's weakened or empowered card, the villain's for its first activation only", () => {
+    const { state, villain, goon, plotter } = table();
+    const stat = (on: GameState, id: InstanceId, player: typeof P1, activation: "attack" | "scheme") =>
+      comingActivationStat(on, DEFAULT_DEPS, id, player, activation);
+    const plain = stat(state, villain, P1, "attack");
+    const held = withStatus(withStatus(inForm(state, "hero"), villain, "empowered"), goon, "empowered");
+    expect([P1, P2].map((player) => stat(held, villain, player, "attack"))).toEqual([plain + 1, plain]);
+    expect([stat(state, goon, P1, "attack"), stat(held, goon, P1, "attack")]).toEqual([1, 2]);
+    // Stunned, it does not attack the first player, so its card is still there for the second.
+    expect(stat(withStatus(held, villain, "stunned"), villain, P2, "attack")).toBe(plain + 1);
+    const weak = withStatus(withStatus(state, goon, "weakened"), plotter, "empowered");
+    expect([stat(weak, goon, P1, "scheme"), stat(weak, plotter, P1, "scheme")]).toEqual([0, 3]);
+    // A dash for ATK makes no attack.
+    expect(stat(weak, plotter, P1, "attack")).toBe(0);
   });
 
   it("says nothing where the table cannot tell: a card that answers an activation, or no villain in play", () => {

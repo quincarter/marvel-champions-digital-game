@@ -3397,6 +3397,14 @@ function applyPlayerAttack(
     ]),
   );
   if (Object.keys(heldStatuses).length > 0) addFrameVars(ctx, frameId, heldStatuses);
+  // The same of a pack's own statuses (`targetCounter.<type>`): the counters a rule in play calls one (#1827 §5.5).
+  const counterStatuses = Object.fromEntries(
+    activeRules(ctx.state, ctx.deps, "statusCounter").flatMap(({ rule }) => {
+      const count = attackedAs.counters[rule.counterType] ?? 0;
+      return count > 0 ? [[`targetCounter.${rule.counterType}`, count]] : [];
+    }),
+  );
+  if (Object.keys(counterStatuses).length > 0) addFrameVars(ctx, frameId, counterStatuses);
   // "That attack gains overkill" (Hulk Smash) / "this attack gains piercing" (Piercing Strike): every way of granting
   // an attack keyword is folded in here, once, and stamped on the events the attack pushes. An interrupt's
   // `modifyAttack` records its grant as a var on this attack's own event frame, the same var an enemy attack reads

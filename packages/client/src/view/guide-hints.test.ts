@@ -126,14 +126,14 @@ function withFacedownBoost(state: GameState, boostCards: readonly InstanceId[]):
 }
 
 function withVillainStunned(state: GameState): GameState {
-  const villainId = activeVillain(state).instanceId;
-  const villainInstance = state.instances[villainId]!;
+  return withStatus(state, activeVillain(state).instanceId, "stunned");
+}
+
+function withStatus(state: GameState, id: InstanceId, status: "stunned" | "weakened" | "empowered"): GameState {
+  const instance = state.instances[id]!;
   return {
     ...state,
-    instances: {
-      ...state.instances,
-      [villainId]: { ...villainInstance, statuses: { ...villainInstance.statuses, stunned: 1 } },
-    },
+    instances: { ...state.instances, [id]: { ...instance, statuses: { ...instance.statuses, [status]: 1 } } },
   };
 }
 
@@ -376,6 +376,21 @@ describe("lethalHint", () => {
     expect(lethalHint(state, CORE_DEPS, me)).toBeNull();
   });
 
+  test("counts the ±1 of an attacker's weakened or empowered card, the villain's and a minion's", () => {
+    // The hero defends the minion's 9 ATK; the villain's attack is unblocked.
+    const engaged = withMinionEngaged(base, me, { atk: 9 });
+    const heroDef = characterProfile(base, base.players[0]!.identity.instanceId, CORE_DEPS)!.def;
+    const villain = activeVillain(base).instanceId;
+    const dealt = 9 - heroDef + characterProfile(base, villain, CORE_DEPS)!.atk;
+    const enough = withHeroHpRemaining(engaged, dealt + 1);
+    const justDead = withHeroHpRemaining(engaged, dealt);
+    expect(lethalHint(enough, CORE_DEPS, me)).toBeNull();
+    for (const id of [villain, instanceId(`minion-test-${me}-9`)]) {
+      expect(lethalHint(withStatus(enough, id, "empowered"), CORE_DEPS, me)?.facts.bestCaseDamage).toBe(dealt + 1);
+      expect(lethalHint(withStatus(justDead, id, "weakened"), CORE_DEPS, me)).toBeNull();
+    }
+  });
+
   test("does not fire at full health", () => {
     const state = withHeroDamage(base, me, 0, false);
     expect(lethalHint(state, CORE_DEPS, me)).toBeNull();
@@ -440,6 +455,20 @@ describe("schemeCloseHint", () => {
     expect(schemeCloseHint(state, CORE_DEPS, me)).toBeNull();
   });
 
+  test("the villain's weakened or empowered card moves its SCH across the line between close and finished", async () => {
+    await intoTurn(false); // in alter-ego form, so the villain schemes.
+    const villain = activeVillain(base).instanceId;
+    const coming = stepOneThreatOf(base) + characterProfile(base, villain, CORE_DEPS)!.sch;
+    const short = withMainSchemeThreat(base, threatShortOfTarget(base, coming + 1));
+    expect(schemeCloseHint(short, CORE_DEPS, me)?.facts.away).toBe(1);
+    const empowered = withStatus(short, villain, "empowered");
+    expect(schemeFinishHint(empowered, CORE_DEPS, me)?.facts.projected).toBe(coming + 1);
+    expect(schemeCloseHint(empowered, CORE_DEPS, me)).toBeNull();
+    const weakened = withStatus(withMainSchemeThreat(base, threatShortOfTarget(base, coming)), villain, "weakened");
+    expect(schemeFinishHint(weakened, CORE_DEPS, me)).toBeNull();
+    expect(schemeCloseHint(weakened, CORE_DEPS, me)?.facts.away).toBe(1);
+  });
+
   test("crisis in play: the safe action never offers 'Thwart first' against the main scheme", () => {
     const step1 = stepOneThreatOf(base);
     let state = withMainSchemeThreat(base, threatShortOfTarget(base, step1 + 1));
@@ -463,6 +492,8 @@ describe("flipDangerHint", () => {
     expect(hint).not.toBeNull();
     expect(hint!.key).toBe("flipDanger");
     expect(hint!.safeAction?.label).toBe("Stay in hero form");
+    const weakened = withStatus(state, activeVillain(base).instanceId, "weakened");
+    expect(flipDangerHint(weakened, CORE_DEPS, me, "flip")).toBeNull();
   });
 
   test("does not fire while there's plenty of room left", () => {

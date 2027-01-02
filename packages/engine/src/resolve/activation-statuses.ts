@@ -5,7 +5,9 @@
  *
  * - **When:** as the activation's own interrupt window passes its "would" tier (`resolve/window.ts`), or at its apply
  *   step when it opened none (`resolve/event.ts`); a basic defense, as it is declared.
- * - **An enemy's** ±1 is on its event frame (`atkBonus` / `schBonus`), as "+1 ATK for this attack" is.
+ * - **An enemy's** ±1 is on its event frame (`atkBonus` / `schBonus`), as "+1 ATK for this attack" is. An attack also
+ *   keeps it apart (`statusBonus`), for the same attack resolved against the other players (Whirlwind 01130): one
+ *   activation, so one card changes it for each of them (`giveStatusBonusToResolution`).
  * - **A hero's, alter-ego's or ally's** is a `statModifier` for that use alone (`thisUseOnly`), on the stat powering
  *   it: the one a card moves the use to (`retargetActivationStatuses`) or that stands in for it (`RuleSpec
  *   statInPlaceOf`).
@@ -131,6 +133,28 @@ export function passThwartTurnOn(ctx: Ctx, frame: Frame<"event">): void {
 }
 
 /**
+ * An enemy's attack just pushed to resolve against another player (`additionalResolution`, the event frame `frameId`)
+ * gets what the weakened or empowered card gave the attack it is, still on the stack beneath it. Nothing else of that
+ * attack's bonus: the effect that makes it says what goes with it. A card gained since is for the next activation.
+ */
+export function giveStatusBonusToResolution(ctx: Ctx, frameId: FrameId): void {
+  const index = ctx.state.stack.findIndex((f) => f.frameId === frameId);
+  const made = ctx.state.stack[index];
+  if (made?.kind !== "event" || made.event.kind !== "enemyAttack") return;
+  const enemyId = made.event.enemyInstanceId;
+  const attack = ctx.state.stack
+    .slice(index + 1)
+    .find(
+      (f): f is Frame<"event"> =>
+        f.kind === "event" &&
+        f.event.kind === "enemyAttack" &&
+        f.event.enemyInstanceId === enemyId &&
+        !f.event.additionalResolution,
+    );
+  if (attack?.statusBonus) addFrameVars(ctx, frameId, { atkBonus: attack.statusBonus });
+}
+
+/**
  * Applies the activating character's weakened or empowered card to the activation the event frame `frameId` is (file
  * header); nothing for any other event, or with no such card held. Called as the event's interrupt window passes its
  * "would" tier, and at its apply step for one that opened none. True when a card was spent: the event's frame changed,
@@ -159,8 +183,9 @@ export function applyActivationStatuses(ctx: Ctx, frameId: FrameId): boolean {
     if (!holdsActivationStatus(ctx.state, id) || !cardsInPlay(ctx.state).includes(id)) return false;
     if (event.kind === "enemyAttack" && event.additionalResolution) return false;
     if (dashedStatSkipsActivation(ctx.state, ctx.deps, id, attack ? "attack" : "scheme")) return false;
-    const key = attack ? "atkBonus" : "schBonus";
-    addFrameVars(ctx, frameId, { [key]: activationBonusOf(getInstance(ctx.state, id)?.statuses) });
+    const statusBonus = activationBonusOf(getInstance(ctx.state, id)?.statuses);
+    addFrameVars(ctx, frameId, { [attack ? "atkBonus" : "schBonus"]: statusBonus });
+    if (attack) updateFrame(ctx, frameId, (f) => (f.kind === "event" ? { ...f, statusBonus } : f));
     spend(ctx, id, attack ? "attack" : "scheme");
     return true;
   }
