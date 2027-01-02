@@ -250,6 +250,7 @@ describe("Ant-Man kit", () => {
     expect(enter(TINY)).toEqual({ threat: 2, damage: 0 });
     expect(enter(GIANT)).toEqual({ threat: 0, damage: 2 });
   });
+
   it("Swarm Tactics: Team-Up with the Wasp ally in play, changes to your other hero form and readies your hero", () => {
     const tiny = withForm(antManVsRhino(), TINY);
     const { state: withWasp } = playFromHand(tiny, "12002", 3);

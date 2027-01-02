@@ -61,8 +61,8 @@ export const ANT_MAN_KIT = defineAbilities({
   ),
 
   // Wasp (12002, ally) — Hero Response: after Wasp enters play, deal 2 damage to an enemy if you are in Giant hero
-  // form, or remove 2 threat from a scheme if you are in Tiny hero form. Another hero can bring her in with Cameo, and
-  // has neither form: nothing to respond with.
+  // form, or remove 2 threat from a scheme if you are in Tiny hero form. Another hero can control her (Cameo, Make the
+  // Call) and has neither form: nothing to respond with.
   "12002.wasp-response": heroResponse(
     on.entersPlay("self"),
     { while: anyOf(youHaveTrait(GIANT), youHaveTrait(TINY)) },
