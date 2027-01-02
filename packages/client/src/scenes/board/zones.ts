@@ -350,7 +350,7 @@ export function drawAttachedCard(
   const covered = wordy || attachment.tuckedCount > 0;
   const damage = attachmentChipDamageTag(attachment);
   const tagRoom = damage ? 50 : 0;
-  drawAttachmentThumb(ctx, rect, attachment, dim, !covered);
+  drawAttachmentThumb(ctx, rect, attachment, dim, !covered, true);
   if (covered) strokeCardShape(scene.add.graphics().lineStyle(1.5, surface.paper.hex, dim), rect);
   if (!hasPicture(ctx, attachment)) {
     const name = scene.add

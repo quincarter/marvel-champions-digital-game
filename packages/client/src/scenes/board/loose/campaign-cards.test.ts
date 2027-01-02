@@ -6,15 +6,15 @@ import { countedItem, drawCountedCard, drawCountedTiles } from "./campaign-cards
 import { paintStrip } from "./stacks.js";
 import { drawTilePlate } from "./tiles/tile-parts.js";
 
-vi.mock("../../../art/card-art.js", () => ({ drawArt: vi.fn() }));
+vi.mock("../../../art/card-art.js", () => ({ drawArt: vi.fn(() => "its art") }));
 vi.mock("../character-panel.js", () => ({}));
 vi.mock("../hand.js", () => ({}));
 vi.mock("../selection.js", () => ({}));
 vi.mock("../slide-tag.js", () => ({ slidesAs: vi.fn() }));
 vi.mock("./group-items.js", () => ({}));
-vi.mock("./stacks.js", () => ({ paintStrip: vi.fn((...args: unknown[]) => (args[4] as (dim: number) => void)(1)) }));
+vi.mock("./stacks.js", () => ({ paintStrip: vi.fn((...args: unknown[]) => (args[4] as () => unknown)()) }));
 vi.mock("./tiles/tile-parts.js", () => ({
-  drawTileArt: vi.fn(),
+  drawTileArt: vi.fn(() => "its art"),
   drawTileName: vi.fn(),
   drawTilePlate: vi.fn(),
   shadeUnderName: vi.fn(),
@@ -53,6 +53,14 @@ it("answers for the hero only where it lies on the hero", () => {
     draw();
     expect(painted()).not.toHaveProperty("host");
     expect(painted().usable).toBe(true);
+  }
+});
+
+it("hands over its picture as the card's own, which zooms as it moves", () => {
+  for (const look of ["whole", "tile", "strip"] as const) {
+    vi.clearAllMocks();
+    countedItem(gaze)[look](ctx, at, at);
+    expect(vi.mocked(paintStrip).mock.results[0]!.value).toBe("its art");
   }
 });
 

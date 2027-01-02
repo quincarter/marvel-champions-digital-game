@@ -12,7 +12,7 @@ import { schemePlates } from "../../../view/scheme-plates.js";
 import { attachmentPanel } from "../../../view/tile-panels.js";
 import type { PlateTone } from "../../../view/tile-plates.js";
 import type { PaymentSourceView } from "../../../view/payment-model.js";
-import { drawCharacter, isOwed } from "../character-panel.js";
+import { ATTACHMENTS_FROM, drawCharacter, isOwed } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawPayMark } from "../hand.js";
 import { drawStatChip } from "../stat-chip.js";
@@ -133,6 +133,7 @@ export function minionItem(
   const alone: CharacterPanel = { ...panel, attachments: [] };
   return {
     id,
+    hasCard: () => true,
     ...(held ? { held } : {}),
     whole: (at, rect, shown) => {
       const said: string[] = [];
@@ -181,9 +182,10 @@ export function schemeItem(scheme: SchemePanel): GroupItem {
     hasCard: (ctx, rect) => showsWhole(ctx, rect, scheme),
     tile: (ctx, rect) => paintSchemeTile(ctx, rect, scheme),
     strip: (ctx, rect, shown) => {
-      paintStrip(ctx, rect, shown, { id, art: scheme.art, dark: false, usable: usableNow(ctx, id) }, () =>
-        drawTilePicture(ctx, rect, scheme),
-      );
+      paintStrip(ctx, rect, shown, { id, art: scheme.art, dark: false, usable: usableNow(ctx, id) }, () => {
+        drawTilePicture(ctx, rect, scheme);
+        return null;
+      });
       const said = schemePlates(scheme, { usable: false, locked: null, marks: [] })[0];
       if (said) {
         const at = { x: shown.x + 2, y: rect.y + 4, width: shown.width - 4, height: 15 };
@@ -194,13 +196,10 @@ export function schemeItem(scheme: SchemePanel): GroupItem {
   };
 }
 
-/** In front of a stack, a player who asked for the full card gets it smaller too. */
-const SCHEME_LEAST = 110;
-const schemeRead = (ctx: BoardDrawContext): number => (ctx.stackFront === "card" ? SCHEME_LEAST : SCHEME_READ);
-
-/** Whether `scheme` is drawn as its whole card there, not as the tile that says more. */
+/** Whether `scheme` is drawn as its whole card there, not as the tile that says more: at any size in front of a stack
+ * whose player asked for the full card. */
 export const showsWhole = (ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): boolean =>
-  rect.width / rect.height < 2 && rect.width >= schemeRead(ctx) && !saysMore(ctx, scheme);
+  rect.width / rect.height < 2 && (ctx.stackFront === "card" || rect.width >= SCHEME_READ) && !saysMore(ctx, scheme);
 
 /** A scheme's whole card, or its tile where that says more. */
 export function paintScheme(ctx: BoardDrawContext, rect: Rect, shown: Rect, scheme: SchemePanel): void {
@@ -219,6 +218,7 @@ export function attachmentItem(attachment: CharacterPanel["attachments"][number]
   };
   return {
     id,
+    hasCard: () => true,
     whole: paint,
     tile: (ctx, rect) => {
       if (ctx.stackFront !== "art") return paint(ctx, rect);
@@ -251,6 +251,9 @@ export function playItem(panel: CharacterPanel, pays: PaymentSourceView | undefi
   };
   return {
     id,
+    hasCard: () => true,
+    // A card this low shows nothing of what is attached to it, which could not be pressed either.
+    cramped: (rect) => holds.length > 0 && rect.height < ATTACHMENTS_FROM,
     ...(holds.length > 0 ? { holds } : {}),
     whole: (ctx, rect, shown) => {
       let foot = footed;

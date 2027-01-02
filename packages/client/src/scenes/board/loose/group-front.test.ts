@@ -47,7 +47,15 @@ function table(
   const group = (own: readonly Card[], name: StackGroup): void => {
     const items = own.map(([id, of]): GroupItem => {
       const paint = (): void => {};
-      return { id: id as InstanceId, group: of, whole: paint, tile: paint, strip: paint, ...paints(id) };
+      return {
+        id: id as InstanceId,
+        group: of,
+        hasCard: () => true,
+        whole: paint,
+        tile: paint,
+        strip: paint,
+        ...paints(id),
+      };
     });
     if (items.length === 0) return;
     const at = stacks.opened === name ? { x: 0, y: 300, width: 130, height: 140 } : area;
@@ -125,7 +133,7 @@ describe("the player's look for the front card of a stack", () => {
   const low = { x: 0, y: 0, width: 130, height: 100 };
 
   /** What each card of a stack is drawn as, and the look it is told the player wants. */
-  function looks(stackFront: "art" | "card", hasCard?: GroupItem["hasCard"]) {
+  function looks(stackFront: "art" | "card", own: Partial<GroupItem> = {}) {
     settings.stackFront = stackFront;
     const drawn: Record<string, string> = {};
     const as =
@@ -136,7 +144,7 @@ describe("the player's look for the front card of a stack", () => {
       whole: as(id, "whole"),
       tile: as(id, "tile"),
       strip: as(id, "strip"),
-      ...(hasCard ? { hasCard } : {}),
+      ...own,
     }));
     delete settings.stackFront;
     return drawn;
@@ -149,8 +157,12 @@ describe("the player's look for the front card of a stack", () => {
 
   it("leaves a card that would not be drawn whole as it was, asked with that look in mind", () => {
     const asked: unknown[] = [];
-    const drawn = looks("card", (ctx) => asked.push(ctx.stackFront) < 0);
+    const drawn = looks("card", { hasCard: (ctx) => asked.push(ctx.stackFront) < 0 });
     expect(drawn.a).toBe("tile card");
     expect(asked[0]).toBe("card");
+  });
+
+  it("leaves a card that would hide something on it as it was", () => {
+    expect(looks("card", { cramped: () => true }).a).toBe("tile card");
   });
 });

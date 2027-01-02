@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Rect } from "../../../view/layout.js";
 import { FAN_MS } from "../../../view/stack-fan.js";
 import { nameForSlide } from "../slide-tag.js";
-import { tagPicture, tagPlate } from "./card-parts.js";
+import { tagCard, tagGlow, tagPicture, tagPlate, tagStamp } from "./card-parts.js";
 import { GroupMotion, looksOther, type Drawn } from "./group-motion.js";
 
 vi.mock("../../../ui/idle-render.js", () => ({ markRenderDirty: () => {} }));
@@ -28,9 +28,9 @@ class Made {
   scene: object | undefined = {};
   crop: readonly number[] = [];
   list?: Made[];
-  readonly texture = { key: "card" };
-  readonly width: number = SCAN.width;
-  readonly height: number = SCAN.height;
+  texture = { key: "card" };
+  width: number = SCAN.width;
+  height: number = SCAN.height;
   constructor(readonly type: string) {}
   set(values: Partial<Made>): this {
     return Object.assign(this, values);
@@ -68,7 +68,7 @@ function table() {
       moveTo: (object: Made, index: number) => list.splice(index, 0, ...list.splice(list.indexOf(object), 1)),
     },
     add: {
-      image: () => new Made("Image"),
+      image: (_x: number, _y: number, key: string) => new Made("Image").set({ texture: { key } }),
       graphics: () => new Made("Graphics"),
       container: (x: number, y: number, held: Made[]) => {
         const made = new Made("Container").set({ x, y, list: held });
@@ -81,6 +81,9 @@ function table() {
     vi.advanceTimersByTime(ms);
     for (const run of [...updates]) run();
   };
+  /** What else is drawn on a card, and what becomes of its own drawing (a card with no scan, a sharper one). */
+  let extra: (look: string, window: Rect, image: Made) => Made[] = () => [];
+  const withExtra = (made: typeof extra): void => void (extra = made);
   /** A card's drawing: its scan, cut to the art on a strip, its health along the foot, and a word of this look alone. */
   const paint = (look: string, window: Rect) => {
     const scale = look === "strip" ? 2 : window.width / SCAN.width;
@@ -90,8 +93,9 @@ function table() {
     const bar = new Made("Graphics");
     tagPlate([bar], "bar", { ...window, y: window.y + window.height - 20, height: 20 });
     const word = new Made("Text").set({ x: window.x + 10, y: window.y + 30 });
-    return { image, bar, word };
+    return { image, bar, word, extra: extra(look, window, image) };
   };
+  const all = ({ image, bar, word, extra: more }: ReturnType<typeof paint>): Made[] => [image, bar, word, ...more];
   /** Draws one card, as the table does it, and its old look with it while it loses that. */
   const draw = (
     motion: GroupMotion,
@@ -107,12 +111,12 @@ function table() {
     const card = new Made("Container").set({
       x: -middle.x,
       y: -middle.y,
-      list: held ? [held(Object.values(now))] : Object.values(now),
+      list: held ? [held(all(now))] : all(now),
     });
     const box = new Made("Container").set({ ...middle, list: [card] });
-    const was = motion.looks("card", { look, rect: window, draw: () => {} }, version, false);
+    const was = motion.looks("card", { look, cut: look === "strip", rect: window, draw: () => {} }, version, false);
     const old = was && paint(was.look, was.rect);
-    const ghost = old && new Made("Container").set({ list: Object.values(old) });
+    const ghost = old && new Made("Container").set({ list: all(old) });
     if (ghost) {
       card.add(ghost);
       motion.ghost("card", ghost as never);
@@ -138,9 +142,12 @@ function table() {
         scale,
       };
     };
-    return { box, card, ghost, lens, old, ...now };
+    /** What the card moves as: its ground, its picture where it has one, and what lies over that. */
+    const moving = () =>
+      card.list!.find((made) => made !== ghost && made.type === "Container" && made.list![0]?.type === "Graphics");
+    return { box, card, ghost, lens, old, moving, ...now };
   };
-  return { draw, frame, scene, list };
+  return { draw, frame, scene, list, withExtra };
 }
 
 it("zooms a tapped strip's own picture out into the whole card, and ends in the card as drawn", () => {
@@ -263,7 +270,7 @@ it("takes the old picture away, ground and all, where the new look has none", ()
   motion.drawing();
   draw(motion, 0, "strip", strip);
   motion.drawing();
-  const was = motion.looks("card", { look: "whole", rect: whole, draw: () => {} }, 1, false)!;
+  const was = motion.looks("card", { look: "whole", cut: false, rect: whole, draw: () => {} }, 1, false)!;
   const image = new Made("Image").set({ x: was.rect.x, y: was.rect.y });
   tagPicture(image, { window: was.rect, parts: [ground] as never });
   const ghost = new Made("Container").set({ list: [ground, image] });
@@ -331,7 +338,7 @@ it("gives no old look to a card the table did not show just before", () => {
   const motion = new GroupMotion();
   const draw = (version: number, key: string, look: string) => {
     motion.drawing();
-    const was = motion.looks(key, { look, rect: strip, draw: () => {} }, version, false);
+    const was = motion.looks(key, { look, cut: look === "strip", rect: strip, draw: () => {} }, version, false);
     motion.put(key, { rect: strip, angle: 0 }, null);
     motion.drawn(scene as never, version, () => undefined, [], false);
     return was;
@@ -342,7 +349,7 @@ it("gives no old look to a card the table did not show just before", () => {
 });
 
 it("loses a look only to another one, or to the same one laid out for another size", () => {
-  const drawn = (look: string, rect: Rect): Drawn => ({ look, rect, draw: () => {} });
+  const drawn = (look: string, rect: Rect): Drawn => ({ look, cut: look !== "whole", rect, draw: () => {} });
   expect(looksOther(drawn("whole", whole), drawn("whole", { ...whole, x: 0, width: 116 }))).toBe(false);
   expect(looksOther(drawn("strip", whole), drawn("whole", whole))).toBe(true);
   expect(looksOther(drawn("whole", whole), drawn("whole", strip))).toBe(true);
@@ -377,7 +384,7 @@ it("moves a card lying loose on the table by its picture too", () => {
     nameForSlide(image, "scheme");
     list.splice(0, Infinity, image);
     motion.drawing();
-    motion.looks("scheme", { look: "whole", rect, draw: () => {} }, version, false);
+    motion.looks("scheme", { look: "whole", cut: false, rect, draw: () => {} }, version, false);
     motion.drawn(scene as never, version, () => rect, [], false);
     return image;
   };
@@ -402,7 +409,7 @@ it("lays a loose card's picture under its old words, and those under its new one
     nameForSlide(image, "scheme");
     list.splice(0, Infinity, under, image);
     motion.drawing();
-    const ghost = motion.looks("scheme", { look, rect, draw: () => {} }, version, false)
+    const ghost = motion.looks("scheme", { look, cut: look !== "whole", rect, draw: () => {} }, version, false)
       ? new Made("Container").set({ list: [made()] })
       : null;
     if (ghost) {
@@ -433,7 +440,9 @@ it("leaves what lies behind a loose card behind its moving picture, and drops wh
     for (const each of [edge, image]) nameForSlide(each, "villain");
     list.splice(0, Infinity, edge, image);
     motion.drawing();
-    const old = motion.looks("villain", { look: "whole", rect, draw: () => {} }, version, false) ? made() : null;
+    const old = motion.looks("villain", { look: "whole", cut: false, rect, draw: () => {} }, version, false)
+      ? made()
+      : null;
     if (old) {
       const ghost = new Made("Container").set({ list: [...old] });
       list.push(ghost);
@@ -469,4 +478,122 @@ it("puts the cards where they are going when told to finish, also in the next dr
   expect(box).toMatchObject({ x: 260, y: 90 });
   expect(image.alpha).toBe(1);
   expect(draw(motion, 1, "whole", whole).box).toMatchObject({ x: 260, y: 90 });
+});
+
+/** Takes a drawn card's scan off it: only the ground it lay on is left. */
+const unscanned = (window: Rect, image: Made): void => {
+  tagCard(null, window, () => {}, Object.assign(image, { type: "Graphics" }) as never);
+};
+
+it("keeps a card without a picture solid all the way, and only lets its words fade", () => {
+  const { draw, frame, withExtra } = table();
+  withExtra((_look, window, image) => (unscanned(window, image), []));
+  const motion = new GroupMotion();
+  draw(motion, 0, "strip", strip);
+  const { moving, image } = draw(motion, 1, "whole", whole);
+  for (let ms = 0; ms < FAN_MS - 20; ms += 20) {
+    expect(moving()!.list![0]!.alpha).toBe(1);
+    frame(20);
+  }
+  frame(FAN_MS);
+  expect(image.alpha).toBe(1);
+});
+
+it("lets a picture that has just loaded come up on the card that had none", () => {
+  const { draw, frame, withExtra } = table();
+  withExtra((look, window, image) => (look === "strip" && unscanned(window, image), []));
+  const motion = new GroupMotion();
+  draw(motion, 0, "strip", strip);
+  const { moving } = draw(motion, 1, "whole", whole);
+  const scan = () => moving()!.list!.find(({ type }) => type === "Image")!.alpha;
+  expect(scan()).toBe(0);
+  frame(FAN_MS / 10);
+  expect(scan()).toBeGreaterThan(0);
+  expect(scan()).toBeLessThan(1);
+  frame(FAN_MS * 0.8);
+  expect(scan()).toBe(1);
+});
+
+it("lays a hit's flash over what shows of the card, as bright as its own tween has it", () => {
+  const { draw, frame, withExtra } = table();
+  withExtra(() => {
+    const flash = new Made("Graphics").set({ alpha: 0.9 });
+    tagGlow(flash);
+    return [flash];
+  });
+  const motion = new GroupMotion();
+  draw(motion, 0, "strip", strip);
+  const { extra, old } = draw(motion, 1, "whole", whole);
+  expect(extra[0]!.alpha).toBeCloseTo(0.9);
+  // As narrow as the strip it still is, and not twice as bright for being drawn on both looks.
+  expect(extra[0]!.scaleX).toBeCloseTo(strip.width / whole.width);
+  expect(old!.extra[0]!.alpha).toBeLessThan(0.01);
+  extra[0]!.alpha = 0.4;
+  frame(FAN_MS / 4);
+  expect(extra[0]!.alpha).toBeCloseTo(0.4);
+});
+
+it("moves a plate that is being stamped on with its card, its stamp going on inside", () => {
+  const { draw, frame, withExtra } = table();
+  withExtra((_look, window) => {
+    const at = { x: window.x + 5, y: 5, width: 20, height: 10 };
+    const words = new Made("Text");
+    tagPlate([words], "tough", at);
+    const box = new Made("Container").set({ x: at.x + 10, y: at.y + 5, scaleX: 1.6, scaleY: 1.6, list: [words] });
+    tagStamp(box, [words]);
+    return [box];
+  });
+  const motion = new GroupMotion();
+  draw(motion, 0, "strip", strip);
+  const { extra } = draw(motion, 1, "whole", whole);
+  // From its place on the strip, not from wherever its stamp would throw it.
+  expect(extra[0]).toMatchObject({ x: strip.x + 15, y: 10, scaleX: 1.6 });
+  extra[0]!.set({ scaleX: 1, scaleY: 1 });
+  frame(FAN_MS);
+  expect(extra[0]).toMatchObject({ x: whole.x + 15, y: 10, scaleX: 1 });
+});
+
+it("takes the moving picture off the table with the card it is of, also by the box that card lies in", () => {
+  const { draw, frame } = table();
+  const motion = new GroupMotion();
+  draw(motion, 0, "strip", strip);
+  const nudge = new Made("Container");
+  const { moving } = draw(motion, 1, "whole", whole, (list) => nudge.set({ list }));
+  expect(moving()!.visible).toBe(true);
+  nudge.visible = false;
+  frame(20);
+  expect(moving()!.visible).toBe(false);
+});
+
+it("goes on losing its old words when another card sets off in the same draw", () => {
+  const { draw, frame } = table();
+  const motion = new GroupMotion();
+  draw(motion, 0, "strip", strip);
+  draw(motion, 1, "whole", whole);
+  frame(FAN_MS / 10);
+  // This card is asked for its look before the other one comes forward, which raises the version.
+  const looks = motion.looks.bind(motion);
+  motion.looks = (key, now, _version, still) => looks(key, now, 1, still);
+  const before = draw(motion, 1, "whole", whole).old!.word.alpha;
+  expect(before).toBeLessThan(0.9);
+  const { old, word } = draw(motion, 2, "whole", whole);
+  expect(old!.word.alpha).toBeCloseTo(before);
+  expect(word.alpha).toBeLessThan(0.1);
+});
+
+it("zooms the sharper of a card's two copies, and never another card's", () => {
+  for (const [key, used] of [
+    ["card#full", "card#full"],
+    ["other#full", "card"],
+  ]) {
+    const { draw, withExtra } = table();
+    withExtra((look, _window, image) => {
+      if (look === "strip") image.set({ texture: { key: key! }, width: 240, height: 360 }).setScale(1);
+      return [];
+    });
+    const motion = new GroupMotion();
+    draw(motion, 0, "strip", strip);
+    const { moving } = draw(motion, 1, "whole", whole);
+    expect(moving()!.list!.find(({ type }) => type === "Image")!.texture.key).toBe(used);
+  }
 });

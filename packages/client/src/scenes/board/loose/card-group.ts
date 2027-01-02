@@ -56,8 +56,10 @@ export interface GroupItem {
   readonly tile: Paint;
   /** Lying under its neighbor: `shown` is just wide enough for its number. */
   readonly strip: Paint;
-  /** Whether `whole` draws the whole card in a place of that size; absent where it always does. */
-  readonly hasCard?: (ctx: BoardDrawContext, rect: Rect) => boolean;
+  /** Whether `whole` draws the whole printed card in a place of that size, not a tile of it. */
+  readonly hasCard: (ctx: BoardDrawContext, rect: Rect) => boolean;
+  /** Whether the whole card has no room there for something the tile shows: in front of a stack it stays the tile. */
+  readonly cramped?: (rect: Rect) => boolean;
   /** What is attached to it, folded into a badge that fans it out. */
   readonly held?: { readonly group: StackGroup; readonly ids: readonly InstanceId[]; readonly usable: boolean };
   /** What lies on the card itself and is pressed there: found with it, by a question too. */
@@ -130,12 +132,10 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   const laid = (front: number): GroupLie => {
     const lying = !opened && place.lie ? place.lie(area, front) : layGroup(area, { ...shape, front });
     const wanted = appSession().settings.stackFront;
-    const shown = withStackFront(
-      lying,
-      wanted,
-      aspect,
-      (index, rect) => items[index]!.hasCard?.({ ...ctx, stackFront: wanted }, rect) ?? true,
-    );
+    const shown = withStackFront(lying, wanted, aspect, (index, rect) => {
+      const { hasCard, cramped } = items[index]!;
+      return hasCard({ ...ctx, stackFront: wanted }, rect) && !cramped?.(rect);
+    });
     return place.atEnd ? groupAtEnd(shown, area) : shown;
   };
   const fronts: FrontKey = items.some((item) => (item.group ?? group) !== group) ? "villain" : group;
@@ -292,8 +292,13 @@ function drawCard(
   const face = scene.add.container(-middle.x, -middle.y, scene.children.list.slice(from));
   const box = scene.add.container(middle.x, middle.y, [face]);
   // A card that is not drawn whole there (a scheme with more to say) says what its tile says.
-  const drawnAs = look === "whole" && item.hasCard?.(cardCtx, rect) === false ? "tile" : look;
-  const ghost = ghostOf(ctx, id, { look: drawnAs, rect, draw: (at) => item[look]({ ...at, ...wanted }, rect, shown) });
+  const drawnAs = look === "whole" && !item.hasCard(cardCtx, rect) ? "tile" : look;
+  const ghost = ghostOf(ctx, id, {
+    look: drawnAs,
+    cut: drawnAs !== "whole",
+    rect,
+    draw: (at) => item[look]({ ...at, ...wanted }, rect, shown),
+  });
   if (ghost) face.add(ghost);
   box.setAngle(angle);
   nameForSlide(box, id);

@@ -8,7 +8,9 @@ import {
   minionChoice,
   pickFormPicker,
   pickMinionLayout,
+  pickStackFront,
   pickVillainLabels,
+  stackChoice,
 } from "./table-choices.js";
 
 const app = vi.hoisted(() => ({ settings: {} as ReturnType<typeof import("../../settings.js").defaultSettings> }));
@@ -21,6 +23,21 @@ it("saves the Minions pick, and offers it only where the layout uses it", () => 
   expect(minionChoice()!.cells.find((cell) => cell.selected)!.stop).toBe("option:minions-stack");
   appSession().settings = { ...appSession().settings, tableLayout: null };
   expect(minionChoice()).toBeNull();
+});
+
+it("saves the Stacked cards pick, and offers it only where the layout stacks cards", () => {
+  app.settings = { ...defaultSettings(), tableLayout: TABLE_LAYOUTS.find((layout) => layout.minionLayouts)!.id };
+  expect(stackChoice()!.cells.map((cell) => [cell.stop, cell.selected])).toEqual([
+    ["option:stacks-auto", true],
+    ["option:stacks-art", false],
+    ["option:stacks-card", false],
+  ]);
+  pickStackFront("card");
+  expect(appSession().settings.stackFront).toBe("card");
+  pickStackFront("none of them");
+  expect(appSession().settings.stackFront).toBe("card");
+  appSession().settings = { ...appSession().settings, tableLayout: null };
+  expect(stackChoice()).toBeNull();
 });
 
 it("saves the Forms pick, and offers it only where the layout uses it", () => {

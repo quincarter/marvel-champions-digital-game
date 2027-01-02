@@ -11,15 +11,15 @@ import { keepLayout, laidOut } from "./helpers.js";
 
 const panel = (page: Page) => page.locator("mc-table-view-page");
 
-async function upgrades(page: Page): Promise<{ readonly front: Rect; readonly count: number }> {
+async function upgrades(page: Page): Promise<{ readonly front: Rect; readonly stack: readonly Rect[] }> {
   const ids = await gameFacts<string[]>(
     page,
     "(s) => s.game.players[0].playArea.filter((i) => s.game.cardPool[s.game.instances[i].cardId].type === 'upgrade')",
   );
   const cards = (await stops(page)).filter(([key]) => ids.some((id) => key === `card:${id}`)).map(([, rect]) => rect);
   // One lies on another card, under its badge.
-  const stack = cards.filter(({ height }) => height < 75);
-  return { front: stack.reduce((a, b) => (b.width > a.width ? b : a)), count: stack.length };
+  const stack = cards.filter(({ height }) => height < 75).sort((a, b) => a.x - b.x);
+  return { front: stack.reduce((a, b) => (b.width > a.width ? b : a)), stack };
 }
 
 const shape = ({ width, height }: Rect) => width / height;
@@ -48,7 +48,12 @@ test("the front of a closed stack is the full card or its art, as Table view say
     return shape(now.front) < 0.8 ? now : null;
   }, "the full card in front");
   expect(shape(whole.front)).toBeCloseTo(5 / 7, 1);
-  expect(whole.count, "none of them covered").toBe(start.count);
+  expect(whole.stack).toHaveLength(start.stack.length);
+  whole.stack.forEach(({ x, width }, index) => {
+    expect(width, "enough of each to press").toBeGreaterThan(10);
+    const next = whole.stack[index + 1];
+    if (next) expect(x + width, "none covers another").toBeLessThanOrEqual(next.x + 1);
+  });
 
   await pick("art");
   await waitFor(async () => (shape((await upgrades(page)).front) > 1 ? true : null), "its art in front");

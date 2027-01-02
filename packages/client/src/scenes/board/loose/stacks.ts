@@ -15,7 +15,7 @@ import { Thumb } from "../../../view/stack-fan.js";
 import type { FrontKey } from "../../../view/stack-state.js";
 import { makeAttachedTap } from "../character-panel.js";
 import type { BoardDrawContext, BoardFrame } from "../context.js";
-import { tagPicture, tagPictureOver } from "./card-parts.js";
+import { tagCard, taggedSince, tagPictureOver } from "./card-parts.js";
 import { drawTileArt } from "./tiles/tile-parts.js";
 
 /** Over a group's cards. */
@@ -72,8 +72,8 @@ export function paintCardFace(
   rect: Rect,
   shown: Rect,
   card: PaintedCard,
-  /** Draws the picture where it is not cut as a card's is. */
-  picture?: () => void,
+  /** Draws the picture where it is not cut as a card's is, and gives it back; null where it has none or tags its own. */
+  picture?: () => Phaser.GameObjects.Image | null,
 ): void {
   const { scene } = ctx;
   const { id } = card;
@@ -89,11 +89,8 @@ export function paintCardFace(
   };
   const under = scene.add.graphics();
   ground(under, rect);
-  if (picture) picture();
-  else {
-    const art = drawTileArt(ctx, rect, card.art);
-    if (art) tagPicture(art, { window: rect, under: ground, parts: [under] });
-  }
+  const art = picture ? picture() : drawTileArt(ctx, rect, card.art);
+  if (!taggedSince(scene, from)) tagCard(art, rect, ground, under);
   const over = scene.add.graphics();
   edge(over, rect);
   tagPictureOver(scene, from, edge, over, under);
@@ -107,7 +104,7 @@ export function paintStrip(
   shown: Rect,
   /** `host`: the card it hangs on, which answers a target only it can. */
   card: PaintedCard & { readonly host?: InstanceId },
-  picture?: () => void,
+  picture?: () => Phaser.GameObjects.Image | null,
 ): void {
   const { id } = card;
   paintCardFace(ctx, rect, shown, card, picture);

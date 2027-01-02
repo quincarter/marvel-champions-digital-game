@@ -7,8 +7,9 @@ import type { Rect } from "./layout.js";
 export const STACK_FRONTS = ["auto", "art", "card"] as const;
 export type StackFront = (typeof STACK_FRONTS)[number];
 
-/** A strip takes no more than this of what a narrower front card leaves. */
+/** A strip takes no more than this of what a narrower front card leaves, and no more than this share of that card. */
 const STRIP_MOST = 64;
+const STRIP_SHARE = 0.8;
 
 /**
  * `lie` with its front card as `choice` has it; `aspect` is a card's width for its height. `hasCard`: whether the card at
@@ -30,6 +31,7 @@ export function withStackFront(
   const height = Math.floor(width / aspect);
   if (!hasCard(front.index, { ...rect, width, height })) return lie;
   const strips = lie.cards.length - 1;
+  const most = Math.min(STRIP_MOST, width * STRIP_SHARE);
   const spare = strips > 0 ? (rect.width - width) / strips : 0;
   let x = Math.min(...lie.cards.map(({ shown }) => shown.x));
   const cards = lie.cards.map((card): GroupCard => {
@@ -39,7 +41,7 @@ export function withStackFront(
       const whole: Rect = { x: left, y: rect.y, width, height };
       return { ...card, rect: whole, shown: whole, look: "whole" };
     }
-    const each = Math.floor(Math.max(card.shown.width, Math.min(STRIP_MOST, card.shown.width + spare)));
+    const each = Math.floor(Math.max(card.shown.width, Math.min(most, card.shown.width + spare)));
     x += each;
     const more = each - card.shown.width;
     const before = card.index < front.index;

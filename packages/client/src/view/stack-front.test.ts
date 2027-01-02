@@ -35,6 +35,14 @@ describe("the front card of a closed stack", () => {
     }
   });
 
+  it("is wider than each card beside it in a low stack", () => {
+    const low = { x: 0, y: 0, width: 190, height: 68 };
+    const lie = withStackFront(smallTableLie(low, { ...shape, count: 3, front: 0 }), "card", 5 / 7);
+    const front = frontOf(lie);
+    expect(front.look).toBe("whole");
+    for (const card of lie.cards) if (card !== front) expect(card.shown.width).toBeLessThan(front.shown.width);
+  });
+
   it("stays as it was where its whole card would not be drawn", () => {
     const lie = smallTableLie(phone, shape);
     const asked: number[] = [];

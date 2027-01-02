@@ -48,7 +48,7 @@ import { schemeNoteUnder } from "../../../view/scheme-note.js";
 import { SCHEME_ASPECT, schemesPlaces } from "../../../view/card-group.js";
 import { hostOfGroup } from "../../../view/stack-state.js";
 import { drawBesideGroups, drawCardGroup } from "./card-group.js";
-import { tagPicture } from "./card-parts.js";
+import { tagCard } from "./card-parts.js";
 import { paintScheme, SCHEME_READ, schemeHolders, schemeItem, showsWhole } from "./group-items.js";
 import { drawDangerPlate } from "./danger-plate.js";
 import { roomBesideSchemes, takeBesideSchemes } from "./beside-schemes.js";
@@ -170,7 +170,7 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
   ground(under, card);
   const key = ctx.art.request(scene, scheme.art);
   const drawn = drawArt(scene, key, card, look === "card" ? {} : { fit: "cover", focusY: 0.3 });
-  if (drawn) tagPicture(drawn, { window: card, under: ground, parts: [under] });
+  tagCard(drawn, card, ground, under);
   const edge = scene.add.graphics();
   const meter = looseMeterRect(item.rect);
   if (look === "card") {
@@ -209,6 +209,7 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
 function drawLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: SchemePanel, tap?: SchemeTap): void {
   drawBesideGroups(ctx, scheme.instanceId, {
     look: `loose ${item.look}`,
+    cut: item.look !== "card",
     rect: item.rect,
     draw: (at) => paintLooseScheme(at, item, scheme, tap),
   });
@@ -348,6 +349,7 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
     const note = scheme.perRound && showsWhole(ctx, card, scheme) ? schemeNoteUnder(card, rect, others, height) : null;
     drawBesideGroups(ctx, scheme.instanceId, {
       look: showsWhole(ctx, card, scheme) ? "whole" : "tile",
+      cut: !showsWhole(ctx, card, scheme),
       rect: card,
       draw: (at) => {
         paintScheme(at, card, card, scheme);

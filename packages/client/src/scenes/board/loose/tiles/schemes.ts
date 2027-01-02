@@ -82,6 +82,7 @@ function drawTiles(
     const slot = (together ?? layout.mains).slots[index]!;
     drawBesideGroups(ctx, scheme.instanceId, {
       look: "tile",
+      cut: true,
       rect: slot,
       draw: (at) => paintSchemeTile(at, slot, scheme),
     });
@@ -103,6 +104,7 @@ function drawTiles(
     if (!out) return item;
     return {
       ...item,
+      hasCard: (_at: BoardDrawContext, box: Rect) => box.width >= WHOLE_FROM,
       whole: (at: BoardDrawContext, box: Rect, shown: Rect) =>
         box.width >= WHOLE_FROM ? paintWholeScheme(at, box, scheme, shown) : item.tile(at, box, shown),
     };

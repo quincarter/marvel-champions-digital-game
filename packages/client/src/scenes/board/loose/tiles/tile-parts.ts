@@ -27,7 +27,7 @@ import type { PlateTone } from "../../../../view/tile-plates.js";
 import type { BoardDrawContext } from "../../context.js";
 import { edgeState } from "../../selection.js";
 import { drawSmallWords } from "../../stat-chip.js";
-import { drawnSoFar, plateSince, tagPicture, tagPictureOver, tagPlate } from "../card-parts.js";
+import { drawnSoFar, plateSince, tagCard, tagPictureOver, tagPlate } from "../card-parts.js";
 import { skewPath } from "../comic-bar.js";
 
 export const isCardBack = (art: ArtSource | null): boolean =>
@@ -119,7 +119,7 @@ export function drawTileGround(
   const faceY = look.pictureFoot === undefined ? undefined : (look.pictureFoot - inner.y) / 2;
   const from = drawnSoFar(scene);
   const picture = drawTileArt(ctx, inner, art, dim, faceY);
-  if (picture) tagPicture(picture, { window: inner, under: ground, parts: [g] });
+  tagCard(picture, inner, ground, g);
   const shade = scene.add.graphics();
   const foot = inner.y + inner.height;
   shadeUnderName(shade, inner, look.shadeFrom, foot);

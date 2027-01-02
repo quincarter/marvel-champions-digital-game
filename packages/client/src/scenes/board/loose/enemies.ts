@@ -182,6 +182,7 @@ export function drawGroupedVillain(
   const held = edgeRoom || ctx.stacks.opened === "attached" ? undefined : heldBy(ctx, active);
   drawBesideGroups(ctx, id, {
     look: "whole",
+    cut: false,
     rect: card,
     draw: (at) => {
       // Behind him, so they are drawn first.

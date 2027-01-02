@@ -30,7 +30,7 @@ import { countTween, ownTween } from "../../ui/bound-tween.js";
 import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { drawArt, type ArtFit } from "../../art/card-art.js";
-import { tagPicture } from "./loose/card-parts.js";
+import { tagCard, tagGlow, tagStamp } from "./loose/card-parts.js";
 import type { ArtSource } from "../../art/art-source.js";
 import {
   CHIP_THUMB_HEIGHTS,
@@ -1034,6 +1034,9 @@ function measureAttachmentChip(
  * knows goes on top: the statuses, and a strip carrying the numbers that
  * change (current HP, modified ATK) which the printed card cannot show.
  */
+/** A card-shaped panel lower than this shows nothing of what is attached to it. */
+export const ATTACHMENTS_FROM = 80;
+
 function drawCardShapedPanel(
   ctx: BoardDrawContext,
   rect: Rect,
@@ -1050,15 +1053,19 @@ function drawCardShapedPanel(
   const inner: Rect = { x: rect.x + 3, y: rect.y + 3, width: rect.width - 6, height: rect.height - 6 };
   const key = ctx.art.request(scene, panel.art);
   const scan = drawArt(scene, key, inner, { fit: "cover", alpha: dim });
-  if (scan && ctx.looseCards) {
+  const paper = scan ? null : scene.add.graphics();
+  const layPaper = (g: Phaser.GameObjects.Graphics, at: Rect): void =>
+    void g.fillStyle(surface.parchment.hex, dim).fillRect(at.x, at.y, at.width, at.height);
+  if (ctx.looseCards) {
     const edge = sharedEdge(ctx, panel.instanceId);
-    const under = (g: Phaser.GameObjects.Graphics, at: Rect): void =>
+    const under = (g: Phaser.GameObjects.Graphics, at: Rect): void => {
       paintLooseCard(g, grown(at, CARD_TILE_INSET), edge);
-    tagPicture(scan, { window: inner, under, parts: [scene.children.list[firstDrawn]!] });
+      if (paper) layPaper(g, at);
+    };
+    tagCard(scan, inner, under, scene.children.list[firstDrawn]!, ...(paper ? [paper] : []));
   }
-  if (!scan) {
-    const ground = scene.add.graphics();
-    ground.fillStyle(surface.parchment.hex, dim).fillRect(inner.x, inner.y, inner.width, inner.height);
+  if (paper) {
+    layPaper(paper, inner);
     scene.add
       .text(inner.x + inner.width / 2, inner.y + 14, panel.name, textStyle(typeRole.rowTitle, surface.ink.hex, dim))
       .setOrigin(0.5, 0)
@@ -1141,7 +1148,7 @@ function drawCardShapedPanel(
     const stripHeight = Math.min(20, Math.max(14, Math.round(inner.height * 0.1)));
     // The ability strip is pushed last and always drawn, so its room is held back before the optional strips ask.
     const abilityReserve = abilityLine ? Math.max(stripHeight, footStripLayout(abilityLine, inner.width).height) : 0;
-    if (rect.height >= 80 && listed.length > 0) {
+    if (rect.height >= ATTACHMENTS_FROM && listed.length > 0) {
       // Each attachment takes a strip only while the stat badges keep a readable size (Fixer with three Tech
       // attachments would otherwise be all strips); the rest are counted on one row, and Inspect lists every one.
       const statCount = panel.stats.filter((tile) => tile.label !== "HP").length;
@@ -1252,7 +1259,9 @@ function drawCardShapedPanel(
         })
       : null;
   const pictured =
-    rect.height >= 80 ? watchedFirst(panel.attachments.filter((attachment) => !needsWords(ctx, attachment))) : [];
+    rect.height >= ATTACHMENTS_FROM
+      ? watchedFirst(panel.attachments.filter((attachment) => !needsWords(ctx, attachment)))
+      : [];
   let plan = planStrips(panel.attachments.filter((attachment) => !pictured.includes(attachment)));
   let thumbs: ThumbLayout | null = null;
   if (pictured.length > 0) {
@@ -1563,6 +1572,7 @@ export function drawDefeatFlash(scene: Phaser.Scene, rect: Rect, flash: DefeatFl
   const g = scene.add.graphics();
   g.lineStyle(4, accent.heroRed.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
   g.setAlpha(1 - flash.progress);
+  tagGlow(g);
   scene.tweens.add({
     targets: g,
     alpha: 0,
@@ -1582,6 +1592,7 @@ export function drawStatusClearFlash(scene: Phaser.Scene, rect: Rect, flash: Sta
   const hue = statusTokens[flash.status].hex;
   const trim = statusTrim[flash.status];
   const g = scene.add.graphics();
+  tagGlow(g);
   const paint = (strength: number): void => {
     g.clear();
     g.fillStyle(hue, 0.28 * strength).fillRect(rect.x, rect.y, rect.width, rect.height);
@@ -1643,6 +1654,7 @@ export function stampFade(
     if (typeof placed.y === "number") placed.y -= cy;
   }
   const container = scene.add.container(cx, cy, [...drawn]);
+  tagStamp(container, drawn);
 
   if (kind === "in") {
     container
@@ -1898,18 +1910,19 @@ export function drawAttachmentThumb(
   attachment: CharacterPanel["attachments"][number],
   dim: number,
   tagged = false,
+  /** It is a card on the table in its own right, not one lying on another. */
+  itself = false,
 ): void {
   const { scene } = ctx;
-  const frame = scene.add.graphics();
-  fillCardShape(frame.fillStyle(surface.ink.hex, dim), rect, 2);
-  fillCardShape(frame.fillStyle(surface.paper.hex, dim), rect, 1);
-  const key = ctx.art.request(scene, attachment.art);
-  const scan = drawArt(scene, key, rect, { fit: "cover", alpha: dim });
   const under = (g: Phaser.GameObjects.Graphics, at: Rect): void => {
     fillCardShape(g.fillStyle(surface.ink.hex, dim), at, 2);
     fillCardShape(g.fillStyle(surface.paper.hex, dim), at, 1);
   };
-  if (scan) tagPicture(scan, { window: rect, under, parts: [frame] });
+  const frame = scene.add.graphics();
+  under(frame, rect);
+  const key = ctx.art.request(scene, attachment.art);
+  const scan = drawArt(scene, key, rect, { fit: "cover", alpha: dim });
+  if (itself) tagCard(scan, rect, under, frame);
   if (!tagged) return;
   strokeCardShape(scene.add.graphics().lineStyle(1.5, surface.paper.hex, dim), rect);
   const damage = attachmentChipDamage(attachment);

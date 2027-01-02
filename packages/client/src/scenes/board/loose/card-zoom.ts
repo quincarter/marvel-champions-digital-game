@@ -9,7 +9,8 @@ import { carryOf, middleOf, plateIn, type CardShape, type Point } from "../../..
 import type { Rect } from "../../../view/layout.js";
 import { clampedProgress } from "../../../view/motion-math.js";
 import { windowAt } from "../../../view/stack-slide.js";
-import { pictureOf, plateOf, type CardPicture } from "./card-parts.js";
+import { tableKeyOf } from "../../../art/card-art.js";
+import { isGlow, isStamp, pictureOf, plateOf, type CardPicture } from "./card-parts.js";
 
 export type Movable = Phaser.GameObjects.GameObject & {
   x: number;
@@ -89,7 +90,8 @@ interface Plate {
 export interface Anatomy {
   readonly shape: CardShape;
   readonly picture: {
-    readonly image: Phaser.GameObjects.Image;
+    /** Its scan; the ground it lies on where it has none (`tagCard`). */
+    readonly body: Movable;
     readonly tag: CardPicture;
     /** The containers of its own it lies in, from the outermost, and where they put it when it was read. */
     readonly holders: readonly Movable[];
@@ -98,7 +100,12 @@ export interface Anatomy {
   readonly plates: ReadonlyMap<string, Plate>;
   /** Its words and marks, which belong to this look of it. */
   readonly rest: readonly Leaf[];
+  /** Flashes over the whole of it. */
+  readonly glows: readonly Leaf[];
 }
+
+const scanOf = (body: Movable | undefined): Phaser.GameObjects.Image | null =>
+  body?.type === "Image" ? (body as unknown as Phaser.GameObjects.Image) : null;
 
 /** Reads a card off its drawing; `rect` is its place where it has no picture. */
 export function readCard(objects: readonly Movable[], rect: Rect): Anatomy {
@@ -109,15 +116,15 @@ export function readCard(objects: readonly Movable[], rect: Rect): Anatomy {
   const read = (object: Movable, lie: Lie, holders: readonly Movable[]): void => {
     const tag = pictureOf(object);
     if (tag && !picture) {
-      const image = object as unknown as Phaser.GameObjects.Image;
-      picture = { image, tag, holders, lie };
+      const image = scanOf(object);
+      picture = { body: object, tag, holders, lie };
       leaves.forEach((leaf, index) => (leaves[index] = { ...leaf, behind: true }));
       for (const part of tag.parts) hidden.add(part);
       const window = straight(lie, tag.window);
       const middle = middleOf(tag.window);
       const at = middleOf(window);
       // The scan lies behind its window as it does inside the card, however that leans.
-      const art = {
+      const art = image && {
         x: at.x + (image.x - middle.x) * lie.scale,
         y: at.y + (image.y - middle.y) * lie.scale,
         width: image.width * image.scaleX * lie.scale,
@@ -126,7 +133,7 @@ export function readCard(objects: readonly Movable[], rect: Rect): Anatomy {
       shape = { window, art, turn: lie.turn };
       return;
     }
-    if (object.list) {
+    if (object.list && !isStamp(object)) {
       const inner = inside(lie, object);
       for (const each of object.list) read(each, inner, [...holders, object]);
       return;
@@ -139,10 +146,15 @@ export function readCard(objects: readonly Movable[], rect: Rect): Anatomy {
   for (const object of objects) read(object, FLAT, []);
   const plates = new Map<string, { rect: Rect; leaves: Leaf[] }>();
   const rest: Leaf[] = [];
+  const glows: Leaf[] = [];
   const places = new Map<string, number>();
   for (const leaf of [...leaves].reverse()) {
     const tag = plateOf(leaf.object);
     if (hidden.has(leaf.object)) continue;
+    if (isGlow(leaf.object)) {
+      glows.push(leaf);
+      continue;
+    }
     if (!tag) {
       rest.push(leaf);
       continue;
@@ -156,7 +168,7 @@ export function readCard(objects: readonly Movable[], rect: Rect): Anatomy {
     plate.leaves.push(leaf);
     plates.set(key, plate);
   }
-  return { shape, picture, plates, rest };
+  return { shape, picture, plates, rest, glows };
 }
 
 /** How a card's own containers have carried its picture since it was read: a hit shakes them, exhausting turns them. */
@@ -200,13 +212,15 @@ export interface ZoomStart {
 /** What a zooming card is made of besides its drawing: the picture in motion. */
 interface Lens {
   readonly box: Phaser.GameObjects.Container;
-  readonly image: Phaser.GameObjects.Image;
+  readonly image: Phaser.GameObjects.Image | null;
+  /** The old look had no picture: this one comes up over the ground. */
+  readonly dawns: boolean;
   readonly under: Phaser.GameObjects.Graphics;
   readonly over: Phaser.GameObjects.Graphics;
   readonly lost: Phaser.GameObjects.Graphics | null;
   readonly of: CardPicture;
   readonly was: CardPicture | null;
-  readonly drawn: Phaser.GameObjects.Image;
+  readonly drawn: NonNullable<Anatomy["picture"]>;
   /** How solid the card was drawn. */
   readonly alpha: number;
 }
@@ -224,12 +238,12 @@ export class CardZoom {
     start: ZoomStart,
     now: Anatomy,
     was: Anatomy | null,
-    looks: { readonly now: string; readonly was: string | undefined },
+    cut: { readonly now: boolean; readonly was: boolean },
   ) {
     this.#start = start;
     this.#now = now;
     this.#was = was;
-    this.#wholes = { now: !CUT.test(looks.now), was: !CUT.test(looks.was ?? "") };
+    this.#wholes = { now: !cut.now, was: !cut.was };
     this.#live = { plates: start.plates, goes: start.old, comes: start.fresh };
   }
 
@@ -241,18 +255,21 @@ export class CardZoom {
   lens(scene: Phaser.Scene): Phaser.GameObjects.Container | null {
     const { picture } = this.#now;
     const was = this.#was?.picture?.tag ?? null;
-    if (!picture || !this.#start.shape.art) {
-      // No picture to zoom into: the old one goes at once, with the ground it lay on.
+    if (!picture) {
+      // Nothing to zoom into: the old picture goes at once, with the ground it lay on.
       if (this.#was?.picture) for (const made of partsOf(this.#was.picture)) made.alpha = 0;
       return null;
     }
-    const { image: drawn, tag } = picture;
-    const { alpha } = drawn;
-    const image = scene.add.image(0, 0, drawn.texture.key).setOrigin(0, 0).setAlpha(alpha);
+    const { body, tag } = picture;
+    const { alpha = 1 } = body;
+    const scan = scanOf(body);
+    const key = scan && sharper(scan, scanOf(this.#was?.picture?.body));
+    const image = key ? scene.add.image(0, 0, key).setOrigin(0, 0).setAlpha(alpha) : null;
     const [under, over] = [scene.add.graphics(), scene.add.graphics()];
     const lost = was?.over ? scene.add.graphics() : null;
-    const box = scene.add.container(0, 0, [under, image, ...(lost ? [lost] : []), over]);
-    this.#lens = { box, image, under, over, lost, of: tag, was, drawn, alpha };
+    const box = scene.add.container(0, 0, [under, ...(image ? [image] : []), ...(lost ? [lost] : []), over]);
+    const dawns = this.#was?.picture != null && this.#was.shape.art === null;
+    this.#lens = { box, image, dawns, under, over, lost, of: tag, was, drawn: picture, alpha };
     for (const made of this.#pictures()) made.alpha = 0;
     return box;
   }
@@ -268,7 +285,7 @@ export class CardZoom {
     const [loses, gains] = [WORDS[this.#wholes.was ? "whole" : "cut"], WORDS[this.#wholes.now ? "whole" : "cut"]];
     const goes = this.#was ? old * (1 - clampedProgress(share, loses.gone)) : 0;
     const comes = this.#was ? fresh + (1 - fresh) * clampedProgress(share - gains.from, gains.to - gains.from) : 1;
-    if (this.#lens) poseLens(this.#lens, now, { goes, comes }, carriedSince(this.#now.picture!));
+    if (this.#lens) poseLens(this.#lens, now, { goes, comes, share });
     const plates = new Map<string, Rect>();
     for (const [key, plate] of this.#now.plates) {
       const had = this.#start.plates.get(key);
@@ -279,6 +296,8 @@ export class CardZoom {
     }
     const carry = this.#carry(this.#now.shape, now, this.#wholes.now);
     for (const leaf of this.#now.rest) carryLeaf(leaf, carry, comes);
+    // A flash lies over as much of the card as is seen, as bright as its own tween has it.
+    for (const leaf of this.#now.glows) putPlate(leaf, this.#now.shape.window, now.window, 1);
     if (this.#was) this.#poseWas(this.#was, now, goes, share);
     this.#live = { plates, goes, comes };
   }
@@ -292,6 +311,8 @@ export class CardZoom {
     const carry = this.#carry(was.shape, now, this.#wholes.was);
     // What lay behind its picture would cover the moving one, which lies under all of the old look.
     for (const leaf of was.rest) carryLeaf(leaf, carry, leaf.behind ? 0 : goes);
+    // The new look flashes for both.
+    for (const leaf of was.glows) putPlate(leaf, was.shape.window, now.window, 0);
   }
 
   /** What is on a whole card is as good as printed there; on a cut of the art it keeps its size, along the foot. */
@@ -307,51 +328,60 @@ export class CardZoom {
       this.#lens = null;
       if (lens.box.scene) lens.box.destroy();
       const { picture } = this.#now;
-      if (picture?.image.scene) {
-        picture.image.setAlpha(lens.alpha);
+      if (picture?.body.scene) {
+        picture.body.alpha = lens.alpha;
         for (const part of picture.tag.parts) (part as unknown as { alpha: number }).alpha = 1;
       }
     }
-    for (const leaf of [...[...this.#now.plates.values()].flatMap(({ leaves }) => leaves), ...this.#now.rest])
-      home(leaf);
+    const { plates, rest, glows } = this.#now;
+    for (const leaf of [...[...plates.values()].flatMap(({ leaves }) => leaves), ...rest, ...glows]) home(leaf);
   }
 }
 
-function* partsOf({ image, tag }: NonNullable<Anatomy["picture"]>): Iterable<{ alpha: number }> {
-  yield image;
+function* partsOf({ body, tag }: NonNullable<Anatomy["picture"]>): Iterable<{ alpha: number }> {
+  yield body as { alpha: number };
   for (const part of tag.parts) yield part as unknown as { alpha: number };
 }
 
 const footOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height });
 
-/** The looks that show a cut of the card's art. */
-const CUT = /(tile|strip|picture)$/;
+/** The texture of the larger copy of one scan, so a strip of sharp art does not blur as it sets off for a small card. */
+function sharper(now: Phaser.GameObjects.Image, was: Phaser.GameObjects.Image | null): string {
+  const { key } = now.texture;
+  return was && was.width > now.width && tableKeyOf(was.texture.key) === tableKeyOf(key) ? was.texture.key : key;
+}
+
+/** How much of the way a picture takes to come up on a card that had none. */
+const DAWN = 0.5;
 
 function poseLens(
   lens: Lens,
   { window, art, turn }: CardShape,
-  { goes, comes }: { goes: number; comes: number },
-  carried: Lie,
+  { goes, comes, share }: { goes: number; comes: number; share: number },
 ): void {
   const { box, image, under, over, lost, of, was, drawn } = lens;
-  if (!box.scene || !art) return;
+  if (!box.scene) return;
+  const carried = carriedSince(drawn);
   const middle = middleOf(window);
   const here: Rect = { x: -window.width / 2, y: -window.height / 2, width: window.width, height: window.height };
   box.setPosition(middle.x + carried.x, middle.y + carried.y);
   box.setRotation(turn + carried.turn).setScale(carried.scale);
   // A card taken off the table while its copy flies (`card-lift.ts`) is off it here too.
-  box.setVisible(drawn.visible);
-  const scale = art.width / image.width;
-  const cut = { x: Math.max(0, (window.x - art.x) / scale), y: Math.max(0, (window.y - art.y) / scale) };
-  image
-    .setScale(scale)
-    .setPosition(art.x - middle.x, art.y - middle.y)
-    .setCrop(
-      cut.x,
-      cut.y,
-      Math.min(image.width - cut.x, window.width / scale),
-      Math.min(image.height - cut.y, window.height / scale),
-    );
+  box.setVisible(drawn.body.visible && drawn.holders.every((holder) => holder.visible));
+  if (image && art) {
+    const scale = art.width / image.width;
+    const cut = { x: Math.max(0, (window.x - art.x) / scale), y: Math.max(0, (window.y - art.y) / scale) };
+    image
+      .setScale(scale)
+      .setPosition(art.x - middle.x, art.y - middle.y)
+      .setCrop(
+        cut.x,
+        cut.y,
+        Math.min(image.width - cut.x, window.width / scale),
+        Math.min(image.height - cut.y, window.height / scale),
+      );
+    if (lens.dawns) image.setAlpha(lens.alpha * clampedProgress(share, DAWN));
+  }
   of.under?.(under.clear(), here);
   of.over?.(over.clear(), here);
   over.setAlpha(was ? comes : 1);

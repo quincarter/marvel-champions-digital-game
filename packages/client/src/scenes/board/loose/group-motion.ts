@@ -40,6 +40,8 @@ export interface CardBox {
 /** How a card was drawn: `draw` draws it so again, over `rect`. */
 export interface Drawn {
   readonly look: string;
+  /** It shows a cut of the card's art, not the whole printed card. */
+  readonly cut: boolean;
   readonly rect: Rect;
   readonly draw: (ctx: BoardDrawContext) => void;
 }
@@ -204,7 +206,7 @@ export class GroupMotion {
     this.#moving = new Map();
     this.#starts = new Map();
     this.#seen = new Map();
-    const cards = this.#read(scene, rectOf);
+    const cards = this.#read(scene, rectOf, still);
     this.#own = new Set([...cards.values()].flatMap(({ objects }) => objects));
     if (!starts && !going) {
       this.#losing.clear();
@@ -232,7 +234,7 @@ export class GroupMotion {
   }
 
   /** Every card and heading of this draw, and where each ended up (`#seen`). */
-  #read(scene: Phaser.Scene, rectOf: (key: string) => Rect | undefined) {
+  #read(scene: Phaser.Scene, rectOf: (key: string) => Rect | undefined, still: boolean) {
     const loose = new Map<string, Movable[]>();
     const ghosts = new Set<object>(this.#ghosts.values());
     for (const made of scene.children.list) {
@@ -252,7 +254,8 @@ export class GroupMotion {
       card: boolean,
     ) => {
       const inside = drawn ? [...drawn.card.list].filter((made) => !ghosts.has(made)) : objects;
-      const anatomy = card ? readCard(inside as readonly Movable[], rect) : null;
+      // Not worth reading on a table where nothing moves.
+      const anatomy = card && !still ? readCard(inside as readonly Movable[], rect) : null;
       const shape = anatomy?.shape ?? { window: rect, art: null, turn: 0 };
       const plates = new Map([...(anatomy?.plates ?? [])].map(([name, plate]) => [name, plate.rect]));
       const end: Seen = { shape, angle, plates, anatomy };
@@ -280,14 +283,16 @@ export class GroupMotion {
     const now = this.#looks.get(key);
     // Turned back to the look it was losing, it still shows some of that.
     const back = under.was && now && !looksOther(under.was, now);
+    // Set moving by another card once its own looks were settled, it goes on losing what it was losing.
+    const losing = was !== null && was === under.was;
     return {
       shape,
       angle: lerp(under.angle, last.angle, share),
       plates: midway?.plates ?? last.plates,
       anatomy: null,
       was,
-      old: midway?.comes ?? 1,
-      fresh: back ? (midway?.goes ?? 0) : 0,
+      old: (losing ? midway?.goes : midway?.comes) ?? 1,
+      fresh: losing ? (midway?.comes ?? 0) : back ? (midway?.goes ?? 0) : 0,
     };
   }
 
@@ -304,12 +309,12 @@ export class GroupMotion {
     const ghost = this.#ghosts.get(key);
     if (!ghost && onlyMoved(from, now.shape)) return null;
     const was = ghost && start.was ? readCard([ghost as unknown as Movable], start.was.rect) : null;
-    const looks = { now: this.#looks.get(key)?.look ?? "whole", was: start.was?.look };
-    const zoom = new CardZoom({ ...start, shape: from }, now, was, looks);
+    const cut = { now: this.#looks.get(key)?.cut ?? false, was: start.was?.cut ?? false };
+    const zoom = new CardZoom({ ...start, shape: from }, now, was, cut);
     const lens = zoom.lens(scene);
     // The picture lies under everything but what was drawn behind it, and under what the card says now lies what it
     // still says of its old look.
-    const own = now.picture ? [now.picture.holders[0] ?? now.picture.image, ...now.picture.tag.parts] : objects;
+    const own = now.picture ? [now.picture.holders[0] ?? now.picture.body, ...now.picture.tag.parts] : objects;
     const indexes = own.map((object) => scene.children.getIndex(object)).filter((index) => index >= 0);
     const foot = Math.min(...indexes);
     for (const made of [ghost, lens]) {

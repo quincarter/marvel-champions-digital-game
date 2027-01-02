@@ -28,7 +28,7 @@ function askedAbout(group: StackGroup, cardGroups: object) {
   const ctx = {
     stacks,
     cardGroups,
-    scene: { add: { graphics: () => graphics } },
+    scene: { add: { graphics: () => graphics }, children: { list: [] } },
     frame: { hitRects: new Map(), cardActivate: new Map(), focusRects: new Map() },
     controller: { selection: { kind: "choosing" } },
   } as unknown as BoardDrawContext;

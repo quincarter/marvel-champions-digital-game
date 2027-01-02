@@ -83,7 +83,8 @@ const FULL_SLOT: Size = { width: 1, height: 1400 };
 const FULL_SUFFIX = "#full";
 /** The full-size copy's texture key, beside the table copy (which keeps the source's own key). */
 const fullKeyOf = (key: string): string => `${key}${FULL_SUFFIX}`;
-const tableKeyOf = (key: string): string => (key.endsWith(FULL_SUFFIX) ? key.slice(0, -FULL_SUFFIX.length) : key);
+export const tableKeyOf = (key: string): string =>
+  key.endsWith(FULL_SUFFIX) ? key.slice(0, -FULL_SUFFIX.length) : key;
 /** Decodes running at once. A cold screen asks for dozens of scans; each decode holds the whole scan while it runs. */
 const MAX_DECODES = 4;
 

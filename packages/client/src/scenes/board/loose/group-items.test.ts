@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { CharacterPanel, SchemePanel } from "../../../view/board-model.js";
 import type { BoardDrawContext } from "../context.js";
-import { attachmentItem, schemeItem } from "./group-items.js";
+import { attachmentItem, playItem, schemeItem } from "./group-items.js";
 
 const drawn = vi.hoisted(() => [] as unknown[][]);
 const noted =
@@ -9,7 +9,7 @@ const noted =
   (...args: unknown[]) =>
     void drawn.push([name, ...args.slice(1)]);
 
-vi.mock("../character-panel.js", () => ({ drawCharacter: () => {}, isOwed: () => false }));
+vi.mock("../character-panel.js", () => ({ ATTACHMENTS_FROM: 80, drawCharacter: () => {}, isOwed: () => false }));
 vi.mock("../hand.js", () => ({ drawPayMark: () => {} }));
 vi.mock("../stat-chip.js", () => ({ drawStatChip: () => {} }));
 vi.mock("../zones.js", () => ({ drawAttachedCard: (...args: unknown[]) => noted("whole")(...args) }));
@@ -29,10 +29,11 @@ const at = (stackFront?: BoardDrawContext["stackFront"]) => ({ stackFront }) as 
 
 it("draws a scheme's whole card smaller in front of a stack whose player asked for it, unless its tile says more", () => {
   const scheme = (tuckedCount: number) => schemeItem({ instanceId: "s", tuckedCount } as unknown as SchemePanel);
-  const small = { x: 0, y: 0, width: 130, height: 93 };
-  expect(scheme(0).hasCard!(at(), small)).toBe(false);
-  expect(scheme(0).hasCard!(at("card"), small)).toBe(true);
-  expect(scheme(1).hasCard!(at("card"), small)).toBe(false);
+  // As wide as a phone's closed stack leaves it.
+  const small = { x: 0, y: 0, width: 66, height: 47 };
+  expect(scheme(0).hasCard(at(), small)).toBe(false);
+  expect(scheme(0).hasCard(at("card"), small)).toBe(true);
+  expect(scheme(1).hasCard(at("card"), small)).toBe(false);
 });
 
 it("shows an attachment as zoomed-in art with what it has to say, where the player asked for that", () => {
@@ -44,4 +45,13 @@ it("shows an attachment as zoomed-in art with what it has to say, where the play
   expect(drawn.map(([name]) => name)).toEqual(["whole", "tile"]);
   expect(drawn[1]![2]).toMatchObject({ instanceId: "a", name: "Armor", counters: [{ count: 2 }] });
   expect(drawn[1]![3]).toMatchObject({ host: "villain" });
+});
+
+it("keeps the tile in front of a stack where the whole card is too low to show what is attached to it", () => {
+  const item = (attachments: object[]) =>
+    playItem({ instanceId: "p", attachments } as unknown as CharacterPanel, undefined);
+  const low = { x: 0, y: 0, width: 53, height: 75 };
+  expect(item([{ instanceId: "u" }]).cramped!(low)).toBe(true);
+  expect(item([{ instanceId: "u" }]).cramped!({ ...low, height: 90 })).toBe(false);
+  expect(item([]).cramped!(low)).toBe(false);
 });

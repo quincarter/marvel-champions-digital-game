@@ -191,6 +191,7 @@ function drawExtras(
       // A stack both groups share: what is attached to the villain has him as its host.
       ...(group === "attached" && !entry.host ? { group: "environments" as const } : {}),
       whole,
+      hasCard: () => whole !== entry.paint,
       tile: entry.paint,
       strip: (stripCtx, at, shown) =>
         paintStrip(stripCtx, at, shown, {
@@ -253,7 +254,7 @@ function drawEnemyGroup(
     const minion = minions.find((one) => one.instanceId === entry.id);
     return minion
       ? minionItem(ctx, minion)
-      : { id: entry.id, whole: entry.paint, tile: entry.paint, strip: entry.paint };
+      : { id: entry.id, hasCard: () => false, whole: entry.paint, tile: entry.paint, strip: entry.paint };
   });
   const count = items.length;
   const out = !host && ctx.opened?.group === "enemies" ? row : null;
@@ -303,5 +304,5 @@ function drawHostOut(ctx: BoardDrawContext, row: Rect, host: CharacterPanel, atE
   const item = minionItem(ctx, host, { bare: true });
   if (places.look === "whole") return drawLoneCard(ctx, item, own);
   const alone = { ...host, attachments: [] };
-  drawLoneCard(ctx, { ...item, whole: (at, rect) => drawPictureTile(at, rect, alone, {}) }, own);
+  drawLoneCard(ctx, { ...item, hasCard: () => false, whole: (at, rect) => drawPictureTile(at, rect, alone, {}) }, own);
 }
