@@ -1,10 +1,12 @@
 import type { InstanceId } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import type { CharacterPanel } from "../../view/board-model.js";
-import { drawCharacter } from "./character-panel.js";
+import { drawCharacter, drawDefeatFlash, drawStatusClearFlash, stampFade } from "./character-panel.js";
 import type { BoardDrawContext } from "./context.js";
+import { isGlow, isStamp, pictureOf, plateOf, tagPlate } from "./loose/card-parts.js";
+import { paintCardFace } from "./loose/stacks.js";
 import { drawPictureTile } from "./loose/tiles/picture-tile.js";
-import { drawFormCards } from "./zones.js";
+import { drawAttachedCard, drawFormCards } from "./zones.js";
 
 /** A scene object: every call answers the object itself, and it sits in the scene's list like any other. */
 const made = vi.hoisted(() => (list: unknown[], type: string) => {
@@ -128,5 +130,55 @@ describe("the painters' record of what is drawn for a card", () => {
     expect(recorded("gamma").length).toBeGreaterThan(0);
     expect(recorded("photon").length).toBeGreaterThan(0);
     expect(recorded("gamma").filter((one) => recorded("photon").includes(one))).toEqual([]);
+  });
+});
+
+describe("what a card is told apart into, to be moved as one", () => {
+  const bodies = (list: readonly unknown[]) => list.filter((one) => pictureOf(one as object));
+  const attachment = { ...panel("held"), tuckedCount: 0 };
+
+  it.each([
+    ["a whole card", (ctx: BoardDrawContext) => drawCharacter(ctx, rect, panel("a"), { shape: "card" })],
+    ["a picture tile", (ctx: BoardDrawContext) => drawPictureTile(ctx, rect, panel("a"))],
+    ["an attached card", (ctx: BoardDrawContext) => drawAttachedCard(ctx, rect, attachment as never, "host" as never)],
+    [
+      "a strip",
+      (ctx: BoardDrawContext) =>
+        paintCardFace(ctx, rect, rect, { id: "a" as InstanceId, art: null, dark: false, usable: false }),
+    ],
+  ])("has its ground for a body where %s has no picture", (_what, paint) => {
+    const { ctx, list } = table();
+    paint(ctx);
+    expect(bodies(list)).toHaveLength(1);
+    expect(pictureOf(bodies(list)[0] as object)!.under).toBeDefined();
+  });
+
+  it("has the picture its own painter hands over for a body, on that ground", () => {
+    const { ctx, list } = table();
+    const card = { id: "a" as InstanceId, art: null, dark: false, usable: false };
+    const image = ctx.scene.add.image(0, 0, "art");
+    paintCardFace(ctx, rect, rect, card, () => image);
+    expect(pictureOf(image)!.parts).toContain(list[1]);
+  });
+
+  it("knows its flashes, which fade by themselves", () => {
+    const { ctx, list } = table();
+    drawDefeatFlash(ctx.scene, rect, { progress: 0, remainingMs: 100 } as never);
+    drawStatusClearFlash(ctx.scene, rect, { status: "tough", progress: 0, remainingMs: 100 } as never);
+    expect(list).toHaveLength(2);
+    expect(list.every((one) => isGlow(one as object))).toBe(true);
+  });
+
+  it.each(["in", "out"] as const)("moves a plate stamped %s by a box its tween does not touch", (kind) => {
+    const { ctx, list } = table();
+    const tweened: unknown[] = [];
+    ctx.scene.tweens.add = ((tween: { targets: unknown }) => void tweened.push(tween.targets)) as never;
+    const plate = ctx.scene.add.graphics();
+    tagPlate([plate], "tough", rect);
+    stampFade(ctx.scene, 0, rect, { progress: 0, remainingMs: 100 } as never, kind);
+    const box = list.find((one) => isStamp(one as object)) as object;
+    expect(plateOf(box)).toMatchObject({ key: "tough" });
+    expect(tweened).toHaveLength(1);
+    expect(tweened).not.toContain(box);
   });
 });

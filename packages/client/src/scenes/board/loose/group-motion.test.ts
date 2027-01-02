@@ -499,7 +499,7 @@ it("keeps a card without a picture solid all the way, and only lets its words fa
   expect(image.alpha).toBe(1);
 });
 
-it("lets a picture that has just loaded come up on the card that had none", () => {
+it("lets the picture come up on a card whose old look showed it only as a part (a scheme tile with its small card)", () => {
   const { draw, frame, withExtra } = table();
   withExtra((look, window, image) => (look === "strip" && unscanned(window, image), []));
   const motion = new GroupMotion();
@@ -539,7 +539,8 @@ it("moves a plate that is being stamped on with its card, its stamp going on ins
     const at = { x: window.x + 5, y: 5, width: 20, height: 10 };
     const words = new Made("Text");
     tagPlate([words], "tough", at);
-    const box = new Made("Container").set({ x: at.x + 10, y: at.y + 5, scaleX: 1.6, scaleY: 1.6, list: [words] });
+    const popping = new Made("Container").set({ x: at.x + 10, y: at.y + 5, scaleX: 1.6, scaleY: 1.6, list: [words] });
+    const box = new Made("Container").set({ list: [popping] });
     tagStamp(box, [words]);
     return [box];
   });
@@ -547,10 +548,19 @@ it("moves a plate that is being stamped on with its card, its stamp going on ins
   draw(motion, 0, "strip", strip);
   const { extra } = draw(motion, 1, "whole", whole);
   // From its place on the strip, not from wherever its stamp would throw it.
-  expect(extra[0]).toMatchObject({ x: strip.x + 15, y: 10, scaleX: 1.6 });
-  extra[0]!.set({ scaleX: 1, scaleY: 1 });
+  const [popping] = extra[0]!.list!;
+  const middle = () => extra[0]!.x + popping!.x;
+  expect(middle()).toBeCloseTo(strip.x + 15);
+  let last = middle();
+  for (let ms = 0; ms < FAN_MS; ms += 40) {
+    popping!.y -= 2;
+    frame(40);
+    expect(middle()).toBeLessThanOrEqual(last);
+    expect(extra[0]!.y).toBeCloseTo(0);
+    last = middle();
+  }
   frame(FAN_MS);
-  expect(extra[0]).toMatchObject({ x: whole.x + 15, y: 10, scaleX: 1 });
+  expect(middle()).toBeCloseTo(whole.x + 15);
 });
 
 it("takes the moving picture off the table with the card it is of, also by the box that card lies in", () => {
@@ -595,5 +605,42 @@ it("zooms the sharper of a card's two copies, and never another card's", () => {
     draw(motion, 0, "strip", strip);
     const { moving } = draw(motion, 1, "whole", whole);
     expect(moving()!.list!.find(({ type }) => type === "Image")!.texture.key).toBe(used);
+  }
+});
+
+it("stretches the health and a flash along a leaning card's own sides, over the picture", () => {
+  const { draw, frame, withExtra } = table();
+  withExtra(() => {
+    const flash = new Made("Graphics");
+    tagGlow(flash);
+    return [flash];
+  });
+  const motion = new GroupMotion();
+  const lean = 0.11;
+  const middleOf = (at: Rect) => ({ x: at.x + at.width / 2, y: at.y + at.height / 2 });
+  const leaning = (at: Rect) => (list: Made[]) => {
+    const { x, y } = middleOf(at);
+    return new Made("Container").set({
+      x,
+      y,
+      rotation: lean,
+      list: [new Made("Container").set({ x: -x, y: -y, list })],
+    });
+  };
+  // Painted far from their own origin, as the table draws them.
+  const far = (at: Rect): Rect => ({ ...at, y: 700 });
+  draw(motion, 0, "strip", far(strip), leaning(far(strip)));
+  const { extra, moving } = draw(motion, 1, "whole", far(whole), leaning(far(whole)));
+  /** Where a flash's middle is seen: it was painted round the card's own. */
+  const seen = () => {
+    const [flash, home] = [extra[0]!, middleOf(far(whole))];
+    const [x, y] = [flash.x + home.x * flash.scaleX - home.x, flash.y + home.y * flash.scaleY - home.y];
+    const [cos, sin] = [Math.cos(lean), Math.sin(lean)];
+    return { x: home.x + x * cos - y * sin, y: home.y + x * sin + y * cos };
+  };
+  for (let ms = 0; ms < FAN_MS - 60; ms += 60) {
+    expect(seen().x).toBeCloseTo(moving()!.x);
+    expect(seen().y).toBeCloseTo(moving()!.y);
+    frame(60);
   }
 });

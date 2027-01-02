@@ -1027,6 +1027,9 @@ function measureAttachmentChip(
   return { attachment, usable, name, damage, icons, iconsOwnRow, height, thumb };
 }
 
+/** A card-shaped panel lower than this shows nothing of what is attached to it. */
+export const ATTACHMENTS_FROM = 80;
+
 /**
  * A card-shaped panel — a minion in a row, an ally in the play area.
  *
@@ -1035,9 +1038,6 @@ function measureAttachmentChip(
  * knows goes on top: the statuses, and a strip carrying the numbers that
  * change (current HP, modified ATK) which the printed card cannot show.
  */
-/** A card-shaped panel lower than this shows nothing of what is attached to it. */
-export const ATTACHMENTS_FROM = 80;
-
 function drawCardShapedPanel(
   ctx: BoardDrawContext,
   rect: Rect,
@@ -1655,7 +1655,9 @@ export function stampFade(
     if (typeof placed.y === "number") placed.y -= cy;
   }
   const container = scene.add.container(cx, cy, [...drawn]);
-  tagStamp(container, drawn);
+  // A card on the move moves the outer one, and the tween keeps the inner one to itself.
+  const held = scene.add.container(0, 0, [container]);
+  tagStamp(held, drawn);
 
   if (kind === "in") {
     container
@@ -1688,7 +1690,7 @@ export function stampFade(
     alpha: 0,
     duration: state.remainingMs,
     // Linear, so a redraw mid-pop resumes from the same pose its `lerp` start pose assumes.
-    onComplete: () => container.destroy(),
+    onComplete: () => held.destroy(),
   });
 }
 

@@ -7,7 +7,7 @@ import type { Rect } from "./layout.js";
 export const STACK_FRONTS = ["auto", "art", "card"] as const;
 export type StackFront = (typeof STACK_FRONTS)[number];
 
-/** A strip takes no more than this of what a narrower front card leaves, and no more than this share of that card. */
+/** A strip grows to no more than this on what a narrower front card leaves, and to no more than this share of that card. */
 const STRIP_MOST = 64;
 const STRIP_SHARE = 0.8;
 

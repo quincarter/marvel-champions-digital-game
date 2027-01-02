@@ -404,9 +404,9 @@ function settle(leaf: Leaf): boolean {
 /** As good as gone, but not 0: what fades out by itself meanwhile (a hit's flash) ends there, and that has to be told. */
 const UNSEEN = 0.001;
 
-function place(leaf: Leaf, at: Point, scale: Point, alpha: number): void {
-  const { object, lie } = leaf;
-  const { x, y } = into(lie, at);
+/** Puts it at `x`, `y` of what it lies in. */
+function place(leaf: Leaf, { x, y }: Point, scale: Point, alpha: number): void {
+  const { object } = leaf;
   const put: Put = {
     x,
     y,
@@ -427,17 +427,19 @@ function carryLeaf(leaf: Leaf, { scale, from, to }: ReturnType<typeof carryOf>, 
   if (!settle(leaf)) return;
   const at = out(leaf.lie, leaf);
   const there = { x: to.x + (at.x - from.x) * scale, y: to.y + (at.y - from.y) * scale };
-  place(leaf, there, { x: scale, y: scale }, alpha);
+  place(leaf, into(leaf.lie, there), { x: scale, y: scale }, alpha);
 }
 
-/** What a plate is painted with is stretched to it; its words keep their size and their place in its middle. */
+/**
+ * What a plate is painted with is stretched to it; its words keep their size and their place in its middle. Reckoned
+ * as it lies inside the card: a card that leans is stretched along its own sides.
+ */
 function putPlate(leaf: Leaf, home: Rect, now: Rect, alpha: number): void {
   if (!settle(leaf)) return;
-  const at = out(leaf.lie, leaf);
-  const [from, to] = [middleOf(home), middleOf(now)];
+  const [from, to] = [into(leaf.lie, middleOf(home)), into(leaf.lie, middleOf(now))];
   const scale =
     leaf.object.type === "Graphics" ? { x: now.width / home.width, y: now.height / home.height } : { x: 1, y: 1 };
-  place(leaf, { x: to.x + (at.x - from.x) * scale.x, y: to.y + (at.y - from.y) * scale.y }, scale, alpha);
+  place(leaf, { x: to.x + (leaf.x - from.x) * scale.x, y: to.y + (leaf.y - from.y) * scale.y }, scale, alpha);
 }
 
 function home(leaf: Leaf): void {
