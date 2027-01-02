@@ -46,6 +46,17 @@ that is what you chose (it waits for Wi-Fi by itself, also if you opened the gam
 unpacks what arrived when you come back to it. Swiping the game away in the app
 switcher stops the download; what has arrived is kept for the next time the game downloads.
 
+## Choosing where the pictures and music are kept
+
+On Windows, macOS and Linux, **Change folder** in Settings → More → Downloaded media keeps them in a folder you choose,
+on another drive if you like. The game makes its own folder there, named `Marvel Champions Media`, and touches nothing
+else in the place you chose. If something is downloaded already it asks whether to move it. A move copies everything and
+checks the copy before it switches over and deletes the old one, so nothing is lost if the game closes, the disk fills up
+or the drive is unplugged halfway: the old folder stays in use. **Use the default folder** brings it all back.
+
+With the folder on a drive that is not plugged in, the game still starts and plays, with the pictures it carries itself,
+and downloads nothing until the drive is back or you choose another folder.
+
 ## Uninstalling
 
 The game keeps the pictures and music it downloads (over a gigabyte) apart from your saves, and removing them never
@@ -57,6 +68,8 @@ touches your saves or settings:
 - **macOS and `.AppImage`**: these have no uninstaller, so before you delete the app choose **Remove all** in Settings →
   More → Downloaded media. It works on every desktop system. An AppImage that the Linux Steam script installed goes with
   its media when you run that script with `--uninstall`.
+- **A folder you chose yourself** goes the same way in each case, but only the game's own `Marvel Champions Media`
+  folder in it, and only if its drive is plugged in.
 - **Android, iPhone and iPad**: the system deletes them with the app, and your saves too:
   [make a copy first](save-data.md#keeping-a-copy).
 
