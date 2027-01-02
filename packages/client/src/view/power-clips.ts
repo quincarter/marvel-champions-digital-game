@@ -373,13 +373,18 @@ const SPECS = {
       { until: 1700, fps: 9.6 },
     ],
   },
+  // He hangs before he dives, and Redwing is not done until well after him.
   falcon: {
     marks: true,
     dash: [-550, -420],
     pace: [
-      { until: -160, fps: 30 },
-      { until: 240, fps: 50 },
-      { until: 1200, fps: 22 / 0.96 },
+      { until: -400, fps: 30 },
+      { until: -210, fps: 15 },
+      { until: 130, fps: 45 },
+      { until: 260, fps: 15 },
+      { until: 360, fps: 25 },
+      { until: 980, fps: 31.5 },
+      { until: 1190, fps: 30 },
     ],
   },
   angel: {

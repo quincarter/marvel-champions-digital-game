@@ -1226,73 +1226,77 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
   }
   // Falcon dives and cuts it in passing; half a second on, Redwing comes for a piece of it
   {
-    // through these (moment, place) on a smooth line: a Catmull-Rom with uneven steps
-    const path = (keys) => (q) => {
-      const n = keys.length;
-      if (q <= keys[0][0]) return keys[0].slice(1);
-      if (q >= keys[n - 1][0]) return keys[n - 1].slice(1);
-      let i = 0;
-      while (q > keys[i + 1][0]) i++;
-      const [t0, ...a] = keys[i],
-        [t1, ...b] = keys[i + 1],
-        h = t1 - t0,
-        u = (q - t0) / h,
-        u2 = u * u,
-        u3 = u2 * u;
-      return a.map((v, k) => {
-        const slope = (j) => {
-          const l = keys[Math.max(0, j - 1)],
-            r = keys[Math.min(n - 1, j + 1)];
-          return (r[k + 1] - l[k + 1]) / (r[0] - l[0]);
-        };
-        return (
-          (2 * u3 - 3 * u2 + 1) * v +
-          (u3 - 2 * u2 + u) * h * slope(i) +
-          (3 * u2 - 2 * u3) * b[k] +
-          (u3 - u2) * h * slope(i + 1)
-        );
-      });
-    };
-    // Falcon: x, y, size and lean
-    const fly = path([
-      [-560, 170, 520, 0.05, -0.5],
-      [-440, 270, 255, 0.185, -0.25],
-      [-300, 355, 200, 0.23, 0.0],
-      [-160, 405, 192, 0.235, 0.45],
-      [0, 690, 228, 0.24, 0.74],
-      [110, 815, 232, 0.22, 0.2],
-      [230, 885, 188, 0.15, -0.45],
-      [360, 945, 130, 0.07, -0.6],
-    ]);
+    const ease = (u) => u * u * (3 - 2 * u);
+    const mix4 = (a, b, x, y = x, s = x, r = x) => ({
+      x: lerpA(a.x, b.x, x),
+      y: lerpA(a.y, b.y, y),
+      s: lerpA(a.s, b.s, s),
+      r: lerpA(a.r, b.r, r),
+    });
+    // Falcon: out of his card, hung at the top of his climb, down steeply, up past the card and hung again
+    const START = { x: 170, y: 520, s: 0.05, r: -0.5 },
+      TOP = { x: 390, y: 188, s: 0.28, r: -0.12 },
+      STRIKE = { x: 695, y: 335, s: 0.262, r: 1.1 },
+      UP = { x: 852, y: 196, s: 0.2, r: -0.42 },
+      GONE = { x: 930, y: 60, s: 0.13, r: -0.7 };
     const at = (q) => {
-      const [x, y, s, r] = fly(q);
-      return { x, y: y + (q < -160 && q > -340 ? 4 * Math.sin(q / 30) : 0), s, r };
+      if (q < -400) {
+        const u = 1 - Math.pow(1 - cl((q + 560) / 160), 3);
+        return mix4(START, TOP, u);
+      }
+      // dead still: every frame of it is the same picture, so none is mixed with another into a blur
+      if (q < -210) return TOP;
+      if (q < 0) {
+        const u = (q + 210) / 210;
+        return mix4(TOP, STRIKE, Math.pow(u, 2.1), Math.pow(u, 2.1), u * u, cl(u * 2.2));
+      }
+      if (q < 130) {
+        const u = q / 130,
+          out = 1 - (1 - u) * (1 - u);
+        return mix4(STRIKE, UP, out, u * u * (3 - 2 * u), out, out);
+      }
+      if (q < 260) return UP;
+      return mix4(UP, GONE, Math.pow(cl((q - 260) / 90), 2));
     };
-    const al = (q) => Math.min(cl((q + 550) / 70), 1 - cl((q - 185) / 110));
-    // Redwing: its beak, its size and its lean; three pecks, then off the way he went
+    const al = (q) => Math.min(cl((q + 550) / 70), 1 - cl((q - 270) / 80));
+    // Redwing: its beak, its size and its lean. It comes up, hangs with its wings spread, pecks three times, holding
+    // at each, hangs again with what it tore off, and goes the way he went
     const PECKS = [
-      [470, 2, 62],
-      [575, -42, 84],
-      [675, 44, 98],
+      [540, 2, 62],
+      [660, -42, 84],
+      [780, 44, 98],
     ];
-    const bird = path([
-      [250, 420, 30, 0.08, 0.5],
-      [390, 640, 145, 0.155, 0.75],
-      [470, G.x + 2, G.y + 62, 0.155, 0.55],
-      [520, G.x - 30, G.y + 30, 0.155, 0.12],
-      [575, G.x - 42, G.y + 84, 0.155, 0.55],
-      [625, G.x - 4, G.y + 52, 0.155, 0.12],
-      [675, G.x + 44, G.y + 98, 0.155, 0.55],
-      [760, G.x + 40, G.y + 30, 0.16, -0.1],
-      [900, 885, 125, 0.14, -0.5],
-      [1080, 975, 45, 0.07, -0.55],
-    ]);
+    const SIZE = 0.64;
+    const FLOCK = [
+      [280, 470, 40, 0.24, 0.1],
+      [370, G.x + 38, G.y - 14, SIZE, -0.12],
+      [475, G.x + 38, G.y - 14, SIZE, -0.12],
+      [540, G.x + 2, G.y + 62, SIZE, 0.34],
+      [580, G.x + 2, G.y + 62, SIZE, 0.34],
+      [620, G.x - 36, G.y + 34, SIZE, -0.08],
+      [660, G.x - 42, G.y + 84, SIZE, 0.34],
+      [700, G.x - 42, G.y + 84, SIZE, 0.34],
+      [740, G.x, G.y + 52, SIZE, -0.08],
+      [780, G.x + 44, G.y + 98, SIZE, 0.34],
+      [820, G.x + 44, G.y + 98, SIZE, 0.34],
+      [875, G.x + 62, G.y - 4, SIZE, -0.14],
+      [965, G.x + 62, G.y - 4, SIZE, -0.14],
+      [1130, 975, 70, 0.38, -0.4],
+    ];
     const birdAt = (q) => {
-      const [x, y, s, r] = bird(q);
+      let i = 0;
+      while (i < FLOCK.length - 2 && q > FLOCK[i + 1][0]) i++;
+      const [t0, ...a] = FLOCK[i],
+        [t1, ...b] = FLOCK[i + 1],
+        u = ease(cl((q - t0) / (t1 - t0)));
+      const [x, y, s, r] = a.map((v, k) => lerpA(v, b[k], u));
       return { x, y, s, r };
     };
-    const birdAl = (q) => Math.min(cl((q - 260) / 60), 1 - cl((q - 950) / 120));
-    const BEAK = [383, 283];
+    const birdAl = (q) => Math.min(cl((q - 280) / 50), 1 - cl((q - 1060) / 70));
+    // sharp wherever it holds, blurred only on the way from one place to the next
+    const birdBlur = (q) =>
+      FLOCK.some(([t0, x], i) => i && x === FLOCK[i - 1][1] && q >= FLOCK[i - 1][0] && q <= t0 + 12) ? 1 : 14;
+    const BEAK = [304, 170];
     const TIPS = [
       [118, 150],
       [590, 520],
@@ -1361,30 +1365,15 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
                     was=now;
                   }
                   float k=(1.-.85*along)*uK1;
-                  float w=18.*(1.-along)+4.;
+                  float w=13.*(1.-along)+3.;
                   ov(b,vec3(.95,.06,.08),exp(-sq(best/w))*k*.85);
                   b+=vec3(1.,.1,.06)*exp(-best/(w*2.4))*k*.5;
                   b+=vec3(1.,.8,.75)*exp(-sq(best/(w*.2+.5)))*k;
                 }`,
               t,
-              { k1: al(t) * cl((t + 380) / 120), q: [...a, ...b], was: [...c, ...d] },
+              { k1: al(t) * cl((t + 170) / 60) * (1 - cl((t - 180) / 80)), q: [...a, ...b], was: [...c, ...d] },
             );
           }
-        if (t < 330)
-          G2(
-            "fco",
-            SHK(14, 220) +
-              `
-              if(uAl>0.){
-                float e=clamp(art(p+vec2(3.,3.),NOW,1.5).a-art(p,NOW,1.).a,0.,1.);
-                figure(b,p,vec3(1.35,.42,.3),G,.2+.3*exp(-max(t,0.)/120.)*step(0.,t));
-                vec4 a=artB(p);
-                b+=a.rgb*a.a*uAl*.14;
-                b+=vec3(1.2,.2,.14)*e*uAl*.35;
-              }`,
-            t,
-            { art: "falconhero", pin: pn, at, al: al(t), blur: 10 },
-          );
         if (t > -10 && t < 520)
           G2(
             "fch",
@@ -1406,46 +1395,21 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
               }` + FLASH("vec3(1.5,1.1,1.)"),
             t,
           );
-        // Redwing
-        if (t > 255 && t < 1090) {
-          const b = birdAt(t),
-            pin_ = pin("redwing", ...BEAK),
-            got = cl((t - 690) / 25);
+        if (t < 355)
           G2(
-            "fcb",
+            "fco",
             `
               if(uAl>0.){
                 float e=clamp(art(p+vec2(3.,3.),NOW,1.5).a-art(p,NOW,1.).a,0.,1.);
-                figure(b,p,vec3(1.2,.75,.4),G,.08);
+                figure(b,p,vec3(1.35,.42,.3),G,.2+.3*exp(-max(t,0.)/120.)*step(0.,t));
                 vec4 a=artB(p);
-                b+=(a.rgb*.3+vec3(.02,.015,.01))*a.a*uAl;
-                b+=vec3(1.3,.75,.35)*e*uAl*.4;
-                // its eye, which is all there is to see of a dark bird otherwise
-                float r=length(p-uWas.xy);
-                b+=(vec3(1.5,1.1,.35)*exp(-r*r/9.)+vec3(1.4)*exp(-sq(length(p-uWas.xy-vec2(-1.,-1.))/1.1)))*uAl;
-              }
-              // what it tore off and takes with it
-              if(uK1>0.&&uAl>0.){
-                vec2 w=(p-uQ.xy-vec2(7.,8.))*rot(.5+.25*sin(t*.03));
-                float d=max(abs(w.x)-14.,abs(w.y)-9.)+(ns(w*.28+3.)-.5)*9.;
-                ov(b,vec3(.05,.03,.02),smoothstep(3.5,0.,d)*uAl*uK1*.6);
-                ov(b,mix(vec3(.93,.9,.82),vec3(.62,.18,.14),step(2.,w.y))*(1.-.2*ns(w*.4)),
-                  smoothstep(.8,-.8,d)*uAl*uK1);
+                b+=a.rgb*a.a*uAl*.18;
+                b+=vec3(1.2,.2,.14)*e*uAl*.35;
               }`,
             t,
-            {
-              art: "redwing",
-              pin: pin_,
-              at: birdAt,
-              al: birdAl(t),
-              blur: t < 445 || t > 740 ? 30 : 5,
-              q: [b.x, b.y, 0, 0],
-              was: [...pt("redwing", b, pin_, 352, 250), 0, 0],
-              k1: got,
-            },
+            { art: "falconhero", pin: pn, at, al: al(t), blur: t > -105 && t < 70 ? 9 : 1 },
           );
-        }
-        if (t > 460 && t < 900)
+        if (t > 530 && t < 990)
           G2(
             "fcp",
             PECKS.map(
@@ -1454,7 +1418,7 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
               if(q>=0.&&q<200.){
                 vec2 h=G+${at2([x, y])};
                 float k=1.-q/200.;
-                b+=flare(p,h,8.,vec3(1.,.85,.65),exp(-q/22.)*.8);
+                b+=flare(p,h,9.,vec3(1.,.85,.65),exp(-q/30.));
                 b+=sparks(p,h,q/1000.,${fx(i + 7)},150.,vec3(1.,.85,.6),.4,420.)*k;
                 for(int j=0;j<7;j++){
                   float f=float(j)+${fx(i * 7)};
@@ -1467,6 +1431,57 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
             ).join(""),
             t,
           );
+        // Redwing
+        if (t > 275 && t < 1135) {
+          const b = birdAt(t),
+            pin_ = pin("redwing", ...BEAK),
+            got = cl((t - 795) / 20),
+            blur = birdBlur(t);
+          // its own colors a little brighter, and a thin light rim round all of it
+          const BIRD = `
+            if(uAl>0.){
+              float round_=1.,sh=art(p-vec2(10.,15.),NOW,3.).a;
+              for(int i=0;i<8;i++){
+                float an=float(i)*.7854;
+                round_=min(round_,art(p+vec2(cos(an),sin(an))*2.6,NOW,1.).a);
+              }
+              ov(b,vec3(.01,.01,.03),sh*uAl*.38);
+              vec4 a=artB(p);
+              ov(b,clamp((a.rgb-.45)*1.18+.52,0.,1.),a.a*uAl);
+              b+=vec3(1.,.92,.72)*clamp(a.a-round_,0.,1.)*uAl*.62;
+            }`;
+          G2(
+            "fcb",
+            BIRD +
+              `
+              if(uAl>0.){
+                // its eye
+                float r=length(p-uWas.xy);
+                b+=vec3(1.4)*exp(-sq(length(p-uWas.xy-vec2(-1.,-1.))/1.4))*uAl;
+              }
+              // what it tore off and takes with it
+              if(uK1>0.&&uAl>0.){
+                vec2 w=(p-uQ.xy-vec2(6.,11.))*rot(.5+.12*sin(t*.02));
+                float d=max(abs(w.x)-22.,abs(w.y)-14.)+(ns(w*.2+3.)-.5)*10.;
+                ov(b,vec3(.03,.02,.02),smoothstep(4.,1.,d)*uAl*uK1*.9);
+                vec3 scrap=mix(vec3(.98,.95,.86),vec3(.75,.16,.13),step(4.,w.y));
+                scrap*=1.-.35*step(abs(w.y+3.),1.3)*step(abs(w.x+3.),14.)
+                  -.35*step(abs(w.y-2.5),1.)*step(abs(w.x+6.),11.);
+                ov(b,scrap,smoothstep(1.,-1.,d)*uAl*uK1);
+              }`,
+            t,
+            {
+              art: "redwing",
+              pin: pin_,
+              at: birdAt,
+              al: birdAl(t),
+              blur,
+              q: [b.x, b.y, 0, 0],
+              was: [...pt("redwing", b, pin_, 293, 162), 0, 0],
+              k1: got,
+            },
+          );
+        }
       },
     };
   }

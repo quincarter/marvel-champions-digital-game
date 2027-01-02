@@ -40,7 +40,8 @@ python scripts/powers/outline.py 06012 "115 165 185 160 …" # the outline throu
 2. Read about 50 points off the grid picture, once round the figure, one wherever it turns. The script follows the
    painting's edges between them, and the same points always give the same outline.
 3. Look at the picture it writes: the line on the left, the cut on the right over green. Where it strays, add a point, or
-   put `!` after one to go straight to the next. Two or three rounds are usual. Hair, capes and thin blades need the most.
+   put `!` after one to go straight to the next. On a light or busy background most points need it. Two or three rounds
+   are usual. Hair, capes and thin blades need the most.
 4. Add it to `scripts/powers/cut.py`, one line: `A('name','card id','the outline',[fades])`. A fade softens where the
    card's frame crops the painting, `('b',545,130)` from `y` 545 up over 130 pixels (`t`, `l` and `r` likewise). Never
    leave a straight cropped edge: round the outline there too. `holes=[…]` cuts out what shows through, such as the gap
@@ -101,6 +102,10 @@ hero another way, as a ghost say), with the parts at the top of
 - `artB(p)` is the hero, blurred, and `art(p,NOW,1.)` not; `ov(b,color,alpha)` paints over, `b+=` lights up;
 - `ns` and `fbm` are noise, `seg` and `length` distances.
 
+Give it a turn nobody expects, one that comes from who they are. Iceman slides in on his own ice bridge, Cable rewinds and
+lands it harder, Domino's shot misses and comes back off the table's edge. Hang such a figure sharp for about 150 ms where
+it matters: one who is blurred from the first frame to the last is never seen.
+
 `prints` turns the marks: with the `"figure"` when they follow its stroke, with the `"card"` when they belong to it;
 leave it out for a round hole or a scorch.
 
@@ -119,6 +124,15 @@ seconds: go round until it looks right there before rendering.
   hangs in the air when a beaten card lifts off, 560 ms after the hit. Nothing in `over` may seem fixed to the card later
   than that.
 - **Popping up.** The first frame is at -560: nothing may be there yet. They go as a whole, with what they hold.
+- **A pale ghost.** A glow over the whole figure washes it out above the cards behind. Keep the painting's own darks, and
+  light only the edge.
+- **Things that are not read.** What is the size of a feather or a bird on the desktop is a smudge on a phone. Make it
+  larger and give it a light rim. Look at the film at its own size, not only at the sheet.
+- **A cut's edge.** `art()` only knows the inside of the cut-out's rectangle, so a shadow or a glow ends in a straight line
+  there. Leave a margin round the cut.
+- **A `pace` that is off.** Its parts must come to exactly 54 frames. `stands` is in the sheet's pixels (660 by 438), not
+  the drawing's.
+- **Black frames.** A `bolt` whose two ends are the same point turns the whole frame black.
 - **Shader numbers.** Put every number through `fx()` and point through `at2()`: `t--290.` does not compile. `out` is a
   reserved word, `pow` of a negative is not a number, and a comment inside a template may have no backtick.
 - **A shared part.** Changing one in `moves.js` or `effects.js` changes every power drawn with it: `render.mjs --stale` names
@@ -146,7 +160,7 @@ node scripts/powers/film.mjs vision --screens all                   # the other 
 node scripts/powers/film.mjs vision --minion --screens pixel,tablet # a smaller target, beaten by the blow
 ```
 
-A film takes about 15 seconds, three at a time. There can only be one dev server for a checkout: if one runs on
+A film takes about 15 seconds, three at a time. When pages crash while the table loads, add `--jobs 1`. There can only be one dev server for a checkout: if one runs on
 another port, pass `--url http://localhost:<port>`, and ask whoever started it before stopping it.
 
 Look at every `sheet.jpg` in `.media/powers/film/`: they set out from their own card, hit the middle of the target, show

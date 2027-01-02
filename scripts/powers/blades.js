@@ -1079,42 +1079,47 @@ export function blades(kit) {
   }
   // Angel: a beat of white wings, a flash, and it is Archangel's steel he throws; one white feather comes down after
   {
-    // A steel feather from its point `a` back along `an`: `len` long, its first `from` pixels buried, `al` seen.
+    // A feather in steel from its point `a` back along `an`: a bare quill, then a vane cut into slanted barbs on both
+    // sides that ends in a curved tip. `len` long, its first `from` pixels buried, `al` seen.
     const steel = (a, an, len, from, al) => `{
       vec2 a_=${a};
       float an_=${an},al_=${al},L=${fx(len)};
-      vec2 q=(p-a_)*rot(an_);
-      // the shadow it throws on what is under it
-      {
-        vec2 s_=(p-a_-vec2(7.,10.))*rot(an_);
-        float u=(s_.x-${fx(from)})/(L-${fx(from)});
-        float W=L*.105*pow(max(0.,sin(3.1416*clamp(u*.88+.04,0.,1.))),.7);
-        ov(b,vec3(.02,.02,.05),smoothstep(W+3.,W-3.,abs(s_.y))*step(0.,u)*step(u,1.)*al_*.42);
-      }
-      float u=q.x/L;
-      if(q.x>=${fx(from)}&&u<=1.04){
-        float y=q.y+sin(u*2.6)*L*.04;
-        // a long feather: a needle point, widest well back and rounded at the quill, a broad vane on one side,
-        // parted in deep notches
-        float W=L*(y>0.?.165:.105)*pow(max(0.,u),.68)*sqrt(max(0.,1.-sq(max(0.,u-.6)/.34)));
-        W*=1.-.62*smoothstep(.14,0.,abs(fract((q.x+abs(y)*1.7)/(L*.21)+(y>0.?0.:.45))-.5))*step(.42,u)
-          *smoothstep(.2,.8,abs(y)/max(W,1.));
-        float in_=smoothstep(W,W-1.3,abs(y))*step(u,.94)*step(.5,W);
-        ov(b,vec3(.02,.03,.08),smoothstep(W+2.2,W+.4,abs(y))*step(u,.94)*al_);
+      for(int sh=0;sh<2;sh++){
+        // its shadow first, which leaves the card further the higher up the feather it is
+        float high=clamp(dot(p-a_,vec2(cos(an_),sin(an_)))/L,0.,1.);
+        vec2 q=(p-a_-(sh==0?vec2(9.,17.)*high:vec2(0.)))*rot(an_);
+        float u=q.x/L;
+        if(q.x<${fx(from)}||u>1.01)continue;
+        float y=q.y-L*.14*u*u*u+L*.025;
+        float v=clamp((u-.15)/.85,0.,1.);
+        float full=L*(y>0.?.17:.125)*pow(max(0.,sin(3.1416*pow(v,.8)*.97)),.62);
+        // teeth that lean toward the tip, deep at the edge, and two splits nearly to the shaft
+        float tooth=fract((q.x-abs(y)*1.25)/(L*.08)+(y>0.?0.:.4));
+        float split=step(abs(q.x-abs(y)*1.25-L*(y>0.?.47:.63)),L*.016)*step(full*.25,abs(y));
+        tooth*=1.-smoothstep(.72,1.,tooth);
+        float W=full*(1.-.34*tooth*step(.04,v)*step(v,.9));
+        float in_=clamp((W-abs(y))*.7+.5,0.,1.)*step(.15,u)*(1.-split);
+        float quill=clamp(.8+3.4*smoothstep(0.,.14,u)-abs(y),0.,1.)*step(u,.2);
+        if(sh==0){
+          ov(b,vec3(.01,.01,.04),max(in_,quill)*al_*.5);
+          continue;
+        }
+        float edge=clamp((W+1.4-abs(y))*.6+.4,0.,1.)*step(.15,u)*step(u,.995)*(1.-split);
+        ov(b,vec3(.01,.02,.08),max(edge,clamp(2.4+3.4*smoothstep(0.,.14,u)-abs(y),0.,1.)*step(u,.2))*al_);
         float side=clamp(y/max(W,1.),-1.,1.);
-        vec3 m=mix(vec3(.16,.27,.52),vec3(.66,.8,1.05),smoothstep(.75,-.85,side));
-        m=mix(m,vec3(.1,.13,.3),smoothstep(.15,.6,side)*.7);
-        // the barbs, cut into it
-        float barb=abs(fract((q.x-abs(y)*1.6)/7.5)-.5);
-        m*=.62+.68*smoothstep(.06,.34,barb);
-        m+=vec3(.9,.95,1.)*exp(-sq((u-.5-.34*sin(t*.006+an_*3.))*7.))*.55;
+        vec3 m=mix(vec3(.07,.17,.4),vec3(.34,.55,.86),smoothstep(.6,-.7,side));
+        // the barbs, grooved into it from the shaft out
+        float barb=abs(fract((q.x-abs(y)*1.25)/(L*.052))-.5);
+        m*=.55+.62*smoothstep(.04,.3,barb);
+        // a glint running down it
+        m+=vec3(.75,.88,1.)*exp(-sq((u-.55-.34*sin(t*.006+an_*3.))*9.))*.45;
         ov(b,m,in_*al_);
-        b+=vec3(.85,.93,1.15)*exp(-sq((abs(y)-W+1.)/1.))*step(y,0.)*step(u,.94)*al_*.75;
-        // the spine down it, and the quill it grew from
-        float spine=exp(-sq(y/(1.1+1.2*u)))*step(u,1.03);
-        ov(b,vec3(.86,.92,1.),spine*al_*.95);
-        ov(b,vec3(.05,.06,.14),exp(-sq((y-2.2-1.2*u)/.9))*step(u,.95)*al_*.6);
-        b+=vec3(1.2,1.3,1.6)*exp(-dot(q-vec2(${fx(from + 3)},0.),q-vec2(${fx(from + 3)},0.))/14.)*al_*.5;
+        ov(b,vec3(.87,.95,1.),clamp(1.9-abs(abs(y)-W+1.),0.,1.)*in_*al_*(y<0.?1.:.65));
+        ov(b,vec3(.72,.8,.93),quill*al_);
+        // the shaft, raised: bright on one side of it and dark on the other
+        float thick=2.7*(1.-u)+.7;
+        ov(b,vec3(.03,.05,.14),clamp(thick+1.6-abs(y-1.2),0.,1.)*step(.1,u)*step(u,.93)*al_*.8);
+        ov(b,vec3(.94,.97,1.),clamp(thick-abs(y)+.4,0.,1.)*step(u,.95)*al_);
       }
     }`;
     // A white feather, its middle at `c`, lying along `an`: soft, cream at the shaft, its vane parted in places
@@ -1147,16 +1152,16 @@ export function blades(kit) {
     }`;
     // where each sticks (from the card's middle), which way it leans back, when it lands, and where on him it grew
     const DARTS = [
-      [28, 4, 3.45, 0, [200, 250]],
-      [-2, -64, 3.8, 50, [430, 130]],
-      [74, -50, 3.95, 95, [120, 210]],
-      [-6, 22, 3.25, 140, [560, 170]],
-      [86, 30, 3.5, 185, [60, 260]],
-      [22, -28, 3.65, 225, [500, 110]],
-      [8, 62, 3.1, 265, [240, 170]],
-      [78, 84, 3.2, 300, [470, 220]],
+      [28, 4, 3.5, 0, [200, 420]],
+      [-2, -42, 4.25, 50, [430, 160]],
+      [74, -44, 4.15, 95, [140, 300]],
+      [0, 22, 2.65, 140, [560, 420]],
+      [84, 34, 4.5, 185, [120, 400]],
+      [22, -28, 3.05, 225, [480, 200]],
+      [8, 62, 2.45, 265, [170, 230]],
+      [78, 84, 3.75, 300, [540, 330]],
     ];
-    const LEN = 102,
+    const LEN = 112,
       FLIGHT = 140;
     const FALL = [430, 930],
       REST = [6, 112];
@@ -1175,16 +1180,30 @@ export function blades(kit) {
       };
     };
     const al = (q) => Math.min(cl((q + 560) / 80), 1 - cl((q - 560) / 150));
+    // Archangel, wings and all, from another painting than the white one and a size up on him
+    const steelPin = () => pin("archangel", 290, 290);
+    const dark = (q) => {
+      const a = at(q);
+      return { ...a, s: a.s * 1.14 };
+    };
     const stuck = ([x, y, back, land]) =>
       `if(t>=${fx(land)}){
         float age=t-${fx(land)},fd=1.-P(1200.,1500.);
         vec2 h=G+${at2([x, y])};
         float an=${fx(back)}+.16*sin(age*.11)*exp(-age/150.);
         ${steel("h", "an", LEN, 10, "fd")}
-        // the slit it opened
+        // the card cracked round its point, and the slit it opened
+        for(int k=0;k<4;k++){
+          float g=an+1.9+float(k)*.85+${fx(land)}*.07;
+          vec2 e=vec2(cos(g),sin(g));
+          vec2 d=p-h;
+          float x=dot(d,e),y=dot(d,vec2(-e.y,e.x))+(ns(vec2(x*.25,g))-.5)*5.;
+          float long_=13.+11.*fract(g*3.7);
+          ov(b,vec3(.03,.03,.06),clamp(1.5*(1.-x/long_)+.2-abs(y),0.,1.)*step(2.,x)*step(x,long_)*fd);
+        }
         vec2 s_=(p-h-vec2(cos(an),sin(an))*13.)*rot(an+1.5708);
         ov(b,vec3(.02,.02,.04),smoothstep(1.,.4,length(s_/vec2(13.,3.2)))*fd);
-        b+=vec3(.9,.95,1.1)*exp(-sq((length(s_/vec2(13.,3.2))-1.15)/.16))*step(0.,s_.y)*fd*.6;
+        b+=vec3(.9,.95,1.1)*exp(-sq((length(s_/vec2(13.,3.2))-1.15)/.16))*step(0.,s_.y)*fd*.25;
       }`;
     // where the white one is on its way down: swinging, and slower at each end of a swing
     const drift = `
@@ -1249,18 +1268,29 @@ export function blades(kit) {
             SHK(12, 200) +
               `
               if(uAl>0.){
-                float e=clamp(art(p+vec2(3.,3.),NOW,1.5).a-art(p,NOW,1.).a,0.,1.);
-                float hot=exp(-max(t+240.,0.)/130.);
-                figure(b,p,vec3(.55,.85,1.4),G,.2);
+                float here=art(p,NOW,1.).a,near=0.,far=0.;
+                for(int i=0;i<8;i++){
+                  float an=float(i)*.7854;
+                  vec2 d=vec2(cos(an),sin(an));
+                  near=max(near,art(p+d*3.,NOW,1.).a);
+                  far=max(far,art(p+d*5.5,NOW,1.).a);
+                }
+                ov(b,vec3(.01,.01,.04),art(p-vec2(16.,24.),NOW,5.).a*uAl*.55);
+                // a dark line round him and a thin cold one outside it, to be made out over anything
+                ov(b,vec3(.6,.8,1.),clamp(far-max(near,here),0.,1.)*uAl*.95);
+                ov(b,vec3(.01,.01,.05),clamp(near-here,0.,1.)*uAl);
                 vec4 a=artB(p);
-                float lu=dot(a.rgb,vec3(.3,.6,.1));
-                // new steel: pale blue, cooling into his own colors
-                ov(b,mix(vec3(.2,.34,.66),vec3(.9,.97,1.),smoothstep(.15,.7,lu)),a.a*uAl*hot*.9);
-                b+=a.rgb*a.a*uAl*.12;
-                b+=vec3(.45,.75,1.5)*e*uAl*(.55+hot);
+                vec3 c=a.rgb/max(a.a,.001);
+                float lu=dot(c,vec3(.3,.6,.1));
+                // his own deep colors, harder: the steel's highlights bright and all the rest dark
+                c=clamp((mix(vec3(lu),c,1.35)-.36)*1.3+.37,0.,1.);
+                c+=vec3(.5,.68,.9)*smoothstep(.52,.8,lu)*.3;
+                // still hot from the change for a blink
+                c=mix(c,vec3(.75,.88,1.),exp(-max(t+240.,0.)/55.)*.7);
+                ov(b,c,a.a*uAl);
               }`,
             t,
-            { art: "archangel", pin: pin("archangel", 330, 370), at, blur: 8, al: al(t) * turned },
+            { art: "archangel", pin: steelPin(), at: dark, blur: 8, al: al(t) * turned },
           );
         // the change itself: a hard white-blue flash off his wings and a ring
         if (t > -300 && t < -110)
@@ -1285,7 +1315,7 @@ export function blades(kit) {
         DARTS.forEach(([x, y, back, land, on], i) => {
           const q = (t - (land - FLIGHT)) / FLIGHT;
           if (q < 0 || q >= 1) return;
-          const from = pt("archangel", at(land - FLIGHT), pin("archangel", 330, 370), ...on),
+          const from = pt("archangel", dark(land - FLIGHT), steelPin(), ...on),
             to = [G.x + x, G.y + y],
             k = Math.pow(q, 1.35);
           const here = [lerpA(from[0], to[0], k), lerpA(from[1], to[1], k) - Math.sin(Math.PI * k) * 26];
