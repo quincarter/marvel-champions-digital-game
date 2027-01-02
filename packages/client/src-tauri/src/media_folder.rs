@@ -37,8 +37,9 @@ const SUBFOLDER: &str = "Marvel Champions Media";
 const MARKER: &str = ".marvel-champions-media";
 /// The choice, in the data folder. scripts/linux/install-for-steam.sh looks for it by this name.
 const RECORD_FILE: &str = "media-folder.json";
-/// Files that are here but not to stay: a copy not finished yet, or a folder being cleaned up.
-const LOOSE_FILE: &str = ".moving.json";
+/// Files that are here but that no installed pack holds: a copy or an unpacking pack not finished yet, or a folder being
+/// cleaned up. Listed before the first of them is there, so that a run cut short leaves none nobody knows of.
+pub const LOOSE_FILE: &str = ".moving.json";
 /// There while a setup that installs the game again has the old version removed (windows/uninstall-media.nsh).
 const KEEP_FILE: &str = "keep-media";
 /// What must stay free beside the files moved in, and the least a folder needs to be worth choosing.
@@ -139,6 +140,11 @@ impl Place {
     })
   }
 
+  /// The packs in it. None in a folder that is missing, also when only its marker is: nothing is read from it then.
+  pub fn installed(&self) -> BTreeMap<String, InstalledPack> {
+    if self.is_there() { packs::read_installed(&self.root) } else { BTreeMap::new() }
+  }
+
   /// Whether it holds something the game downloaded, finished or not. In a chosen folder a file of the player's own does
   /// not count.
   pub fn holds_media(&self) -> bool {
@@ -200,10 +206,11 @@ fn is_link(path: &Path) -> bool {
   fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink())
 }
 
-/// What a file manager leaves in any folder it shows.
+/// What a file manager leaves in any folder it shows, and what is left of a marker that could not be written.
 fn is_stray(name: &OsStr) -> bool {
   let name = name.to_string_lossy();
-  name.starts_with("._") || [".DS_Store", "Thumbs.db", "desktop.ini"].iter().any(|stray| name.eq_ignore_ascii_case(stray))
+  let strays = [".DS_Store", "Thumbs.db", "desktop.ini", ".marvel-champions-media.tmp"];
+  name.starts_with("._") || strays.iter().any(|stray| name.eq_ignore_ascii_case(stray))
 }
 
 /// The strays in a folder that holds nothing else, or None.
@@ -221,7 +228,7 @@ fn remove_if_empty(dir: &Path) {
 }
 
 /// A folder that is not there although its drive is. An empty folder around it is where a drive that is away would show up,
-/// so that proves nothing.
+/// so that proves nothing. Another drive in its place does pass for it: what is on the first one then stays there.
 fn is_deleted(root: &Path) -> bool {
   fs::symlink_metadata(root).is_err_and(|e| e.kind() == ErrorKind::NotFound)
     && root.parent().and_then(|parent| fs::read_dir(parent).ok()).is_some_and(|mut entries| entries.next().is_some())
@@ -235,14 +242,16 @@ struct Load {
   bytes: u64,
 }
 
-/// The packs of `from` that `to` lacks, or has in another version or not whole, and the unfinished downloads it lacks.
+/// The packs of `from` that `to` lacks, or has in another version or not whole, and the unfinished downloads it lacks. One
+/// that Repair found damaged (it has no checksum) never replaces a whole one.
 fn load_for(from: &Path, to: &Path) -> Load {
   let there = packs::read_installed(to);
   let mut packs = packs::read_installed(from);
   packs.retain(|name, pack| {
     !there.get(name).is_some_and(|other| {
       let one = BTreeMap::from([(name.clone(), other.clone())]);
-      other.sha256 == pack.sha256 && packs::files_of(to, &one).iter().all(|file| file.is_file())
+      (other.sha256 == pack.sha256 || pack.sha256.is_empty())
+        && packs::files_of(to, &one).iter().all(|file| file.is_file())
     })
   });
   let mut files: Vec<PathBuf> = packs::files_of(from, &packs).into_iter().collect();
@@ -288,6 +297,12 @@ fn resolved(path: &Path) -> PathBuf {
     (Some(parent), Some(name)) => resolved(parent).join(name),
     _ => path.to_path_buf(),
   }
+}
+
+/// Whether two paths are one folder, however each leads there. What may be deleted is decided with this alone: a folder in
+/// use can have been chosen through a link, and noted without it.
+fn is_same(one: &Path, other: &Path) -> bool {
+  resolved(one) == resolved(other)
 }
 
 /// Writes and deletes a file there, and leaves nothing behind.
@@ -453,12 +468,13 @@ fn change(
 ) -> Result<bool, String> {
   let mut record = memory.read()?;
   // The folder chosen now is no leftover any more, whatever is in it. Only an unfinished copy there is undone first.
-  record.leftovers.retain(|left| left.copy || left.root != root);
+  record.leftovers.retain(|left| left.copy || !is_same(&left.root, root));
   memory.write(&record)?;
   settle(memory, default);
   record = memory.read()?;
   let (from, to) = (record.place(default), record.at(root, default));
-  let moves = move_files && from.root != to.root;
+  let again = is_same(&from.root, &to.root);
+  let moves = move_files && !again;
   if moves && !is_usable(&from) {
     return Err(MISSING.into());
   }
@@ -466,7 +482,7 @@ fn change(
   // What a removal cut short left there.
   drop_listed(&to.root, &held(&to.root))?;
   if moves {
-    record.leftovers.retain(|left| left.root != to.root);
+    record.leftovers.retain(|left| !is_same(&left.root, &to.root));
     record.leftovers.push(Leftover { root: to.root.clone(), copy: true });
     memory.write(&record)?;
     if let Err(error) = copy_all(&from, &to, report) {
@@ -474,12 +490,12 @@ fn change(
       return Err(error);
     }
   }
-  record.leftovers.retain(|left| left.root != to.root);
-  record.left.retain(|left| *left != to.root && *left != from.root);
+  record.leftovers.retain(|left| !is_same(&left.root, &to.root));
+  record.left.retain(|left| !is_same(left, &to.root) && !is_same(left, &from.root));
   record.folder = to.is_chosen().then(|| to.root.clone());
   if moves {
     record.leftovers.push(Leftover { root: from.root.clone(), copy: false });
-  } else if from.is_chosen() && from.root != to.root {
+  } else if from.is_chosen() && !again {
     record.left.push(from.root.clone());
   }
   // The one write that decides which folder is in use. With a move, the new one is whole and checked by now.
@@ -488,7 +504,7 @@ fn change(
     return Err(error);
   }
   settle(memory, default);
-  Ok(!memory.read()?.leftovers.iter().any(|left| left.root == from.root))
+  Ok(!memory.read()?.leftovers.iter().any(|left| is_same(&left.root, &from.root)))
 }
 
 /// There, folder and all: a default folder counts as there even before it is made.
@@ -512,8 +528,7 @@ fn copy_all(from: &Place, to: &Place, report: &mut dyn FnMut(u64, u64) -> bool) 
   for name in load.packs.keys() {
     // Another version of it there is replaced: its files go too.
     if let Some(old) = joined.remove(name) {
-      let name = format!("{name} (replaced)");
-      loose.insert(name.clone(), InstalledPack { name, ..old });
+      add_beside(&mut loose, old);
     }
   }
   packs::write_record(&to.root, LOOSE_FILE, &loose)?;
@@ -546,9 +561,17 @@ fn copy_all(from: &Place, to: &Place, report: &mut dyn FnMut(u64, u64) -> bool) 
     return Err(MISSING.into());
   }
   // The names of the new files, before the list that says they are there.
-  folders.iter().for_each(|folder| packs::flush_name(folder));
+  folders.iter().for_each(|folder| packs::flush_name(&folder.join(MARKER)));
   joined.extend(load.packs);
   packs::write_record(&to.root, INSTALLED_FILE, &joined)
+}
+
+/// Lists `pack` too, under another name when its own is taken.
+fn add_beside(list: &mut BTreeMap<String, InstalledPack>, mut pack: InstalledPack) {
+  while list.contains_key(&pack.name) {
+    pack.name.push('+');
+  }
+  list.insert(pack.name.clone(), pack);
 }
 
 fn copy_file(from: &Path, to: &Path, report: &mut dyn FnMut(u64) -> bool) -> Result<(), String> {
@@ -607,7 +630,7 @@ fn settle(memory: &Memory, default: &Path) -> bool {
   let before = record.leftovers.len();
   record.leftovers.retain(|left| {
     // Never the folder in use, whatever the note says.
-    if left.root == now.root {
+    if is_same(&left.root, &now.root) {
       return false;
     }
     let place = place_of(&record.id, &left.root, default);
@@ -658,39 +681,44 @@ fn undo_copy(place: &Place) -> Result<(), String> {
   let before = stays.len();
   stays.retain(|name, pack| !copied.get(name).is_some_and(|copy| copy.sha256 == pack.sha256));
   if stays.is_empty() {
-    return remove_own(place, false);
+    // A link there was the player's before the move.
+    return remove_own(place, is_link(root));
   }
   if stays.len() != before {
     packs::write_record(root, INSTALLED_FILE, &stays)?;
   }
-  drop_listed(root, &packs::files_of(root, &stays))?;
-  partial_files(root, "zip.moving.mcpart").into_iter().try_for_each(|file| gone(fs::remove_file(file)))
+  drop_listed(root, &packs::files_of(root, &stays)).and(drop_all(partial_files(root, "zip.moving.mcpart")))
 }
 
 /// Deletes the files the game put in `place`, each by name, and the folders that leaves empty. Nothing else there is
-/// touched, and no link is followed. With `keep` the folder stays the game's, empty. An error starts with `partly:` once
-/// nothing counts as installed any more (as `media_packs::clear_root`'s does).
+/// touched, and no link in it is followed. One that will not go does not stop the rest: the first error is the answer, and
+/// what is left stays listed. With `keep` the folder stays the game's, empty. An error starts with `partly:` once nothing
+/// counts as installed any more (as `media_packs::clear_root`'s does).
 pub fn remove_own(place: &Place, keep: bool) -> Result<(), String> {
-  let root = &place.root;
   if !place.is_there() {
     return Err(MISSING.into());
   }
-  if is_link(root) {
-    return Err(format!("{} is a link", root.display()));
-  }
+  // The folder itself can be a link: a player keeps `media` on another drive with one. Its files go from where they are.
+  let linked = is_link(&place.root);
+  let real = if linked { fs::canonicalize(&place.root).map_err(|_| MISSING.to_string())? } else { place.root.clone() };
+  let root = &real;
   let record = root.join(INSTALLED_FILE);
   // Cut short earlier: that list first, but not a file a pack installed since holds again.
-  drop_listed(root, &held(root))?;
-  if record.exists() {
-    fs::rename(&record, root.join(LOOSE_FILE)).map_err(|e| e.to_string())?;
+  if drop_listed(root, &held(root)).is_ok() {
+    gone(fs::rename(&record, root.join(LOOSE_FILE)))?;
+  } else {
+    let mut loose = packs::read_record(root, LOOSE_FILE);
+    packs::read_installed(root).into_values().for_each(|pack| add_beside(&mut loose, pack));
+    packs::write_record(root, LOOSE_FILE, &loose)?;
+    gone(fs::remove_file(&record))?;
   }
   let partly = |e: String| format!("partly: {e}");
-  drop_listed(root, &BTreeSet::new()).map_err(partly)?;
-  for partial in partial_files(root, "zip").into_iter().chain(partial_files(root, "zip.moving.mcpart")) {
-    gone(fs::remove_file(partial)).map_err(partly)?;
-  }
-  gone(fs::remove_file(root.join(format!("{INSTALLED_FILE}.tmp")))).map_err(partly)?;
+  let result = drop_listed(root, &BTreeSet::new())
+    .and(drop_all(partial_files(root, "zip")))
+    .and(drop_all(partial_files(root, "zip.moving.mcpart")))
+    .and(gone(fs::remove_file(root.join(format!("{INSTALLED_FILE}.tmp")))));
   remove_if_empty(&root.join(PARTIAL_DIR));
+  result.map_err(partly)?;
   if keep {
     return packs::write_record(root, INSTALLED_FILE, &BTreeMap::new()).map_err(partly);
   }
@@ -698,8 +726,34 @@ pub fn remove_own(place: &Place, keep: bool) -> Result<(), String> {
     // Last, and it must have been there still: on a drive pulled out meanwhile every file above was "gone" too.
     fs::remove_file(root.join(MARKER)).map_err(|e| partly(e.to_string()))?;
   }
+  if linked {
+    return drop_link(&place.root).map_err(partly);
+  }
   remove_if_empty(root);
   Ok(())
+}
+
+/// Deletes every one of `files` that will go, and answers the first error.
+fn drop_all(files: impl IntoIterator<Item = PathBuf>) -> Result<(), String> {
+  files.into_iter().fold(Ok(()), |result, file| result.and(gone(fs::remove_file(file))))
+}
+
+/// Deletes a link and not what it leads to. On Windows one to a folder goes as a folder does.
+fn drop_link(link: &Path) -> Result<(), String> {
+  gone(fs::remove_dir(link).or_else(|_| fs::remove_file(link)))
+}
+
+/// Deletes `path` with everything in it that will go, following no link, and answers the first error.
+fn drop_whole(path: &Path) -> Result<(), String> {
+  if is_link(path) {
+    return drop_link(path);
+  }
+  if !path.is_dir() {
+    return gone(fs::remove_file(path));
+  }
+  let entries = fs::read_dir(path).map_err(|e| e.to_string())?;
+  let inside = entries.flatten().fold(Ok(()), |result, entry| result.and(drop_whole(&entry.path())));
+  inside.and(gone(fs::remove_dir(path)))
 }
 
 /// A removal's result, where what was not there is fine too.
@@ -710,7 +764,8 @@ fn gone(result: std::io::Result<()>) -> Result<(), String> {
   }
 }
 
-/// Deletes the files `LOOSE_FILE` lists but those in `keep`, and the list once they are gone. A file behind a link stays.
+/// Deletes the files `LOOSE_FILE` lists but those in `keep`, and the list once they are all gone. A file behind a link
+/// stays. Answers the first error, with every other file gone.
 fn drop_listed(root: &Path, keep: &BTreeSet<PathBuf>) -> Result<(), String> {
   /// Whether `dir` is in `root` by real folders only.
   fn is_inside(dir: &Path, root: &Path, seen: &mut BTreeMap<PathBuf, bool>) -> bool {
@@ -725,22 +780,22 @@ fn drop_listed(root: &Path, keep: &BTreeSet<PathBuf>) -> Result<(), String> {
     inside
   }
   let listed: BTreeMap<_, _> = packs::read_record(root, LOOSE_FILE);
-  let mut folders = BTreeMap::new();
+  let (mut folders, mut result) = (BTreeMap::new(), Ok(()));
   for file in packs::files_of(root, &listed) {
     if !file.parent().is_some_and(|dir| is_inside(dir, root, &mut folders)) {
       continue;
     }
-    gone(fs::remove_file(copying(&file)))?;
+    result = result.and(gone(fs::remove_file(copying(&file))));
     if !keep.contains(&file) {
-      gone(fs::remove_file(&file))?;
+      result = result.and(gone(fs::remove_file(&file)));
     }
   }
   // Deepest first. One that is not empty stays.
   for (folder, _) in folders.iter().rev().filter(|(_, inside)| **inside) {
     remove_if_empty(folder);
   }
-  gone(fs::remove_file(root.join(format!("{LOOSE_FILE}.tmp"))))?;
-  gone(fs::remove_file(root.join(LOOSE_FILE)))
+  result?;
+  drop_all([root.join(format!("{LOOSE_FILE}.tmp")), root.join(LOOSE_FILE)])
 }
 
 // ---- Uninstalling ----
@@ -754,12 +809,15 @@ pub fn remove_media_if_asked(identifier: &str) -> Option<i32> {
     return None;
   }
   let Some(data) = dirs::data_local_dir().map(|dir| dir.join(identifier)) else { return Some(1) };
-  if !data.is_dir() || data.join(KEEP_FILE).exists() {
-    return Some(0);
-  }
   let ask = args.get(1).is_some_and(|arg| arg == "--ask");
-  if ask && !confirm_removal(&data) {
-    return Some(0);
+  match removal_in(&data, ask) {
+    Removal::Delete => {}
+    Removal::Ask(folders) if confirm_removal(&folders) => {}
+    Removal::Ask(_) | Removal::Keep => return Some(0),
+    Removal::Tell(away) => {
+      tell_left(&away);
+      return Some(3);
+    }
   }
   // A closed game may still be finishing a download.
   background::end_old_download();
@@ -773,12 +831,43 @@ pub fn remove_media_if_asked(identifier: &str) -> Option<i32> {
   Some(if left.is_empty() { 0 } else { 3 })
 }
 
-/// Every folder the game has files in, the default one first.
+/// What `--remove-media` does.
+#[derive(Debug, PartialEq)]
+enum Removal {
+  Keep,
+  Delete,
+  /// Only once the player says yes to these folders going.
+  Ask(Vec<PathBuf>),
+  /// Nothing can be deleted now, but these folders are on a drive that is away.
+  Tell(Vec<PathBuf>),
+}
+
+fn removal_in(data: &Path, ask: bool) -> Removal {
+  // The setup's file is for the .msi version's removal, which asks nobody. Who is asked can choose No.
+  if !data.is_dir() || (!ask && data.join(KEEP_FILE).exists()) {
+    return Removal::Keep;
+  }
+  if !ask {
+    return Removal::Delete;
+  }
+  let record = Memory::in_data(data).read().unwrap_or_else(|_| Record::new());
+  let (here, mut away): (Vec<_>, Vec<_>) = folders_in(data, &record).into_iter().partition(|root| root.exists());
+  // The default folder is simply not made yet, unless it is a link to a drive.
+  away.retain(|root| is_link(root) || (*root != default_root(data) && !is_deleted(root)));
+  match (here.is_empty(), away.is_empty()) {
+    (false, _) => Removal::Ask(here),
+    (true, false) => Removal::Tell(away),
+    (true, true) => Removal::Keep,
+  }
+}
+
+/// Every folder the game has files in, the default one first. That one can be a link to another of them: then the link and
+/// the folder each go on their own.
 fn folders_in(data: &Path, record: &Record) -> Vec<PathBuf> {
   let mut out = vec![default_root(data)];
   let others = record.leftovers.iter().map(|left| &left.root).chain(&record.left);
   for root in record.folder.iter().chain(others) {
-    if !out.contains(root) {
+    if *root != out[0] && !out[1..].iter().any(|seen| is_same(seen, root)) {
       out.push(root.clone());
     }
   }
@@ -791,9 +880,9 @@ fn remove_everywhere(data: &Path) -> Vec<PathBuf> {
   let record = memory.read();
   let mut left = Vec::new();
   for root in folders_in(data, record.as_ref().unwrap_or(&Record::new())) {
-    let removed = if root == default {
-      // The game's own, whole. A link (to a folder the player made) goes, and what it leads to stays.
-      gone(fs::remove_dir_all(&root)).is_ok()
+    let removed = if root == default && !is_link(&root) {
+      // The game's own, whole.
+      drop_whole(&root).is_ok()
     } else {
       let place = place_of(record.as_ref().map_or("", |r| &r.id), &root, &default);
       if place.is_there() { remove_own(&place, false).is_ok() } else { is_deleted(&root) }
@@ -820,11 +909,9 @@ fn remove_everywhere(data: &Path) -> Vec<PathBuf> {
 }
 
 #[cfg(windows)]
-fn confirm_removal(data: &Path) -> bool {
+fn confirm_removal(folders: &[PathBuf]) -> bool {
   use windows_sys::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONQUESTION, MB_YESNO};
-  let record = Memory::in_data(data).read().unwrap_or_else(|_| Record::new());
-  let folders: Vec<PathBuf> = folders_in(data, &record).into_iter().filter(|root| root.exists()).collect();
-  !folders.is_empty() && message(&removal_question(is_spanish(), &folders[..]), MB_YESNO | MB_ICONQUESTION) == IDYES
+  message(&removal_question(is_spanish(), folders), MB_YESNO | MB_ICONQUESTION) == IDYES
 }
 
 #[cfg(windows)]
@@ -833,7 +920,7 @@ fn tell_left(left: &[PathBuf]) {
 }
 
 #[cfg(not(windows))]
-fn confirm_removal(_data: &Path) -> bool {
+fn confirm_removal(_folders: &[PathBuf]) -> bool {
   true
 }
 
@@ -1331,6 +1418,130 @@ mod tests {
     assert!(is_whole(&desk.dir.join("unplugged").join(SUBFOLDER)));
   }
 
+  #[test]
+  fn a_folder_chosen_again_through_a_link_is_never_cleaned_up() {
+    let desk = Desk::new("linked-in-use");
+    let there = desk.there();
+    desk.change(&there, false).unwrap();
+    fill(&there.root);
+    desk.change(&desk.elsewhere(), false).unwrap();
+    // A move out of it ended before its files went, and then the player goes back to it another way.
+    desk.note(Some(&desk.elsewhere().root), &[(&there.root, false)]);
+    link(&desk.dir.join("link"), &desk.dir.join("drive"));
+    let again = desk.at(&desk.dir.join("link").join(SUBFOLDER));
+    desk.change(&again, false).unwrap();
+    assert!(is_whole(&there.root));
+    // And with the note still there, whatever wrote it.
+    desk.note(Some(&again.root), &[(&there.root, false)]);
+    assert!(desk.settle());
+    assert!(is_whole(&there.root) && there.is_there());
+    // Moving "to" the same folder moves nothing and deletes nothing.
+    desk.change(&there, true).unwrap();
+    assert!(is_whole(&there.root) && there.is_there());
+  }
+
+  #[test]
+  fn moving_out_of_a_default_folder_that_is_a_link_empties_what_it_leads_to() {
+    let desk = Desk::new("linked-default");
+    let real = desk.dir.join("mc");
+    fs::create_dir_all(real.join("art")).unwrap();
+    fs::create_dir_all(desk.dir.join("data")).unwrap();
+    link(&desk.default(), &real);
+    desk.download();
+    fs::write(real.join("art/theirs.png"), b"theirs").unwrap();
+    assert!(desk.change(&desk.there(), true).unwrap());
+    assert!(is_whole(&desk.there().root));
+    assert_eq!(desk.leftovers(), []);
+    assert!(fs::symlink_metadata(desk.default()).is_err());
+    assert!(!real.join("music").exists() && !real.join("art/c.png").exists());
+    assert!(real.join("art/theirs.png").exists());
+  }
+
+  #[test]
+  fn one_file_that_will_not_go_leaves_only_itself() {
+    let desk = Desk::new("stuck");
+    let there = desk.there();
+    desk.change(&there, false).unwrap();
+    fill(&there.root);
+    // A folder in a file's place: it won't be deleted as a file. First in the list, by name.
+    let stuck = there.root.join("art/c.png");
+    fs::remove_file(&stuck).unwrap();
+    fs::create_dir_all(stuck.join("x")).unwrap();
+    assert!(remove_own(&there, false).unwrap_err().starts_with("partly:"));
+    assert!(!there.root.join("music").exists() && !there.root.join(PARTIAL_DIR).exists());
+    assert!(there.is_there() && there.holds_media() && there.installed().is_empty());
+    // More installed since: that goes too, and what is stuck stays on the list.
+    install(&there.root, "art", "bb", &["d.png"]);
+    assert!(remove_own(&there, false).is_err());
+    assert!(!there.root.join("art/d.png").exists() && stuck.exists());
+    assert_eq!(remove_everywhere(&desk.dir.join("data")), [there.root.clone()]);
+    fs::remove_dir_all(&stuck).unwrap();
+    fs::write(&stuck, b"c").unwrap();
+    remove_own(&there, false).unwrap();
+    assert!(!there.root.exists());
+  }
+
+  /// A file another program has open and does not share.
+  #[cfg(windows)]
+  #[test]
+  fn one_open_file_leaves_only_itself_in_the_default_folder() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let desk = Desk::new("open");
+    desk.download();
+    let path = desk.default().join("art/c.png");
+    let open = fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+    assert_eq!(remove_everywhere(&desk.dir.join("data")), [desk.default()]);
+    assert!(path.exists() && !desk.default().join("music").exists() && !desk.default().join(PARTIAL_DIR).exists());
+    drop(open);
+    assert!(remove_everywhere(&desk.dir.join("data")).is_empty());
+    assert!(!desk.default().exists());
+  }
+
+  #[test]
+  fn a_pack_cut_off_while_unpacking_goes_with_the_rest() {
+    let desk = Desk::new("cut-off");
+    let there = desk.there();
+    desk.change(&there, false).unwrap();
+    let zip_path = desk.dir.join("pack.zip");
+    let mut zip = zip::ZipWriter::new(fs::File::create(&zip_path).unwrap());
+    for name in ["x.png", "sub/y.png"] {
+      zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+      zip.write_all(b"x").unwrap();
+    }
+    zip.finish().unwrap();
+    // Cut off before installed.json lists it, one file still under its temporary name.
+    drop(packs::unpack(&zip_path, &there.root, "cards", "card-art-core").unwrap());
+    let x = there.root.join("cards/x.png");
+    fs::rename(&x, packs::temp_path(&x, "card-art-core")).unwrap();
+    assert!(there.holds_media());
+    assert!(remove_everywhere(&desk.dir.join("data")).is_empty());
+    assert!(!there.root.exists());
+  }
+
+  #[test]
+  fn a_folder_without_its_marker_has_nothing_installed() {
+    let desk = Desk::new("none-installed");
+    desk.change(&desk.there(), false).unwrap();
+    fill(&desk.there().root);
+    assert_eq!(desk.now().installed().len(), 2);
+    fs::remove_file(desk.there().root.join(MARKER)).unwrap();
+    assert!(desk.now().installed().is_empty());
+  }
+
+  #[test]
+  fn a_damaged_pack_never_replaces_a_whole_one() {
+    let desk = Desk::new("damaged");
+    desk.download();
+    let there = desk.there();
+    there.make().unwrap();
+    install(&there.root, "art", "aa", &["c.png"]);
+    // What Repair does to one it found damaged.
+    install(&desk.default(), "art", "", &["c.png"]);
+    desk.change(&there, true).unwrap();
+    assert!(is_whole(&there.root));
+    assert_eq!(there.installed()["art"].sha256, "aa");
+  }
+
   // ---- What can be chosen ----
 
   fn problem(target: &Place, current: &Place, game: &[PathBuf]) -> Option<&'static str> {
@@ -1364,7 +1575,8 @@ mod tests {
     desk.download();
     let there = desk.there();
     fs::create_dir(&there.root).unwrap();
-    for stray in [".DS_Store", "Thumbs.db", "desktop.ini", "._x"] {
+    // The last one is a marker that could not be written.
+    for stray in [".DS_Store", "Thumbs.db", "desktop.ini", "._x", &format!("{MARKER}.tmp")] {
       fs::write(there.root.join(stray), b"x").unwrap();
     }
     assert_eq!(problem(&there, &desk.here(), &[]), None);
@@ -1479,6 +1691,40 @@ mod tests {
     assert!(remove_everywhere(&desk.dir.join("data")).is_empty());
     assert!(!root.exists());
     assert!(!desk.dir.join("data").exists(), "nothing of the player's was in it");
+  }
+
+  #[test]
+  fn who_is_asked_before_uninstalling() {
+    let desk = Desk::new("asked");
+    let data = desk.dir.join("data");
+    assert_eq!(removal_in(&desk.dir.join("none"), true), Removal::Keep);
+    // Nothing downloaded: nothing to ask.
+    assert_eq!(removal_in(&data, true), Removal::Keep);
+    assert_eq!(removal_in(&data, false), Removal::Delete);
+    desk.download();
+    assert_eq!(removal_in(&data, true), Removal::Ask(vec![desk.default()]));
+    // A setup is open: it replaces the .msi version without a word, but its own Uninstall still asks.
+    fs::write(data.join(KEEP_FILE), b"").unwrap();
+    assert_eq!(removal_in(&data, false), Removal::Keep);
+    assert_eq!(removal_in(&data, true), Removal::Ask(vec![desk.default()]));
+  }
+
+  #[test]
+  fn a_drive_that_is_away_is_named_when_nothing_can_be_deleted() {
+    let desk = Desk::new("asked-away");
+    let data = desk.dir.join("data");
+    desk.download();
+    desk.change(&desk.there(), true).unwrap();
+    desk.unplug();
+    assert_eq!(removal_in(&data, true), Removal::Tell(vec![desk.there().root]));
+    // With something here the question comes first, and the rest is named after it.
+    desk.download();
+    assert_eq!(removal_in(&data, true), Removal::Ask(vec![desk.default()]));
+    assert_eq!(remove_everywhere(&data), [desk.there().root]);
+    // Deleted by the player: nothing to say.
+    fs::create_dir(desk.dir.join("drive")).unwrap();
+    fs::write(desk.dir.join("drive/mine.txt"), b"mine").unwrap();
+    assert_eq!(removal_in(&data, true), Removal::Keep);
   }
 
   #[test]

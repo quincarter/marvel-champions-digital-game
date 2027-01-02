@@ -26,7 +26,7 @@ use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_http::reqwest;
 
-use crate::media_folder::{self, Place};
+use crate::media_folder::{self, Place, LOOSE_FILE};
 
 /// How many packs download at once.
 const PARALLEL: usize = 3;
@@ -130,7 +130,7 @@ static CLAIMED: Mutex<BTreeMap<PathBuf, usize>> = Mutex::new(BTreeMap::new());
 
 /// One unpacking pack's hold on the files it writes: taken before the first is written, given back once the pack is
 /// recorded in installed.json (`release`, under `INSTALLED_LOCK`), or when the install fails (on drop).
-struct Claim {
+pub struct Claim {
   paths: Vec<PathBuf>,
 }
 
@@ -248,6 +248,9 @@ pub fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), String> {
     drop(file);
     fs::rename(&tmp, path)
   })();
+  if written.is_err() {
+    let _ = fs::remove_file(&tmp);
+  }
   flush_name(path);
   written.map_err(|e: std::io::Error| e.to_string())
 }
@@ -364,7 +367,7 @@ pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
   let _guard = INSTALLED_LOCK.lock().unwrap();
   Ok(MediaState {
     root: root.to_string_lossy().into_owned(),
-    installed: read_installed(&root).into_values().collect(),
+    installed: place.installed().into_values().collect(),
     running: run.is_some(),
     checking: run == Some(Run::Check),
     free_bytes: fs4::available_space(&root).unwrap_or(0),
@@ -607,15 +610,17 @@ fn record_installed(root: &Path, entry: InstalledPack, claim: &mut Claim) -> Res
   // Held through the removal, so no pack claims and writes a file between the check and the delete.
   let mut claimed = CLAIMED.lock().unwrap_or_else(|e| e.into_inner());
   let mut map = read_installed(root);
-  let old = map.remove(&entry.name);
-  map.insert(entry.name.clone(), entry);
+  let (name, dir) = (entry.name.clone(), entry.dir.clone());
+  let old = map.remove(&name);
+  map.insert(name.clone(), entry);
   write_installed(root, &map)?;
   // Deleted only once the new record is saved, so a failed write never leaves the record naming deleted files.
+  let mut keep = files_of(root, &map);
+  keep.extend(claimed.keys().cloned());
   if let Some(old) = old {
-    let mut keep = files_of(root, &map);
-    keep.extend(claimed.keys().cloned());
     remove_files(root, &old.dir, old.files.iter(), &keep);
   }
+  drop_unpacking(root, &name, &dir, &keep);
   // Recorded: installed.json holds these files now.
   claim.release(&mut claimed);
   Ok(())
@@ -1043,11 +1048,11 @@ pub fn temp_path(out: &Path, pack: &str) -> PathBuf {
 /// Unpacks every file of the zip under `target`, each through a temporary file beside it (`temp_path`) renamed into
 /// place. Every file is claimed (`Claim`) before the first is written; the caller gives the claim back once the pack is
 /// recorded.
-fn unpack(zip_path: &Path, root: &Path, dir: &str, pack: &str) -> Result<(Vec<String>, Claim), String> {
+pub fn unpack(zip_path: &Path, root: &Path, dir: &str, pack: &str) -> Result<(Vec<String>, Claim), String> {
   let target = safe_relative(dir).ok_or("bad folder")?;
   let file = fs::File::open(zip_path).map_err(|e| e.to_string())?;
   let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
-  let mut paths = Vec::with_capacity(archive.len());
+  let (mut paths, mut names) = (Vec::with_capacity(archive.len()), Vec::with_capacity(archive.len()));
   for i in 0..archive.len() {
     let entry = archive.by_index(i).map_err(|e| e.to_string())?;
     if entry.is_dir() {
@@ -1056,16 +1061,51 @@ fn unpack(zip_path: &Path, root: &Path, dir: &str, pack: &str) -> Result<(Vec<St
     let name = entry.name().to_owned();
     let rel = safe_relative(&name).ok_or_else(|| format!("bad entry {name}"))?;
     paths.push(root.join(&target).join(rel));
+    names.push(name);
   }
   let mut claim = Claim::take(paths);
+  note_unpacking(root, pack, dir, names)?;
   let mut files = Vec::with_capacity(archive.len());
   match place_all(&mut archive, root, &target, pack, &mut files) {
     Ok(()) => Ok((files, claim)),
     Err(error) => {
-      drop_unrecorded(root, dir, &files, &mut claim);
+      drop_unrecorded(root, pack, dir, &mut claim);
       Err(error)
     }
   }
+}
+
+/// Lists the files `pack` is about to place, with their temporary names, in `LOOSE_FILE`: installed.json has them only once
+/// they are all there, and in a folder the player chose only a listed file is ever deleted. Names from an earlier try that
+/// was cut off stay on the list.
+fn note_unpacking(root: &Path, pack: &str, dir: &str, names: Vec<String>) -> Result<(), String> {
+  let _guard = INSTALLED_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+  let mut loose = read_record(root, LOOSE_FILE);
+  let name = unpacking(pack, dir);
+  let before = loose.remove(&name).map(|entry| entry.files).unwrap_or_default();
+  let temps: Vec<String> =
+    names.iter().map(|name| temp_path(Path::new(name), pack).to_string_lossy().into_owned()).collect();
+  let files: std::collections::BTreeSet<String> = before.into_iter().chain(names).chain(temps).collect();
+  let files = files.into_iter().collect();
+  loose.insert(name.clone(), InstalledPack { name, sha256: String::new(), dir: dir.into(), bytes: 0, files });
+  write_record(root, LOOSE_FILE, &loose)
+}
+
+fn unpacking(pack: &str, dir: &str) -> String {
+  format!("{pack} (unpacking to {dir})")
+}
+
+/// Takes `pack`'s files off that list again, and deletes those not in `keep`. Under `INSTALLED_LOCK`.
+fn drop_unpacking(root: &Path, pack: &str, dir: &str, keep: &std::collections::BTreeSet<PathBuf>) {
+  let mut loose = read_record(root, LOOSE_FILE);
+  let Some(entry) = loose.remove(&unpacking(pack, dir)) else { return };
+  remove_files(root, dir, entry.files.iter(), keep);
+  // One that can't be written keeps names of files that are gone or held: nothing more than that is ever deleted for it.
+  let _ = if loose.is_empty() {
+    fs::remove_file(root.join(LOOSE_FILE)).map_err(|e| e.to_string())
+  } else {
+    write_record(root, LOOSE_FILE, &loose)
+  };
 }
 
 /// Makes the folders of `inside` in `root`, which must be there itself: once an unplugged drive is gone, its path must not
@@ -1121,13 +1161,13 @@ fn place_all(
 /// After an unpack fails partway (a full disk, most likely): deletes the files it placed that no installed pack lists
 /// and no other pack has claimed, since nothing records them and nothing else could ever reclaim their space. Gives the
 /// claim back.
-fn drop_unrecorded(root: &Path, dir: &str, placed: &[String], claim: &mut Claim) {
+fn drop_unrecorded(root: &Path, pack: &str, dir: &str, claim: &mut Claim) {
   let _guard = INSTALLED_LOCK.lock().unwrap_or_else(|e| e.into_inner());
   let mut claimed = CLAIMED.lock().unwrap_or_else(|e| e.into_inner());
   claim.release(&mut claimed);
   let mut keep = files_of(root, &read_installed(root));
   keep.extend(claimed.keys().cloned());
-  remove_files(root, dir, placed.iter(), &keep);
+  drop_unpacking(root, pack, dir, &keep);
 }
 
 fn mime_of(path: &Path) -> &'static str {
@@ -1342,6 +1382,32 @@ mod tests {
   }
 
   #[test]
+  fn a_pack_tried_again_cleans_up_after_the_try_that_was_cut_off() {
+    let root = temp_dir("again");
+    let zip_path = root.join("pack.zip");
+    write_zip(&zip_path, &[("old.mp3", b"one"), ("a.mp3", b"one")]);
+    drop(unpack(&zip_path, &root, "music", "music-core").unwrap());
+    write_zip(&zip_path, &[("a.mp3", b"two")]);
+    let (files, mut claim) = unpack(&zip_path, &root, "music", "music-core").unwrap();
+    let entry =
+      InstalledPack { name: "music-core".into(), sha256: "aa".into(), dir: "music".into(), bytes: 1, files };
+    record_installed(&root, entry, &mut claim).unwrap();
+    assert!(!root.join("music/old.mp3").exists());
+    assert_eq!(fs::read(root.join("music/a.mp3")).unwrap(), b"two");
+    assert!(!root.join(LOOSE_FILE).exists());
+    let _ = fs::remove_dir_all(&root);
+  }
+
+  #[test]
+  fn a_file_that_could_not_be_written_leaves_no_half_of_it() {
+    let root = temp_dir("whole");
+    fs::create_dir_all(root.join("x/y")).unwrap();
+    assert!(write_whole(&root.join("x"), b"x").is_err());
+    assert!(!root.join("x.tmp").exists());
+    let _ = fs::remove_dir_all(&root);
+  }
+
+  #[test]
   fn an_all_media_file_names_its_packs_and_gives_them_out() {
     let dir = temp_dir("file");
     let inner = dir.join("inner.zip");
@@ -1447,8 +1513,10 @@ mod tests {
     write_installed(&root, &map).unwrap();
     let other = Claim::take(vec![target.join("claimed.mp3")]);
     let placed: Vec<String> = ["mine.mp3", "shared.mp3", "claimed.mp3"].iter().map(|s| s.to_string()).collect();
+    note_unpacking(&root, "music-core", "music", placed.clone()).unwrap();
     let mut claim = Claim::take(placed.iter().map(|f| target.join(f)).collect());
-    drop_unrecorded(&root, "music", &placed, &mut claim);
+    drop_unrecorded(&root, "music-core", "music", &mut claim);
+    assert!(!root.join(LOOSE_FILE).exists());
     assert!(!target.join("mine.mp3").exists());
     assert!(target.join("shared.mp3").exists());
     assert!(target.join("claimed.mp3").exists());
