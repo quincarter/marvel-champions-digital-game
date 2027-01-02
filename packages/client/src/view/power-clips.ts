@@ -174,6 +174,7 @@ const SPECS = {
   venom: {},
   // Her first sting lands well before the hit.
   wasp: { marks: true, prints: "figure", dash: [-POWER_LEAD_MS, -300], marksFrom: -300 },
+  vision: { marks: true },
   "winter-soldier": { marks: true },
   wolverine: { marks: true, prints: "figure" },
   "x-23": { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
@@ -300,6 +301,8 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "38001a", clip: "rogue", allies: ["37002", "48012"] },
   // Psylocke
   { identity: "41001a", clip: "psylocke", allies: ["35013", "42002"] },
+  // Vision
+  { identity: "26001a", clip: "vision", allies: ["01068"] },
   // X-23
   { identity: "43001a", clip: "x-23", allies: ["45012"] },
   // Deadpool

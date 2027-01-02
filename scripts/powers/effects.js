@@ -5,6 +5,7 @@
  * hit.
  */
 import { blades } from "./blades.js";
+import { energy } from "./energy.js";
 import { parts, samples } from "./moves.js";
 import { strength } from "./strength.js";
 
@@ -2032,6 +2033,6 @@ Object.assign(
 /** How long after the one before it the frame being drawn is, in ms: `render.mjs` says so. */
 export const frame = { gap: 18 };
 const KIT = parts({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, stand, frame });
-Object.assign(FX3, strength(KIT), blades(KIT));
+Object.assign(FX3, strength(KIT), blades(KIT), energy(KIT));
 /** The ready-made moves as they come, to be looked at. */
 export const SAMPLES = samples(KIT);
