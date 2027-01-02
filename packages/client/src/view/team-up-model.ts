@@ -157,16 +157,20 @@ export function teamUpBlurbFor(fits: (text: string) => boolean, besideRing = fal
 /**
  * The seats that hold a present pair up: for each present pair that is not playable, the seats whose identity is one
  * of its characters but is showing the other side (an alter-ego up). Each gets the yellow "needs hero form" blurb on
- * its panel; an ally provider never does (allies have no form), and nor does a seat that is not part of the pair.
+ * its panel; an ally provider never does (allies have no form), and nor does a seat that is not part of the pair. Each
+ * seat comes with the keys of the pairs it holds up.
  */
-export function teamUpWaitingSeats(game: GameState, states: readonly TeamUpState[]): ReadonlySet<PlayerId> {
-  const seats = new Set<PlayerId>();
+export function teamUpWaitingSeats(
+  game: GameState,
+  states: readonly TeamUpState[],
+): ReadonlyMap<PlayerId, readonly string[]> {
+  const seats = new Map<PlayerId, readonly string[]>();
   for (const { pair, playable } of states) {
     if (playable) continue;
     for (const player of playerOrder(game)) {
       const id = player.identity.instanceId;
       if (pair.names.some((name) => characterPresentAs(game, id, name) && !characterTitledAs(game, id, name))) {
-        seats.add(player.playerId);
+        seats.set(player.playerId, [...(seats.get(player.playerId) ?? []), pair.key]);
       }
     }
   }

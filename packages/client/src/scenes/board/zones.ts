@@ -2366,7 +2366,7 @@ function rowAsk(ctx: BoardDrawContext, width: number, seat: SeatRow, blurbLeast:
   return seatRowAsk({
     waits: blurbLeast !== null && beside.row.width - 12 >= blurbLeast,
     pipsOrNotes: seatHasPipsOrNotes(seat),
-    pictured: seat.attachments.length > 0,
+    pictured: seat.attachments.some((attachment) => hasPicture(ctx, attachment)),
   });
 }
 
@@ -2397,9 +2397,11 @@ function seatPips(seat: SeatRow) {
   return { letters, spans, width: spans.reduce((sum, { width }) => sum + width + 4, 0) };
 }
 
-/** Whether a pair's ring is beside a seat's row: its blurb may then say just "Hero form". */
+/** Whether the ring of a pair this hero holds back is beside their row: the blurb may then say just "Hero form". */
 const hasRing = (ctx: BoardDrawContext, seat: SeatRow): boolean =>
-  (ctx.teamUpRings?.byPlayer.get(seat.playerId) ?? []).length > 0;
+  (ctx.teamUpRings?.byPlayer.get(seat.playerId) ?? []).some(({ key }) =>
+    ctx.teamUpRings?.waiting.get(seat.playerId)?.includes(key),
+  );
 
 function drawLiveSeat(
   ctx: BoardDrawContext,
