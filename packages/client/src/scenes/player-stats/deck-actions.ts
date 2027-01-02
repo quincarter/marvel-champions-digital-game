@@ -14,7 +14,8 @@ import type { CardLanguage } from "../../art/card-language.js";
 import { keysMovedBy, readDeckAssignments, type DeckAssignments } from "../../platform/deck-assignments.js";
 import { aspectName } from "../../view/aspect-stamp.js";
 import { deckKeyOf } from "../../view/deck-attribution.js";
-import { lineageOf, versionKeyOf } from "../../view/deck-lineage.js";
+import { lineageOf } from "../../view/deck-lineage.js";
+import { versionCountOf } from "../../view/deck-versions.js";
 import { deckDisplayName } from "../../view/deck-names.js";
 import { liveDecksOf } from "../../view/live-decks.js";
 import { deckKeyToString } from "../../view/results-history.js";
@@ -33,8 +34,7 @@ export const isLoose = (view: DeckView, decks: StatsDecks): boolean => decks.sav
 
 /** Whether a row has a history to show: more than one version, or a copy, whose record can be kept or started fresh. */
 const hasHistory = (view: DeckView, deck: Deck | null): boolean =>
-  (deck !== null && lineageOf(deck) !== null) ||
-  new Set([...view.versions, ...(deck && view.versions.length > 0 ? [versionKeyOf(deck)] : [])]).size > 1;
+  (deck !== null && lineageOf(deck) !== null) || versionCountOf(view.lists, deck) > 1;
 
 const liveIn = (decks: StatsDecks): ((key: string) => boolean) =>
   liveDecksOf(

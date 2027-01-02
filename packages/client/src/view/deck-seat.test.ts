@@ -82,5 +82,12 @@ describe("corePlayerForSeat with replaced cards", () => {
     expect(player.deck).not.toContain("32048");
     expect(player.deck).toContain("01032");
     expect(JSON.stringify(shadowcat)).toBe(saved);
+    // The game still counts for the precon, and its history knows the list the deck really has (#1827).
+    expect(player.deckId).toBe("shadowcat-aggression");
+    expect(player.ownList).toEqual((corePlayerFromDeck(shadowcat) as typeof player).deck);
+  });
+
+  test("a deck with nothing replaced records no second list", () => {
+    expect(corePlayerFromDeck(shadowcat)).not.toHaveProperty("ownList");
   });
 });

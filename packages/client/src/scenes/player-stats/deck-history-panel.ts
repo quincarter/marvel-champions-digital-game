@@ -14,7 +14,7 @@ import { t, tPlural } from "../../i18n/translate.js";
 import { aspectName } from "../../view/aspect-stamp.js";
 import type { DeckHistoryNow } from "../../view/deck-history-now.js";
 import type { DeckVersion } from "../../view/deck-history.js";
-import { canKeepRecord, changesFromParent, lineageOf, type CardChange } from "../../view/deck-lineage.js";
+import { changesFromParent, lineageOf, type CardChange } from "../../view/deck-lineage.js";
 import { shareOf, type DeckView } from "../../view/player-stats-model.js";
 import { dayOf, playedDeckOf } from "./deck-actions.js";
 
@@ -53,7 +53,7 @@ export function deckOfVersion(
   const played = {
     at: version.playedTo ?? 0,
     identityCardId: view.identityCardId,
-    aspects,
+    aspects: aspects ?? view.aspects,
     cards: cards.flatMap(({ cardId, quantity }) => Array<string>(quantity).fill(cardId as CardId)),
     ...(identityPrinting === undefined ? {} : { identityPrinting }),
   };
@@ -117,7 +117,7 @@ export function historyModelOf(state: HistoryState, env: HistoryEnv): StatsHisto
         ...(campaign > 0 ? [tPlural("stats.history.campaign", campaign, {}, lang)] : []),
         ...(version.parent ? [t("stats.history.copied", { name: parent }, lang)] : []),
         ...(changes?.aspectsFrom
-          ? [`${aspectsText(changes.aspectsFrom, lang)} → ${aspectsText(version.list!.aspects, lang)}`]
+          ? [`${aspectsText(changes.aspectsFrom, lang)} → ${aspectsText(version.list!.aspects!, lang)}`]
           : []),
         ...(changes?.printing ? [t("stats.history.printing", undefined, lang)] : []),
         ...(version.published ? [t("stats.history.published", undefined, lang)] : []),
@@ -150,7 +150,7 @@ export function historyModelOf(state: HistoryState, env: HistoryEnv): StatsHisto
       ...(state.saveFailed ? [t("stats.assign.failed", undefined, lang)] : []),
     ],
     keep:
-      deck && line && history.carried.games > 0 && canKeepRecord(deck, history.started)
+      deck && line && history.carried.games > 0
         ? {
             label: tPlural("deckBuilder.keepRecord", history.carried.games, { deck: parent }, lang),
             detail: tPlural("deckBuilder.keepRecord.changes", changesFromParent(deck) ?? 0, {}, lang),

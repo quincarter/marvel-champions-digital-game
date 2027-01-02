@@ -91,6 +91,13 @@ test("a Save pressed before the games are read waits for them", async () => {
   expect(put.mock.calls[0]![0].lineage).toMatchObject({ keep: false, from: [{ at: 501 }] });
 });
 
+test("the row is there again after it was turned off on a played copy of another aspect", () => {
+  const { state, host } = hostOf({ ...copyOf(2), aspects: ["aggression"] }, { ...FACTS, started: true });
+  expect(keepRecordModel(state, state.deck!)!.keep).toBe(true);
+  new BuilderActions(host).handle({ type: "keep-record", keep: false });
+  expect(keepRecordModel(state, state.deck!)!.keep).toBe(false);
+});
+
 test("no row without games to carry on, or on a deck that is no copy", () => {
   const { state } = hostOf(copyOf(1), { ...FACTS, carried: 0 });
   expect(keepRecordModel(state, state.deck!)).toBeNull();

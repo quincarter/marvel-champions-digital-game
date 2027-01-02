@@ -82,6 +82,12 @@ export type CorePlayer =
        */
       readonly deckName?: string;
       /**
+       * The list the deck itself has, one entry per copy, when a card was replaced for this game alone; opaque like
+       * `deckId` and never read by setup, which deals `deck`. Kept so the deck's history does not take the replacement
+       * for an edit (#1827).
+       */
+      readonly ownList?: readonly string[];
+      /**
        * The identity printing the deck chose (`Deck.identityPrinting`, issue #1186), unlike `deckId` a rules input:
        * `playableScenario` hands it to the engine as `PlayerSetup.identityPrinting`. Absent: the main printing.
        */

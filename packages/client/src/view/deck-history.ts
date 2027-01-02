@@ -1,12 +1,11 @@
 /**
  * A deck's history (issue #1827 §1.3): the versions it was played in, what changed in each, and the results of each.
- * Worked out from the card list every game recorded, so nothing logs edits: a version is one card list (and aspects), in
- * the order they were first played. An edit no game was played with doesn't show, apart from the list the deck has now.
+ * Worked out from the card list every game recorded, so nothing logs edits: a version is one card list, in the order
+ * they were first played (`deck-versions.ts` says which one a campaign counts for). An edit no game was played with
+ * doesn't show, apart from the list the deck has now.
  *
- * **Two kinds of game say less than their list.** A campaign plays its own copy of the deck, with rewards added along
- * the way, so a run is filed whole under the version its first game is closest to (a version of its own when none is
- * within `KEEP_RECORD_CHANGES`). A precon's game records no list: on a
- * copy it is the precon as the copy recorded it, on the precon itself the list it has now.
+ * A precon's game records no list: on a copy it is the precon as the copy recorded it, on the precon itself the list it
+ * has now.
  *
  * Runs in the stats worker.
  */
@@ -14,19 +13,14 @@ import type { SaveMeta } from "../engine/game-storage.js";
 import type { Deck, DeckCardEntry } from "@mc/content";
 import { resolveDeckAssignments, type AssignedKeys, type DeckAssignments } from "../platform/deck-assignments.js";
 import { deckKeyOf, deckKeyToString, isMySeatIndex, rawDeckKeyOfSeat } from "./deck-attribution.js";
-import {
-  carriedKeysOf,
-  KEEP_RECORD_CHANGES,
-  lineageOf,
-  listChangesOf,
-  versionKeyOf,
-  type ListChanges,
-} from "./deck-lineage.js";
+import { carriedKeysOf, lineageOf, listChangesOf, listKeyOf, type ListChanges } from "./deck-lineage.js";
+import { filedListsOf, listedSince } from "./deck-versions.js";
 import { seatGamesOf, type SeatGame, type StatsNames } from "./player-stats-model.js";
 
 export interface HistoryList {
   readonly cards: readonly DeckCardEntry[];
-  readonly aspects: readonly string[];
+  /** Null for a game that did not record them. */
+  readonly aspects: readonly string[] | null;
   readonly identityPrinting?: string;
 }
 
@@ -39,8 +33,8 @@ export interface DeckHistoryQuery {
   readonly carried: Readonly<Record<string, number>>;
   /** Whether it does: its versions then hold those games too. */
   readonly keep: boolean;
-  /** The list the deck has now; null for a deck that is gone. */
-  readonly now: HistoryList | null;
+  /** The list the deck has now, and since when; null for a deck that is gone. */
+  readonly now: (HistoryList & { readonly at: number }) | null;
   /** The decks it was copied from, nearest first, as they were then. */
   readonly from: readonly (HistoryList & { readonly key: string; readonly at: number })[];
 }
@@ -99,12 +93,13 @@ export function historyQueryOf(
     assigned: resolveDeckAssignments(stored, isLive),
     carried: deck ? carriedKeysOf(deck, stored, isLive) : {},
     keep: line?.keep ?? false,
-    now: deck && listOfDeck(deck),
+    now: deck && { ...listOfDeck(deck), at: listedSince(deck) },
     from: (line?.from ?? []).map((ancestor) => ({ ...listOfDeck(ancestor), key: ancestor.key, at: ancestor.at })),
   };
 }
 
-const aspectsKeyOf = (list: HistoryList): string => [...list.aspects].sort().join("+");
+const sameAspects = (a: readonly string[], b: readonly string[]): boolean =>
+  [...a].sort().join() === [...b].sort().join();
 const UNKNOWN = "unknown";
 
 interface Filed extends SeatGame {
@@ -113,7 +108,7 @@ interface Filed extends SeatGame {
 
 interface Version {
   readonly id: string;
-  readonly list: HistoryList | null;
+  list: HistoryList | null;
   readonly games: Filed[];
   published: boolean;
 }
@@ -143,9 +138,12 @@ export function deckHistoryOf(saves: readonly SaveMeta[], names: StatsNames, que
 
   const versions = new Map<string, Version>();
   const versionOf = (list: HistoryList | null): Version => {
-    const id = list ? versionKeyOf(list) : UNKNOWN;
+    const id = list ? listKeyOf(list) : UNKNOWN;
     const had = versions.get(id);
-    if (had) return had;
+    if (had) {
+      if (had.list && !had.list.aspects) had.list = list;
+      return had;
+    }
     const made: Version = { id, list, games: [], published: false };
     versions.set(id, made);
     return made;
@@ -156,40 +154,24 @@ export function deckHistoryOf(saves: readonly SaveMeta[], names: StatsNames, que
     const copied = raw.startsWith("starter:") ? query.from.find((ancestor) => ancestor.key === raw) : undefined;
     return copied ?? (raw === query.key ? query.now : null);
   };
-
-  for (const game of filed) {
-    if (game.list && game.campaignId !== null) continue;
-    const version = versionOf(game.list ?? unlisted(game.raw));
+  const filedLists = filedListsOf<HistoryList>(
+    filed.map((game) => ({
+      startedAt: game.startedAt,
+      run: game.campaignId === null ? null : `${game.campaignId}|${game.raw}`,
+      list: game.list ?? unlisted(game.raw),
+    })),
+    [...(query.keep ? query.from : []), ...(query.now ? [query.now] : [])].map((list) => ({ list, since: list.at })),
+  );
+  filed.forEach((game, at) => {
+    const version = versionOf(filedLists[at]!);
     version.games.push(game);
     if (!game.list) version.published = true;
-  }
-  const known = (): HistoryList[] => [
-    ...(query.now ? [query.now] : []),
-    ...(query.keep ? query.from : []),
-    ...[...versions.values()].flatMap((version) => version.list ?? []),
-  ];
-  const runs = new Map<string, HistoryList>();
-  for (const game of filed) {
-    if (!game.list || game.campaignId === null) continue;
-    const run = `${game.campaignId}|${game.raw}`;
-    let list = runs.get(run);
-    if (!list) {
-      const played = game.list;
-      const near = known()
-        .filter((other) => aspectsKeyOf(other) === aspectsKeyOf(played))
-        .map((other) => ({ other, count: listChangesOf(other, played).count }))
-        .sort((a, b) => a.count - b.count)[0];
-      // Too far from every known version to be one of them with a few rewards: the run has a version of its own.
-      list = near && near.count <= KEEP_RECORD_CHANGES ? near.other : played;
-      runs.set(run, list);
-    }
-    versionOf(list).games.push(game);
-  }
+  });
   if (parent) versionOf(parent);
-  if (query.now) versionOf(query.now);
+  if (query.now) versionOf(query.now).list = query.now;
 
-  const currentId = query.now && versionKeyOf(query.now);
-  const parentId = parent && versionKeyOf(parent);
+  const currentId = query.now && listKeyOf(query.now);
+  const parentId = parent && listKeyOf(parent);
   /** A list no game was played with stands where it came: the parent's at the copy, the deck's own last. */
   const placeOf = (version: Version): number =>
     version.games.length > 0
@@ -234,7 +216,10 @@ export function deckHistoryOf(saves: readonly SaveMeta[], names: StatsNames, que
           before && version.list
             ? {
                 ...listChangesOf(before, version.list),
-                aspectsFrom: aspectsKeyOf(before) === aspectsKeyOf(version.list) ? null : before.aspects,
+                aspectsFrom:
+                  before.aspects && version.list.aspects && !sameAspects(before.aspects, version.list.aspects)
+                    ? before.aspects
+                    : null,
               }
             : null,
       };

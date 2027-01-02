@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import type { Deck } from "@mc/content";
+import type { CardId, Deck } from "@mc/content";
 import type { DeckView, PlayerStats } from "../../view/player-stats-model.js";
 
 vi.mock("../../content/pool.js", () => ({ POOL_VERSION: "p1" }));
@@ -7,7 +7,7 @@ vi.mock("../../content/pool.js", () => ({ POOL_VERSION: "p1" }));
 const { deckDisplayName } = await import("../../view/deck-names.js");
 const { assignModelOf, deckActionsOf, playedDeckOf } = await import("./deck-actions.js");
 
-const { lineageOfCopy, versionKeyOf } = await import("../../view/deck-lineage.js");
+const { lineageOfCopy } = await import("../../view/deck-lineage.js");
 
 const deck = (id: string, identityCardId = "spidey", aspects = ["justice"]): Deck =>
   ({ id, name: id, identityCardId, aspects, cards: [], source: { kind: "userBuilt" } }) as unknown as Deck;
@@ -22,7 +22,7 @@ const row = (over: Partial<DeckView> = {}): DeckView =>
     aspects: ["justice"],
     allGames: 5,
     assigned: [],
-    versions: [],
+    lists: [],
     played: { at: Date.UTC(2027, 0, 1, 12), identityCardId: "spidey", aspects: ["justice"], cards: ["a", "a", "b"] },
     ...over,
   }) as unknown as DeckView;
@@ -198,18 +198,29 @@ describe("a deck row's buttons (#1827)", () => {
 describe("a deck row's History button (#1827)", () => {
   const listed = { ...deck("tempo"), cards: [{ cardId: "a", quantity: 2 }] } as unknown as Deck;
   const withListed = (d: Deck) => Object.assign(new Map([["custom:tempo", d]]), { saved: [d] });
-  const offered = (d: Deck, versions: readonly string[]) =>
-    deckActionsOf(row({ id: "custom:tempo", versions }), withListed(d), options).some(
+  const offered = (d: Deck, lists: DeckView["lists"]) =>
+    deckActionsOf(row({ id: "custom:tempo", lists }), withListed(d), options).some(
       ({ stop }) => stop === "history:custom:tempo",
     );
+  const played = (cardId: string, startedAt = 10, run: string | null = null): DeckView["lists"][number] => ({
+    startedAt,
+    run,
+    list: { cards: [{ cardId: cardId as CardId, quantity: 2 }] },
+  });
 
   test("is there for two lists, or one since changed, and not for a deck that never changed", () => {
-    const now = versionKeyOf(listed);
-    expect(offered(listed, [now])).toBe(false);
-    expect(offered(listed, [now, "other"])).toBe(true);
-    expect(offered(listed, ["other"])).toBe(true);
+    expect(offered(listed, [played("a")])).toBe(false);
+    expect(offered(listed, [played("a"), played("b")])).toBe(true);
+    expect(offered(listed, [played("b")])).toBe(true);
     // Games that recorded no list say nothing about a change.
     expect(offered(listed, [])).toBe(false);
+  });
+
+  test("counts a campaign played before an edit, and not the cards a campaign added", () => {
+    const at = (updatedAt: number): Deck => ({ ...listed, updatedAt: new Date(updatedAt).toISOString() });
+    expect(offered(at(100), [played("b", 10, "r1")])).toBe(true);
+    const cards = [...listed.cards, { cardId: "r" as CardId, quantity: 1 }];
+    expect(offered(at(5), [{ ...played("a", 10, "r1"), list: { cards } }])).toBe(false);
   });
 
   test("is there for every copy, so its record can be turned off", () => {

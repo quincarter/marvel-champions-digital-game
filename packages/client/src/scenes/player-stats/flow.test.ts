@@ -687,7 +687,7 @@ describe("PlayerStatsFlow: a deck's History (#1827)", () => {
     },
   };
   const decks = Object.assign(new Map([["custom:d1", copy]]), { saved: [copy] }) as unknown as StatsDecks;
-  const row = { id: "custom:d1", name: "Tempo", identityCardId: "01001a", assigned: [], versions: [] };
+  const row = { id: "custom:d1", name: "Tempo", identityCardId: "01001a", assigned: [], lists: [] };
   const counted = (games: number) =>
     ({
       parentName: "Webs",

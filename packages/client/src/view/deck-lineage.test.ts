@@ -18,7 +18,6 @@ import { IdbLocalSaveData } from "../sync/sync-local.js";
 import { parseSaveFile } from "../save-data/save-file.js";
 import { addCard, duplicateDeck, editableDeckOf, setName, startingDeckOf, touch } from "./deck-builder-model.js";
 import {
-  canKeepRecord,
   carriedInto,
   carriesOf,
   copiedAt,
@@ -124,13 +123,17 @@ describe("keeping the record by default", () => {
     expect(kept(withRecordKept(swapped(copy, 6), true))).toBe(true);
     expect(kept(withRecordKept(copy, false))).toBe(false);
   });
-  test("another aspect starts fresh, and is not asked about", () => {
-    const other = withRecordKept({ ...copy, aspects: ["pool" as never] }, true);
-    expect(kept(other)).toBe(false);
-    expect(canKeepRecord(other, false)).toBe(false);
-    expect(canKeepRecord(copy, false)).toBe(true);
+  test("another aspect starts fresh, unless the player said otherwise", () => {
+    const pool = { aspects: ["pool" as never] };
+    expect(kept({ ...copy, ...pool })).toBe(false);
+    expect(kept({ ...withRecordKept(copy, true), ...pool })).toBe(true);
     // Once played, an aspect changed in place keeps what the deck had.
-    expect(canKeepRecord(other, true)).toBe(true);
+    expect(kept({ ...copy, ...pool }, true)).toBe(true);
+  });
+  test("an answer to start fresh outlives an aspect change and back", () => {
+    const fresh = withRecordKept(copy, false);
+    const away = settleLineage({ ...fresh, aspects: ["pool" as never] }, false);
+    expect(kept({ ...away, aspects: copy.aspects })).toBe(false);
   });
 });
 

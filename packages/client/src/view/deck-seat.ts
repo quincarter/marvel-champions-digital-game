@@ -34,10 +34,13 @@ import type { Deck } from "@mc/content";
 import type { DeckOption } from "./deck-list-model.js";
 import { applyDeckSwaps, type DeckSwap } from "./name-conflicts.js";
 
-export function corePlayerFromDeck(deck: Deck): CorePlayer {
+const cardsOf = (deck: Deck): string[] =>
+  deck.cards.flatMap(({ cardId, quantity }) => Array.from({ length: quantity }, () => cardId as string));
+
+export function corePlayerFromDeck(deck: Deck): Extract<CorePlayer, { readonly deck: readonly string[] }> {
   return {
     identityCardId: deck.identityCardId as string,
-    deck: deck.cards.flatMap(({ cardId, quantity }) => Array.from({ length: quantity }, () => cardId as string)),
+    deck: cardsOf(deck),
     aspects: deck.aspects,
     deckId: deck.id as string,
     deckName: deck.name,
@@ -58,8 +61,14 @@ export function corePlayerForSeat(option: DeckOption, swaps: readonly DeckSwap[]
   // A same-name conflict the player answered with a replacement (`view/name-conflicts.ts`): this game's own deck list,
   // so even a precon seat goes through its cards. The stored deck is never changed.
   const swapped = applyDeckSwaps(option.deck, swaps);
-  if (swapped !== option.deck) return corePlayerFromDeck(swapped);
-  return option.deck.source.kind === "precon"
-    ? { starterDeckId: option.deck.source.starterDeckId as string }
-    : corePlayerFromDeck(option.deck);
+  const { source } = option.deck;
+  if (swapped !== option.deck)
+    return {
+      ...corePlayerFromDeck(swapped),
+      // The list the deck keeps, for its history (#1827): this game's own is not a version of it.
+      ownList: cardsOf(option.deck),
+      // A precon dealt as a list counts for the precon, as a campaign's or a room's does (`deck-attribution.ts`).
+      ...(source.kind === "precon" ? { deckId: source.starterDeckId as string } : {}),
+    };
+  return source.kind === "precon" ? { starterDeckId: source.starterDeckId as string } : corePlayerFromDeck(option.deck);
 }

@@ -19,7 +19,8 @@ import { isCompetitiveSave, type SaveMeta } from "../engine/game-storage.js";
 import { deckAspectsOfSeat, isMySeatIndex, looseDeckKeyOf, rawDeckKeyOfSeat } from "./deck-attribution.js";
 import { isPastGame } from "./past-games-model.js";
 import type { GameSummary, SeatSummary } from "../engine/game-summary.js";
-import { carriedInto, NO_LINKS, versionKeyOf, type RecordLinks } from "./deck-lineage.js";
+import { carriedInto, listKeyOf, NO_LINKS, type RecordLinks } from "./deck-lineage.js";
+import type { PlayedGame } from "./deck-versions.js";
 import { dedupeRoomGames, isRoomCheatSave, villainNameOf } from "./deck-insights.js";
 import { localizedNameOf } from "./card-names.js";
 import { byDesigner, matchupsOf, winTierOf, type MatchupAxes, type Matchups, type WinTier } from "./matchup-grid.js";
@@ -240,8 +241,8 @@ export interface DeckView {
   }[];
   /** Every game of the deck, whatever the filter: what moving its games to another deck moves (#1827). */
   readonly allGames: number;
-  /** The distinct card lists of the deck's own games (`versionKeyOf`), campaigns left out: what its History tells apart. */
-  readonly versions: readonly string[];
+  /** What tells the versions of the deck's own games apart (`versionCountOf`): the first game of each list and run. */
+  readonly lists: readonly PlayedGame[];
   /** Games moved here from another record, by the key they were recorded under (#1827). */
   readonly assigned: readonly { readonly from: string; readonly name: string; readonly games: number }[];
   /** The newest game's card list, for a Showcase when there is no deck to go back to; null with none recorded. */
@@ -308,7 +309,8 @@ interface GameFacts {
   readonly at: number;
   /** When the game began, which no backfill moves (`at` is the save's last write). */
   readonly startedAt: number;
-  readonly campaign: boolean;
+  /** The campaign run it was played in, or null. */
+  readonly campaignId: string | null;
   readonly round: number;
   readonly scenarioId: string;
   /** What the villain section groups by: the scenario and any villain choice its setup made. */
@@ -358,7 +360,12 @@ interface SeatFacts {
   /** The copies whose record shows this game too (`deck-lineage.ts`); the game is `deckKey`'s. */
   readonly carriedIn?: readonly string[];
   /** The seat's full card list, one entry per copy, and its identity printing: null for a precon seat. */
-  readonly list: { readonly cards: readonly string[]; readonly identityPrinting?: string } | null;
+  readonly list: {
+    readonly cards: readonly string[];
+    /** Absent where the game did not record them. */
+    readonly aspects?: readonly string[];
+    readonly identityPrinting?: string;
+  } | null;
 }
 
 const chosenAspects = (meta: SaveMeta, index: number): Pick<SeatFacts, "deckAspects"> => {
@@ -369,11 +376,15 @@ const chosenAspects = (meta: SaveMeta, index: number): Pick<SeatFacts, "deckAspe
 /** The aspects of the deck a seat played. */
 const deckAspectsOf = (seat: SeatFacts): readonly string[] => seat.deckAspects ?? seat.aspects;
 
-/** A seat's card list in its game's config (`config.players[i]` is the summary's seat `i`); an old save can lack one. */
+/**
+ * A seat's deck list in its game's config (`config.players[i]` is the summary's seat `i`); an old save can lack one. The
+ * deck's own list where the game was dealt another, with a card replaced for that game alone.
+ */
 const listOf = (player: CorePlayer | undefined): SeatFacts["list"] =>
   player && !("starterDeckId" in player) && player.deck
     ? {
-        cards: player.deck,
+        cards: player.ownList ?? player.deck,
+        ...(player.aspects ? { aspects: player.aspects } : {}),
         ...(player.identityPrinting !== undefined ? { identityPrinting: player.identityPrinting } : {}),
       }
     : null;
@@ -511,7 +522,7 @@ function factsOf(meta: SaveMeta, names: StatsNames): GameFacts | null {
     result: meta.status,
     at: meta.updatedAt,
     startedAt: meta.createdAt,
-    campaign: (meta.campaignId ?? null) !== null,
+    campaignId: meta.campaignId ?? null,
     round: meta.round,
     scenarioId: meta.config.scenarioId,
     villainKey: [meta.config.scenarioId, meta.config.villainSetId ?? "", meta.config.villainCardId ?? ""].join("|"),
@@ -1695,13 +1706,15 @@ function damageBySourceRowOf(games: readonly GameFacts[], names: StatsNames, lan
   );
 }
 
-/** How many cards a deck's strip shows. */
 /** A seat's recorded list as decks write theirs. */
-const listedCardsOf = (seat: SeatFacts, list: NonNullable<SeatFacts["list"]>): NonNullable<SeatGame["list"]> => ({
-  ...list,
-  cards: list.cards.map((cardId) => ({ cardId: cardId as CardId, quantity: 1 })),
-  aspects: deckAspectsOf(seat),
-});
+const listedCardsOf = ({ list }: SeatFacts): SeatGame["list"] =>
+  list && list.cards.length > 0
+    ? {
+        ...list,
+        cards: list.cards.map((cardId) => ({ cardId: cardId as CardId, quantity: 1 })),
+        aspects: list.aspects ?? null,
+      }
+    : null;
 
 /** One seat of one finished game, as the Decks tab counts it: what a deck's history is worked out from. */
 export interface SeatGame {
@@ -1715,7 +1728,8 @@ export interface SeatGame {
   /** The list it was played with; null for a precon dealt by its id. */
   readonly list: {
     readonly cards: readonly { readonly cardId: CardId; readonly quantity: number }[];
-    readonly aspects: readonly string[];
+    /** Null where the game did not record them. */
+    readonly aspects: readonly string[] | null;
     readonly identityPrinting?: string;
   } | null;
 }
@@ -1731,11 +1745,25 @@ export function seatGamesOf(saves: readonly SaveMeta[], names: StatsNames): Seat
       startedAt: meta.createdAt,
       won: meta.status === "won",
       campaignId: meta.campaignId ?? null,
-      list: seat.list?.cards.length ? listedCardsOf(seat, seat.list) : null,
+      list: listedCardsOf(seat),
     }));
   });
 }
 
+/** The first of `entries` (newest first) for each list and campaign run, oldest first. */
+function listsOf(entries: readonly { game: GameFacts; seat: SeatFacts }[]): PlayedGame[] {
+  const first = new Map<string, PlayedGame>();
+  for (const { game, seat } of [...entries].sort((a, b) => a.game.startedAt - b.game.startedAt)) {
+    const list = listedCardsOf(seat);
+    if (!list) continue;
+    const run = game.campaignId === null ? null : `${game.campaignId}|${seat.movedFrom ?? seat.deckKey}`;
+    const key = run ?? listKeyOf(list);
+    if (!first.has(key)) first.set(key, { startedAt: game.startedAt, run, list });
+  }
+  return [...first.values()];
+}
+
+/** How many cards a deck's strip shows. */
 const DECK_TOP = 8;
 
 /** How many games each record key holds, a seat each. */
@@ -1866,13 +1894,7 @@ function decksOf(
       limit: DECK_TOP,
       cards,
       allGames: all.length,
-      versions: [
-        ...new Set(
-          all.flatMap(({ game, seat }) =>
-            game.campaign || !seat.list?.cards.length ? [] : [versionKeyOf(listedCardsOf(seat, seat.list))],
-          ),
-        ),
-      ],
+      lists: listsOf(all),
       assigned: [...moved]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([from, list]) => ({ from, name: recordName(list), games: list.length })),

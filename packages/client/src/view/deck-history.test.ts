@@ -94,9 +94,24 @@ describe("deckHistoryOf: a deck edited in place (#1827)", () => {
     expect(history.versions[1]).toMatchObject({ current: true, playedFrom: null });
   });
 
-  test("another aspect is another version, and says what it was", () => {
-    const history = historyOf([game("d", 10)], deckOf("d", A, { aspects: ["aggression"] }));
+  test("a changed list says which aspect it had before", () => {
+    const history = historyOf([game("d", 10)], deckOf("d", B, { aspects: ["aggression"] }));
     expect(history.versions[1]!.changes!.aspectsFrom).toEqual(["justice"]);
+  });
+
+  test("a game that recorded no aspects is the same version, and changed none", () => {
+    const old = game("d", 10);
+    const { aspects: _unrecorded, ...seat } = old.config.players[0] as never as { aspects: unknown };
+    const older = { ...old, config: { ...old.config, players: [seat] } } as unknown as SaveMeta;
+    expect(rows(historyOf([older, game("d", 20)], deckOf("d", A)))).toEqual([[2, 2, null]]);
+    expect(historyOf([older], deckOf("d", B)).versions[1]!.changes!.aspectsFrom).toBeNull();
+  });
+
+  test("a card replaced for one game is no version: the deck's own list is the one it was played with", () => {
+    const swapped = game("d", 10, B);
+    const players = [{ ...swapped.config.players[0]!, ownList: A }];
+    const saves = [{ ...swapped, config: { ...swapped.config, players } } as SaveMeta];
+    expect(rows(historyOf(saves, deckOf("d", A)))).toEqual([[1, 1, null]]);
   });
 
   test("a game still being played makes it started, and counts nowhere", () => {
@@ -149,8 +164,26 @@ describe("deckHistoryOf: a copy (#1827)", () => {
 describe("deckHistoryOf: games that say less than their list (#1827)", () => {
   const inRun = (start: number, cards: readonly string[], run = "r1"): SaveMeta =>
     game("d", start, cards, { campaignId: run });
+  const since = (at: number): Partial<Deck> => ({ updatedAt: new Date(at).toISOString() });
 
-  test("a campaign is filed whole under the version it began closest to, rewards and all", () => {
+  test("a campaign played before the deck was edited is a version of its own, not the list made later", () => {
+    const history = historyOf([inRun(20, A), inRun(30, [...A, "reward"])], deckOf("d", B, since(100)));
+    expect(rows(history)).toEqual([
+      [2, 2, null],
+      [0, 0, ["x1", "c1"]],
+    ]);
+    // Cards only taken out since: still not the list it has now.
+    const cut = historyOf([inRun(20, A)], deckOf("d", A.slice(1), since(100)));
+    expect(rows(cut).map(([games]) => games)).toEqual([1, 0]);
+  });
+
+  test("a campaign is the newest list it can have grown from, or exactly the one it was played with", () => {
+    const more = [...A, "x1"];
+    const saves = [game("d", 10), game("d", 20, more), inRun(30, [...more, "reward"]), inRun(40, A, "r2")];
+    expect(rows(historyOf(saves, deckOf("d", more, since(15)))).map(([games]) => games)).toEqual([2, 2]);
+  });
+
+  test("a campaign is filed whole under the version it grew from, rewards and all", () => {
     const history = historyOf(
       [game("d", 10), inRun(20, [...A, "reward1"]), inRun(30, [...A, "reward1", "reward2"])],
       deckOf("d", A),

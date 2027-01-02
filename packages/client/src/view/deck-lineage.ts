@@ -70,16 +70,12 @@ export function listChangesOf(before: ListedCards, after: ListedCards): ListChan
   return { added, removed, printing, count: Math.max(sum(added), sum(removed)) + (printing ? 1 : 0) };
 }
 
-/** One text per card list: two lists with the same one are the same version, whatever their order. */
+/** One text per card list: two lists with the same one are the same version of a deck, whatever their order. */
 export const listKeyOf = (list: ListedCards): string =>
   JSON.stringify([
     list.identityPrinting ?? null,
     [...countsOf(list.cards)].map(([key, { quantity }]) => `${key}x${quantity}`).sort(),
   ]);
-
-/** One text per version of a deck: its card list and its aspects. */
-export const versionKeyOf = (list: ListedCards & { readonly aspects: readonly string[] }): string =>
-  `${[...list.aspects].sort().join("+")}|${listKeyOf(list)}`;
 
 const isAncestor = (value: unknown): value is DeckAncestor => {
   const a = (value ?? {}) as Partial<Record<keyof DeckAncestor, unknown>>;
@@ -140,22 +136,17 @@ export function changesFromParent(deck: Deck): number | null {
   return parent ? listChangesOf(parent, deck).count : null;
 }
 
-/** Whether the player is asked at all: another hero or aspect is another deck, unless it already carries on. */
-export function canKeepRecord(deck: Deck, started: boolean): boolean {
-  const line = lineageOf(deck);
-  return line !== null && (sameHeroAndAspects(deck, line.from[0]!) || (started && line.keep));
-}
-
 /**
- * `deck` as Save stores it: until it is played or the player chose, `keep` follows how much changed. From its first game
- * on the answer stands, so later edits never drop a record the player has seen.
+ * `deck` as Save stores it: until it is played or the player chose, `keep` follows how much changed (another hero or
+ * aspect is another deck). The player's answer stands whatever changes after it, and from the first game on so does the
+ * default, so later edits never drop a record the player has seen.
  */
 export function settleLineage(deck: Deck, started: boolean): Deck {
   const line = lineageOf(deck);
-  if (!line || started) return deck;
-  if (!sameHeroAndAspects(deck, line.from[0]!)) return { ...deck, lineage: { keep: false, from: line.from } };
-  if (line.chosen) return deck;
-  return { ...deck, lineage: { ...line, keep: changesFromParent(deck)! <= KEEP_RECORD_CHANGES } };
+  if (!line || started || line.chosen) return deck;
+  const parent = line.from[0]!;
+  const keep = sameHeroAndAspects(deck, parent) && listChangesOf(parent, deck).count <= KEEP_RECORD_CHANGES;
+  return { ...deck, lineage: { ...line, keep } };
 }
 
 /** `deck` with the player's own answer. */
