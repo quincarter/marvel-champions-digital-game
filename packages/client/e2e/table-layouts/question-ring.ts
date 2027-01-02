@@ -299,3 +299,30 @@ export function tableRingTests(layout: Layout): void {
     expect(errors).toEqual([]);
   });
 }
+
+/** On a phone with tabs, whose cards in play are all on one of them. */
+export function hiddenAttackerTest(layout: Layout): void {
+  test("with the attackers on another tab, the ring is on one of their buttons, not on Cancel", async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, layout, "attackers");
+    const allies = await gameFacts<string[]>(page, "(s) => s.game.players[0].playArea");
+    for (let jump = 0; jump < 6 && (await focusRect(page, `card:${allies[0]}`)); jump++) await padTap(page, PAD.rb);
+    expect(await focusRect(page, `card:${allies[0]}`), "the allies are on another tab").toBeNull();
+    await padTo(page, "basic:attack");
+    await padTap(page, PAD.a);
+    await waitFor(async () => (await selection(page)) === "choosingSource" || null, "the attackers");
+    await settle(page);
+    const { at, ring } = await onBoard(page);
+    expect({ at, ring }).toEqual({ at: expect.stringMatching(/^card:/), ring: true });
+    await shot(page, layout, "ring-hidden-attackers");
+    await page.waitForTimeout(600);
+    await padTap(page, PAD.a);
+    await waitFor(async () => (await selection(page)) !== "choosingSource" || null, "the attacker chosen");
+    await settle(page);
+    const acting = await gameFacts<number>(
+      page,
+      "(s) => Object.values(s.game.instances).filter((c) => c.exhausted).length",
+    );
+    expect((await selection(page)) === "targeting" || acting > 0, "the attack goes on").toBe(true);
+  });
+}

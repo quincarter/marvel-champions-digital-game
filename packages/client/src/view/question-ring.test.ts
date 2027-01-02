@@ -45,6 +45,16 @@ describe("the ring around a question of the table's own", () => {
     expect(ring.swallows(card("attack"), 1000)).toBe(false);
   });
 
+  test("the wait starts again once a question over the table is answered", () => {
+    const ring = new QuestionRing();
+    ring.uncovered(0);
+    expect(ring.swallows(card("hand"), 1)).toBe(false);
+    ring.moved(card("hand"), 0);
+    ring.uncovered(5000);
+    expect(ring.swallows(card("hand"), 5001)).toBe(true);
+    expect(ring.swallows(card("other"), 5001)).toBe(false);
+  });
+
   test("a key is free to answer a question at once", () => {
     const ring = new QuestionRing();
     ring.moved(card("answer"), 0);

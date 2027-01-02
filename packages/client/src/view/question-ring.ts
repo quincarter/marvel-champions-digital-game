@@ -68,6 +68,11 @@ export class QuestionRing {
     this.#otherwise = null;
   }
 
+  /** What was asked over the table is answered: the wait for the stop the ring went to meanwhile starts now. */
+  uncovered(now: number): void {
+    if (this.#moved) this.#moved = { ...this.#moved, at: now };
+  }
+
   /** The player moved it. */
   stepped(): void {
     this.#moved = null;

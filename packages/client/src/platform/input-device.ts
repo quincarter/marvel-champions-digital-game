@@ -72,12 +72,12 @@ export function notePadInput(pad: PadIdentity): void {
 
 let padActivatedAt = -Infinity;
 
-/** The controller's A went down, whichever screen had it. */
+/** The controller's A went down, whichever scene had it (`bindGamepad`). */
 export function notePadActivate(): void {
   padActivatedAt = Date.now();
 }
 
-/** When a controller's A last went down on any screen; `-Infinity` before the first. */
+/** When a controller's A last went down in any scene; `-Infinity` before the first. */
 export function lastPadActivate(): number {
   return padActivatedAt;
 }

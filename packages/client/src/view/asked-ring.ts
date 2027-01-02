@@ -17,7 +17,7 @@ export class AskedRing {
   #pickedUp = false;
   #peeking = false;
   #before: ChoiceFocusTarget | null = null;
-  /** A press of A or Enter on the banner's Back is what ends the look. */
+  /** A press that could answer the question, doubled, is what ends the look. */
   #pressedBack = false;
   /** When a press brought the question back from there, or from under another screen: doubled, it is not for it. */
   #backAt: number | null = null;
@@ -56,18 +56,19 @@ export class AskedRing {
   /** The question stepped aside to its banner, with the ring on `focus`, one of its own stops or nothing. */
   peeked(focus: ChoiceFocusTarget | null): void {
     this.#peeking = true;
+    this.#pressedBack = false;
     if (focus) this.#before = this.placed ? null : focus;
   }
 
-  /** The player pressed the banner's Back with A or Enter. */
+  /** The player went back with A, B, Enter or Escape: View and a click are never doubled into an answer. */
   pressedBack(): void {
     this.#pressedBack = true;
   }
 
-  /** The question is drawn again: the stop the player had been on. `pad`: a controller is in use. */
-  back(pad: boolean, now: number): ChoiceFocusTarget | null {
+  /** The question is drawn again: the stop the player had been on. */
+  back(now: number): ChoiceFocusTarget | null {
     const before = this.#before;
-    if (this.#peeking && (pad || this.#pressedBack)) this.#backAt = now;
+    if (this.#peeking && this.#pressedBack) this.#backAt = now;
     this.#peeking = false;
     this.#pressedBack = false;
     this.#before = null;

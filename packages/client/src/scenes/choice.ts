@@ -685,8 +685,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     // that: it still means what it does with nothing focused (`AskedRing#press`).
     const offDevice = onInputDeviceChange(({ mode }) => {
       if (mode !== "pad" || this.#focus) return;
+      const asked = this.#choiceId;
       this.events.once(Phaser.Scenes.Events.UPDATE, () => {
-        if (this.#choiceId === null) return;
+        // Nothing asked, or that press has already answered it and the next question is up.
+        if (this.#choiceId === null || this.#choiceId !== asked) return;
         this.#drawFocusRing();
         this.#ring.pickedUp();
       });
@@ -6114,6 +6116,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         // The table's log open beside the peek: Escape / B shuts it first, as on the table (issue #1514). The decision
         // comes back with it when opening the log is what stepped the sheet aside (`decisionAfterLogShut`).
         if (this.#peekingAt !== null && this.#boardScene()?.tableLogOpen()) {
+          this.#ring.pressedBack();
           this.#boardScene()?.toggleLog();
           break;
         }
@@ -6552,7 +6555,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#ring.place(Date.now());
       return first;
     }
-    const before = this.#ring.back(pad, Date.now());
+    const before = this.#ring.back(Date.now());
     const back = this.#route.some((target) => sameChoiceTarget(target, before)) ? before : null;
     const opened = back ?? (pad ? this.#openingFocus() : null);
     if (!opened) return null;

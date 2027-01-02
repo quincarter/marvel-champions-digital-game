@@ -54,16 +54,18 @@ describe("the ring of a question asked on the table", () => {
     ring.place(1000);
     ring.peeked(null);
     expect(ring.press(2000), "Back").toBe("stop");
-    expect(ring.back(true, 2000)).toEqual(card);
+    ring.pressedBack();
+    expect(ring.back(2000)).toEqual(card);
     expect(ring.press(2001)).toBe("none");
     expect(ring.press(2000 + INLINE_ARM_MS)).toBe("stop");
   });
 
   test("a doubled A on Back is held off with no stop to go back to as well", () => {
     ring.peeked(null);
-    expect(ring.back(true, 2000)).toBeNull();
+    ring.pressedBack();
+    expect(ring.back(2000)).toBeNull();
     // Drawn again with nothing in focus: still held off.
-    ring.back(true, 2100);
+    ring.back(2100);
     ring.place(null);
     expect(ring.press(2001)).toBe("none");
   });
@@ -71,18 +73,18 @@ describe("the ring of a question asked on the table", () => {
   test("so is a doubled Enter on Back, while the Peek key and a click leave Enter free", () => {
     ring.peeked(card);
     ring.pressedBack();
-    ring.back(false, 2000);
+    ring.back(2000);
     expect(ring.press(2001)).toBe("none");
     ring.reset();
     ring.peeked(card);
-    ring.back(false, 2000);
+    ring.back(2000);
     expect(ring.press(2001)).toBe("stop");
   });
 
   test("a doubled B on the banner goes back, and does no more", () => {
     ring.peeked(card);
     ring.pressedBack();
-    ring.back(true, 2000);
+    ring.back(2000);
     ring.place(2000);
     expect(ring.justBack(2001)).toBe(true);
     expect(ring.justBack(2000 + INLINE_ARM_MS)).toBe(false);
@@ -91,6 +93,6 @@ describe("the ring of a question asked on the table", () => {
   test("a place the question chose is not the player's to go back to", () => {
     ring.place(0);
     ring.peeked(card);
-    expect(ring.back(true, 1000)).toBeNull();
+    expect(ring.back(1000)).toBeNull();
   });
 });

@@ -797,6 +797,8 @@ export class BoardScene extends Phaser.Scene {
   #focusBeforeSheet: FocusTarget | null = null;
   /** The card the focused bar stop shows (a payment tile), which takes the ring when that stop goes. */
   #barStopCard: InstanceId | null = null;
+  /** The places of characters whose ring is on their button in the bar (`#seatHiddenSources`). */
+  readonly #onButton = new WeakSet<Rect>();
   /** The bar stop the ring was last on: its place and its name, to find it again when the bar's stops change. */
   #barHeld: BarHeld | null = null;
   #hover: HoverPreview | null = null;
@@ -3358,6 +3360,8 @@ export class BoardScene extends Phaser.Scene {
       if (this.#layout?.looseCards) this.#scrollDirty = true;
     } else if (!open && this.#choiceOpen) {
       this.#choiceOpen = false;
+      // The ring may have moved while the question was open: the A that answered it, doubled, is not for its stop.
+      this.#questionRing.uncovered(Date.now());
       this.scene.stop(SCENES.choice);
     }
   }
@@ -4186,6 +4190,7 @@ export class BoardScene extends Phaser.Scene {
     part("marks", () => {
       const from = this.children.list.length;
       this.#drawTargetRings();
+      this.#seatHiddenSources();
       // Marks the ring's place among what is drawn: one made between draws goes back to it, under all that follows.
       this.#ringAnchor = this.add.zone(0, 0, 1, 1);
       this.#drawFocusRing();
@@ -7278,7 +7283,27 @@ export class BoardScene extends Phaser.Scene {
     if (!layout || layout.maxScroll <= 0) return false;
     if ((!this.#tableTargets && this.#controller.targetingPanel()) || this.#searchedSheet()) return false;
     if (this.#model?.hand.some((card) => card.instanceId === id)) return false;
+    // On its button in the bar (`#seatHiddenSources`).
+    if (this.#onButton.has(rect)) return false;
     return !fullyInWindow(rect, layout.tableWindow);
+  }
+
+  /**
+   * Who can attack or thwart, out of view on another tab or scrolled away, still has a button in the bar that asks: its
+   * place on the route is there, or Cancel would be the only stop on the screen.
+   */
+  #seatHiddenSources(): void {
+    const selection = this.#controller.selection;
+    if (selection.kind !== "choosingSource") return;
+    const { focusRects } = this.#frame;
+    for (const { instanceId } of selection.sources) {
+      const button = focusRects.get(sourceFocusKey(instanceId));
+      const card = focusKey({ kind: "card", instanceId });
+      const own = focusRects.get(card);
+      if (!button || button === own || (own && !this.#hiddenByScroll(instanceId, own))) continue;
+      focusRects.set(card, button);
+      this.#onButton.add(button);
+    }
   }
 
   /** Keyboard or pad focus moved onto a table card or pile that is scrolled out of view: scroll it in. */
