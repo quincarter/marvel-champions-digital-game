@@ -202,6 +202,25 @@ describe("where a clip lies", () => {
     expect(placeMarks("deadpool", { x: 60, y: size.height - 220 }, minion, size)).toEqual(placed.power);
   });
 
+  it("has Deadpool change sides before his sword would be cut off, not only his body", () => {
+    const from = { x: 20, y: 800 };
+    const beside = (reach: number) => {
+      const minion = { x: 0, y: 100, width: 140, height: 200 };
+      const x = reach * placeMarks("iron-man", from, minion, table).scale - minion.width / 2;
+      return placeClip("deadpool", from, { ...minion, x }, table).power.flip;
+    };
+    expect(beside(310)).toBe(false);
+    expect(beside(270)).toBe(true);
+  });
+
+  it("burns where Wasp's stings land, however far she reaches", () => {
+    const from = { x: 130, y: 700 };
+    const far = { x: 1200, y: 100, width: 90, height: 130 };
+    const marks = placeMarks("wasp", from, far, table);
+    expect(marks).toEqual(placeClip("wasp", from, far, table).power);
+    expect(marks.scale).toBeGreaterThan(placeMarks("iron-man", from, far, table).scale);
+  });
+
   it("leaves its marks upright on the target, and a boot's print as the boot came down", () => {
     const from = { x: 790, y: 320 };
     expect(placeMarks("iron-man", from, target, table)).toEqual({ ...middle, rotation: 0, scale: 1, flip: true });

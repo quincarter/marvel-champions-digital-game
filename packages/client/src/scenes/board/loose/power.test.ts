@@ -216,6 +216,16 @@ describe("the sheets of the powers", () => {
     expect(powerReady({ textures: { exists: () => true } } as never, "deadpool")).toBe(true);
   });
 
+  it("does not load Deadpool alone where what he draws is missing", () => {
+    install("deadpool");
+    const table = { ...game("p1"), instances: { one: { cardId: "44001a" }, two: {}, ally: {} } };
+    readyPowers(scene, table as unknown as GameState, p1);
+    expect(loaded()).toEqual([]);
+    install("deadpool", "deadpool-marks");
+    readyPowers(scene, table as unknown as GameState, p1);
+    expect(loaded()).toEqual(["asset://deadpool.webp", "asset://deadpool-marks.webp"]);
+  });
+
   it("queues one warm-up however many sheets land, and gives it up as the table closes", () => {
     install("thor");
     const table = { renderer: { gl: {} }, textures: { exists: () => true } } as never;

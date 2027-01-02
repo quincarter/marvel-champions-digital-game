@@ -767,22 +767,22 @@ describe("a second deck's card in flight", () => {
     it("has sheets land one by one where a pulsing ring never rests, but not while something else moves", () => {
       const { motion, clock } = table();
       motion.attach();
-      let landed = 0;
+      const landed: string[] = [];
       motion.preload({ ...hawkeye, players: [] }, "p1" as never);
       const whenStill = powers.readyPowers.mock.lastCall![4] as WhenStill;
-      whenStill(() => landed++);
+      whenStill(() => landed.push("first"));
       // One given up costs the next no wait.
-      whenStill(() => landed++)();
-      whenStill(() => landed++);
-      const after = (ms: number, free: boolean): number => {
+      whenStill(() => landed.push("given up"))();
+      whenStill(() => landed.push("third"));
+      const after = (ms: number, free: boolean): string[] => {
         for (const end = clock.now + ms; clock.now < end; clock.now += 33) motion.tick(false, free);
         return landed;
       };
-      expect(after(3000, false)).toBe(0);
-      expect(after(900, true)).toBe(0);
-      expect(after(200, true)).toBe(1);
-      expect(after(800, true)).toBe(1);
-      expect(after(300, true)).toBe(2);
+      expect(after(3000, false)).toEqual([]);
+      expect(after(900, true)).toEqual([]);
+      expect(after(200, true)).toEqual(["first"]);
+      expect(after(800, true)).toEqual(["first"]);
+      expect(after(300, true)).toEqual(["first", "third"]);
     });
 
     it("has a sheet land once nothing moves, on a table that closes too", async () => {

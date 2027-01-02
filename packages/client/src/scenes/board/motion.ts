@@ -459,6 +459,7 @@ export class BoardMotion {
     return (
       this.bandShowing() ||
       this.shuffleLeft > 0 ||
+      this.#tables.playing ||
       this.#travels.some(({ travel, startedAt }) => now - startedAt < travel.delayMs + travelMs(travel))
     );
   }

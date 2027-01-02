@@ -14,6 +14,7 @@ const table = vi.hoisted(() => ({
   missing: new Set<string>(),
   /** Cards picked and discarded, which the table's own motion shows (`table-change-motion.ts`). */
   chosen: new Set<string>(),
+  changing: false,
 }));
 
 vi.mock("phaser", () => ({ default: { Input: { Events: { POINTER_DOWN: "pointerdown" } } } }));
@@ -33,6 +34,9 @@ vi.mock("./loss-callout.js", () => ({
 vi.mock("./table-change-motion.js", () => ({
   TableChangeMotion: class {
     readonly chosen = table.chosen;
+    get playing(): boolean {
+      return table.changing;
+    }
     land(): void {}
     reset(): void {}
   },
@@ -489,6 +493,7 @@ describe("a deck shuffled on a table of loose cards", () => {
     const scene = {
       time,
       add: { container: () => ((packets += 1), object) },
+      textures: { exists: () => true },
       tweens: { add: () => undefined },
       input: { on: () => undefined, off: () => undefined },
     };
@@ -518,6 +523,31 @@ describe("a deck shuffled on a table of loose cards", () => {
     expect(motion.shuffleLeft).toBeGreaterThan(0);
     expect(draw(5000)).toBe(0);
     expect(motion.shuffleLeft).toBe(0);
+  });
+
+  it("counts as moving until it ends, as a card in the air and one changing hands do", () => {
+    const { motion, draw } = shuffling();
+    expect(motion.moving).toBe(false);
+    motion.shuffle([pile]);
+    draw(0);
+    expect(motion.moving).toBe(true);
+    draw(5000);
+    expect(motion.moving).toBe(false);
+    table.changing = true;
+    expect(motion.moving).toBe(true);
+    table.changing = false;
+    table.game = {
+      players: [],
+      instances: { card: { instanceId: card, cardId: "card", ownerId: null } },
+      cardPool: {},
+    };
+    const move = { type: "cardMoved", instanceId: card, from: zones[0], to: zones[3] } as unknown as GameEvent;
+    motion.land([move], table.game as GameState, null);
+    motion.startTravels(frame(0), frame(400), layout, { replaying: false, spotlit: () => false });
+    expect(motion.flights).toHaveLength(1);
+    expect(motion.moving).toBe(true);
+    draw(10_000);
+    expect(motion.moving).toBe(false);
   });
 
   it("is gone with the command that is undone, before it was seen", () => {
