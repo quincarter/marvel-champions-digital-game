@@ -6120,8 +6120,8 @@ export class ChoiceOverlay extends Phaser.Scene {
           this.#boardScene()?.toggleLog();
           break;
         }
-        // Then the banner's Back, and that press doubled does no more.
-        if (this.#ring.justBack(Date.now())) break;
+        // Then the banner's Back, and that press doubled does no more, nor while hero cards wait to set off.
+        if (this.#question.waiting() || this.#ring.justBack(Date.now())) break;
         if (this.#peekingAt !== null && this.#bannerOnly) {
           this.#ring.pressedBack(Date.now());
           this.#peekPresses.get("peek-back")?.();

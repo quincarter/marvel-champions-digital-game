@@ -20,6 +20,7 @@ export class QuestionRing {
   #otherwise: FocusTarget | null = null;
   #moved: { readonly target: FocusTarget; readonly at: number; readonly back?: boolean } | null = null;
   #returned = false;
+  #backingOut = false;
 
   /** A new board or a new turn: nothing is owed a ring. */
   reset(): void {
@@ -27,6 +28,7 @@ export class QuestionRing {
     this.#otherwise = null;
     this.#moved = null;
     this.#returned = false;
+    this.#backingOut = false;
   }
 
   /** Before each draw, with the ring where it is. The place to give it back to once nothing is asked, else null. */
@@ -35,12 +37,15 @@ export class QuestionRing {
     if (asking) {
       this.#before ??= at;
       this.#otherwise = null;
+      this.#backingOut = false;
       return null;
     }
     this.#before = undefined;
+    const backedOut = this.#backingOut;
+    this.#backingOut = false;
     if (!before?.focus) return null;
     if (!sameTarget(before.focus, at.focus)) {
-      this.#moved = { target: before.focus, at: now, back: true };
+      this.#moved = backedOut ? null : { target: before.focus, at: now, back: true };
       this.#otherwise = at.focus;
       this.#returned = true;
     }
@@ -66,6 +71,11 @@ export class QuestionRing {
   moved(target: FocusTarget, now: number): void {
     this.#moved = { target, at: now };
     this.#otherwise = null;
+  }
+
+  /** B or Escape is taking the question back: an A or Enter after it is a press of its own, not that one doubled. */
+  backingOut(): void {
+    this.#backingOut = true;
   }
 
   /** What was asked over the table is answered: the wait for the stop the ring went to meanwhile starts now. */

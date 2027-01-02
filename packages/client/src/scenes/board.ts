@@ -5598,7 +5598,10 @@ export class BoardScene extends Phaser.Scene {
         // (docs/phase4-screen-gaps.md §3 "W4": "Escape when no mode/overlay is
         // open"). `binding.blocked()` already keeps this from firing while an
         // overlay owns input, so reaching here means the board itself is idle.
-        if (this.#controller.selection.kind !== "idle") this.#controller.cancel();
+        if (this.#controller.selection.kind !== "idle") {
+          this.#questionRing.backingOut();
+          this.#controller.cancel();
+        }
         // An Attack or Thwart pressed while its targets load is a mode too: Escape takes it back (#1365).
         else if (this.#controller.dropQueuedPress()) this.#draw();
         // A fanned-out group folds first.

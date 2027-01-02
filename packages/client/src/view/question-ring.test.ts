@@ -55,6 +55,15 @@ describe("the ring around a question of the table's own", () => {
     expect(ring.swallows(card("other"), 5001)).toBe(false);
   });
 
+  test("after B out of a question, A or Enter starts it again at once", () => {
+    const ring = new QuestionRing();
+    ring.follow(true, { focus: card("attack"), resting: null }, 0);
+    ring.backingOut();
+    expect(ring.follow(false, { focus: card("enemy"), resting: null }, 1000)?.focus).toEqual(card("attack"));
+    expect(ring.swallows(card("attack"), 1001)).toBe(false);
+    expect(ring.swallows(card("attack"), 1001, true)).toBe(false);
+  });
+
   test("a key is free to answer a question at once", () => {
     const ring = new QuestionRing();
     ring.moved(card("answer"), 0);
