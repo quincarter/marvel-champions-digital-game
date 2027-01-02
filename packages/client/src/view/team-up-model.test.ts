@@ -428,6 +428,8 @@ describe("presentTeamUps: present in any form, playable only when both show the 
   test("two heroes: hero+alter-ego is present but not playable, either way round", () => {
     expect(keys(formOf(heroForms(seats), 1, "alterEgo"))).toEqual([["gambit-rogue", false]]);
     expect(keys(formOf(heroForms(seats), 0, "alterEgo"))).toEqual([["gambit-rogue", false]]);
+    expect(presentTeamUps(formOf(heroForms(seats), 1, "alterEgo"), PAIRS)[0]!.missing).toEqual(["Rogue"]);
+    expect(presentTeamUps(formOf(heroForms(seats), 0, "alterEgo"), PAIRS)[0]!.missing).toEqual(["Gambit"]);
   });
 
   test("two heroes: alter-ego+alter-ego (the start of a game) is present but not playable", () => {

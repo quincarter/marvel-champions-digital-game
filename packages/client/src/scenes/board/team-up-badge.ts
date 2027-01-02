@@ -122,10 +122,23 @@ export function drawTeamUpBlurb(scene: Phaser.Scene, x: number, y: number, width
   return height;
 }
 
-/** The blurb on a row of Other heroes, right beside the pair's ring: always one line, `SEAT_BLURB_HEIGHT` tall. */
-export function drawTeamUpRowBlurb(scene: Phaser.Scene, x: number, y: number, width: number, dim = 1): void {
+/**
+ * The blurb on a row of Other heroes: always one line, `SEAT_BLURB_HEIGHT` tall. `besideRing`: the pair's ring is next to
+ * the row (a pair with no picture has none), so a narrow one may leave "Team-Up" out.
+ */
+export function drawTeamUpRowBlurb(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  width: number,
+  besideRing: boolean,
+  dim = 1,
+): void {
   const text = rowBlurbText(scene, dim).setPosition(x + 5, y + SEAT_BLURB_HEIGHT / 2);
-  const words = teamUpBlurbFor((candidate) => (text.setText(candidate.toUpperCase()), text.width <= width - 10), true);
+  const words = teamUpBlurbFor(
+    (candidate) => (text.setText(candidate.toUpperCase()), text.width <= width - 10),
+    besideRing,
+  );
   text.setText(words.toUpperCase());
   const chip = scene.add.graphics();
   chip.fillStyle(signal.caution.hex, dim).fillRect(x, y, width, SEAT_BLURB_HEIGHT);
@@ -134,8 +147,8 @@ export function drawTeamUpRowBlurb(scene: Phaser.Scene, x: number, y: number, wi
 }
 
 /** The narrowest `drawTeamUpRowBlurb` can be: its shortest wording, in the language that is on. */
-export function teamUpRowBlurbMinWidth(scene: Phaser.Scene): number {
-  const text = rowBlurbText(scene, 1).setText(teamUpBlurbFor(() => false, true).toUpperCase());
+export function teamUpRowBlurbMinWidth(scene: Phaser.Scene, besideRing: boolean): number {
+  const text = rowBlurbText(scene, 1).setText(teamUpBlurbFor(() => false, besideRing).toUpperCase());
   const width = Math.ceil(text.width) + 10;
   text.destroy();
   return width;

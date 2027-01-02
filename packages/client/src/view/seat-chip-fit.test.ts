@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { SEAT_CHIP_MIN, seatChipFit, seatChipReserve, seatTextBudget, type SeatChipButton } from "./seat-chip-fit.js";
+import {
+  SEAT_CHIP_MIN,
+  seatChipFit,
+  seatChipFitFor,
+  seatChipReserve,
+  seatTextBudget,
+  type SeatChipButton,
+} from "./seat-chip-fit.js";
 
 /** A pad combo (LB + B) or a keyboard chord (F2, Shift F2) at a base height, scaled by a hint size percent. */
 const size = (width: number, base: number, percent: number) => ({
@@ -16,9 +23,7 @@ const keyboard =
     size(button === "view" ? 26 : 70, base, percent);
 
 const fits = (fit: ReturnType<typeof seatChipFit>, width: number, budget: number, views = true, acts = true): void => {
-  expect(seatChipReserve(fit, views, acts).all, "chips and glyphs stay inside the row").toBeLessThanOrEqual(
-    width - budget,
-  );
+  expect(seatChipReserve(fit, views, acts), "chips and glyphs stay inside the row").toBeLessThanOrEqual(width - budget);
 };
 
 describe("seatChipFit (#1079)", () => {
@@ -152,4 +157,11 @@ describe("seatChipFit (#1079)", () => {
     expect(actOnly).toMatchObject({ viewGlyph: false, actGlyph: true, actGap: 0 });
     expect(actOnly.leadGap).toBeGreaterThan(0);
   });
+});
+
+it("narrows the chips for the text it can make room for, and not for text that never fits", () => {
+  const input = { rowWidth: 126, chipHeight: 24, views: true, acts: false, measure: null };
+  expect(seatChipFitFor(input, [0]).chip).toBe(64);
+  expect(seatChipFitFor(input, [72, 0]).chip).toBeLessThan(52);
+  expect(seatChipFitFor(input, [110, 0]).chip).toBe(64);
 });
