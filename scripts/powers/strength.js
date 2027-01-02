@@ -1,5 +1,24 @@
 /** The powers of strength and fists, drawn with the helpers of `effects.js`. */
-export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, stand, RUSH, DUST, ROCKS, fx, at2 }) {
+export function strength({
+  G,
+  F,
+  G2,
+  SHK,
+  FIG,
+  BOOM,
+  FLASH,
+  cl,
+  lerpA,
+  pin,
+  pt,
+  stand,
+  RUSH,
+  DUST,
+  ROCKS,
+  fx,
+  at2,
+  smooth,
+}) {
   const o = {};
   /** From the card to what is hit: a figure or a fist that lands with its `px` on `to` at 0, and falls back after. */
   const lunge = ({ from = [60, -40], to = [0, 0], s, r = [0, 0], arc = 60, lead = -480, pace = 2.4, stay = 220 }) => ({
@@ -1226,7 +1245,6 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
   }
   // Falcon dives and cuts it in passing; half a second on, Redwing comes for a piece of it
   {
-    const ease = (u) => u * u * (3 - 2 * u);
     const mix4 = (a, b, x, y = x, s = x, r = x) => ({
       x: lerpA(a.x, b.x, x),
       y: lerpA(a.y, b.y, y),
@@ -1288,7 +1306,7 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
       while (i < FLOCK.length - 2 && q > FLOCK[i + 1][0]) i++;
       const [t0, ...a] = FLOCK[i],
         [t1, ...b] = FLOCK[i + 1],
-        u = ease(cl((q - t0) / (t1 - t0)));
+        u = smooth(cl((q - t0) / (t1 - t0)));
       const [x, y, s, r] = a.map((v, k) => lerpA(v, b[k], u));
       return { x, y, s, r };
     };
@@ -1456,7 +1474,6 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
               `
               if(uAl>0.){
                 // its eye
-                float r=length(p-uWas.xy);
                 b+=vec3(1.4)*exp(-sq(length(p-uWas.xy-vec2(-1.,-1.))/1.4))*uAl;
               }
               // what it tore off and takes with it

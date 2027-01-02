@@ -1330,8 +1330,8 @@ export function blades(kit) {
                 vec2 v=vec2(cos(uK1),sin(uK1));
                 vec2 g=seg(p,a+v*${fx(LEN * 0.8)},a+v*${fx(LEN * 1.6)});
                 b+=vec3(.5,.75,1.3)*(exp(-sq(g.x/(5.*(1.-g.y)+1.)))+.3*exp(-g.x/10.))*(1.-g.y)*.9;
-                ${steel("a", "uK1", LEN, 0, "cl_")}
-              }`.replace("cl_", "min(1.,uK2)"),
+                ${steel("a", "uK1", LEN, 0, "min(1.,uK2)")}
+              }`,
             t,
             { q: [...here, 0, 0], k1: along + turn * k * k, k2: cl(q * 6) },
           );

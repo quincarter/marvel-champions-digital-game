@@ -1,13 +1,10 @@
 /** Powers of webs: those of the spiders. */
 
 export function webs(kit) {
-  const { G, F, G2, SHK, FIG, FLASH, frame, pin, pt, stand, cl, fx, at2, SPARKS, RING, lerpA } = kit;
-  const blur = () => Math.max(18, frame.gap);
-  const ease = (u) => 1 - Math.pow(1 - cl(u), 3);
+  const { G, F, G2, SHK, FIG, FLASH, pin, pt, stand, cl, lerpA } = kit;
+  const { fx, at2, ease, smear, EDGE, SPARKS, RING } = kit;
   /** The same numbers every render, from 0 to 1. */
   const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  /** Marks fade out inside the card: one that ran to its edge would stop there in a straight line. */
-  const EDGE = `b=mix(base(p),b,smoothstep(4.,28.,min(104.-abs(p.x-G.x),145.-abs(p.y-G.y))));`;
 
   return { miles: miles(), ...ghostSpider(), ...silk(), ...spiderWoman(), ...spdr() };
 
@@ -224,7 +221,7 @@ export function webs(kit) {
           }
           ${TAG}
           ${crawl}
-          ${EDGE}`,
+          ${EDGE()}`,
           t,
         );
       },
@@ -291,7 +288,7 @@ export function webs(kit) {
             art: "miles",
             pin: pin("miles", ...HAND),
             at,
-            blur: blur(),
+            blur: smear(),
             al: cl((t + 560) / 50) * (1 - cl((t - 690) / 60)),
             q: [A.x, A.y, 0, 0],
           },
@@ -477,7 +474,7 @@ export function webs(kit) {
               ov(b,vec3(.96,.95,1.),smoothstep(22.,8.,r)*on*shown*.92);
               ov(b,vec3(.72,.7,.82),smoothstep(22.,8.,r)*pow(ns(p*.22),3.)*on);
             }
-            ${EDGE.replace("4.,28.", "6.,32.")}`,
+            ${EDGE(6, 32)}`,
             t,
           );
         },
@@ -529,7 +526,7 @@ export function webs(kit) {
                 [BEATS[1], 4, "vec3(.95,.8,1.)", 150],
                 [BEATS[2], 6, PINK, 140],
               ]
-                .map((spark) => SPARKS(...spark).replace(/;$/, "*(1.-P(850.,1020.));"))
+                .map((spark) => SPARKS(...spark, [0, 0], "(1.-P(850.,1020.))"))
                 .join("") +
               notes +
               BEATS.map((when, i) => FLASH(i ? "vec3(1.,.45,.8)" : "vec3(1.5,.9,1.25)", "G", `(t-${fx(when)})`)).join(
@@ -541,7 +538,7 @@ export function webs(kit) {
               pin: pn,
               at,
               // a little longer than a frame on the way in, where she crosses the most table
-              blur: t < -200 ? blur() * 1.3 : blur(),
+              blur: t < -200 ? smear() * 1.3 : smear(),
               al: al(t),
               q: [A.x, A.y, at(t - 60).x, at(t - 60).y],
               was: [at(t - 130).x, at(t - 130).y, held[0], held[1]],
@@ -857,7 +854,7 @@ export function webs(kit) {
               vec2 k=(p-G-vec2(0.,10.))/(.86+.14*eo(P(${fx(TUG - 10)},${fx(TUG + 90)}))+.1*jolt);
               ${BOW}
             }
-            ${EDGE}`,
+            ${EDGE()}`,
             t,
           );
         },
@@ -894,7 +891,7 @@ export function webs(kit) {
               art: "silk",
               pin: pn,
               at: S.at,
-              blur: t < -330 ? blur() * 1.6 : blur(),
+              blur: t < -330 ? smear() * 1.6 : smear(),
               al: al(t),
               q: [A.x, A.y, A.s, A.r],
             },
@@ -931,7 +928,6 @@ export function webs(kit) {
       },
       al: (q) => Math.min(cl((q + 560) / 110), 1 - cl((q - 830) / 140)),
     };
-    const v = ([x, y]) => `vec2(${fx(x)},${fx(y)})`;
     // worked out on the first draw: the cut-out's sizes are not loaded yet when the powers are gathered
     let made;
     const geo = () => (made ??= build());
@@ -962,9 +958,9 @@ export function webs(kit) {
       // How deep inside the print a point is: nothing outside it, one well inside.
       const bones = FINGERS.map(
         ([k, e]) => `
-          d=min(d,seg(z,${v(PALM)},${v(k)}).x-9.);
+          d=min(d,seg(z,${at2(PALM)},${at2(k)}).x-9.);
           {
-            vec2 g=seg(z,${v(k)},${v(e)});
+            vec2 g=seg(z,${at2(k)},${at2(e)});
             d=min(d,g.x-mix(9.,2.5,g.y*g.y));
           }`,
       ).join("");
@@ -973,7 +969,7 @@ export function webs(kit) {
         return `
         for(int j=0;j<2;j++){
           float f=float(j)+${fx(i * 3 + 1)},an=${fx(way)}+(float(j)-.5)*1.1+(h1(f)-.5)*.5;
-          vec2 d=vec2(cos(an),sin(an)),q=p-${v(e)};
+          vec2 d=vec2(cos(an),sin(an)),q=p-${at2(e)};
           float x=dot(q,d),y=dot(q,vec2(-d.y,d.x))+(ns(vec2(x*.16,f*7.))-.5)*6.;
           float len=12.+20.*h1(f+.4);
           split=max(split,smoothstep(1.5*(1.-x/len)+.2,.1,abs(y))*step(0.,x)*step(x,len));
@@ -984,7 +980,7 @@ export function webs(kit) {
           float here=0.,lit=0.;
           for(int n=0;n<3;n++){
             vec2 z=p+(n==0?vec2(0.):n==1?vec2(2.,3.2):-vec2(2.,3.2));
-            float d=length((z-${v(PALM)})/vec2(1.15,1.))-22.;${bones}
+            float d=length((z-${at2(PALM)})/vec2(1.15,1.))-22.;${bones}
             float deep=smoothstep(3.,-6.,d);
             if(n==0)here=deep;
             else lit+=(n==1?-1.:1.)*deep;
@@ -1009,7 +1005,7 @@ export function webs(kit) {
           float f=float(i)+${fx(j * 6)};
           float a=P(${fx(late)}+float(i)*38.,${fx(late)}+float(i)*38.+430.);
           if(a<=0.||a>=1.)continue;
-          vec2 c=${v(o)}+vec2(${fx(dx)},${fx(dy)})*eo(a)*(95.+40.*h1(f))+vec2((h1(f+2.)-.5)*30.*a,-46.*a*a);
+          vec2 c=${at2(o)}+vec2(${fx(dx)},${fx(dy)})*eo(a)*(95.+40.*h1(f))+vec2((h1(f+2.)-.5)*30.*a,-46.*a*a);
           float R=13.+40.*a;
           float n=fbm((p-c)*.07+f*3.1+vec2(0.,t*.004));
           float d=smoothstep(R,R*.15,length(p-c)+(n-.5)*R*1.5);
@@ -1030,7 +1026,7 @@ export function webs(kit) {
             `{
               float a=P(0.,50.)*(1.-P(1250.,1490.));` +
               dents +
-              EDGE +
+              EDGE() +
               `}`,
             t,
           );
@@ -1045,12 +1041,12 @@ export function webs(kit) {
               {
                 // its shadow, gathering under it as it comes
                 float u=.25*P(-440.,-300.)+.75*ei(P(-110.,0.));
-                vec2 d=(p-${v([REST.x + 6, REST.y + 22])})/(vec2(110.,38.)*(2.-u));
+                vec2 d=(p-${at2([REST.x + 6, REST.y + 22])})/(vec2(110.,38.)*(2.-u));
                 ov(b,vec3(0.),exp(-dot(d,d))*.6*u*(1.-.7*P(0.,120.))*(1.-P(780.,880.)));
                 // and the ring the blow drives out across the table
                 if(t>0.&&t<600.){
                   float e=P(0.,600.);
-                  vec2 q=(p-${v(at(550, 450))})/vec2(1.,.55);
+                  vec2 q=(p-${at2(at(550, 450))})/vec2(1.,.55);
                   float r=length(q)-(30.+eo(e)*230.);
                   float n=fbm(q*.045+vec2(e*2.,0.));
                   ov(b,mix(vec3(.5,.48,.47),vec3(.88,.85,.8),n),exp(-sq((r+(n-.5)*70.)/(16.+38.*e)))*(1.-e)*1.1);
@@ -1118,10 +1114,7 @@ export function webs(kit) {
                 }
               }` +
               jets +
-              SPARKS(0, 4, "vec3(1.,.7,.2)", 360, [at(550, 458)[0] - G.x, at(550, 458)[1] - G.y]).replace(
-                /;$/,
-                "*(1.-P(500.,620.));",
-              ) +
+              SPARKS(0, 4, "vec3(1.,.7,.2)", 360, [at(550, 458)[0] - G.x, at(550, 458)[1] - G.y], "(1.-P(500.,620.))") +
               FLASH("vec3(1.,.75,.45)"),
             t,
             {
@@ -1129,7 +1122,7 @@ export function webs(kit) {
               pin: pn,
               at: S.at,
               // smeared only as it comes up, as it falls and as it goes: sharp while it hangs and once it has landed
-              blur: t < -320 || t > 780 ? blur() : t > -70 && t < 45 ? blur() * 1.2 : 1,
+              blur: t < -320 || t > 780 ? smear() : t > -70 && t < 45 ? smear() * 1.2 : 1,
               al: S.al(t),
               q: [A.x, A.y, A.s, A.r],
             },
@@ -1152,7 +1145,6 @@ export function webs(kit) {
     ];
     const N = 16;
     const PATH = Array.from({ length: N + 1 }, (_, i) => stroke(i / N));
-    const v = ([x, y]) => `vec2(${fx(x)},${fx(y)})`;
     // Her way through the air: a curve, slower while she goes past the card.
     const P = [
       [320, 370],
@@ -1202,7 +1194,7 @@ export function webs(kit) {
           const w0 = i / N;
           return `
           if(W>${fx(w0)}){
-            vec2 g=seg(z,${v(a)},mix(${v(a)},${v(b)},clamp((W-${fx(w0)})*${fx(N)},0.,1.)));
+            vec2 g=seg(z,${at2(a)},mix(${at2(a)},${at2(b)},clamp((W-${fx(w0)})*${fx(N)},0.,1.)));
             if(g.x<d){d=g.x;wat=${fx(w0)}+g.y*min(W-${fx(w0)},${fx(1 / N)});}
           }`;
         })
@@ -1218,7 +1210,7 @@ export function webs(kit) {
           float age=t-${fx(w * SWEEP + 60 + roll() * 200)};
           if(age>0.){
             float a=fract(age/${fx(340 + roll() * 300)});
-            vec2 q=p-(${v([x + off[0], y + off[1]])}+vec2(0.,-5.*a));
+            vec2 q=p-(${at2([x + off[0], y + off[1]])}+vec2(0.,-5.*a));
             float R=${fx(5 + roll() * roll() * 11)}*(.35+.65*sqrt(a)),r=length(q);
             if(r<R*2.){
               float pop=smoothstep(.86,1.,a);
@@ -1236,7 +1228,7 @@ export function webs(kit) {
         const [x, y] = stroke(w);
         return `
         {
-          vec2 o=${v([x, y + 6])};
+          vec2 o=${at2([x, y + 6])};
           float len=${fx(34 + i * 9)}*eo(P(${fx(w * SWEEP + 80)},${fx(w * SWEEP + 900)}));
           if(len>1.){
             vec2 g=seg(p,o,o+vec2(sin(len*.08)*3.,len));
@@ -1258,7 +1250,7 @@ export function webs(kit) {
         {
           float a=P(${fx(w * SWEEP)},${fx(w * SWEEP + 260 + roll() * 180)});
           if(a>0.&&a<1.){
-            vec2 c=${v([x, y])}+vec2(${fx(Math.cos(angle) * speed)},${fx(Math.sin(angle) * speed - 30)})*eo(a)
+            vec2 c=${at2([x, y])}+vec2(${fx(Math.cos(angle) * speed)},${fx(Math.sin(angle) * speed - 30)})*eo(a)
               +vec2(0.,70.*a*a);
             float R=${fx(2 + roll() * 3.5)}*(1.-a*a);
             float r=length(p-c);
@@ -1274,7 +1266,7 @@ export function webs(kit) {
         {
           float a=P(${fx(w * SWEEP + 60)},${fx(w * SWEEP + 620)});
           if(a>0.&&a<1.){
-            vec2 c=${v([x, y])}+vec2(${fx((roll() - 0.5) * 50)}*a,-75.*eo(a));
+            vec2 c=${at2([x, y])}+vec2(${fx((roll() - 0.5) * 50)}*a,-75.*eo(a));
             float R=9.+30.*a;
             float n=fbm((p-c)*.06+${fx(i * 2.3)}+vec2(0.,t*.003));
             float dd=smoothstep(R,R*.1,length(p-c)+(n-.5)*R*1.7);
@@ -1347,7 +1339,7 @@ export function webs(kit) {
               }` +
               drips +
               bubbles +
-              EDGE +
+              EDGE() +
               `}`,
             t,
           );
@@ -1366,7 +1358,7 @@ export function webs(kit) {
               stream("uWas.zw", 7, 2.4) +
               `
               vec3 was=b;` +
-              FIG("vec3(.55,1.,.25)", ".1+.55*P(-300.,-20.)*(1.-P(430.,620.))").replace(",G,", ",uWas.xy,") +
+              FIG("vec3(.55,1.,.25)", ".1+.55*P(-300.,-20.)*(1.-P(430.,620.))", "uWas.xy") +
               `
               // no straight edge at the top of the picture as she climbs away
               b=mix(was,b,mix(1.,smoothstep(0.,80.,p.y),P(620.,720.)));` +
@@ -1391,7 +1383,7 @@ export function webs(kit) {
               art: "jessica",
               pin: pn,
               at: S.at,
-              blur: blur(),
+              blur: smear(),
               al: S.al(t),
               q: [A.x, A.y, A.s, A.r],
               was: [...front, ...back],

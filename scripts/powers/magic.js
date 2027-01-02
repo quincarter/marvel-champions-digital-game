@@ -1,9 +1,7 @@
 /** Powers of magic, mind and nature: hexes, portals and ice. */
 
 export function magic(kit) {
-  const { G, G2, SHK, FLASH, frame, pin, pt, cl, lerpA, fx, at2 } = kit;
-  const smear = () => Math.max(18, frame.gap);
-  const smooth = (u) => u * u * (3 - 2 * u);
+  const { G, G2, SHK, FLASH, pin, pt, cl, lerpA, fx, at2, smear, smooth } = kit;
 
   /**
    * Iceman: a bridge of ice builds itself under him from his card, and he slides along its tip. His blast freezes the
@@ -650,7 +648,7 @@ export function magic(kit) {
               float y=(p.y-uQ.y)/(uX[NOW].z*1000.);
               float n=fbm(vec2(p.x*.028,p.y*.02+t*.004));
               float hem=smoothstep(.5,.82,y+n*.34)*art(p-vec2(0.,22.),NOW,4.5).a;
-              b+=${HEX}*pow(smoothstep(.34,.82,n),2.)*hem*1.*uAl;
+              b+=${HEX}*pow(smoothstep(.34,.82,n),2.)*hem*uAl;
               ov(b,vec3(.35,0.,.12),smoothstep(.62,.9,y+n*.3)*a.a*.55*uAl);
             }` +
             `b+=gather(p,uWas.xy,P(-420.,-120.),${HEX})*uAl+gather(p,uWas.zw,P(-400.,-100.),${HEX})*uAl;` +
@@ -857,7 +855,7 @@ export function magic(kit) {
       {
         vec2 c=G+${at2(to)},d=p-c;
         float z=${z},open=${open},R=${fx(R)}*eo(clamp(z/.06,0.,1.))*open;
-        if(z>=0.&&open>0.){
+        if(z>=0.&&R>0.){
           float an=atan(d.y,d.x),n=fbm(p*.07+${fx(seed)});
           float r=length(d)+((ns(vec2(an*3.4,${fx(seed)}))-.5)*8.+(n-.5)*8.)*open;
           float cool=exp(-z/.5);

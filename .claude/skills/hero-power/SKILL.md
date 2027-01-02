@@ -19,7 +19,9 @@ What the owner asked for, in order of weight:
 - **Theirs alone.** What only this character does, big and powerful: Magik's stepping disc, Captain America's shield off
   three things and home. Read the card's name, text and art first, and any idea already written down for them.
 - **Painted, never drawn.** The figure and anything they hold are cut from official card art. A shape made of lines and
-  curves looks like a child drew it, and was turned down. Light, smoke, sparks, webs, cracks and ice are shaders.
+  curves looks like a child drew it, and was turned down. Light, smoke, sparks, webs, cracks and ice are shaders. So is a
+  small prop with a plain shape that no card shows well, such as dice or a missile, if it has real light and shade and
+  holds up at full size.
 - **From the card that attacks**, and it stays long enough to be seen.
 - **It marks the card**: bullet holes, claw marks, dents, scorches, a cracked table.
 
@@ -62,20 +64,23 @@ python scripts/powers/outline.py 06012 "115 165 185 160 …" # the outline throu
 | `slam`   | comes down on it, and the table cracks                 | `{ marks: true, upright: true, stands: { x: 250, y: 175 }, dash: LEAP }`         |
 
 The game shows marks from just before the hit. When something touches the card sooner, such as the first of several
-shots, say when in `SPECS`: `marksFrom: -160`, as Wasp's has.
+shots, say when in `SPECS`: `marksFrom: -160`, as Wasp's has. Then `dash` has to end by that time too: until it does, the
+whole picture is still sliding from the hero to the target, and the first shots land on the table beside it. That shows on
+a computer, where the two are far apart, and hardly on a phone.
 
 A working call of each move, with everything it needs, is in `samples` at the end of `moves.js`. Put the power in the file
-of its kind: `strength.js`, `blades.js`, or a new one such as `webs.js` or `energy.js`.
+of its kind: `strength.js`, `blades.js`, `energy.js`, `webs.js`, `magic.js` or `shots.js`, or a new one, such as
+`villains.js`:
 
 ```js
 import { moves } from "./moves.js";
 
-export function energy(kit) {
+export function villains(kit) {
   const { shoot } = moves(kit);
   return {
-    vision: shoot({
-      name: "vis",
-      art: "vision", // in cut.py
+    ultron: shoot({
+      name: "ult",
+      art: "ultron", // in cut.py
       hand: [310, 142], // where it leaves the figure, in the scan's pixels
       s: 0.24, // how large: 0.2 to 0.27 for a whole figure
       shots: [{ q: 0, to: [0, 0] }], // `q` in ms from the hit, `to` from the middle of the card
@@ -87,7 +92,7 @@ export function energy(kit) {
 ```
 
 A new file goes into `effects.js` twice: its import, and the line that gathers them at the end,
-`Object.assign(FX3, strength(KIT), blades(KIT), energy(KIT))`. `kit` already has all the parts in it.
+`Object.assign(FX3, strength(KIT), blades(KIT), …, villains(KIT))`. `kit` already has all the parts in it.
 
 Then make it theirs. A move as it comes is a start, not a finished power: two heroes with the same beam in another color
 is what nobody asked for. Add to `behind`, `front` and `marks`, a few lines of shader each (`figure` draws the
@@ -160,8 +165,9 @@ node scripts/powers/film.mjs vision --screens all                   # the other 
 node scripts/powers/film.mjs vision --minion --screens pixel,tablet # a smaller target, beaten by the blow
 ```
 
-A film takes about 15 seconds, three at a time. When pages crash while the table loads, add `--jobs 1`. There can only be one dev server for a checkout: if one runs on
-another port, pass `--url http://localhost:<port>`, and ask whoever started it before stopping it.
+A film takes about 15 seconds, three at a time. When pages crash while the table loads, add `--jobs 1`. There can only be
+one dev server for a checkout: if one runs on another port, pass `--url http://localhost:<port>`, and ask whoever started
+it before stopping it.
 
 Look at every `sheet.jpg` in `.media/powers/film/`: they set out from their own card, hit the middle of the target, show
 once, and the mark lies where the blow landed. Film about a dozen at a time, and not while browser tests run.

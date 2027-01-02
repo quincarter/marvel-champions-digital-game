@@ -78,7 +78,10 @@ interface ClipSpec {
   readonly stands?: Point;
   /** From when to when the figure is on its way from the card to there, in ms from the hit. */
   readonly dash?: readonly [number, number];
-  /** When its marks can first be seen, if it touches the card before the blow, in ms from the hit. */
+  /**
+   * When its marks can first be seen, if it touches the card before the blow, in ms from the hit. Its `dash` is over by
+   * then, or what it hits with would still be beside the card.
+   */
   readonly marksFrom?: number;
   /** One with more to see after the blow than most takes longer over it, with the same number of frames. */
   readonly pace?: Pace;
@@ -213,6 +216,7 @@ const SPECS = {
   // Lockheed's fire comes after her, and the card is still smouldering long after it.
   shadowcat: {
     marks: true,
+    marksFrom: -150,
     pace: [
       { until: -250, fps: 25 },
       { until: 900, fps: 29 },
@@ -243,6 +247,8 @@ const SPECS = {
   // He is on the card after the number has gone, and his smoke after him.
   nightcrawler: {
     marks: true,
+    marksFrom: -340,
+    dash: [-POWER_LEAD_MS, -370],
     pace: [
       { until: -320, fps: 30 },
       { until: 320, fps: 38 },
@@ -265,6 +271,7 @@ const SPECS = {
   ironheart: {
     marks: true,
     marksFrom: -260,
+    dash: [-POWER_LEAD_MS, -265],
     pace: [
       { until: -240, fps: 32 },
       { until: 300, fps: 52 },
@@ -276,6 +283,7 @@ const SPECS = {
   "war-machine": {
     marks: true,
     marksFrom: -350,
+    dash: [-POWER_LEAD_MS, -390],
     pace: [
       { until: -250, fps: 20 },
       { until: 760, fps: 36 },
@@ -324,6 +332,7 @@ const SPECS = {
   "maria-hill": {
     marks: true,
     marksFrom: -440,
+    dash: [-POWER_LEAD_MS, -445],
     pace: [
       { until: -220, fps: 26 },
       { until: 120, fps: 36 },
@@ -355,6 +364,7 @@ const SPECS = {
   "star-lord": {
     marks: true,
     marksFrom: -330,
+    dash: [-POWER_LEAD_MS, -335],
     pace: [
       { until: -420, fps: 18 },
       { until: 420, fps: 40 },
@@ -567,7 +577,9 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "27030a", clip: "miles", allies: ["13019", "27011"] },
   // Silk
   { identity: "52001a", clip: "silk", allies: ["27010"] },
+  // SP//dr
   { identity: "31001a", clip: "sp-dr", allies: ["30021"] },
+  // Spider-Woman
   { identity: "04031a", clip: "spider-woman", allies: ["01011", "27041", "52033"] },
   // Iceman
   { identity: "46001a", clip: "iceman", allies: ["38010"] },
@@ -595,8 +607,11 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "16029a", clip: "rocket", allies: ["16019"] },
   // Star-Lord
   { identity: "17001a", clip: "star-lord", allies: ["20016"] },
+  // Quicksilver
   { identity: "14001a", clip: "quicksilver", allies: ["15002"] },
+  // Falcon
   { identity: "53001a", clip: "falcon", allies: ["03011", "23014"] },
+  // Angel
   { identity: "42001a", clip: "angel", allies: ["33019", "41003"] },
 ];
 

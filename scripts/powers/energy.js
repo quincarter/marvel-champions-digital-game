@@ -1,7 +1,7 @@
 /** Powers of light and energy: what the gems, hands and eyes of these heroes give off. */
 
 export function energy(kit) {
-  const { G, F, G2, SHK, FLASH, frame, pin, pt, stand, cl, lerpA, fx, at2, SPARKS } = kit;
+  const { G, F, G2, SHK, FLASH, frame, pin, pt, stand, cl, lerpA, fx, at2, ease, smear, SPARKS } = kit;
   const GOLD = "vec3(1.25,.82,.16)";
 
   /**
@@ -103,7 +103,7 @@ export function energy(kit) {
             art: "vision",
             pin: pin("vision", ...BROW),
             at,
-            blur: Math.max(18, frame.gap),
+            blur: smear(),
             al: S.al(t),
             q: [A.x, A.y, 0, 0],
           },
@@ -295,8 +295,6 @@ export function energy(kit) {
           "novf",
           `
           {
-            vec2 c=uQ.xy;
-            float sz=uQ.z;
             // lit in his colours round the edge
             vec4 a=artB(p);
             float halo=0.;
@@ -449,7 +447,7 @@ export function energy(kit) {
           art: "ironheart",
           pin: pin("ironheart", ...HAND),
           at,
-          blur: Math.max(18, frame.gap),
+          blur: smear(),
           al: S.al(t),
           q: [A.x, A.y, charge, 0],
         });
@@ -541,7 +539,7 @@ export function energy(kit) {
               q: [from.x, from.y, G.x + to[0], G.y + to[1]],
               k1: w,
               k2: l,
-              was: [t - go, fly, i, Math.max(18, frame.gap)],
+              was: [t - go, fly, i, smear()],
             },
           );
         });
@@ -678,7 +676,7 @@ export function energy(kit) {
           art: "warmachine",
           pin: pn,
           at,
-          blur: Math.max(18, frame.gap),
+          blur: smear(),
           al: S.al(t),
           q: [...muzzle, Math.max(heat(SHOULDER), heat(ARM)), 0],
         });
@@ -705,7 +703,6 @@ export function energy(kit) {
         );
         tracers(SHOULDER, muzzle, 1.15, t);
         tracers(ARM, wrist, 0.8, t);
-        const rack = spot(RACK);
         for (const { to, go, hit, i, dud } of MISSILES) {
           const since = t - go;
           if (since < 0 || t > (dud ? BLAST : hit) + 620) continue;
@@ -785,10 +782,10 @@ export function energy(kit) {
             }`,
             t,
             {
-              q: [...(since < 0 ? rack : from), G.x + to[0], G.y + to[1]],
+              q: [...from, G.x + to[0], G.y + to[1]],
               k1: since,
               k2: hit - go,
-              was: [i, Math.max(18, frame.gap), dud ? 1 : 0, 0],
+              was: [i, smear(), dud ? 1 : 0, 0],
             },
           );
         }
@@ -848,11 +845,7 @@ export function energy(kit) {
               b+=fire(exp(-length(p-e)/(5.+22.*fit*fit))*fit*1.5);
             }else{
               // and all of it goes up at once
-              float z=left/1000.;
-              vec2 q=p;
-              float k=clamp(left/520.,0.,1.);
-              if(k<1.)q+=shock(p,e,30.+eo(k)*520.,30.,22.*(1.-k)*(1.-k));
-              if(k<1.)b=mix(b,base(q),.0);
+              float z=left/1000.,k=clamp(left/520.,0.,1.);
               li=boom(p,e,z*.8,172.,vec3(1.),true,sm,sd);
               ov(b,mix(vec3(.06,.04,.035),vec3(.46,.4,.37),sd),sm*.72);
               b+=li;
@@ -895,7 +888,6 @@ export function energy(kit) {
     const c1 = [G.x + HITS[0].to[0], G.y + HITS[0].to[1]],
       c2 = [G.x + HITS[1].to[0], G.y + HITS[1].to[1]];
     const CLAP = -150;
-    const ez = (u) => 1 - Math.pow(1 - cl(u), 3);
     // where his fist is, how large he is and how he is turned
     const KEYS = [
       [-545, F.x + 110, F.y - 70, 0.07, -0.5],
@@ -908,7 +900,7 @@ export function energy(kit) {
       [520, c2[0] - 250, c2[1] + 190, 0.14, -0.55],
     ];
     // in to a blow faster and faster, away from it fast and then slow
-    const EASE = [(u) => Math.pow(u, 2), ez, ez, (u) => u, (u) => Math.pow(u, 2.4), (u) => u, (u) => u * u];
+    const EASE = [(u) => Math.pow(u, 2), ease, ease, (u) => u, (u) => Math.pow(u, 2.4), (u) => u, (u) => u * u];
     const at = (q) => {
       let i = 0;
       while (i < KEYS.length - 2 && q >= KEYS[i + 1][0]) i++;
@@ -1035,12 +1027,12 @@ export function energy(kit) {
         if (q < CLAP) return 0.52 * (1 - Math.pow((q - CLAP + 55) / 55, 2));
         return 0.07 * Math.abs(Math.sin(cl((q - CLAP) / 90) * Math.PI)) * (1 - cl((q - CLAP) / 90));
       };
-      const come = ez((t + 335) / 110),
+      const come = ease((t + 335) / 110),
         leave = Math.pow(cl((t - 50) / 240), 2);
       const jolt = t > CLAP ? Math.exp(-(t - CLAP) / 50) : 0;
       const centre = [G.x + 62 + (1 - come) * 90 + leave * 150, G.y + 172 + (1 - come) * 40 + leave * 70 + jolt * 7];
       const size = (0.8 + 0.14 * come + 0.04 * jolt) * (1 - leave * 0.25);
-      const gap = Math.max(18, frame.gap);
+      const gap = smear();
       G2(
         "wdmcl",
         `
@@ -1093,8 +1085,7 @@ export function energy(kit) {
           for(int k=0;k<2;k++){
             vec2 v=u-hinge;
             if(k==1){
-              float th=0.;
-              th=uWas.x;
+              float th=uWas.x;
               v=vec2(v.x*cos(th)-v.y*sin(th),v.x*sin(th)+v.y*cos(th));
             }
             float lo=k==0?0.:-25.,hi=k==0?23.:-1.;
@@ -1215,7 +1206,7 @@ export function energy(kit) {
             art: "wonderman",
             pin: pn,
             at,
-            blur: Math.max(18, frame.gap),
+            blur: smear(),
             al: al(t),
             q: [A.x, A.y, 0, 0],
             k1: charge,
@@ -1435,7 +1426,7 @@ export function energy(kit) {
             art: "bishop",
             pin: pn,
             at,
-            blur: t > 0 && t < 520 ? 3 : Math.max(18, frame.gap),
+            blur: t > 0 && t < 520 ? 3 : smear(),
             al: S.al(t),
             q: [...core, 0, 0],
             k1: C,
@@ -1786,7 +1777,7 @@ export function energy(kit) {
             art: "warlock",
             pin: pn,
             at,
-            blur: Math.max(18, frame.gap),
+            blur: smear(),
             al: al(t),
             q: [...hand, ...base],
             k1: al(t),

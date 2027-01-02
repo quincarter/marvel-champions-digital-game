@@ -1,20 +1,17 @@
 /** Powers of shots, speed and tricks: guns, wings, fireworks and smoke. */
 
 export function shots(kit) {
-  const { G, F, G2, SHK, FLASH, frame, pin, pt, stand, cl, lerpA, fx, at2, SPARKS, RING } = kit;
-  const blur = () => Math.max(18, frame.gap);
-  const ease = (u) => 1 - Math.pow(1 - cl(u), 3);
+  const { G, F, G2, SHK, FLASH, pin, pt, stand, cl, lerpA } = kit;
+  const { fx, at2, ease, smear, EDGE, SPARKS, RING } = kit;
   /** Gone `d` ms after `q`, and nothing before it: a kick, a flash of the figure. */
   const decay = (t, q, d) => (t < q ? 0 : Math.exp(-(t - q) / d));
-  /** Marks fade out inside the card: one that ran to its edge would stop there in a straight line. */
-  const EDGE = `b=mix(base(p),b,smoothstep(3.,22.,min(104.-abs(p.x-G.x),145.-abs(p.y-G.y))));`;
-  /** The same for marks that reach far: a wider band, so no edge of it shows. */
-  const EDGE_WIDE = `b=mix(base(p),b,smoothstep(5.,34.,min(104.-abs(p.x-G.x),145.-abs(p.y-G.y))));`;
+  /** Marks that reach far fade over a wider band, so no edge of it shows. */
+  const EDGE_WIDE = EDGE(5, 34);
   const on = (xy) => [G.x + xy[0], G.y + xy[1]];
-  /** The light of a gun going off at `uQ.xy` towards `uQ.zw`, `uK1` ms ago, `uK2` large. */
+  /** The light of a gun going off at `uQ.xy` towards `uQ.zw`, `uK1` ms ago. */
   const MUZZLE = `
     {
-      float q=uK1,W=uK2;
+      float q=uK1,W=1.25;
       if(q>=0.&&q<90.){
         vec2 d=normalize(uQ.zw-uQ.xy),u=p-uQ.xy;
         float a=1.-q/90.,x=dot(u,d),y=dot(u,vec2(-d.y,d.x)),r=length(u),an=atan(u.y,u.x);
@@ -177,7 +174,7 @@ export function shots(kit) {
             art: "mariahill",
             pin: pn,
             at,
-            blur: blur(),
+            blur: smear(),
             al: al(t),
             q: [...muzzle, ...wander(t)],
             was: [cl((t + 450) / 80) * (1 - cl((t - SHOTS[0] + 10) / 40)), ...muzzle, lit],
@@ -210,7 +207,7 @@ export function shots(kit) {
             { q: [...from, ...port], k1: since, was: [i, 0, 0, 0] },
           );
           const mouth = spot(MOUTH);
-          G2("mhf", TRACER + MUZZLE.replace("float q=uK1,W=uK2;", "float q=uK1,W=1.25;"), t, {
+          G2("mhf", TRACER + MUZZLE, t, {
             q: [...mouth, ...aim],
             k1: since,
             k2: 45,
@@ -257,8 +254,8 @@ export function shots(kit) {
   }
 
   /**
-   * Domino: she fires past her own ear without looking. The round goes off the table's edge twice, off the corner of
-   * her card and back behind her into the middle of what she never aimed at, and then the dice come up sixes.
+   * Domino: she fires past her own ear without looking. The round goes off the table's edges three times, off the
+   * corner of her card and back behind her into the middle of what she never aimed at, and then the dice come up sixes.
    */
   function domino() {
     const WAIST = [270, 400],
@@ -458,7 +455,7 @@ export function shots(kit) {
             RING(0, "G", "vec3(1.,.8,.4)", 150, 5, 360) +
             FLASH("vec3(1.5,1.2,.8)"),
           t,
-          { art: "domino", pin: pn, at, blur: blur(), al: al(t), q: [...muzzle, 0, 0], k1: decay(t, FIRE, 90) },
+          { art: "domino", pin: pn, at, blur: smear(), al: al(t), q: [...muzzle, 0, 0], k1: decay(t, FIRE, 90) },
         );
         // the case from the shot
         const since = t - FIRE;
@@ -480,7 +477,7 @@ export function shots(kit) {
         dice.forEach((d, i) => {
           if (t < d.start) return;
           const now = roll(d, t),
-            before = roll(d, t - Math.min(34, blur()));
+            before = roll(d, t - Math.min(34, smear()));
           const moving = Math.abs(now.th - before.th) + Math.abs(now.x - before.x) > 0.02;
           const samples = moving ? 6 : 1;
           G2(`dod${samples}`, die(samples), t, {
@@ -644,7 +641,7 @@ export function shots(kit) {
             art: "rocket",
             pin: pn,
             at,
-            blur: blur(),
+            blur: smear(),
             al: al(t),
             q: [...muzzle, ...breech],
             k1: charge,
@@ -912,7 +909,7 @@ export function shots(kit) {
               b+=vec3(1.4,1.3,1.1)*exp(-r*r/420.)*exp(-since/200.);
               ov(b,vec3(.01),smoothstep(17.,13.,r+(fbm(p*.13)-.5)*8.)*op);
               b+=col*exp(-abs(r-16.)/3.)*op*(.35+exp(-since/400.));
-            }` + EDGE,
+            }` + EDGE(3, 22),
             t,
           );
       },
@@ -982,7 +979,7 @@ export function shots(kit) {
           art: "starlord",
           pin: pn,
           at,
-          blur: blur(),
+          blur: smear(),
           al: al(t),
           q: [...(playing % 2 === 0 ? lower : upper), 0, 0],
           k1: beat,
