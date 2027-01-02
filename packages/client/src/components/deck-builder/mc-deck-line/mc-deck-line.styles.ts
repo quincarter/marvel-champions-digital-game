@@ -52,5 +52,12 @@ export const McDeckLineStyles = [
       line-height: 1.3;
       opacity: 0.5;
     }
+    /* News about the deck rather than a reminder, so it reads at full strength; italic, as Cameo's section has it. */
+    .need {
+      margin-top: 1px;
+      font-size: var(--mc-small-11, 11px);
+      line-height: 1.3;
+      font-style: italic;
+    }
   `,
 ];

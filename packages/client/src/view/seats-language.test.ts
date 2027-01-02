@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, test } from "vitest";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
-import { listAnd } from "../i18n/translate.js";
+import { listAnd, listOr } from "../i18n/translate.js";
 import { aspectName, aspectStampOf } from "./aspect-stamp.js";
 import { deckCountText, deckListSortLabel } from "./deck-stats.js";
 import { deckCountTagOf, heroDeckRowOf, type HeroDeckRowFacts } from "./hero-deck-groups.js";
@@ -85,6 +85,8 @@ describe("English is unchanged", () => {
     expect(heroDeckRowOf(base)).toMatchObject({ source: "Precon", cards: "40 cards", status: "Legal", action: "Seat" });
     expect(deckCountText({ countedCards: 40, permanentCards: 1 })).toBe("40 cards + 1 permanent");
     expect(listAnd(["a", "b", "c"])).toBe("a, b and c");
+    expect(listOr(["a", "b", "c"])).toBe("a, b or c");
+    expect(listOr(["Thor", "Odinson"], "es")).toBe("Thor u Odinson");
     expect(conflictNoticeOf(1)).toBe("1 card can't be played with these heroes");
   });
 });

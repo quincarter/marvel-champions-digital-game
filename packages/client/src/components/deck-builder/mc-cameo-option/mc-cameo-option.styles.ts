@@ -40,6 +40,14 @@ export const McCameoOptionStyles = [
       line-height: 1.25;
       overflow-wrap: anywhere;
     }
+    /* Said in words, so it never rests on colour. The ally stays pickable. */
+    .need {
+      font-size: var(--mc-small-11, 11px);
+      line-height: 1.25;
+      font-style: italic;
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
     .tick {
       position: absolute;
       top: 6px;

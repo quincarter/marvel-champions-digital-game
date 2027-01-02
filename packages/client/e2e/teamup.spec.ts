@@ -156,6 +156,11 @@ test.describe("Team-Up: Gambit and Rogue", () => {
 
     // The tap path: any tap on the splash closes it, and it does not come back.
     await tapSplashThenWaitClosed(page);
+    const splashCopies = await page.evaluate(() => {
+      const { __mcGame } = window as unknown as { __mcGame: { textures: { getTextureKeys: () => string[] } } };
+      return __mcGame.textures.getTextureKeys().filter((key) => key.includes(":badge:whole:"));
+    });
+    expect(splashCopies, "the splash's screen-sized copy goes with it").toEqual([]);
     expect(await teamUpRings(page), "the quiet ring is there with both in alter-ego").toHaveLength(2);
     expect(
       (await findVisibleText(page, "team-up", "Board")).length,
@@ -325,6 +330,88 @@ test.describe("Team-Up: Gambit and Rogue", () => {
     expect(errors).toEqual([]);
   });
 });
+
+interface RoundPictureFacts {
+  readonly texture: number;
+  readonly drawn: number;
+  readonly left: number;
+  readonly top: number;
+}
+
+/** Every round picture `scene` draws, in screen pixels: how wide its texture is, how wide it is drawn, and where. */
+const roundPictures = (page: Page, scene: string): Promise<RoundPictureFacts[]> =>
+  page.evaluate(async (key) => {
+    const { currentRenderScale } = (await import("/src/ui/render-scale.ts" as string)) as {
+      currentRenderScale: () => number;
+    };
+    const scale = currentRenderScale();
+    interface Drawn {
+      readonly texture?: { readonly key: string };
+      readonly frame?: { readonly width: number };
+      readonly displayWidth: number;
+      readonly x: number;
+      readonly y: number;
+    }
+    const { __mcGame } = window as unknown as {
+      __mcGame: { scene: { getScene: (key: string) => { children: { list: Drawn[] } } } };
+    };
+    return __mcGame.scene
+      .getScene(key)
+      .children.list.filter((one) => one.texture?.key.includes(":badge:"))
+      .map((one) => ({
+        texture: one.frame!.width,
+        drawn: one.displayWidth * scale,
+        left: one.x * scale,
+        top: one.y * scale,
+      }));
+  }, scene);
+
+/** Every round picture on `scene` covers as many screen pixels as its texture has, and sits on whole ones. */
+async function expectPixelForPixel(page: Page, scene: string): Promise<readonly RoundPictureFacts[]> {
+  const pictures = await waitFor(async () => {
+    const all = await roundPictures(page, scene);
+    return all.length > 0 ? all : null;
+  }, `a round picture on ${scene}`);
+  for (const { texture, drawn, left, top } of pictures) {
+    expect(drawn).toBeCloseTo(texture, 3);
+    expect(left).toBeCloseTo(Math.round(left), 3);
+    expect(top).toBeCloseTo(Math.round(top), 3);
+  }
+  return pictures;
+}
+
+test("moving the window to a denser screen draws the ring again for it", async ({ page }) => {
+  test.setTimeout(120_000);
+  await twoSeatsToRogueTurn(page);
+  const before = (await expectPixelForPixel(page, "Board"))[0]!.texture;
+  const { width, height } = page.viewportSize()!;
+  const cdp = await page.context().newCDPSession(page);
+  // A little wider too: with the size unchanged, Chrome's emulation never tells the page its density moved.
+  const screen = { width: width + 2, height, deviceScaleFactor: 2, mobile: false };
+  await cdp.send("Emulation.setDeviceMetricsOverride", screen);
+  await waitFor(
+    async () => (((await roundPictures(page, "Board"))[0]?.texture ?? 0) > before * 1.9 ? true : null),
+    "the ring is drawn at twice the pixels",
+  );
+  await expectPixelForPixel(page, "Board");
+});
+
+for (const density of [1, 2.5])
+  test.describe(`on a screen of ${density} pixels to the point`, () => {
+    test.use({ deviceScaleFactor: density });
+
+    test("the ring and the panel's picture are drawn pixel for pixel, never resized again by the GPU", async ({
+      page,
+    }) => {
+      test.setTimeout(120_000);
+      await twoSeatsToRogueTurn(page);
+      await expectPixelForPixel(page, "Board");
+      const ring = (await teamUpRings(page))[0]!;
+      await pressAt(page, ring.x + ring.width / 2, ring.y + ring.height / 2);
+      await waitFor(async () => ((await onScene(page, INFO)) ? true : null), "the Team-Up panel is open");
+      await expectPixelForPixel(page, INFO);
+    });
+  });
 
 test("every art/teamups folder has a splash and a badge that load, and is named for a real pair", async ({ page }) => {
   test.setTimeout(180_000);

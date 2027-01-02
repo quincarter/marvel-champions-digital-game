@@ -343,6 +343,7 @@ export class BuilderActions {
     screen.launch(SCENES.cameoPick, {
       from: screen.key,
       deck,
+      lifts: state.lifts(),
       onPick: (ally) => {
         if (screen.alive() && state.deck && !state.busy) this.#host.setDeck(setCameoAlly(state.deck, ally));
       },

@@ -16,6 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { toPlainText } from "./marvelcdb/text.ts";
+import { sideless } from "./spanish-name.ts";
 
 interface RawCard {
   readonly code: string;
@@ -272,7 +273,7 @@ for (const [code, card] of es) {
   // English only repeats the English.
   const english: RawCard = en.get(englishCodeOf(code)) ?? transcribed.get(code) ?? { code };
   const fields: Record<string, string> = {};
-  const name = (card.name ?? "").trim();
+  const name = sideless((card.name ?? "").trim(), code, english.name ?? "");
   if (name && !same(name, english.name ?? "")) fields.n = name;
   const text = corrected(SPANISH_TEXT_CORRECTIONS, code, balancedTraits(plain(card.text)));
   const englishText = corrected(ENGLISH_SLIPS, code, plain(english.real_text ?? english.text));
