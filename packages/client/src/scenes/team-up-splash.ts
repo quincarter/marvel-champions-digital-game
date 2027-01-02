@@ -9,6 +9,7 @@
  * it is never also an answer to the sheet underneath.
  */
 import Phaser from "phaser";
+import { addWholePicture } from "../art/baked-badge.js";
 import { ensurePictureLoaded, type Picture } from "../art/pictures.js";
 import { surface, typeRole } from "../tokens.js";
 import { textStyle } from "../ui/theme.js";
@@ -144,10 +145,7 @@ export class TeamUpSplashOverlay extends Phaser.Scene {
     frame
       .lineStyle(4, surface.paper.hex, 1)
       .strokeRect(picture.x - 2, picture.y - 2, picture.width + 4, picture.height + 4);
-    const image = this.add
-      .image(picture.x, picture.y, key)
-      .setOrigin(0, 0)
-      .setDisplaySize(picture.width, picture.height);
+    const image = addWholePicture(this, key, picture);
     this.#motion.enter(this, { scrim: [scrim], panels: [banner, title, frame, image] });
     if (this.#logEntry) this.#logEntry.drawn = true;
 

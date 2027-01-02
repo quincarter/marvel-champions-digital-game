@@ -361,6 +361,60 @@ const roundPictures = (page: Page, scene: string): Promise<RoundPictureFacts[]> 
       }));
   }, scene);
 
+/** Every round picture on `scene` covers as many screen pixels as its texture has, and sits on whole ones. */
+async function expectPixelForPixel(page: Page, scene: string): Promise<readonly RoundPictureFacts[]> {
+  const pictures = await waitFor(async () => {
+    const all = await roundPictures(page, scene);
+    return all.length > 0 ? all : null;
+  }, `a round picture on ${scene}`);
+  for (const { texture, drawn, left, top } of pictures) {
+    expect(drawn).toBeCloseTo(texture, 3);
+    expect(left).toBeCloseTo(Math.round(left), 3);
+    expect(top).toBeCloseTo(Math.round(top), 3);
+  }
+  return pictures;
+}
+
+test("shrinking a picture averages its pixels: fine stripes turn gray, not to speckle", async ({ page }) => {
+  await openApp(page);
+  const reds = await page.evaluate(async () => {
+    const { shrunk } = (await import("/src/art/baked-badge.ts" as string)) as {
+      shrunk: (
+        source: HTMLCanvasElement,
+        crop: { x: number; y: number; width: number; height: number },
+        size: { width: number; height: number },
+      ) => HTMLCanvasElement;
+    };
+    const stripes = document.createElement("canvas");
+    stripes.width = stripes.height = 900;
+    const context = stripes.getContext("2d")!;
+    context.fillStyle = "#000";
+    context.fillRect(0, 0, 900, 900);
+    context.fillStyle = "#fff";
+    for (let x = 0; x < 900; x += 2) context.fillRect(x, 0, 1, 900);
+    const small = shrunk(stripes, { x: 0, y: 0, width: 900, height: 900 }, { width: 64, height: 64 });
+    const { data } = small.getContext("2d")!.getImageData(0, 0, 64, 64);
+    return [...data].filter((_, index) => index % 4 === 0);
+  });
+  expect(reds).toHaveLength(64 * 64);
+  expect(Math.min(...reds)).toBeGreaterThan(112);
+  expect(Math.max(...reds)).toBeLessThan(144);
+});
+
+test("moving the window to a denser screen draws the ring again for it", async ({ page }) => {
+  test.setTimeout(120_000);
+  await twoSeatsToRogueTurn(page);
+  const before = (await expectPixelForPixel(page, "Board"))[0]!.texture;
+  const { width, height } = page.viewportSize()!;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: false });
+  await waitFor(
+    async () => ((await roundPictures(page, "Board"))[0]?.texture === before * 2 ? true : null),
+    "the ring is drawn at twice the pixels",
+  );
+  await expectPixelForPixel(page, "Board");
+});
+
 for (const density of [1, 2.5])
   test.describe(`on a screen of ${density} pixels to the point`, () => {
     test.use({ deviceScaleFactor: density });
@@ -370,22 +424,11 @@ for (const density of [1, 2.5])
     }) => {
       test.setTimeout(120_000);
       await twoSeatsToRogueTurn(page);
-      const sharp = async (scene: string): Promise<void> => {
-        const pictures = await waitFor(async () => {
-          const all = await roundPictures(page, scene);
-          return all.length > 0 ? all : null;
-        }, `a round picture on ${scene}`);
-        for (const { texture, drawn, left, top } of pictures) {
-          expect(drawn).toBeCloseTo(texture, 3);
-          expect(left).toBeCloseTo(Math.round(left), 3);
-          expect(top).toBeCloseTo(Math.round(top), 3);
-        }
-      };
-      await sharp("Board");
+      await expectPixelForPixel(page, "Board");
       const ring = (await teamUpRings(page))[0]!;
       await pressAt(page, ring.x + ring.width / 2, ring.y + ring.height / 2);
       await waitFor(async () => ((await onScene(page, INFO)) ? true : null), "the Team-Up panel is open");
-      await sharp(INFO);
+      await expectPixelForPixel(page, INFO);
     });
   });
 

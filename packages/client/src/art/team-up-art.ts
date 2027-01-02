@@ -13,6 +13,7 @@
  */
 import { DEFAULT_BADGE_FOCUS, type BadgeFocus } from "../view/badge-crop.js";
 import { shownPicture } from "./art-url.js";
+import type { PictureSource } from "@mc/ui";
 import type { Picture } from "./pictures.js";
 
 export { DEFAULT_BADGE_FOCUS, type BadgeFocus };
@@ -98,8 +99,8 @@ export const BADGE_FOCUS: Readonly<Record<string, BadgeFocus>> = {
   "gamora-nebula": { x: 0.42, y: 0.5, zoom: 1 },
   "groot-rocket-raccoon": { x: 0.48, y: 0.5, zoom: 1 },
   "quicksilver-scarlet-witch": { x: 0.47, y: 0.5, zoom: 1 },
-  // Splash only (no closeup supplied), and the pair is small in it: close on the two of them, or a ring shows mostly the
-  // city gate, or the clock behind Silk and Spider-Man.
+  // Splash only (no closeup supplied), and the pair is small in it: close on the two of them, or a ring shows mostly
+  // the city gate, or the clock behind Silk and Spider-Man.
   "black-panther-shuri-black-panther-t-challa": { source: "splash", x: 0.555, y: 0.33, zoom: 2.1 },
   "cindy-moon-peter-parker": { source: "splash", x: 0.478, y: 0.475, zoom: 2.1 },
   // Splash only: the two faces sit just above the middle, Iron Fist left of Luke Cage, under the silhouettes behind them.
@@ -116,6 +117,12 @@ export function badgeFocusFor(pictureKey: string): BadgeFocus {
   // A spec is cut from the picture it names; any other picture of the pair is a stand-in and gets the fallback.
   if (file?.startsWith("splash.")) return spec?.source === "splash" ? spec : SPLASH_FALLBACK_FOCUS;
   return spec?.source === "splash" ? DEFAULT_BADGE_FOCUS : (spec ?? DEFAULT_BADGE_FOCUS);
+}
+
+/** The same crop for a picture tile on a Lit page (the seats' and the campaign roster's pair pills). */
+export function badgeCoverFor(pictureKey: string): NonNullable<PictureSource["cover"]> {
+  const { x, y, zoom } = badgeFocusFor(pictureKey);
+  return { x, y, zoom, centered: true };
 }
 
 const files = import.meta.glob("../../../../art/teamups/*/*.{png,jpg,jpeg,webp,avif}", {

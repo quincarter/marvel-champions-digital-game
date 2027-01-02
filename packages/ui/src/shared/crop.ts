@@ -11,7 +11,7 @@ export function objectPositionFor(
   box: { readonly width: number; readonly height: number },
 ): string {
   if (!subject.centered || !natural) return `${subject.x * 100}% ${subject.y * 100}%`;
-  const scale = Math.max(box.width / natural.width, box.height / natural.height);
+  const scale = Math.max(box.width / natural.width, box.height / natural.height) * (subject.zoom ?? 1);
   const share = (length: number, extent: number, point: number): number => {
     const crop = Math.min(length, extent / scale);
     const room = length - crop;

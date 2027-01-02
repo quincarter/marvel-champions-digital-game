@@ -10,7 +10,7 @@ import type {
   RosterPairModel,
   RosterSeatModel,
 } from "../../../components/roster/roster.types.js";
-import { TEAM_UP_ART, teamUpArtFor } from "../../../art/team-up-art.js";
+import { badgeCoverFor, TEAM_UP_ART, teamUpArtFor } from "../../../art/team-up-art.js";
 import { campaignBoxArt } from "../../../campaign/box-art.js";
 import { rosterBannerIn, rosterNoteIn } from "../../../campaign/campaign-text.js";
 import { storyFor } from "../../../campaign/story.js";
@@ -85,9 +85,10 @@ function seatModelOf(
 function pairModelOf(pair: SeatedPair, phone: boolean, leases: PictureLeases): RosterPairModel {
   const art = teamUpArtFor(TEAM_UP_ART, pair.pair.names)?.badge ?? null;
   const held = art ? leases.image(art) : null;
-  const picture: PictureSource | null = held?.src
-    ? { src: held.src, ...(held.retry ? { retry: held.retry } : {}) }
-    : null;
+  const picture: PictureSource | null =
+    art && held?.src
+      ? { src: held.src, cover: badgeCoverFor(art.key), ...(held.retry ? { retry: held.retry } : {}) }
+      : null;
   return {
     key: pair.pair.key,
     caption: phone ? `${pair.label} · #${pair.seats[0]} + #${pair.seats[1]}` : pair.label,

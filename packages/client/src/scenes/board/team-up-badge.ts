@@ -55,8 +55,7 @@ const RING_WIDTH = 3;
 const LABEL_DEPTH = 900;
 
 /**
- * The closeup alone, in a circle on an ink ground, with the accent ring: what a ring is made of, and what the seat
- * screens' Team-Up pill wears. Nothing is interactive; `onReady` fires once a closeup still loading arrives.
+ * The closeup alone, in a circle on an ink ground, with the accent ring: what a ring is made of. Nothing is interactive; `onReady` fires once a closeup still loading arrives.
  */
 export function drawRingImage(
   scene: Phaser.Scene,
