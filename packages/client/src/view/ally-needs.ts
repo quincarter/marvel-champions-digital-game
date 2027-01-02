@@ -38,7 +38,7 @@ import {
  * - `card`: a card by title ("Phoenix Force", "Surveillance Team").
  * - `identity`: the text asks what "you" are (Psylocke: Angel or Archangel).
  * - `identityTrait`: the text asks for a trait of your identity (Ant-Man: Giant or Tiny).
- * - `form`: the text asks for an additional form of yours, by name (Vivian: Intangible) or by type (Blue Marvel: energy).
+ * - `form`: the text asks for a form card of yours, by name (Vivian: Intangible) or by type (Blue Marvel: energy).
  * - `ownCards`: your own cards of a hero or trait ("a Valkyrie card", "play only if you control a Web-Warrior card").
  */
 export type AllyNeedKind = "character" | "card" | "identity" | "identityTrait" | "form" | "ownCards";
