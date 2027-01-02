@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TEAM_ROW_MAX, TEAM_ROW_MIN, seatLineOffsets, teamLayout } from "./team-layout.js";
+import { TEAM_ROW_BLURB, TEAM_ROW_MAX, TEAM_ROW_MIN, seatBlurb, seatLineOffsets, teamLayout } from "./team-layout.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { rectsOverlap, type Rect } from "./layout.js";
 
@@ -63,5 +63,37 @@ describe("teamLayout chip strips", () => {
     expect(withChips.rows[1]!.y).toBeGreaterThanOrEqual(withChips.chips[0]!.y + 24);
     const last = withChips.rows[1]!;
     expect(last.y + last.height).toBeLessThanOrEqual(panel(400).y + panel(400).height);
+  });
+});
+
+describe("a seat waiting on its hero form (the yellow Team-Up blurb)", () => {
+  const tall = TEAM_ROW_MAX + TEAM_ROW_BLURB;
+
+  it("grows that seat's row alone, from spare room or from the other rows, or not at all", () => {
+    const { rows } = teamLayout(panel(400), 3, [], [TEAM_ROW_MAX, tall, TEAM_ROW_MAX]);
+    expect(rows.map((row) => row.height)).toEqual([TEAM_ROW_MAX, tall, TEAM_ROW_MAX]);
+    expect(rows[2]!.y).toBe(rows[1]!.y + tall + 4);
+    const lent = teamLayout(panel(260), 3, [], [tall, TEAM_ROW_MAX, TEAM_ROW_MAX]).rows;
+    expect(lent[0]!.height).toBe(tall);
+    for (const other of lent.slice(1)) expect(other.height).toBeGreaterThanOrEqual(64);
+    expect(lent[2]!.y + lent[2]!.height).toBeLessThanOrEqual(100 + 260);
+    const tight = teamLayout(panel(200), 3, [], [TEAM_ROW_MAX, tall, TEAM_ROW_MAX]).rows;
+    expect(tight).toEqual(teamLayout(panel(200), 3).rows);
+  });
+
+  const row = (width: number, height: number): Rect => ({ x: 0, y: 0, width, height });
+  const reserve = { all: 170, chips: 140 };
+
+  it("gives the blurb the whole line above the chips in the grown row", () => {
+    expect(seatBlurb(row(210, tall), 6, 37, reserve)).toEqual({ width: 198, hidesGlyph: false });
+  });
+
+  it("keeps it clear of the chips and the key hint when it shares their line", () => {
+    expect(seatBlurb(row(260, TEAM_ROW_MAX), 6, 37, reserve)).toEqual({ width: 78, hidesGlyph: false });
+  });
+
+  it("drops the key hint before the blurb, and the blurb when it could not be read", () => {
+    expect(seatBlurb(row(230, TEAM_ROW_MAX), 6, 37, reserve)).toEqual({ width: 78, hidesGlyph: true });
+    expect(seatBlurb(row(210, TEAM_ROW_MAX), 6, 37, reserve)).toBeNull();
   });
 });
