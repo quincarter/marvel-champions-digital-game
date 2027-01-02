@@ -9,6 +9,7 @@ import { drawArt } from "../../../art/card-art.js";
 import { heroFocusOf, heroSourceOf } from "../../../art/matchup-pictures.js";
 import { gameDeps } from "../../../content/game-deps.js";
 import { t, tPlural } from "../../../i18n/translate.js";
+import { teamUpNeedText } from "../../../view/team-up-model.js";
 import { loadedPacks } from "../../../packs/pack-registry.js";
 import { appSession } from "../../../session.js";
 import { accent, signal, statusInk, surface, typeRole } from "../../../tokens.js";
@@ -112,7 +113,7 @@ function drawTag(
 
   const rings = ctx.teamUpRings;
   const badges = (!out && rings?.byPlayer.get(seat.playerId)) || [];
-  const waiting = !out && rings?.waiting.has(seat.playerId) === true;
+  const waiting = out ? undefined : rings?.waiting.get(seat.playerId);
   const theirTurn =
     !out && game.step.phase === "player" && game.step.kind === "turn" && game.step.activePlayerId === seat.playerId;
   const turn = out ? null : seat.done ? t("board.seatTag.turnDone") : theirTurn ? t("board.seatTag.theirTurn") : null;
@@ -136,7 +137,7 @@ function drawTag(
           ...(seat.shownTop
             ? [t("board.seatTag.top", { name: shownName(game, seat.shownTop.instanceId, seat.shownTop.name) })]
             : []),
-          ...(waiting ? [t("board.seatTag.teamUp")] : []),
+          ...(waiting ? [teamUpNeedText(waiting, "needsShort")] : []),
         ],
   };
 

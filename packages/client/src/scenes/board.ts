@@ -53,7 +53,7 @@ import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import { lossCalloutsFrom } from "../view/loss-callout.js";
 import { attackBarTagOf, attackBarTagsOf } from "../view/attack-bar-tag.js";
-import { HeldRefusal, REFUSAL, refusalWords, type RefusalNote } from "../view/card-refusal.js";
+import { handRefusalWords, HeldRefusal, REFUSAL, refusalWords, type RefusalNote } from "../view/card-refusal.js";
 import type { IllegalReason } from "../view/highlights.js";
 import { cardName } from "../view/names-shown.js";
 import { handTagWord } from "../view/hand-reason.js";
@@ -484,6 +484,7 @@ import {
   teamUpPairsOf,
   type TeamUpPair,
   type TeamUpState,
+  type TeamUpWaiting,
   type TeamUpWatch,
 } from "../view/team-up-model.js";
 import { LOOSE_DRAWERS } from "./board/loose/index.js";
@@ -637,8 +638,8 @@ const WHOLE_LOG_INTENTS: ReadonlySet<GamepadIntent> = new Set<GamepadIntent>([
 export class BoardScene extends Phaser.Scene {
   /** Team-Ups present in the latest state (relevant to this game, both characters in play in any form). */
   #teamUps: readonly TeamUpState[] = [];
-  /** Seats showing an alter-ego that holds a present pair up (they carry the yellow blurb). */
-  #teamUpWaiting: ReadonlyMap<string, readonly string[]> = new Map();
+  /** Seats showing a side that holds a present pair up (they carry the yellow blurb). */
+  #teamUpWaiting: ReadonlyMap<string, TeamUpWaiting> = new Map();
   /** Which Team-Up pairs have had their splash this game (`view/team-up-model.ts#observeTeamUps`). Null before the first state. */
   #teamUpWatch: TeamUpWatch | null = null;
   /** Splashes waiting for a clear moment: not over the villain-phase walkthrough or a campaign beat. */
@@ -3067,7 +3068,7 @@ export class BoardScene extends Phaser.Scene {
     const game = tableGame(appSession().store.state.game);
     if (!game || this.#teamUps.length === 0) return undefined;
     const byPlayer = new Map<string, TeamUpBadge[]>();
-    for (const { pair, playable, needsHero } of this.#teamUps) {
+    for (const { pair, playable, needs } of this.#teamUps) {
       const picture = teamUpArtFor(TEAM_UP_ART, pair.names)?.badge;
       if (!picture) continue;
       for (const player of teamUpProviders(game, pair)) {
@@ -3078,7 +3079,7 @@ export class BoardScene extends Phaser.Scene {
             label: pair.label,
             picture,
             playable,
-            needsHero,
+            needs,
           },
         ]);
       }
@@ -3134,10 +3135,13 @@ export class BoardScene extends Phaser.Scene {
   /** Why a hand card cannot be played, naming the card that bars it where one does. */
   #refusalWordsOf(id: InstanceId, reason: IllegalReason): string {
     const game = tableGame(appSession().store.state.game);
+    const model = this.#model;
     const tag = shortReason(reason, null);
-    const barred = game !== null && this.#model !== null && this.#attackBarTags(this.#model).has(id);
-    const barredBy = barred ? attackBarTagOf(game, gameDeps(), this.#model!.perspectiveId, id, reason) : null;
-    return refusalWords(reason.message, tag && handTagWord(tag), barredBy);
+    const word = tag && handTagWord(tag);
+    if (!game || !model) return refusalWords(reason.message, word, null);
+    const barred = this.#attackBarTags(model).has(id);
+    const barredBy = barred ? attackBarTagOf(game, gameDeps(), model.perspectiveId, id, reason) : null;
+    return handRefusalWords(game, model.perspectiveId, id, reason, word, barredBy);
   }
 
   /** Gone once the game has moved on, another seat is shown or something is over the table. */
