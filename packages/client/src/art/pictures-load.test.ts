@@ -348,13 +348,12 @@ describe("ensureBakedPictureLoaded reuses a copy already in (#713)", () => {
 test("a picture that waits for a quiet moment is uploaded then, and not before", async () => {
   const textures = new FakeTextures();
   let over = (): void => undefined;
-  const quiet = new Promise<void>((resolve) => (over = resolve));
   let ready = 0;
   ensurePictureLoaded(
     new FakeScene(textures).asScene,
     PIC,
     () => ready++,
-    () => quiet,
+    (go) => ((over = go), () => undefined),
   );
   FakeImage.all[0]!.onload?.();
   await settled();
@@ -370,9 +369,10 @@ test("one let go while it waits is forgotten at once, and holds no other picture
   const scene = new FakeScene(textures).asScene;
   const other = { ...PIC, key: "other", url: "other.webp" };
   let over = (): void => undefined;
-  const quiet = (): Promise<void> => new Promise((resolve) => (over = resolve));
+  let gaveUp = 0;
+  const whenStill = (go: () => void) => ((over = go), () => void gaveUp++);
   const told: string[] = [];
-  const ask = (): void => void ensurePictureLoaded(scene, PIC, () => told.push("waited"), quiet);
+  const ask = (): void => void ensurePictureLoaded(scene, PIC, () => told.push("waited"), whenStill);
   ask();
   FakeImage.all[0]!.onload?.();
   await settled();
@@ -382,6 +382,8 @@ test("one let go while it waits is forgotten at once, and holds no other picture
   expect(told).toEqual(["other"]);
   const first = over;
   releasePicture(scene, PIC.key);
+  // Nor does it keep its place in the queue.
+  expect(gaveUp).toBe(1);
   // Asked for again, it is loaded again: the first one's quiet moment brings nothing in.
   ask();
   expect(FakeImage.all).toHaveLength(3);

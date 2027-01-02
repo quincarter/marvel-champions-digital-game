@@ -10,6 +10,7 @@ import {
   onPictureLoadFailed,
   releasePicture,
   type Picture,
+  type WhenStill,
 } from "../../../art/pictures.js";
 import { POWER_ART } from "../../../art/power-art.js";
 import type { Rect } from "../../../view/layout.js";
@@ -51,7 +52,7 @@ const ROWS = Math.ceil(FRAMES / SHEET.columns);
 interface Kept {
   readonly key: string;
   readonly bytes: number;
-  readonly load: (scene: Phaser.Scene, quiet: () => Promise<void>) => void;
+  readonly load: (scene: Phaser.Scene, whenStill: WhenStill) => void;
 }
 
 function keptSheet({ name, share }: ClipSheet): Kept | null {
@@ -64,13 +65,14 @@ function keptSheet({ name, share }: ClipSheet): Kept | null {
     return {
       key: bakedKeyOf(sheet, slot, false),
       bytes: side * side * 4,
-      load: (scene, quiet) => void ensureBakedPictureLoaded(scene, sheet, slot, false, landed.get(scene)!, quiet),
+      load: (scene, whenStill) =>
+        void ensureBakedPictureLoaded(scene, sheet, slot, false, landed.get(scene)!, whenStill),
     };
   }
   return {
     key: sheet.key,
     bytes: SHEET.frameWidth * SHEET.columns * SHEET.frameHeight * ROWS * 4 * share ** 2,
-    load: (scene, quiet) => void ensurePictureLoaded(scene, sheet, landed.get(scene)!, quiet),
+    load: (scene, whenStill) => void ensurePictureLoaded(scene, sheet, landed.get(scene)!, whenStill),
   };
 }
 
@@ -78,15 +80,15 @@ function keptSheet({ name, share }: ClipSheet): Kept | null {
  * Has ready everyone's powers and their allies', as far as this device's budget goes, and lets go of any other. What is
  * `playing` comes first, whatever became of who uses it. Then comes what whoever is looked at and whose turn it is can
  * do next: themselves, a card being played, one in hand with a power of its own, their allies in play. Then the others,
- * then allies still in hand. One still on its way when it is wanted is simply not played. Each lands once `quiet`
- * resolves, when nothing on the table moves.
+ * then allies still in hand. One still on its way when it is wanted is simply not played. Each lands when
+ * the table is still.
  */
 export function readyPowers(
   scene: Phaser.Scene,
   game: GameState,
   perspectiveId: PlayerId | null,
   playing: readonly PowerClip[] = [],
-  quiet: () => Promise<void> = () => Promise.resolve(),
+  whenStill: WhenStill = atOnce,
 ): void {
   // The plain canvas renderer has no shaders to draw them with.
   if (!("gl" in scene.renderer)) return;
@@ -112,8 +114,7 @@ export function readyPowers(
     for (const sheet of sheetsOf(clip)) {
       const kept = keptSheet(sheet);
       if (kept && !failed.get(scene)?.has(kept.key)) all.push(kept);
-      // It plays without its marks, and not at all without the others.
-      else if (sheet.layer !== "marks") return [];
+      else if (sheet.needed) return [];
     }
     const bytes = all.reduce((sum, sheet) => sum + sheet.bytes, 0);
     if (bytes > left) return [];
@@ -127,23 +128,44 @@ export function readyPowers(
   if (!listening.has(scene)) {
     const missed = new Set<string>();
     failed.set(scene, missed);
-    landed.set(scene, () => void quiet().then(() => warm(scene)));
+    landed.set(scene, () => warmWhenStill(scene, whenStill));
     listening.set(
       scene,
       onPictureLoadFailed((key) => void missed.add(key)),
     );
   }
-  for (const sheet of sheets) sheet.load(scene, quiet);
-  warm(scene);
+  for (const sheet of sheets) sheet.load(scene, whenStill);
+  warmWhenStill(scene, whenStill);
 }
 
+const atOnce: WhenStill = (go) => {
+  go();
+  return () => undefined;
+};
+
 const warmed = new WeakSet<Phaser.Renderer.WebGL.WebGLRenderer>();
+/** What gives up the warm-up each scene waits for. */
+const warming = new WeakMap<Phaser.Scene, () => void>();
+
+/** The warm-up takes one turn in the queue the sheets wait in, and only while there is something to do. */
+function warmWhenStill(scene: Phaser.Scene, whenStill: WhenStill): void {
+  const renderer = scene.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
+  if (warmed.has(renderer) || warming.has(scene) || !loadedClip(scene)) return;
+  warming.set(scene, () => undefined);
+  const giveUp = whenStill(() => {
+    warming.delete(scene);
+    warm(scene);
+  });
+  if (warming.has(scene)) warming.set(scene, giveUp);
+}
+
+const loadedClip = (scene: Phaser.Scene): PowerClip | undefined =>
+  (Object.keys(CLIPS) as PowerClip[]).find((each) => powerReady(scene, each));
 
 /** Draws a power once where nothing shows of it, so the first real one does not wait for its shader to be compiled. */
 function warm(scene: Phaser.Scene): void {
   const renderer = scene.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
-  if (warmed.has(renderer)) return;
-  const clip = (Object.keys(CLIPS) as PowerClip[]).find((each) => powerReady(scene, each));
+  const clip = loadedClip(scene);
   if (!clip) return;
   const at = { x: 0, y: 0, scale: 0.01, rotation: 0, flip: false };
   const quad = quadOf(scene, sheetsOf(clip)[0]!, at, { frames: framesAt(clip, 0), alpha: 0 }, () =>
@@ -156,6 +178,8 @@ function warm(scene: Phaser.Scene): void {
 export function releasePowers(scene: Phaser.Scene): void {
   for (const key of claimed.get(scene) ?? []) releasePicture(scene, key);
   claimed.delete(scene);
+  warming.get(scene)?.();
+  warming.delete(scene);
   holdPowerBytes(0);
   listening.get(scene)?.();
   listening.delete(scene);
@@ -165,8 +189,8 @@ export function releasePowers(scene: Phaser.Scene): void {
 /** Whether `playPower` would play it now. */
 export function powerReady(scene: Phaser.Scene, clip: PowerClip): boolean {
   return sheetsOf(clip).every((sheet) => {
-    const key = sheet.layer === "marks" ? undefined : keptSheet(sheet)?.key;
-    return sheet.layer === "marks" || (key !== undefined && scene.textures.exists(key));
+    const key = sheet.needed ? keptSheet(sheet)?.key : undefined;
+    return !sheet.needed || (key !== undefined && scene.textures.exists(key));
   });
 }
 

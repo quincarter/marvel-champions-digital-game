@@ -453,6 +453,16 @@ export class BoardMotion {
     return this.#wipeRunning(this.#phaseTransition) || this.#wipeRunning(this.#levelUp);
   }
 
+  /** Whether a card flies, a pile is shuffled or a band crosses the screen. The loose table has its own (`loose`). */
+  get moving(): boolean {
+    const now = this.#scene.time.now;
+    return (
+      this.bandShowing() ||
+      this.shuffleLeft > 0 ||
+      this.#travels.some(({ travel, startedAt }) => now - startedAt < travel.delayMs + travelMs(travel))
+    );
+  }
+
   /**
    * Whether a band is on screen or about to be. One held back until an overlay closes is not: beside a docked villain
    * phase it waits out the whole phase, while the table's own moments play at their beats.

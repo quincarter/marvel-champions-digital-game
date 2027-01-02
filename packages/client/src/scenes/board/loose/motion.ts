@@ -79,6 +79,7 @@ import { keepDiscardPile } from "../../../view/held-piles.js";
 import { pileKey, type BoardFrame } from "../context.js";
 import { characterCardFlight } from "./character-card-flight.js";
 import { slidOut } from "../../../view/character-card.js";
+import type { WhenStill } from "../../../art/pictures.js";
 import { playPower, powerReady, readyPowers, releasePowers, type Marked } from "./power.js";
 import { drawCampaign } from "./motion-campaign.js";
 import { isHitSound, NOTHING_OPEN, shareSounds, type MotionCue, type OpenSounds } from "../../../view/motion-sounds.js";
@@ -278,8 +279,8 @@ export class LooseMotion {
     this.#scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#closed = true;
       this.reset();
-      for (const land of this.#untilQuiet.splice(0)) land();
       releasePowers(this.#scene);
+      for (const go of this.#untilStill.splice(0)) go();
     });
   }
 
@@ -287,19 +288,25 @@ export class LooseMotion {
     return this.#plan !== null;
   }
 
-  readonly #untilQuiet: (() => void)[] = [];
+  readonly #untilStill: (() => void)[] = [];
   /** Since when one of them could have gone, had the table been still. */
   #waitedFrom: number | null = null;
   /** With the table closed no frame comes to wait for. */
   #closed = false;
   /**
-   * Resolves on a frame when nothing moves (`tick`), one caller a frame so two large pictures never share one, or once
-   * the table is closed. Actions that cut each other short leave no such frame: a picture that comes in meanwhile waits
-   * for the last. Something that never rests, such as the ring round a target, keeps one waiting `LONGEST_WAIT_MS` at
-   * most: on a slow screen it is different in every frame.
+   * Calls back on a frame when nothing moves (`tick`), one caller a frame so two large pictures never share one, or
+   * once the table is closed. Actions that cut each other short leave no such frame: a picture that comes in meanwhile
+   * waits for the last. Something that never rests, such as the ring round a target, keeps one waiting
+   * `LONGEST_WAIT_MS` at most: on a slow screen it is different in every frame.
    */
-  readonly #quiet = (): Promise<void> =>
-    new Promise((land) => (this.#closed ? land() : void this.#untilQuiet.push(land)));
+  readonly #whenStill: WhenStill = (go) => {
+    if (this.#closed) go();
+    else this.#untilStill.push(go);
+    return () => {
+      const at = this.#untilStill.indexOf(go);
+      if (at >= 0) this.#untilStill.splice(at, 1);
+    };
+  };
 
   /** True while the Board is to draw the table as it was. */
   get holding(): boolean {
@@ -737,7 +744,7 @@ export class LooseMotion {
   }
 
   #landOne(still: boolean, free: boolean): void {
-    if (!free || this.#untilQuiet.length === 0) {
+    if (!free || this.#untilStill.length === 0) {
       this.#waitedFrom = null;
       return;
     }
@@ -745,7 +752,7 @@ export class LooseMotion {
     this.#waitedFrom ??= now;
     if (!still && now - this.#waitedFrom < LONGEST_WAIT_MS) return;
     this.#waitedFrom = null;
-    this.#untilQuiet.shift()!();
+    this.#untilStill.shift()!();
   }
 
   /**
@@ -1094,7 +1101,7 @@ export class LooseMotion {
     else {
       const playing =
         this.#plan?.acts.flatMap((act) => (act.kind === "power" && this.#plays(act) ? act.clip : [])) ?? [];
-      readyPowers(this.#scene, game, seat, playing, this.#quiet);
+      readyPowers(this.#scene, game, seat, playing, this.#whenStill);
     }
     const player = game.players.find((each) => each.playerId === seat);
     if (!player) return;

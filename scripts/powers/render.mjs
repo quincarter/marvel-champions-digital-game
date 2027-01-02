@@ -137,10 +137,9 @@ const browser = await launch();
 try {
   const first = await browser.newPage();
   await first.goto(origin);
-  const { names, hit, drawn } = await first.evaluate(async () => {
+  const { names, hit } = await first.evaluate(async () => {
     const { FX3, G, W } = await import("/effects.js");
-    const drawn = Object.fromEntries(Object.entries(FX3).map(([name, { drawnBy }]) => [name, drawnBy]));
-    return { names: Object.keys(FX3), hit: { x: G.x / W, y: G.y / W }, drawn };
+    return { names: Object.keys(FX3), hit: { x: G.x / W, y: G.y / W } };
   });
   await first.close();
   // The sheets' layout says where the hit is: the effects have to agree.
@@ -155,8 +154,6 @@ try {
     await page.goto(origin);
     for (let name = queue.shift(); name; name = queue.shift()) {
       if (!(name in CLIPS)) throw new Error(`${name} is not in CLIPS (power-clips.ts)`);
-      if (drawn[name] !== CLIPS[name].drawnBy)
-        throw new Error(`${name}: CLIPS is wrong about when its drawing is done`);
       const sheets = new Map(sheetsOf(name).map(({ layer, ...sheet }) => [layer, sheet]));
       for (const layer of ["over", "sky", "marks"]) {
         const { name: sheetName, share } = sheets.get(layer) ?? { share: 0.1 };

@@ -414,7 +414,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     // One the cap would cut short is left out. One longer than most may run past it by that much.
     const room = LOOSE_MOTION_CAP_MS + (clip ? powerExtraMs(clip) : 0);
     if (struck !== undefined && clip && next.hit + powerAfterMs(clip) <= room) {
-      cap = Math.max(cap, room);
+      cap = Math.max(cap, room, next.hit + powerHoldsMs(clip) + DEFEAT_MS);
       out.push({
         kind: "power",
         card: act.card,
@@ -533,10 +533,10 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
       out.find((each) => each.kind === "burst" && each.target === event.instanceId)?.start;
     // With its blow in an earlier command (a response came between), it goes at once.
     const byDrop = out.some((each) => each.kind === "lunge" && each.dropped && each.hit === struck);
-    // What a power draws on it is finished first, or as much of it as there is time for.
+    // What a power draws on it is read first.
     const held = out.flatMap((each) =>
       each.kind === "power" && [each.target, ...each.also].includes(event.instanceId)
-        ? [Math.min(each.hit + powerHoldsMs(each.clip), cap - DEFEAT_MS)]
+        ? [each.hit + powerHoldsMs(each.clip)]
         : [],
     );
     const lift = struck === undefined ? 0 : Math.max(struck + (byDrop ? DEFEAT_AFTER_DROP : DEFEAT_AFTER_HIT), ...held);

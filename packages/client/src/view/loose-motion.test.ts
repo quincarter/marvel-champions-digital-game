@@ -13,7 +13,7 @@ import {
   DEFEATED_BEAT_MS,
 } from "./loose-motion.js";
 import { CARD_ASPECT } from "./layout.js";
-import { CLIPS } from "./power-clips.js";
+import { powerAfterMs } from "./power-clips.js";
 
 const p1 = "p1" as PlayerId;
 const id = (value: string): InstanceId => value as InstanceId;
@@ -373,17 +373,18 @@ describe("loose card motion", () => {
         return actsOf(made.acts, "defeat")[0]!.lift - powers(made)[0]!.hit;
       };
       expect(after("thor")).toBe(620);
-      expect(after("deadpool")).toBeGreaterThan(CLIPS.deadpool.drawnBy! + 500);
+      expect(after("deadpool")).toBe(powerAfterMs("deadpool"));
     });
 
-    it("never draws on a card already gone: a late one holds it for as long as there is time", () => {
+    it("never draws on a card already gone, however late the blow", () => {
       const fallen = [{ type: "characterDefeated", instanceId: "minion" }, moved("minion")];
       const list = events(damage("ally", "a"), damage("ally2", "b"), damage("hero", "minion"), ...fallen);
       const made = plan(list, { power: (card) => (card === "hero" ? "deadpool" : null) })!;
       const [act] = powers(made);
       const [defeat] = actsOf(made.acts, "defeat");
       expect(act!.hit).toBeGreaterThan(2400);
-      expect(defeat!.lift - act!.hit).toBeGreaterThan(CLIPS.deadpool.drawnBy!);
+      expect(defeat!.lift - act!.hit).toBe(powerAfterMs("deadpool"));
+      expect(made.endAt).toBeGreaterThanOrEqual(defeat!.end);
       expect(made.flown.has(id("minion"))).toBe(true);
     });
 

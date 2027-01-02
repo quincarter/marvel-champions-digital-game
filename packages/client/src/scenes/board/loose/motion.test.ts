@@ -1,3 +1,4 @@
+import type { WhenStill } from "../../../art/pictures.js";
 import type { GameEvent, GameState, InstanceId } from "@mc/engine";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { BoardModel } from "../../../view/board-model.js";
@@ -763,23 +764,25 @@ describe("a second deck's card in flight", () => {
       );
     });
 
-    it("has sheets land one by one where a pulsing ring never rests, but not while something else moves", async () => {
+    it("has sheets land one by one where a pulsing ring never rests, but not while something else moves", () => {
       const { motion, clock } = table();
       motion.attach();
       let landed = 0;
       motion.preload({ ...hawkeye, players: [] }, "p1" as never);
-      const quiet = powers.readyPowers.mock.lastCall![4] as () => Promise<void>;
-      for (let sheet = 0; sheet < 2; sheet++) void quiet().then(() => landed++);
-      const after = async (ms: number, free: boolean): Promise<number> => {
+      const whenStill = powers.readyPowers.mock.lastCall![4] as WhenStill;
+      whenStill(() => landed++);
+      // One given up costs the next no wait.
+      whenStill(() => landed++)();
+      whenStill(() => landed++);
+      const after = (ms: number, free: boolean): number => {
         for (const end = clock.now + ms; clock.now < end; clock.now += 33) motion.tick(false, free);
-        for (let i = 0; i < 5; i++) await Promise.resolve();
         return landed;
       };
-      expect(await after(3000, false)).toBe(0);
-      expect(await after(900, true)).toBe(0);
-      expect(await after(200, true)).toBe(1);
-      expect(await after(800, true)).toBe(1);
-      expect(await after(300, true)).toBe(2);
+      expect(after(3000, false)).toBe(0);
+      expect(after(900, true)).toBe(0);
+      expect(after(200, true)).toBe(1);
+      expect(after(800, true)).toBe(1);
+      expect(after(300, true)).toBe(2);
     });
 
     it("has a sheet land once nothing moves, on a table that closes too", async () => {
@@ -789,8 +792,8 @@ describe("a second deck's card in flight", () => {
       const landed: string[] = [];
       const ask = (sheet: string): void => {
         motion.preload({ ...hawkeye, players: [] }, "p1" as never);
-        const quiet = powers.readyPowers.mock.lastCall![4] as () => Promise<void>;
-        void quiet().then(() => landed.push(sheet));
+        const whenStill = powers.readyPowers.mock.lastCall![4] as WhenStill;
+        whenStill(() => landed.push(sheet));
       };
       const ticks = async (): Promise<void> => {
         for (let i = 0; i < 5; i++) await Promise.resolve();

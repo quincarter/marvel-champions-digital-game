@@ -818,7 +818,6 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
       [170, 92, -108, -90, 96],
     ];
     o["deadpool"] = {
-      drawnBy: HEART[1],
       card(t) {
         if (t > -40)
           G2(

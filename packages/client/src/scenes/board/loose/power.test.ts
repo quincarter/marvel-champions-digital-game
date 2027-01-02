@@ -27,6 +27,8 @@ vi.mock("../../../art/power-art.js", () => ({
       "spider-man-kick",
       "msm",
       "drs",
+      "deadpool",
+      "deadpool-marks",
     ].map((name) => [name, { key: `art/powers/${name}`, url: `mcart:powers/${name}.webp` }]),
   ),
 }));
@@ -68,12 +70,12 @@ describe("the sheets of the powers", () => {
 
   it("has each wait for a still table, in full size and a phone's", () => {
     install("thor");
-    const quiet = (): Promise<void> => Promise.resolve();
-    readyPowers(scene, game("p1"), p1, [], quiet);
-    expect(pictures.ensurePictureLoaded.mock.lastCall?.at(-1)).toBe(quiet);
+    const whenStill = () => () => undefined;
+    readyPowers(scene, game("p1"), p1, [], whenStill);
+    expect(pictures.ensurePictureLoaded.mock.lastCall?.at(-1)).toBe(whenStill);
     vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile" });
-    readyPowers(scene, game("p1"), p1, [], quiet);
-    expect(pictures.ensureBakedPictureLoaded.mock.lastCall?.at(-1)).toBe(quiet);
+    readyPowers(scene, game("p1"), p1, [], whenStill);
+    expect(pictures.ensureBakedPictureLoaded.mock.lastCall?.at(-1)).toBe(whenStill);
   });
 
   it("loads nothing where the art is not downloaded", () => {
@@ -205,6 +207,25 @@ describe("the sheets of the powers", () => {
     for (const [listener] of pictures.onPictureLoadFailed.mock.calls) listener("art/powers/thor-marks");
     readyPowers(scene, game("p1"), p1);
     expect(released()).toEqual(["art/powers/thor-marks"]);
+  });
+
+  it("has none for Deadpool until what he draws is in too", () => {
+    install("deadpool", "deadpool-marks");
+    const exists = (key: string): boolean => key === "art/powers/deadpool";
+    expect(powerReady({ textures: { exists } } as never, "deadpool")).toBe(false);
+    expect(powerReady({ textures: { exists: () => true } } as never, "deadpool")).toBe(true);
+  });
+
+  it("queues one warm-up however many sheets land, and gives it up as the table closes", () => {
+    install("thor");
+    const table = { renderer: { gl: {} }, textures: { exists: () => true } } as never;
+    const waiting: object[] = [];
+    const whenStill = (go: () => void) => (waiting.push(go), () => void waiting.splice(waiting.indexOf(go), 1));
+    readyPowers(table, game("p1"), p1, [], whenStill);
+    readyPowers(table, game("p1"), p1, [], whenStill);
+    expect(waiting).toHaveLength(1);
+    releasePowers(table);
+    expect(waiting).toHaveLength(0);
   });
 
   it("takes its memory from the card pictures' on a phone", () => {

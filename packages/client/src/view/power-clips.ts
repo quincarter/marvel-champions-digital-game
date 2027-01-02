@@ -42,7 +42,8 @@ interface ClipSpec {
   readonly upright?: true;
   /**
    * It draws its marks by hand, so it lies just as they do: upright and at their size, or the pen would miss them. It
-   * stands on the other side of what it hits when its own has no room, and both are smaller when neither has.
+   * stands on the other side of what it hits when its own has no room, and both are smaller when neither has. A card it
+   * defeats stays on the table until the drawing has been read.
    */
   readonly draws?: true;
   /** Its figure rises from the card and stays there, and its sky does the striking. */
@@ -55,15 +56,13 @@ interface ClipSpec {
   readonly marksFrom?: number;
   /** One with more to see after the blow than most takes longer over it, with the same number of frames. */
   readonly pace?: Pace;
-  /** When what it draws on a card is finished, in ms from the hit: a card it defeats stays until that has been read. */
-  readonly drawnBy?: number;
-  /** Its marks are where the figure touched the card, so they are turned as that is. */
-  readonly prints?: true;
+  /** Its marks are where the figure touched the card, so they are turned as that is: at the card's size or its own. */
+  readonly prints?: "card" | "figure";
 }
 
 /** Every power there is, by the name of its sheet in `art/powers/`. */
 const SPECS = {
-  "ant-man": { marks: true, prints: true },
+  "ant-man": { marks: true, prints: "card" },
   "captain-marvel": { marks: true },
   // The plates close over his card before anything leaves it.
   colossus: { marks: true, dash: [-290, -40] },
@@ -79,7 +78,6 @@ const SPECS = {
       // One finished picture for the rest of it.
       { until: 2250, fps: 3 },
     ],
-    drawnBy: 1360,
   },
   drs: {},
   echo: { marks: true },
@@ -110,7 +108,7 @@ const SPECS = {
   thor: { marks: true, upright: true, stands: { x: 207, y: 185 }, dash: [-260, -40] },
   venom: {},
   // Her first sting lands well before the hit.
-  wasp: { marks: true, prints: true, dash: [-POWER_LEAD_MS, -300], marksFrom: -300 },
+  wasp: { marks: true, prints: "figure", dash: [-POWER_LEAD_MS, -300], marksFrom: -300 },
   "winter-soldier": { marks: true },
   wolverine: { marks: true },
 } satisfies Record<string, ClipSpec>;
@@ -124,13 +122,8 @@ export const powerAfterMs = (clip: PowerClip): number => paceOf(clip).at(-1)!.un
 /** How much longer than most a clip takes, which its motion may take longer too. */
 export const powerExtraMs = (clip: PowerClip): number => Math.max(0, powerAfterMs(clip) - USUAL_AFTER_MS);
 
-/** How long a finished drawing is left to be read. */
-const READ_MS = 740;
 /** Until when a card it defeats stays on the table, in ms from the hit: 0 where nothing is drawn on it. */
-export const powerHoldsMs = (clip: PowerClip): number => {
-  const { drawnBy } = CLIPS[clip];
-  return drawnBy === undefined ? 0 : drawnBy + READ_MS;
-};
+export const powerHoldsMs = (clip: PowerClip): number => (CLIPS[clip].draws ? powerAfterMs(clip) : 0);
 
 const timesOf = new Map<Pace, readonly number[]>();
 /** When each frame of a clip is, in ms from the hit. */
@@ -151,15 +144,17 @@ export interface ClipSheet {
   readonly layer: "over" | "sky" | "marks";
   /** Its size, of the full one. */
   readonly share: number;
+  /** The clip plays without the others: a blow is a blow without its dent, but not a drawing without its lines. */
+  readonly needed: boolean;
 }
 
 /** The sheets a clip is drawn from. */
 export function sheetsOf(clip: PowerClip): readonly ClipSheet[] {
-  const { sky, marks } = CLIPS[clip];
+  const { sky, marks, draws = false } = CLIPS[clip];
   return [
-    { name: clip, layer: "over", share: 1 },
-    ...(sky ? [{ name: `${clip}-sky`, layer: "sky", share: 1 } as const] : []),
-    ...(marks ? [{ name: `${clip}-marks`, layer: "marks", share: MARKS_SHARE } as const] : []),
+    { name: clip, layer: "over", share: 1, needed: true },
+    ...(sky ? [{ name: `${clip}-sky`, layer: "sky", share: 1, needed: true } as const] : []),
+    ...(marks ? [{ name: `${clip}-marks`, layer: "marks", share: MARKS_SHARE, needed: draws } as const] : []),
   ];
 }
 
@@ -329,8 +324,9 @@ export interface ClipPlace {
 const MOST_TURN = Math.PI / 3;
 const MOST_HIT = 0.36;
 const REACH = Math.hypot(HIT.x - FIGURE.x, HIT.y - FIGURE.y);
-/** How far to the side of the hit who draws by hand reaches, in a frame's own pixels. */
-const BESIDE = 240;
+/** How far to the side of the hit who draws by hand reaches, in a frame's own pixels: their body, and their sword. */
+const BODY_BESIDE = 240;
+const SWORD_BESIDE = 302;
 const DRAWN_TURN = Math.atan2(HIT.y - FIGURE.y, HIT.x - FIGURE.x);
 const clamp = (value: number, least: number, most: number): number => Math.max(least, Math.min(most, value));
 
@@ -358,7 +354,7 @@ export function placeClip(
   const y = target.y + target.height / 2;
   const full = fullScale(target, table);
   const right = from.x > x;
-  const room = (right ? table.width - x : x) >= BESIDE * full;
+  const room = (right ? table.width - x : x) >= SWORD_BESIDE * full;
   const flip = draws && !room ? x < table.width / 2 : right;
   const at = { x, y, flip };
   const sky = { ...at, scale: full * 1.5, rotation: 0 };
@@ -368,7 +364,7 @@ export function placeClip(
     return { power: { ...beside, flip, scale: full, rotation: 0 }, sky, dash: { x: 0, y: 0 } };
   }
   const scale = draws
-    ? Math.min(full, Math.max(x, table.width - x) / BESIDE)
+    ? Math.min(full, Math.max(x, table.width - x) / BODY_BESIDE)
     : clamp(Math.hypot(x - from.x, y - from.y) / REACH, full * 0.7, full * 1.5);
   const turn =
     upright || draws ? 0 : clamp(Math.atan2(y - from.y, Math.abs(x - from.x)) - DRAWN_TURN, -MOST_TURN, MOST_TURN);
@@ -385,12 +381,13 @@ export function placeClip(
 /** Lays what a clip leaves on `target`, one of those it hit: upright, or as the figure that printed it. */
 export function placeMarks(clip: PowerClip, from: Point, target: Rect, table: Size): ClipPlace {
   const { power } = placeClip(clip, from, target, table);
+  const { draws, prints } = CLIPS[clip];
   return {
     x: target.x + target.width / 2,
     y: target.y + target.height / 2,
     flip: power.flip,
-    scale: CLIPS[clip].draws ? power.scale : fullScale(target, table),
-    rotation: CLIPS[clip].prints ? power.rotation : 0,
+    scale: draws || prints === "figure" ? power.scale : fullScale(target, table),
+    rotation: prints ? power.rotation : 0,
   };
 }
 
