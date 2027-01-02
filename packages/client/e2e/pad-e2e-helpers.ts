@@ -3,8 +3,8 @@ import type { Rect } from "./wave6-helpers-b.js";
 
 /**
  * A fake Xbox pad for the specs that play with a controller alone (`controller-picks.spec.ts`,
- * `villain-phase-pad.spec.ts`): the standard layout's buttons by index, a press held until the page has read it and the
- * game has stepped over it, and a probe for the glyph a scene draws near a control.
+ * `villain-phase-pad.spec.ts`): the standard layout's buttons by index, a press just long enough for the
+ * game to read it, and a probe for the glyph a scene draws near a control.
  */
 
 export const PAD_ID = "Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)";
@@ -73,13 +73,20 @@ export const frames = (page: Page, count: number): Promise<void> =>
     count,
   );
 
-/** One press of a pad button: down until the page reads it and the game has stepped, then up and stepped again. */
+/**
+ * One short press of a pad button: down for two frames and 50 ms, so the game reads it once (the Lit pages read the pad
+ * on a timer, `services/focus/pad-poll.ts`), then up and stepped over. It is let go inside the page: a direction still
+ * down after 400 ms repeats (`view/pad-repeat.ts`), and with a trip to the page between the two halves a busy machine
+ * held it that long and moved the focus twice.
+ */
 export async function padTap(page: Page, index: number): Promise<void> {
-  await setButton(page, index, true);
-  await page.waitForFunction((i) => navigator.getGamepads()[0]?.buttons[i]?.pressed === true, index);
-  await frames(page, 8);
-  await setButton(page, index, false);
-  await page.waitForFunction((i) => navigator.getGamepads()[0]?.buttons[i]?.pressed === false, index);
+  await page.evaluate(async (i) => {
+    const pad = (window as unknown as { __fakePad: { buttons: unknown[] } }).__fakePad;
+    const frame = (): Promise<unknown> => new Promise((resolve) => requestAnimationFrame(resolve));
+    pad.buttons[i] = { pressed: true, touched: true, value: 1 };
+    await Promise.all([frame().then(frame), new Promise((resolve) => setTimeout(resolve, 50))]);
+    pad.buttons[i] = { pressed: false, touched: false, value: 0 };
+  }, index);
   await frames(page, 8);
 }
 

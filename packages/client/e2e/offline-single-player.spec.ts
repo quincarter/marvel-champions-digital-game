@@ -35,7 +35,8 @@ test("offline: a single-player game with watching on starts, plays, saves and re
       }),
     );
   });
-  await page.goto("/?screen=table-setup");
+  // A fixed deal: the test never plays a card, and some deals lose to the scheme in round 1.
+  await page.goto("/?screen=table-setup&seed=3");
   await waitForScene(page, "Setup", 30000);
   await settle(page);
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, clickFocus, pressEndTurn, settle, trackPageErrors, waitFor } from "../../helpers.js";
+import { activeScenes, clickFocus, hasText, pressEndTurn, settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { gameFacts, openApp } from "../../wave6-helpers-b.js";
 import { answerChoiceSheet } from "../../wave6-helpers-a.js";
 import { teamUpGone } from "../layout-helpers.js";
@@ -29,7 +29,7 @@ async function open(page: Page): Promise<void> {
   await settle(page);
 }
 
-test("ANSWER in the villain phase never shows the choice sheet over it for a frame", async ({ page }) => {
+test("ANSWER in the villain phase brings the question out only once the phase has stood aside", async ({ page }) => {
   const errors = trackPageErrors(page);
   await manualPhase(page, "face-off");
   await open(page);
@@ -48,7 +48,9 @@ test("ANSWER in the villain phase never shows the choice sheet over it for a fra
       const { scene } = scope.__mcGame;
       const sheet = scene.getScene("ChoiceOverlay").sys;
       const above = scene.getIndex("ChoiceOverlay") > scene.getIndex("VillainPhaseOverlay");
-      if (sheet.isActive() && sheet.settings.visible && above) scope.__sheetOver += 1;
+      // The minions come out over the table to be picked (#1829), and the phase leaves the whole table to them.
+      const aside = scene.getScene("VillainPhaseOverlay").asideForCards();
+      if (sheet.isActive() && sheet.settings.visible && above && !aside) scope.__sheetOver += 1;
     });
   });
   await click(page, "startRect");
@@ -60,6 +62,7 @@ test("ANSWER in the villain phase never shows the choice sheet over it for a fra
     return null;
   }, "the minion order question");
   await click(page, "answerRect");
+  await waitFor(async () => (await hasText(page, "1 more to pick")) || null, "the minions out over the table");
   await settle(page);
   expect(await page.evaluate(() => (window as unknown as { __sheetOver: number }).__sheetOver)).toBe(0);
   expect(errors).toEqual([]);
