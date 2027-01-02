@@ -182,6 +182,7 @@ export function drawGroupedVillain(
   const held = edgeRoom || ctx.stacks.opened === "attached" ? undefined : heldBy(ctx, active);
   drawBesideGroups(ctx, id, {
     look: "whole",
+    cut: false,
     rect: card,
     draw: (at) => {
       // Behind him, so they are drawn first.
@@ -240,7 +241,7 @@ export function drawAttachedFan(
   });
   const items = host.attachments.map((each) => ({
     ...attachmentItem(each, host.instanceId),
-    ...(tileOf ? { tile: tileOf(each) } : {}),
+    ...(tileOf ? { tile: tileOf(each), wholeAsTile: () => false } : {}),
   }));
   drawCardGroup(ctx, items, {
     group,

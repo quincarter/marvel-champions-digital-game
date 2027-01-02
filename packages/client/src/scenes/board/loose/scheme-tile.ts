@@ -3,7 +3,9 @@
  * bar. `./schemes.ts` and `./tiles/schemes.ts` place them.
  */
 
+import type Phaser from "phaser";
 import { ownArt } from "../card-lift.js";
+import { drawnSoFar, tagCard, tagPictureOver, tagPlate } from "./card-parts.js";
 import { appSession } from "../../../session.js";
 import { shownName } from "../../../view/shown-name.js";
 import type { InstanceId } from "@mc/engine";
@@ -85,6 +87,7 @@ export function drawThreatBarIn(
   if (beside) {
     const box = scene.add.graphics();
     skewPath(box.fillStyle(surface.inkOnHue.hex, 1), beside, beside.y + beside.height / 2).fillPath();
+    tagPlate([box], "bar", beside);
   }
   const drawn = new ComicBar(scene, bar, { fill: looseBarFill(scheme), alpha: 1, edge }, beside ?? bar);
   const paint = (threat: number): void =>
@@ -106,36 +109,45 @@ export function drawThreatBarIn(
   });
 }
 
+/** What lies under a scheme's picture. */
+const schemeGround = (ctx: BoardDrawContext, id: InstanceId) => {
+  const edge = edgeState(ctx.controller.selection, id);
+  return (g: Phaser.GameObjects.Graphics, at: Rect): void => {
+    paintLooseCard(g, { x: at.x - 3, y: at.y - 3, width: at.width + 6, height: at.height + 6 }, edge);
+    // Out to the frame's own edge: the panel is paper, which would show as specks between the two at the corners.
+    fillCardShape(g.fillStyle(surface.ink.hex, 1), at, 2);
+  };
+};
+
 /**
  * A row tile's picture: the card's art, cut from its scan. On a tile with room for words the whole small card lies at the
  * right end instead under Large schemes, and where the art cannot be told from the text (a pack's own card, or one not
  * printed sideways). In a smaller tile that card would be a speck on black, so the picture fills it there.
+ * So it does in front of a stack whose player asked for the art.
  * Returns the width that leaves for the name, the lines and the bar.
  */
 export function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): number {
   const { scene } = ctx;
+  const ground = schemeGround(ctx, scheme.instanceId);
   const under = scene.add.graphics();
-  paintLooseCard(
-    under,
-    { x: rect.x - 3, y: rect.y - 3, width: rect.width + 6, height: rect.height + 6 },
-    edgeState(ctx.controller.selection, scheme.instanceId),
-  );
-  // Out to the frame's own edge: the panel is paper, which would show as specks between the two at the corners.
-  fillCardShape(under.fillStyle(surface.ink.hex, 1), rect, 2);
+  ground(under, rect);
+  let picture: Phaser.GameObjects.Image | null = null;
   let textWidth = rect.width;
   const given = ctx.art.request(scene, scheme.art);
   if (given && scene.textures.exists(given)) {
     const table = scene.textures.get(given).getSourceImage();
     const window = scheme.isMain ? MAIN_SCHEME_ART : SIDE_SCHEME_ART;
     const template = !isPackArtKey(given) && isSidewaysScan(table.width, table.height);
-    if (saysWords(rect) && (ctx.largeSchemes || !template)) {
+    if (saysWords(rect) && ctx.stackFront !== "art" && (ctx.largeSchemes || !template)) {
       const width = Math.min(Math.round(rect.height * 1.4), Math.round(rect.width * 0.5));
       const slot = { x: rect.x + rect.width - width, y: rect.y, width, height: rect.height };
       if (drawArt(scene, given, slot)) textWidth -= width;
     } else if (template) {
-      drawArtWindow(scene, given, window, rect);
-    } else drawArt(scene, given, rect, { fit: "cover", focusY: 0.3 });
+      picture = drawArtWindow(scene, given, window, rect);
+    } else picture = drawArt(scene, given, rect, { fit: "cover", focusY: 0.3 });
   }
+  // The small whole card at the end of a tile is only a part of that tile.
+  tagCard(picture, rect, ground, under);
   return textWidth;
 }
 
@@ -283,7 +295,9 @@ function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, 
     1,
   ).setOrigin(0, 0.5);
   fitWrapped(name, width - 20, 1, typeRole.rowTitle.size);
-  shadeUnderName(plate, { ...rect, width }, place.nameY - 9, rect.y + rect.height);
+  const foot = rect.y + rect.height;
+  shadeUnderName(plate, { ...rect, width }, place.nameY - 9, foot);
+  tagPlate([plate], "shade", { ...rect, width, y: place.nameY - 27, height: foot - place.nameY + 27 });
   drawThreatBar(ctx, { ...rect, width }, scheme, edge);
   drawDangerPlate(ctx, { ...rect, width }, place.nameY - 9, scheme);
   drawLines();
@@ -310,17 +324,23 @@ export function paintWholeScheme(ctx: BoardDrawContext, rect: Rect, scheme: Sche
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.hoverSizeRects.set(id, rect);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: rect.width });
-  const edge = edgeState(controller.selection, id);
-  const grown = { x: rect.x - 3, y: rect.y - 3, width: rect.width + 6, height: rect.height + 6 };
+  const ground = schemeGround(ctx, id);
+  const from = drawnSoFar(scene);
   const under = scene.add.graphics();
-  paintLooseCard(under, grown, edge);
-  fillCardShape(under.fillStyle(surface.ink.hex, 1), rect, 2);
-  if (!drawArt(scene, ctx.art.request(scene, scheme.art), rect)) {
+  ground(under, rect);
+  const scan = drawArt(scene, ctx.art.request(scene, scheme.art), rect);
+  tagCard(scan, rect, ground, under);
+  if (!scan) {
     const name = { rect: { ...rect, y: rect.y + rect.height * 0.3, height: 30 }, lines: 2 } as const;
     drawTileName(scene, name, shownSchemeName(scheme), false);
   }
-  if (controller.abilityLine(id) !== null && controller.selection.kind === "idle")
-    strokeCardShape(scene.add.graphics().lineStyle(2.5, signal.caution.hex, 1), rect);
+  if (controller.abilityLine(id) !== null && controller.selection.kind === "idle") {
+    const edge = (g: Phaser.GameObjects.Graphics, at: Rect): void =>
+      void strokeCardShape(g.lineStyle(2.5, signal.caution.hex, 1), at);
+    const over = scene.add.graphics();
+    edge(over, rect);
+    tagPictureOver(scene, from, edge, over);
+  }
   const meter: Rect = { x: shown.x + 4, y: rect.y + rect.height - 22, width: shown.width - 8, height: 18 };
   drawDangerPlate(ctx, shown, meter.y, scheme);
   drawThreatBarIn(ctx, meter, scheme, "outline", TILE_BAR_EDGE);
@@ -367,12 +387,20 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
     name,
   });
   ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan));
+  const from = drawnSoFar(scene);
   drawTilePicture(ctx, rect, scheme);
   const shade = scene.add.graphics();
   // Under the name alone: the art shows round the bar.
-  shadeUnderName(shade, rect, plan.name.rect.y, plan.name.rect.y + plan.name.rect.height);
-  if (usable && controller.selection.kind === "idle")
-    strokeCardShape(shade.lineStyle(2.5, signal.caution.hex, 1), rect);
+  const named = plan.name.rect;
+  shadeUnderName(shade, rect, named.y, named.y + named.height);
+  tagPlate([shade], "shade", { ...rect, y: named.y - 18, height: named.height + 18 });
+  if (usable && controller.selection.kind === "idle") {
+    const edge = (g: Phaser.GameObjects.Graphics, at: Rect): void =>
+      void strokeCardShape(g.lineStyle(2.5, signal.caution.hex, 1), at);
+    const over = scene.add.graphics();
+    edge(over, rect);
+    tagPictureOver(scene, from, edge, over);
+  }
   drawTileName(scene, plan.name, name, false);
   if (plan.bar) drawThreatBarIn(ctx, plan.bar, scheme, "outline", TILE_BAR_EDGE);
   plates.forEach((plate, index) => {

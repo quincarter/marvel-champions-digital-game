@@ -19,18 +19,27 @@ import { turnSideways } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawPayMark } from "../hand.js";
 import { slidesAs } from "../slide-tag.js";
-import type { GroupItem } from "./card-group.js";
+import { looseLook, type GroupItem } from "./card-group.js";
 import { playItem } from "./group-items.js";
 import { paintStrip } from "./stacks.js";
+import { tagPlate } from "./card-parts.js";
 import { drawTileArt, drawTileCounter, drawTileName, drawTilePlate, shadeUnderName } from "./tiles/tile-parts.js";
 
 type Pays = PaymentSourceView | undefined;
 
 /** What `draw` draws is the card `id`: it slides to its next place, and is hidden while the card flies there. */
-function asCard(ctx: BoardDrawContext, id: InstanceId, draw: () => void): void {
+function asCard(
+  ctx: BoardDrawContext,
+  id: InstanceId,
+  rect: Rect,
+  look: "tile" | "small",
+  draw: (ctx: BoardDrawContext) => void,
+): void {
   const { list } = ctx.scene.children;
   const from = list.length;
-  draw();
+  draw(ctx);
+  // Before its drawing is noted: what it still shows of its old look leaves the table with it.
+  looseLook(ctx, id, { look, cut: true, rect, draw });
   slidesAs(ctx.scene, from, id);
   ctx.frame.inPlay.set(id, list.slice(from));
 }
@@ -39,12 +48,14 @@ function drawEach(
   ctx: BoardDrawContext,
   places: readonly Rect[],
   panels: readonly CharacterPanel[],
-  draw: (panel: CharacterPanel, at: Rect, pays: Pays) => void,
+  look: "tile" | "small",
+  draw: (ctx: BoardDrawContext, panel: CharacterPanel, at: Rect, pays: Pays) => void,
 ): void {
   const paying = payingCards((ctx.handAsk?.hand?.payment ?? ctx.controller.paymentView())?.tableSources ?? []);
   panels.forEach((panel, index) => {
     const id = panel.instanceId;
-    asCard(ctx, id, () => draw(panel, places[index]!, paying.get(id)));
+    const at = places[index]!;
+    asCard(ctx, id, at, look, (again) => draw(again, panel, at, paying.get(id)));
   });
 }
 
@@ -52,7 +63,7 @@ export const drawCampaignTiles = (
   ctx: BoardDrawContext,
   tiles: readonly Rect[],
   panels: readonly CharacterPanel[],
-): void => drawEach(ctx, tiles, panels, (panel, at, pays) => playItem(panel, pays).tile(ctx, at, at));
+): void => drawEach(ctx, tiles, panels, "tile", (again, panel, at, pays) => playItem(panel, pays).tile(again, at, at));
 
 const COUNTER = 20;
 
@@ -63,14 +74,16 @@ function drawSmallCard(ctx: BoardDrawContext, panel: CharacterPanel, at: Rect, p
   const from = scene.children.list.length;
   const usable = ctx.controller.selection.kind === "idle" && ctx.controller.abilityLine(id) !== null;
   paintStrip(ctx, at, at, { id, art: panel.art, dark: panel.exhausted, usable }, () => {
-    if (drawArt(scene, ctx.art.request(scene, panel.art), at, { fit: "cover" })) return;
+    const picture = drawArt(scene, ctx.art.request(scene, panel.art), at, { fit: "cover" });
+    if (picture) return picture;
     const words = { x: at.x + 3, y: at.y, width: at.width - 6, height: at.height - 4 };
     drawTileName(scene, { rect: words, lines: 2 }, panel.name, false);
+    return null;
   });
   const uses = ctx.tableMarks?.byCard.get(id)?.find((mark) => mark.kind === "campaign")?.left;
   if (uses !== undefined) {
     const badge = { x: at.x + at.width - COUNTER + 4, y: at.y - 4, width: COUNTER, height: COUNTER };
-    drawTileCounter(scene, badge, uses);
+    drawTileCounter(scene, badge, uses, "uses");
   }
   if (pays) {
     drawPayMark(ctx, at, pays, 0);
@@ -85,7 +98,7 @@ export const drawSmallCampaignCards = (
   ctx: BoardDrawContext,
   places: readonly Rect[],
   panels: readonly CharacterPanel[],
-): void => drawEach(ctx, places, panels, (panel, at, pays) => drawSmallCard(ctx, panel, at, pays));
+): void => drawEach(ctx, places, panels, "small", (again, panel, at, pays) => drawSmallCard(again, panel, at, pays));
 
 const COUNT_HEIGHT = 15;
 const toneOf = (mark: CardMark): PlateTone => (mark.tone === "danger" ? "danger" : "ability");
@@ -102,12 +115,14 @@ function paintCounted(
   const { instanceId: id, art } = chip;
   const { strip = false, ...edge } = look;
   paintStrip(ctx, at, shown, { id, art, dark: false, ...edge }, () => {
-    if (strip) drawTileArt(ctx, at, art);
-    else drawArt(scene, ctx.art.request(scene, art), at, { fit: "cover" });
+    const picture = strip
+      ? drawTileArt(ctx, at, art)
+      : drawArt(scene, ctx.art.request(scene, art), at, { fit: "cover" });
     const y = at.y + at.height - COUNT_HEIGHT - 4;
     const plate = { x: shown.x + 3, y, width: shown.width - 6, height: COUNT_HEIGHT };
     const words = strip && plateWidth(mark.words) > plate.width ? shortCount(chip) : mark.words;
-    drawTilePlate(scene, plate, words, toneOf(mark));
+    drawTilePlate(scene, plate, words, toneOf(mark), 1, undefined, COUNT);
+    return picture;
   });
 }
 
@@ -118,10 +133,14 @@ export const drawCountedCard = (ctx: BoardDrawContext, card: CountedCard, at: Re
 /** In a group of the play area. */
 export const countedItem = (card: CountedCard): GroupItem => ({
   id: card.chip.instanceId,
+  hasCard: () => true,
   whole: (ctx, at, shown) => paintCounted(ctx, card, at, shown, { usable: true }),
   tile: (ctx, at) => drawCountedTile(ctx, card, at),
   strip: (ctx, at, shown) => paintCounted(ctx, card, at, shown, { usable: true, strip: true }),
 });
+
+/** The plate with its count, in as many words as there is room for. */
+const COUNT = "count";
 
 /** The narrowest a tile's name goes on one line. */
 const ONE_LINE = 90;
@@ -139,14 +158,17 @@ function drawCountedTile(ctx: BoardDrawContext, { chip, mark }: CountedCard, at:
   const height = lines * NAME_LINE + 2;
   const words = { x: at.x + EDGE, y: at.y + at.height - EDGE - height, width: at.width - EDGE * 2, height };
   paintStrip(ctx, at, at, { id, art, dark: false, usable: true }, () => {
-    drawTileArt(ctx, at, art);
+    const picture = drawTileArt(ctx, at, art);
     // A high tile cuts these cards down to the first line of their text box, which has to stay unread under the name.
     const shade = scene.add.graphics();
     for (let line = 0; line < lines; line += 1) shadeUnderName(shade, at, words.y, at.y + at.height);
+    const shaded = Math.max(at.y, words.y - 18);
+    tagPlate([shade], "shade", { ...at, y: shaded, height: at.y + at.height - shaded });
     drawTileName(scene, { rect: words, lines }, name, false);
     const width = Math.min(words.width, plateWidth(mark.words) + 4);
     const plate = { x: at.x + at.width - EDGE - width, y: at.y + EDGE, width, height: COUNT_HEIGHT };
-    drawTilePlate(scene, plate, mark.words, toneOf(mark));
+    drawTilePlate(scene, plate, mark.words, toneOf(mark), 1, undefined, COUNT);
+    return picture;
   });
 }
 
@@ -155,4 +177,7 @@ export const drawCountedTiles = (
   places: readonly Rect[],
   counted: readonly CountedCard[],
 ): void =>
-  counted.forEach((card, index) => asCard(ctx, card.chip.instanceId, () => drawCountedTile(ctx, card, places[index]!)));
+  counted.forEach((card, index) => {
+    const at = places[index]!;
+    asCard(ctx, card.chip.instanceId, at, "tile", (again) => drawCountedTile(again, card, at));
+  });

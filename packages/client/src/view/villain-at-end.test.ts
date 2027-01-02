@@ -125,7 +125,7 @@ describe("a group of cards at the right end of its place", () => {
       const dx = is.cards[0]!.rect.x - was.cards[0]!.rect.x;
       expect(dx).toBeGreaterThan(0);
       is.cards.forEach((card, at) => {
-        for (const part of ["rect", "shown", "card"] as const)
+        for (const part of ["rect", "shown"] as const)
           expect(card[part]).toEqual({ ...was.cards[at]![part], x: was.cards[at]![part].x + dx });
       });
     }

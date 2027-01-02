@@ -16,8 +16,10 @@ import {
 import {
   formPickerRowInfoOf,
   minionLayoutRowInfoOf,
+  stackFrontRowInfoOf,
   nextSettingsAfterFormPicker,
   nextSettingsAfterMinionLayout,
+  nextSettingsAfterStackFront,
   nextSettingsAfterTableDensity,
   nextSettingsAfterVillainLabels,
   tableDensityRowInfoOf,
@@ -214,8 +216,10 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
     tableDensityRowInfoOf(settings, tableDensityOffered(env.tableLayout)),
     nextSettingsAfterTableDensity,
   );
-  if (minionLayoutOffered(settings.tableLayout))
+  if (minionLayoutOffered(settings.tableLayout)) {
     choice("minion-layout", minionLayoutRowInfoOf(settings), nextSettingsAfterMinionLayout);
+    choice("stack-front", stackFrontRowInfoOf(settings), nextSettingsAfterStackFront);
+  }
   if (formPickerOffered(settings.tableLayout))
     choice("form-picker", formPickerRowInfoOf(settings), nextSettingsAfterFormPicker);
   if (villainLabelsOffered(settings.tableLayout))

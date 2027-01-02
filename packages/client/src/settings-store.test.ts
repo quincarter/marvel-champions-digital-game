@@ -472,6 +472,12 @@ test("the minions' layout is read back as saved, and an unknown one is left at t
   expect(read("heap")).not.toHaveProperty("minionLayout");
 });
 
+it("keeps how a stack's front card looks, and drops a value the game does not know", () => {
+  const read = (stackFront: unknown) => parseSettingsOverrides(JSON.stringify({ version: 1, stackFront }));
+  for (const choice of ["auto", "art", "card"]) expect(read(choice)).toMatchObject({ stackFront: choice });
+  expect(read("back")).not.toHaveProperty("stackFront");
+});
+
 test("how the forms are shown is read back as saved, and an unknown one is left at the default", () => {
   const read = (formPicker: unknown) => parseSettingsOverrides(JSON.stringify({ version: 1, formPicker }));
   for (const choice of ["panels", "cards", "buttons"]) expect(read(choice)).toMatchObject({ formPicker: choice });

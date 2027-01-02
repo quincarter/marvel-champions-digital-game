@@ -11,6 +11,7 @@
 import { FORM_PICKERS } from "./view/form-picker.js";
 import { VILLAIN_LABELS } from "./view/villain-labels.js";
 import { MINION_LAYOUTS } from "./view/minion-layout.js";
+import { STACK_FRONTS } from "./view/stack-front.js";
 import { TABLE_DENSITIES } from "./view/table-density.js";
 import { CUSTOM_PLACEMENT_VALUES } from "./packs/custom-content-prefs.js";
 import { isCardLanguage } from "./art/card-language.js";
@@ -147,6 +148,8 @@ function overridesOf(source: Readonly<Record<string, unknown>>): SettingsOverrid
   if (typeof source["tableLayout"] === "string") out.tableLayout = source["tableLayout"];
   const minions = MINION_LAYOUTS.find((value) => value === source["minionLayout"]);
   if (minions !== undefined) out.minionLayout = minions;
+  const stackFront = STACK_FRONTS.find((value) => value === source["stackFront"]);
+  if (stackFront !== undefined) out.stackFront = stackFront;
   const forms = FORM_PICKERS.find((value) => value === source["formPicker"]);
   if (forms !== undefined) out.formPicker = forms;
   const labels = VILLAIN_LABELS.find((value) => value === source["villainLabels"]);

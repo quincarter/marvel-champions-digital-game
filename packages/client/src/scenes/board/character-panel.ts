@@ -30,6 +30,8 @@ import { countTween, ownTween } from "../../ui/bound-tween.js";
 import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { drawArt, type ArtFit } from "../../art/card-art.js";
+import { drawnSoFar, plateSince, tagCard, tagGlow, tagPictureOver, tagStamp, tagDark } from "./loose/card-parts.js";
+import { drawTilePlate } from "./loose/tiles/tile-parts.js";
 import type { ArtSource } from "../../art/art-source.js";
 import {
   CHIP_THUMB_HEIGHTS,
@@ -105,7 +107,15 @@ import { drawTuckedRow, openTuckedCards, type TuckedRowDrawn } from "./tucked-ro
 import { statWords } from "../../view/stat-words.js";
 import { TUCKED_HEADER_HEIGHT } from "../../view/tucked-row-layout.js";
 import { panelRings, ringDiameterFor } from "../../view/team-up-layout.js";
-import { fillCardFoot, fillCardShape, paintCardPanel, paintLooseCard, strokeCardShape } from "../../ui/card-frame.js";
+import {
+  CARD_TILE_INSET,
+  fillCardFoot,
+  fillCardShape,
+  grown,
+  paintCardPanel,
+  paintLooseCard,
+  strokeCardShape,
+} from "../../ui/card-frame.js";
 
 export interface DrawCharacterOptions {
   /**
@@ -1018,6 +1028,13 @@ function measureAttachmentChip(
   return { attachment, usable, name, damage, icons, iconsOwnRow, height, thumb };
 }
 
+/** A card-shaped panel has its strips of words on it, the one that says it can be used among them, from this height. */
+export const STRIPS_FROM = 40;
+/** A card-shaped panel has its stats and health on it only above this height. */
+export const STATS_ABOVE = 60;
+/** A card-shaped panel lower than this shows nothing of what is attached to it. */
+export const ATTACHMENTS_FROM = 80;
+
 /**
  * A card-shaped panel — a minion in a row, an ally in the play area.
  *
@@ -1042,9 +1059,19 @@ function drawCardShapedPanel(
   const inner: Rect = { x: rect.x + 3, y: rect.y + 3, width: rect.width - 6, height: rect.height - 6 };
   const key = ctx.art.request(scene, panel.art);
   const scan = drawArt(scene, key, inner, { fit: "cover", alpha: dim });
-  if (!scan) {
-    const ground = scene.add.graphics();
-    ground.fillStyle(surface.parchment.hex, dim).fillRect(inner.x, inner.y, inner.width, inner.height);
+  const paper = scan ? null : scene.add.graphics();
+  const layPaper = (g: Phaser.GameObjects.Graphics, at: Rect): void =>
+    void g.fillStyle(surface.parchment.hex, dim).fillRect(at.x, at.y, at.width, at.height);
+  if (ctx.looseCards) {
+    const edge = sharedEdge(ctx, panel.instanceId);
+    const under = (g: Phaser.GameObjects.Graphics, at: Rect): void => {
+      paintLooseCard(g, grown(at, CARD_TILE_INSET), edge);
+      if (paper) layPaper(g, at);
+    };
+    tagCard(scan, inner, under, scene.children.list[firstDrawn]!, ...(paper ? [paper] : []));
+  }
+  if (paper) {
+    layPaper(paper, inner);
     scene.add
       .text(inner.x + inner.width / 2, inner.y + 14, panel.name, textStyle(typeRole.rowTitle, surface.ink.hex, dim))
       .setOrigin(0.5, 0)
@@ -1065,7 +1092,10 @@ function drawCardShapedPanel(
    * set line and copyright — the one band a player never reads. The stat column
    * lifts to clear them rather than share that space.
    */
-  const abilityLine = rect.height >= 40 ? readyAbilityLine(controller, panel.instanceId, false) : null;
+  const ready = readyAbilityLine(controller, panel.instanceId, false);
+  // Small in front of a stack, where its words would cover the card its player asked for: a gold edge says it, as on a tile.
+  const wordless = ctx.stackFront === "card" && rect.height < ATTACHMENTS_FROM;
+  const abilityLine = rect.height >= STRIPS_FROM && !wordless ? ready : null;
   type Strip = {
     readonly text: string;
     readonly tone: FootTone;
@@ -1088,19 +1118,19 @@ function drawCardShapedPanel(
   const planStrips = (listed: CharacterPanel["attachments"]) => {
     const strips: Strip[] = [];
     let droppedTag: string | null = null;
-    if (panel.ownerName && rect.height >= 40)
+    if (panel.ownerName && rect.height >= STRIPS_FROM)
       strips.push({ text: t("board.note.from", { name: panel.ownerName }), tone: "note" });
     // A Labor card: an encounter card a player owns, so the table says whose deck it came from.
-    if (panel.ownedBy && rect.height >= 40) strips.push({ text: panel.ownedBy, tone: "note" });
-    if (panel.countNote && rect.height >= 40) strips.push({ text: panel.countNote, tone: "note" });
+    if (panel.ownedBy && rect.height >= STRIPS_FROM) strips.push({ text: panel.ownedBy, tone: "note" });
+    if (panel.countNote && rect.height >= STRIPS_FROM) strips.push({ text: panel.countNote, tone: "note" });
     // A card-shaped identity has little room: its hand size shows only when it is not the printed one.
     const handSize = changedHandSizeText(panel.handSize);
     if (handSize && rect.height >= 80) strips.push({ text: handSize, tone: "note" });
-    if (rect.height >= 40) {
+    if (rect.height >= STRIPS_FROM && !wordless) {
       for (const line of controller.refusedAbilityLines(panel.instanceId)) strips.push({ text: line, tone: "note" });
     }
     // What is tucked under this card (a minion with Energy Shield under it, an ally): the count, and a tap opens them.
-    if (panel.tuckedCount > 0 && rect.height >= 40) {
+    if (panel.tuckedCount > 0 && rect.height >= STRIPS_FROM) {
       strips.push({
         text: tuckedLine(panel, false),
         tone: "note",
@@ -1115,19 +1145,20 @@ function drawCardShapedPanel(
     // Avenger ally into play with cost <= the number of time counters on
     // Quinjet" reads as broken when nothing on the table ever says how many
     // there are (PLAN.md Phase 7, "the board has to show counters on a support").
-    if (panel.counters.length > 0 && rect.height >= 40)
+    if (panel.counters.length > 0 && rect.height >= STRIPS_FROM)
       strips.push({ text: counterLine(panel.counters), tone: "note" });
     // Damage on a card with no hit points (Ice Wall, Magnetic Bubble): "3/8 damage" against the point it breaks at.
-    if (panel.damageNote && rect.height >= 40) strips.push({ text: panel.damageNote, tone: "damage" });
+    if (panel.damageNote && rect.height >= STRIPS_FROM) strips.push({ text: panel.damageNote, tone: "damage" });
     // Threat on a card that is not a scheme (Curtain Call on Peter Parker, Hinder on Paparazzi): the meter's own red.
-    if (panel.threat > 0 && rect.height >= 40) strips.push({ text: threatNote(panel.threat)!, tone: "threat" });
+    if (panel.threat > 0 && rect.height >= STRIPS_FROM)
+      strips.push({ text: threatNote(panel.threat)!, tone: "threat" });
     // Attachments: the wide panel lists them as chips, and a card-shaped one (the villain in a narrow slot) used to
     // draw none at all, so Crossbones' Armor was invisible there with its damage. One strip each, damage at the
     // right edge where clipping never reaches it, and a tap opens the attachment like a chip does.
     const stripHeight = Math.min(20, Math.max(14, Math.round(inner.height * 0.1)));
     // The ability strip is pushed last and always drawn, so its room is held back before the optional strips ask.
     const abilityReserve = abilityLine ? Math.max(stripHeight, footStripLayout(abilityLine, inner.width).height) : 0;
-    if (rect.height >= 80 && listed.length > 0) {
+    if (rect.height >= ATTACHMENTS_FROM && listed.length > 0) {
       // Each attachment takes a strip only while the stat badges keep a readable size (Fixer with three Tech
       // attachments would otherwise be all strips); the rest are counted on one row, and Inspect lists every one.
       const statCount = panel.stats.filter((tile) => tile.label !== "HP").length;
@@ -1167,7 +1198,7 @@ function drawCardShapedPanel(
     // The active keyword tag is the least of the strips: it takes its row only while the stat badges keep a readable
     // size.
     const keywordNote =
-      rect.height >= 40
+      rect.height >= STRIPS_FROM
         ? activeKeywordTag(
             // Guard has its own plate at the foot of a loose card with health.
             ctx.looseCards && platesFit(panel, rect) ? withoutGuard(panel.grantedKeywords) : panel.grantedKeywords,
@@ -1213,7 +1244,7 @@ function drawCardShapedPanel(
   };
 
   const statCount = panel.stats.filter((tile) => tile.label !== "HP").length;
-  const hasStats = panel.stats.length > 0 && rect.height > 60;
+  const hasStats = panel.stats.length > 0 && rect.height > STATS_ABOVE;
   // Live stats over the printed icons, where the eye already looks for them on this card (issue #935).
   const columnFor = (reserved: number): StatBlock =>
     cardStatColumn(
@@ -1238,7 +1269,9 @@ function drawCardShapedPanel(
         })
       : null;
   const pictured =
-    rect.height >= 80 ? watchedFirst(panel.attachments.filter((attachment) => !needsWords(ctx, attachment))) : [];
+    rect.height >= ATTACHMENTS_FROM
+      ? watchedFirst(panel.attachments.filter((attachment) => !needsWords(ctx, attachment)))
+      : [];
   let plan = planStrips(panel.attachments.filter((attachment) => !pictured.includes(attachment)));
   let thumbs: ThumbLayout | null = null;
   if (pictured.length > 0) {
@@ -1318,6 +1351,17 @@ function drawCardShapedPanel(
     }
   }
 
+  if (wordless && ready !== null && controller.selection.kind === "idle") {
+    const edge = (g: Phaser.GameObjects.Graphics, face: Rect): void =>
+      void strokeCardShape(g.lineStyle(2.5, signal.caution.hex, 1), face, 1);
+    const over = scene.add.graphics();
+    edge(over, inner);
+    tagPictureOver(scene, firstDrawn, edge, over);
+    // Not by its color alone: the sign its tile has too, over its health.
+    const foot = rect.y + rect.height - (panel.hp === null ? 4 : 24);
+    drawTilePlate(scene, { x: rect.x + rect.width - 21, y: foot - 15, width: 18, height: 15 }, "▶", "ability");
+  }
+
   // A brief ±4px shake on damage, wrapping everything drawn so far — the
   // exhaust turn below re-parents this same span again if both land in the
   // same command, so a hit that also exhausts its target nudges, then turns,
@@ -1332,6 +1376,7 @@ function drawCardShapedPanel(
   if (tilt && panel.exhausted) {
     const shade = scene.add.graphics().fillStyle(surface.ink.hex, TILT_SHADE);
     shade.fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);
+    tagDark(scene, firstDrawn, { alpha: TILT_SHADE, grow: 3, all: true }, shade);
   }
   if (panel.exhausted || exhaustMotion)
     turnSideways(scene, rect, scene.children.list.slice(firstDrawn), panel.exhausted, exhaustMotion, tilt);
@@ -1549,6 +1594,7 @@ export function drawDefeatFlash(scene: Phaser.Scene, rect: Rect, flash: DefeatFl
   const g = scene.add.graphics();
   g.lineStyle(4, accent.heroRed.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
   g.setAlpha(1 - flash.progress);
+  tagGlow(g);
   scene.tweens.add({
     targets: g,
     alpha: 0,
@@ -1568,6 +1614,7 @@ export function drawStatusClearFlash(scene: Phaser.Scene, rect: Rect, flash: Sta
   const hue = statusTokens[flash.status].hex;
   const trim = statusTrim[flash.status];
   const g = scene.add.graphics();
+  tagGlow(g);
   const paint = (strength: number): void => {
     g.clear();
     g.fillStyle(hue, 0.28 * strength).fillRect(rect.x, rect.y, rect.width, rect.height);
@@ -1629,6 +1676,9 @@ export function stampFade(
     if (typeof placed.y === "number") placed.y -= cy;
   }
   const container = scene.add.container(cx, cy, [...drawn]);
+  // A card on the move moves the outer one, and the tween keeps the inner one to itself.
+  const held = scene.add.container(0, 0, [container]);
+  tagStamp(held, drawn);
 
   if (kind === "in") {
     container
@@ -1661,7 +1711,7 @@ export function stampFade(
     alpha: 0,
     duration: state.remainingMs,
     // Linear, so a redraw mid-pop resumes from the same pose its `lerp` start pose assumes.
-    onComplete: () => container.destroy(),
+    onComplete: () => held.destroy(),
   });
 }
 
@@ -1761,6 +1811,8 @@ function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel
         fontSize: `${fontPx}px`,
       })
       .setOrigin(0.5);
+    // The same mark a strip has under its attack (`loose/group-items.ts`).
+    plateSince(scene, firstDrawn, status, pip);
 
     if (ghost) {
       stampFade(scene, firstDrawn, pip, ghost, "out");
@@ -1884,15 +1936,22 @@ export function drawAttachmentThumb(
   attachment: CharacterPanel["attachments"][number],
   dim: number,
   tagged = false,
+  /** It is a card on the table in its own right, not one lying on another. */
+  itself = false,
 ): void {
   const { scene } = ctx;
+  const under = (g: Phaser.GameObjects.Graphics, at: Rect): void => {
+    fillCardShape(g.fillStyle(surface.ink.hex, dim), at, 2);
+    fillCardShape(g.fillStyle(surface.paper.hex, dim), at, 1);
+  };
+  const from = scene.children.list.length;
   const frame = scene.add.graphics();
-  fillCardShape(frame.fillStyle(surface.ink.hex, dim), rect, 2);
-  fillCardShape(frame.fillStyle(surface.paper.hex, dim), rect, 1);
+  under(frame, rect);
   const key = ctx.art.request(scene, attachment.art);
-  drawArt(scene, key, rect, { fit: "cover", alpha: dim });
+  const scan = drawArt(scene, key, rect, { fit: "cover", alpha: dim });
+  if (itself) tagCard(scan, rect, under, frame);
   if (!tagged) return;
-  strokeCardShape(scene.add.graphics().lineStyle(1.5, surface.paper.hex, dim), rect);
+  drawPaperEdge(scene, from, rect, dim);
   const damage = attachmentChipDamage(attachment);
   const words = damage ?? attachment.removalCost?.icons ?? null;
   if (!words) return;
@@ -1910,6 +1969,15 @@ export function drawAttachmentThumb(
     dim,
   ).setOrigin(0.5);
   fitTight(caption, rect.width - 2, damage ? typeRole.label.size : 11);
+}
+
+/** The paper edge of an attached card, which stays on its picture (drawn since `from`) as that changes size. */
+export function drawPaperEdge(scene: Phaser.Scene, from: number, rect: Rect, dim: number): void {
+  const edge = (g: Phaser.GameObjects.Graphics, at: Rect): void =>
+    void strokeCardShape(g.lineStyle(1.5, surface.paper.hex, dim), at);
+  const over = scene.add.graphics();
+  edge(over, rect);
+  tagPictureOver(scene, from, edge, over);
 }
 
 /**
@@ -1934,6 +2002,7 @@ export function drawMoreBox(scene: Phaser.Scene, rect: Rect, count: number, dim:
 
 /** The Retaliate badge: a hero-red plate with an ink edge and the word's initial and number in the stat face. */
 function drawRetaliateChip(scene: Phaser.Scene, chip: Rect, words: string, fontPx: number, dim: number): void {
+  const from = drawnSoFar(scene);
   const g = scene.add.graphics();
   g.fillStyle(accent.heroRed.hex, dim).fillRect(chip.x, chip.y, chip.width, chip.height);
   g.lineStyle(2.5, surface.paper.hex, dim).strokeRect(chip.x, chip.y, chip.width, chip.height);
@@ -1944,6 +2013,7 @@ function drawRetaliateChip(scene: Phaser.Scene, chip: Rect, words: string, fontP
     })
     .setOrigin(0.5)
     .setName("combat-retaliate-chip");
+  plateSince(scene, from, "retaliate", chip);
 }
 
 /**

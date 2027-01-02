@@ -15,6 +15,7 @@ import { Thumb } from "../../../view/stack-fan.js";
 import type { FrontKey } from "../../../view/stack-state.js";
 import { makeAttachedTap } from "../character-panel.js";
 import type { BoardDrawContext, BoardFrame } from "../context.js";
+import { tagCard, tagDark, taggedSince, tagPictureOver } from "./card-parts.js";
 import { drawTileArt } from "./tiles/tile-parts.js";
 
 /** Over a group's cards. */
@@ -65,27 +66,40 @@ interface PaintedCard {
   readonly usable: boolean;
 }
 
+/** How dark an exhausted card is there. */
+const STRIP_DARK = 0.62;
+
 /** A card too small for words: its picture, dark once exhausted, with a gold edge while it can be used. No press. */
 export function paintCardFace(
   ctx: BoardDrawContext,
   rect: Rect,
   shown: Rect,
   card: PaintedCard,
-  /** Draws the picture where it is not cut as a card's is. */
-  picture?: () => void,
+  /** Draws the picture where it is not cut as a card's is, and gives it back; null where it has none or tags its own. */
+  picture?: () => Phaser.GameObjects.Image | null,
 ): void {
   const { scene } = ctx;
   const { id } = card;
   ctx.frame.hitRects.set(id, shown);
   ctx.frame.hoverSizeRects.set(id, shown);
   const from = scene.children.list.length;
-  fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, 1), rect);
-  if (picture) picture();
-  else drawTileArt(ctx, rect, card.art);
+  const ground = (g: Phaser.GameObjects.Graphics, at: Rect): void => {
+    fillCardShape(g.fillStyle(surface.ink.hex, 1), at);
+  };
+  const edge = (g: Phaser.GameObjects.Graphics, at: Rect): void => {
+    strokeCardShape(g.lineStyle(card.usable ? 2.5 : 1.5, card.usable ? signal.caution.hex : surface.ink.hex, 1), at);
+  };
+  const under = scene.add.graphics();
+  ground(under, rect);
+  const art = picture ? picture() : drawTileArt(ctx, rect, card.art);
+  if (!taggedSince(scene, from)) tagCard(art, rect, ground, under);
   const over = scene.add.graphics();
-  if (card.dark) fillCardShape(over.fillStyle(surface.ink.hex, 0.62), rect);
-  const edge = card.usable ? signal.caution.hex : surface.ink.hex;
-  strokeCardShape(over.lineStyle(card.usable ? 2.5 : 1.5, edge, 1), rect);
+  if (card.dark) {
+    fillCardShape(over.fillStyle(surface.ink.hex, STRIP_DARK), rect);
+    tagDark(scene, from, { alpha: STRIP_DARK, grow: 0, all: false });
+  }
+  edge(over, rect);
+  tagPictureOver(scene, from, edge, over, under);
   ownArt(ctx.frame, scene, id, from);
 }
 
@@ -96,7 +110,7 @@ export function paintStrip(
   shown: Rect,
   /** `host`: the card it hangs on, which answers a target only it can. */
   card: PaintedCard & { readonly host?: InstanceId },
-  picture?: () => void,
+  picture?: () => Phaser.GameObjects.Image | null,
 ): void {
   const { id } = card;
   paintCardFace(ctx, rect, shown, card, picture);

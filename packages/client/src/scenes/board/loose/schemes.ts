@@ -48,6 +48,7 @@ import { schemeNoteUnder } from "../../../view/scheme-note.js";
 import { SCHEME_ASPECT, schemesPlaces } from "../../../view/card-group.js";
 import { hostOfGroup } from "../../../view/stack-state.js";
 import { drawBesideGroups, drawCardGroup } from "./card-group.js";
+import { tagCard, tagPlate } from "./card-parts.js";
 import { paintScheme, SCHEME_READ, schemeHolders, schemeItem, showsWhole } from "./group-items.js";
 import { drawDangerPlate } from "./danger-plate.js";
 import { roomBesideSchemes, takeBesideSchemes } from "./beside-schemes.js";
@@ -158,17 +159,18 @@ const linesHeight = (lines: readonly SchemeLine[], width: number, look: LooseSch
 function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: SchemePanel): void {
   const { scene } = ctx;
   const { card, look } = item;
+  const state = edgeState(ctx.controller.selection, scheme.instanceId);
+  const ground = (g: Phaser.GameObjects.Graphics, at: Rect): void => {
+    paintLooseCard(g, { x: at.x - 3, y: at.y - 3, width: at.width + 6, height: at.height + 6 }, state);
+    // Ink out to the frame's own edge, or the paper of its panel shows as specks at the corners.
+    fillCardShape(g.fillStyle(surface.ink.hex, 1), at, 2);
+    fillCardShape(g.fillStyle(surface.parchment.hex, 1), at);
+  };
   const under = scene.add.graphics();
-  paintLooseCard(
-    under,
-    { x: card.x - 3, y: card.y - 3, width: card.width + 6, height: card.height + 6 },
-    edgeState(ctx.controller.selection, scheme.instanceId),
-  );
-  // Ink out to the frame's own edge, or the paper of its panel shows as specks at the corners.
-  fillCardShape(under.fillStyle(surface.ink.hex, 1), card, 2);
-  fillCardShape(under.fillStyle(surface.parchment.hex, 1), card);
+  ground(under, card);
   const key = ctx.art.request(scene, scheme.art);
-  const drawn = drawArt(scene, key, card, look === "card" ? {} : { fit: "cover", focusY: 0.3 }) !== null;
+  const drawn = drawArt(scene, key, card, look === "card" ? {} : { fit: "cover", focusY: 0.3 });
+  tagCard(drawn, card, ground, under);
   const edge = scene.add.graphics();
   const meter = looseMeterRect(item.rect);
   if (look === "card") {
@@ -197,6 +199,7 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
     height: card.y + card.height - nameY + 7,
   };
   edge.fillStyle(surface.ink.hex, 0.82).fillRect(band.x, band.y, band.width, band.height);
+  tagPlate([edge], "shade", band);
   const said = shownName(appSession().store.state.game, scheme.instanceId, scheme.name);
   const name = label(scene, card.x + 8, nameY, said, typeRole.rowTitle, surface.paper.hex, 1).setOrigin(0, 0.5);
   fitWrapped(name, card.width - 16, 1, typeRole.rowTitle.size);
@@ -207,6 +210,7 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
 function drawLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: SchemePanel, tap?: SchemeTap): void {
   drawBesideGroups(ctx, scheme.instanceId, {
     look: `loose ${item.look}`,
+    cut: item.look !== "card",
     rect: item.rect,
     draw: (at) => paintLooseScheme(at, item, scheme, tap),
   });
@@ -345,7 +349,8 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
     const { height } = footStripLayout(scheme.subtitle, card.width);
     const note = scheme.perRound && showsWhole(ctx, card, scheme) ? schemeNoteUnder(card, rect, others, height) : null;
     drawBesideGroups(ctx, scheme.instanceId, {
-      look: "whole",
+      look: showsWhole(ctx, card, scheme) ? "whole" : "tile",
+      cut: !showsWhole(ctx, card, scheme),
       rect: card,
       draw: (at) => {
         paintScheme(at, card, card, scheme);

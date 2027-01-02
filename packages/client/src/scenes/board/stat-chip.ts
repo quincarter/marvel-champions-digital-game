@@ -4,6 +4,7 @@ import type Phaser from "phaser";
 import { font, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText } from "../../ui/widgets.js";
+import { drawnSoFar, plateSince } from "./loose/card-parts.js";
 import type { Rect } from "../../view/layout.js";
 
 /** Bold words centred in `at`, never under the caption size. */
@@ -39,6 +40,7 @@ export function drawStatChip(
   alpha = 1,
   { color = surface.paper.hex, square = false }: { readonly color?: number; readonly square?: boolean } = {},
 ): void {
+  const from = drawnSoFar(scene);
   const g = scene.add.graphics();
   if (square) {
     g.fillStyle(hue, alpha).fillRect(at.x, at.y, at.width, at.height);
@@ -48,4 +50,5 @@ export function drawStatChip(
     g.lineStyle(1.5, surface.inkOnHue.hex, alpha).strokeRoundedRect(at.x, at.y, at.width, at.height, 4);
   }
   drawSmallWords(scene, at, words, color, 11, alpha);
+  plateSince(scene, from, `stat:${hue}`, at);
 }

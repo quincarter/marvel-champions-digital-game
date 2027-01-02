@@ -91,8 +91,9 @@ function drawFormFace(
     const drawn =
       look === "tile"
         ? drawTileArt(ctx, at, card.art)
-        : drawArt(scene, ctx.art.request(scene, card.art), at, { fit: "cover" }) !== null;
+        : drawArt(scene, ctx.art.request(scene, card.art), at, { fit: "cover" });
     if (!drawn && foot !== card.name) drawWords(ctx, at, card.name, 1, surface.paper.hex, card.tokens === null);
+    return drawn;
   });
   if (foot !== null) drawWords(ctx, at, foot, 1, dark ? surface.paper.hex : signal.caution.hex);
   // Threat and counters the card holds (Nick Fury's suit form).

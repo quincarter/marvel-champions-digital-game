@@ -12,6 +12,7 @@ export type SettingsItemId =
   | SettingsRowId
   | "table-layout"
   | "minion-layout"
+  | "stack-front"
   | "form-picker"
   | "villain-labels"
   | "table-density"
@@ -229,7 +230,7 @@ export function settingsSectionsOf(input: {
             items: [
               "table-layout",
               "table-density",
-              ...(input.minionLayouts ? (["minion-layout"] as const) : []),
+              ...(input.minionLayouts ? (["minion-layout", "stack-front"] as const) : []),
               ...(input.formPickers ? (["form-picker"] as const) : []),
               "card-labels",
               ...(input.villainLabels ? (["villain-labels"] as const) : []),

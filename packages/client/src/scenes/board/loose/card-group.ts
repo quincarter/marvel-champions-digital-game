@@ -31,13 +31,16 @@ import {
   type GroupCard,
   type GroupLie,
 } from "../../../view/card-group.js";
+import { middleOf } from "../../../view/card-zoom.js";
 import type { Rect } from "../../../view/layout.js";
 import { isPlayGroup } from "../../../view/play-sheet.js";
+import { withStackFront } from "../../../view/stack-front.js";
 import { fansOut, hostOfGroup, pressHeading, type FrontKey, type StackGroup } from "../../../view/stack-state.js";
 import type { BoardDrawContext } from "../context.js";
 import { focusKey } from "../selection.js";
 import { nameForSlide, slidesAs } from "../slide-tag.js";
 import { drawSmallWords } from "../stat-chip.js";
+import { drawnSoFar, plateSince } from "./card-parts.js";
 import { groupMotionOf, type Drawn } from "./group-motion.js";
 import { clipFan } from "./hand-fan.js";
 import { HEADING, ownNotes, thumbDrag, unpressable } from "./stacks.js";
@@ -53,6 +56,12 @@ export interface GroupItem {
   readonly tile: Paint;
   /** Lying under its neighbor: `shown` is just wide enough for its number. */
   readonly strip: Paint;
+  /** Whether `whole` draws the whole printed card in a place of that size, not a tile of it. */
+  readonly hasCard: (ctx: BoardDrawContext, rect: Rect) => boolean;
+  /** Whether the whole card has no room there for something the tile shows: in front of a stack it stays the tile. */
+  readonly cramped?: (rect: Rect, ctx: BoardDrawContext) => boolean;
+  /** Whether `tile` draws the whole printed card as well, so that going from one to the other only changes its size. */
+  readonly wholeAsTile?: (ctx: BoardDrawContext) => boolean;
   /** What is attached to it, folded into a badge that fans it out. */
   readonly held?: { readonly group: StackGroup; readonly ids: readonly InstanceId[]; readonly usable: boolean };
   /** What lies on the card itself and is pressed there: found with it, by a question too. */
@@ -124,7 +133,13 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   };
   const laid = (front: number): GroupLie => {
     const lying = !opened && place.lie ? place.lie(area, front) : layGroup(area, { ...shape, front });
-    return place.atEnd ? groupAtEnd(lying, area) : lying;
+    const wanted = appSession().settings.stackFront;
+    const shown = withStackFront(lying, wanted, aspect, (index, rect) => {
+      const { hasCard, cramped } = items[index]!;
+      const asked = { ...ctx, stackFront: wanted };
+      return hasCard(asked, rect) && !cramped?.(rect, asked);
+    });
+    return place.atEnd ? groupAtEnd(shown, area) : shown;
   };
   const fronts: FrontKey = items.some((item) => (item.group ?? group) !== group) ? "villain" : group;
   stacks.holderAnswers(
@@ -212,7 +227,7 @@ export function drawGroupHeading(
 
 /** One card standing whole beside its group, which moves with it. */
 export function drawLoneCard(ctx: BoardDrawContext, item: GroupItem, rect: Rect): void {
-  const card: GroupCard = { index: 0, rect, shown: rect, look: "whole", front: true, angle: 0, card: rect };
+  const card: GroupCard = { index: 0, rect, shown: rect, look: "whole", front: true, angle: 0 };
   drawCard(ctx, item, card, { mode: "whole", cards: [card] }, rect, undefined);
 }
 
@@ -220,37 +235,33 @@ export function drawLoneCard(ctx: BoardDrawContext, item: GroupItem, rect: Rect)
 const opensOnPress = (ctx: BoardDrawContext, lie: GroupLie, { rect }: GroupCard, readsFrom: number): boolean =>
   lie.mode !== "whole" || rect.width < Math.max(readsFrom, ctx.formFactor === "desktop" ? 0 : READ_WIDTH);
 
-const middleOf = (rect: Rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
-
-/** What `draw` draws, in a container whose own place is `middle`: moving each object would fight a hit card's shake, which drives its x to 0 (`turnSideways`). */
-function pivoted(ctx: BoardDrawContext, middle: { x: number; y: number }, draw: () => void) {
-  const from = ctx.scene.children.list.length;
-  draw();
-  return ctx.scene.add.container(-middle.x, -middle.y, ctx.scene.children.list.slice(from));
-}
-
 /**
- * How a card looked before, over how it looks now, while the cards move and the two differ: without it a strip would turn into a whole card in one frame, before anything has moved. It answers no press.
+ * How a card looked before, over how it looks now, while the cards move and the two differ: what only that look says
+ * fades from it as the picture zooms (`card-zoom.ts`). It answers no press.
  */
 function ghostOf(ctx: BoardDrawContext, id: InstanceId, now: Drawn): Phaser.GameObjects.Container | null {
   const motion = groupMotionOf(ctx.stacks);
   const was = motion.looks(id, now, ctx.stacks.version, lessMotion());
   if (!was) return null;
   const unpressed: BoardDrawContext = { ...ctx, makeTapTarget: () => {}, frame: ownNotes(ctx.frame) };
-  const middle = middleOf(now.rect);
-  const ghost = ctx.scene.add.container(middle.x, middle.y, [
-    pivoted(ctx, middleOf(was.rect), () => was.draw(unpressed)),
-  ]);
+  const from = ctx.scene.children.list.length;
+  was.draw(unpressed);
+  const ghost = ctx.scene.add.container(0, 0, ctx.scene.children.list.slice(from));
   unpressable(ghost);
   motion.ghost(id, ghost);
   return ghost;
+}
+
+/** How a card lying loose is drawn, for when it goes into a group or comes out of one. */
+export function looseLook(ctx: BoardDrawContext, id: InstanceId, now: Drawn): void {
+  if (ctx.cardGroups) ghostOf(ctx, id, now);
 }
 
 /** A card that moves with the groups beside it without lying in one: a main scheme, the villain. */
 export function drawBesideGroups(ctx: BoardDrawContext, id: InstanceId, now: Drawn): void {
   const from = ctx.scene.children?.list.length ?? 0;
   now.draw(ctx);
-  if (ctx.cardGroups) ghostOf(ctx, id, now);
+  looseLook(ctx, id, now);
   slidesAs(ctx.scene, from, id);
   ownArt(ctx.frame, ctx.scene, id, from);
 }
@@ -267,8 +278,10 @@ function drawCard(
   const { rect, shown, front, look, angle } = card;
   const { id } = item;
   const inPlace = lie.mode === "fan" ? { ...area, y: area.y - 30, height: area.height + 60 } : undefined;
+  const wanted = front && lie.mode === "stack" ? { stackFront: appSession().settings.stackFront } : {};
   const cardCtx: BoardDrawContext = {
     ...ctx,
+    ...wanted,
     ...(drag ? { rowDrag: drag } : {}),
     ...(front ? {} : { covered: true }),
     makeTapTarget: (target, target_, onTap_, own, onHover, clip, modeTap, host) => {
@@ -278,19 +291,28 @@ function drawCard(
     },
   };
   const middle = middleOf(rect);
-  const boxed = (draw: () => void): Phaser.GameObjects.Container =>
-    scene.add.container(middle.x, middle.y, [pivoted(ctx, middle, draw)]);
-  const box = boxed(() => {
-    if (shown.width <= 0) return;
+  const from = scene.children.list.length;
+  if (shown.width > 0) {
     item[look](cardCtx, rect, shown);
     if (item.held) drawHeld(cardCtx, item, rect, shown, look);
+  }
+  // Moving each object would fight a hit card's shake, which drives its x to 0 (`turnSideways`).
+  const face = scene.add.container(-middle.x, -middle.y, scene.children.list.slice(from));
+  const box = scene.add.container(middle.x, middle.y, [face]);
+  // A card that is not drawn whole there (a scheme with more to say) says what its tile says.
+  const tiled = look === "whole" && !item.hasCard(cardCtx, rect);
+  const drawnAs = tiled ? "tile" : look === "tile" && item.wholeAsTile?.(cardCtx) ? "whole" : look;
+  const ghost = ghostOf(ctx, id, {
+    look: drawnAs,
+    cut: drawnAs !== "whole",
+    rect,
+    draw: (at) => item[look]({ ...at, ...wanted }, rect, shown),
   });
-  const ghost = ghostOf(ctx, id, { look, rect: card.card, draw: (at) => item[look](at, rect, shown) });
-  if (ghost) box.add(ghost.setPosition(0, 0));
+  if (ghost) face.add(ghost);
   box.setAngle(angle);
   nameForSlide(box, id);
   ownArt(ctx.frame, scene, id, scene.children.list.length - 1);
-  groupMotionOf(stacks).put(id, { rect: card.card, angle }, box);
+  groupMotionOf(stacks).put(id, { rect, angle }, { box, card: face });
   ctx.frame.hitRects.set(id, shown.width > 0 ? shown : { ...shown, width: 1 });
   ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), shown);
   return box;
@@ -324,10 +346,12 @@ export function drawHeld(
   const { group, ids, usable } = item.held!;
   const { scene } = ctx;
   const { at, big } = heldBadge(rect, shown, look);
+  const from = drawnSoFar(scene);
   const g = scene.add.graphics();
   g.fillStyle(signal.caution.hex, 1).fillRoundedRect(at.x, at.y, at.width, at.height, at.height / 2);
   g.lineStyle(2, surface.ink.hex, 1).strokeRoundedRect(at.x, at.y, at.width, at.height, at.height / 2);
   drawSmallWords(scene, at, `${usable ? "▶" : ""}+${ids.length}`, surface.inkOnHue.hex, big ? 15 : 12);
+  plateSince(scene, from, "held", at);
   const open = (): void => ctx.stacks.toggle(group);
   ctx.stacks.lies(group, ids, true);
   ctx.stacks.mayOpen(group, mayFan(ctx, group));

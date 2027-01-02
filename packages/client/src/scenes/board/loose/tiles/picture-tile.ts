@@ -5,6 +5,7 @@
  */
 
 import { ownArt } from "../../card-lift.js";
+import { tagDark, tagPlate } from "../card-parts.js";
 import type { InstanceId } from "@mc/engine";
 import { appSession } from "../../../../session.js";
 import { accent, looseStatHue, surface } from "../../../../tokens.js";
@@ -129,7 +130,12 @@ export function drawPictureTile(
     shadeFrom: mini ? rect.y + rect.height : plan.name.rect.y,
     ...(plan.form ? { pictureFoot: plan.form.rect.y } : {}),
   });
-  if (options.losing) scene.add.graphics().fillStyle(accent.heroRed.hex, dim).fillRect(rect.x, rect.y, 5, rect.height);
+  if (options.losing) {
+    const stripe: Rect = { x: rect.x, y: rect.y, width: 5, height: rect.height };
+    const red = scene.add.graphics().fillStyle(accent.heroRed.hex, dim);
+    red.fillRect(stripe.x, stripe.y, stripe.width, stripe.height);
+    tagPlate([red], "losing", stripe);
+  }
   const namePlate = mini ? null : drawTileName(scene, plan.name, name, hero, dim);
   ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan, options.keep, namePlate));
   if (plan.form) drawTilePlate(scene, plan.form.rect, plan.form.words, "note", dim);
@@ -144,7 +150,10 @@ export function drawPictureTile(
     );
     ctx.frame.statRects.set(`${id}:${label}`, at);
   });
-  plan.counters.forEach((at, index) => drawTileCounter(scene, at, panel.counters[index]!.count, dim));
+  plan.counters.forEach((at, index) => {
+    const { count, name } = panel.counters[index]!;
+    drawTileCounter(scene, at, count, name, dim);
+  });
   drawPlates(ctx, rect, panel, plates, plan, dim);
   // After the plates: on a narrow bar the shield of a character nothing can hurt hangs up into their place.
   if (plan.bar) drawHealthBar(ctx, plan.bar, panel, dim);
@@ -155,7 +164,10 @@ export function drawPictureTile(
   hitShake(ctx, id, firstDrawn, rect);
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(id));
   const turning = ctx.motion.exhaustMotion(id);
-  if (panel.exhausted) fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, TILT_SHADE), rect);
+  if (panel.exhausted) {
+    const shade = fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, TILT_SHADE), rect);
+    tagDark(scene, firstDrawn, { alpha: TILT_SHADE, grow: 3, all: true }, shade);
+  }
   if (panel.exhausted || turning)
     turnSideways(scene, rect, scene.children.list.slice(firstDrawn), panel.exhausted, turning, true);
   drawDefeatFlash(scene, rect, ctx.motion.defeatFlash(id));
@@ -186,11 +198,11 @@ function drawPlates(
   dim: number,
 ): void {
   const { scene } = ctx;
-  plates.forEach(({ words, short, tone }, index) => {
+  plates.forEach(({ words, short, tone, about }, index) => {
     const at = plan.plates[index];
     if (!at) return;
     const from = scene.children.list.length;
-    drawTilePlate(scene, at, plan.shortened ? (short ?? words) : words, tone, dim);
+    drawTilePlate(scene, at, plan.shortened ? (short ?? words) : words, tone, dim, undefined, about);
     // A plate that names an attached card stands for it, until that card has landed there.
     const { attached } = plates[index]!;
     if (attached) ownArt(ctx.frame, scene, attached, from);

@@ -37,6 +37,8 @@ import {
   minionChoice,
   pickFormPicker,
   pickMinionLayout,
+  pickStackFront,
+  stackChoice,
   pickVillainLabels,
 } from "./table-view/table-choices.js";
 import { TableStage } from "./table-view/table-stage.js";
@@ -134,6 +136,9 @@ export class TableViewOverlay extends Phaser.Scene {
       case "minions":
         pickMinionLayout(detail.value);
         return void this.#draw();
+      case "stacks":
+        pickStackFront(detail.value);
+        return void this.#draw();
       case "forms":
         pickFormPicker(detail.value);
         return void this.#draw();
@@ -181,6 +186,7 @@ export class TableViewOverlay extends Phaser.Scene {
       language: languageNow(),
       note: this.#pick.note ?? (classicOnly ? t("tableView.classicOnly") : null),
       minions: minionChoice(),
+      stacks: stackChoice(),
       forms: formChoice(),
       labels: labelChoice(),
       doneLabel: !this.#fromPause

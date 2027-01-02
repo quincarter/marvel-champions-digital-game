@@ -6,15 +6,17 @@ import { countedItem, drawCountedCard, drawCountedTiles } from "./campaign-cards
 import { paintStrip } from "./stacks.js";
 import { drawTilePlate } from "./tiles/tile-parts.js";
 
-vi.mock("../../../art/card-art.js", () => ({ drawArt: vi.fn() }));
+vi.mock("../../../art/card-art.js", () => ({ drawArt: vi.fn(() => "its art") }));
 vi.mock("../character-panel.js", () => ({}));
 vi.mock("../hand.js", () => ({}));
 vi.mock("../selection.js", () => ({}));
 vi.mock("../slide-tag.js", () => ({ slidesAs: vi.fn() }));
+const looseLook = vi.hoisted(() => vi.fn());
+vi.mock("./card-group.js", () => ({ looseLook }));
 vi.mock("./group-items.js", () => ({}));
-vi.mock("./stacks.js", () => ({ paintStrip: vi.fn((...args: unknown[]) => (args[4] as (dim: number) => void)(1)) }));
+vi.mock("./stacks.js", () => ({ paintStrip: vi.fn((...args: unknown[]) => (args[4] as () => unknown)()) }));
 vi.mock("./tiles/tile-parts.js", () => ({
-  drawTileArt: vi.fn(),
+  drawTileArt: vi.fn(() => "its art"),
   drawTileName: vi.fn(),
   drawTilePlate: vi.fn(),
   shadeUnderName: vi.fn(),
@@ -56,10 +58,31 @@ it("answers for the hero only where it lies on the hero", () => {
   }
 });
 
+it("hands over its picture as the card's own, which zooms as it moves", () => {
+  for (const look of ["whole", "tile", "strip"] as const) {
+    vi.clearAllMocks();
+    countedItem(gaze)[look](ctx, at, at);
+    expect(vi.mocked(paintStrip).mock.results[0]!.value).toBe("its art");
+  }
+});
+
 it("keeps its count in sight under its neighbor in a group", () => {
   const shown = { ...at, width: 26 };
   countedItem(gaze).strip(ctx, at, shown);
   const [, plate, words, tone] = vi.mocked(drawTilePlate).mock.calls[0]!;
   expect([words, tone]).toEqual(["4/5", "danger"]);
   expect(plate.x + plate.width).toBeLessThanOrEqual(shown.width);
+});
+
+it("notes how a loose tile is drawn, for a group that opens beside it", () => {
+  drawCountedTiles(ctx, [at], [gaze]);
+  expect(looseLook).toHaveBeenCalledWith(ctx, "gaze", expect.objectContaining({ look: "tile", cut: true, rect: at }));
+});
+
+it("takes what is left of a card's old look off the table with it", () => {
+  const { list } = ctx.scene.children;
+  looseLook.mockImplementationOnce(() => void list.push("its old look" as never));
+  drawCountedTiles(ctx, [at], [gaze]);
+  expect(ctx.frame.inPlay.get("gaze" as never)).toContain("its old look");
+  list.splice(0);
 });

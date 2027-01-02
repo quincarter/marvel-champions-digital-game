@@ -11,6 +11,7 @@ import { dragToTargetTables, recapViewsOffered } from "./table-view-model.js";
 import { FORM_PICKERS, type FormPicker } from "./form-picker.js";
 import { VILLAIN_LABELS, type VillainLabels } from "./villain-labels.js";
 import { MINION_LAYOUTS, type MinionLayout } from "./minion-layout.js";
+import { STACK_FRONTS, type StackFront } from "./stack-front.js";
 import { TABLE_DENSITIES, type TableDensity } from "./table-density.js";
 import { t } from "../i18n/translate.js";
 import { CUSTOM_PLACEMENT_VALUES, type CustomPlacement } from "../packs/custom-content-prefs.js";
@@ -1964,6 +1965,17 @@ export const minionLayoutRowInfoOf = (settings: Pick<Settings, "minionLayout">) 
 
 export const nextSettingsAfterMinionLayout = (settings: Settings, value: MinionLayout): Settings =>
   MINION_LAYOUTS.includes(value) ? { ...settings, minionLayout: value } : settings;
+
+/** What the front card of a closed stack shows, on the same layouts. */
+export const stackFrontRowInfoOf = (settings: Pick<Settings, "stackFront">) => ({
+  title: t("tableView.stacks"),
+  detail: t("tableView.stacks.detail"),
+  options: STACK_FRONTS.map((value) => ({ value, label: t(`tableView.stacks.${value}`) })),
+  selected: settings.stackFront,
+});
+
+export const nextSettingsAfterStackFront = (settings: Settings, value: StackFront): Settings =>
+  STACK_FRONTS.includes(value) ? { ...settings, stackFront: value } : settings;
 
 /** How "Which form?" shows a hero's forms, on a layout that asks it in a yellow box. */
 export const formPickerRowInfoOf = (settings: Pick<Settings, "formPicker">) => ({

@@ -41,12 +41,13 @@ import { firstCard, layOverCampaignRow } from "../../../view/campaign-row.js";
 import { gearPlaces, PLAY_READ } from "../../../view/card-group.js";
 import { cornerMarked } from "../../../view/foot-plates.js";
 import { countedItem, drawCampaignTiles, drawCountedTiles } from "./campaign-cards.js";
-import { CARET, drawCaret, drawCardGroup, drawPressPlate, mayFan, pressGroup } from "./card-group.js";
+import { CARET, drawCaret, drawCardGroup, drawPressPlate, looseLook, mayFan, pressGroup } from "./card-group.js";
 import { readyCount, readyOfWords, readyWords } from "../../../view/ready-count.js";
 import { countedLaid } from "./counted.js";
 import { playItem } from "./group-items.js";
 import { drawOwnCards } from "./own-cards.js";
 import { slidesAs } from "../slide-tag.js";
+import { counterKey, drawnSoFar, plateSince } from "./card-parts.js";
 import { strikeStack } from "./struck-card.js";
 
 /** The most a character's health strip takes of the foot of its card (`drawCharacter`). */
@@ -349,6 +350,10 @@ function drawLane(
       drawPayMark(ctx, at, pays, foot);
       ctx.frame.paysInRow.add(pays.instanceId);
     }
+    // Before its drawing is noted: what it still shows of its old look leaves the table with it.
+    const shift = at.x - entry.slot.x;
+    const draw = (again: BoardDrawContext): void => void drawPlayCard(again, at, stack, entry, shift);
+    looseLook(ctx, id, { look: "whole", cut: false, rect: at, draw });
     ownArt(ctx.frame, ctx.scene, id, front);
     if (stack.under.length === 0) ctx.frame.inPlay.set(id, ctx.scene.children.list.slice(from));
     // A copy under the top card is found where its stack lies.
@@ -438,6 +443,7 @@ export function drawCounterBadges(ctx: BoardDrawContext, card: Rect, panel: Char
   const { scene } = ctx;
   let y = card.y + (cornerMarked(panel, card) ? 36 : 3);
   for (const counter of panel.counters) {
+    const from = drawnSoFar(scene);
     const number = scene.add
       .text(0, 0, String(counter.count), textStyle(typeRole.stat, surface.ink.hex))
       .setOrigin(0.5);
@@ -448,6 +454,7 @@ export function drawCounterBadges(ctx: BoardDrawContext, card: Rect, panel: Char
     fitText(number, badge.width - 6, typeRole.stat.size);
     scene.children.bringToTop(number);
     number.setPosition(badge.x + badge.width / 2, badge.y + badge.height / 2);
+    plateSince(scene, from, counterKey(counter.name), badge);
     y += badge.height + 3;
   }
 }

@@ -2106,6 +2106,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableView.minions.stack": "Pila",
   "tableView.minions.row": "Fila",
   "tableView.minions.grid": "Cuadrícula",
+  "tableView.stacks": "Cartas apiladas",
+  "tableView.stacks.detail":
+    "Lo que muestra la primera carta de una pila cerrada. Automático elige por ti: la carta entera donde hay sitio de sobra y su ilustración donde falta espacio.",
+  "tableView.stacks.auto": "Automático",
+  "tableView.stacks.art": "Ilustración ampliada",
+  "tableView.stacks.card": "Carta entera",
   "tableView.forms": "Formas",
   "tableView.forms.detail":
     "Cómo se muestran las formas cuando un héroe con varias, como Hombre Hormiga, Ángel o Spectrum, elige a cuál cambiar.",

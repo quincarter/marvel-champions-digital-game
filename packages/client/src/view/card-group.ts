@@ -24,8 +24,6 @@ export interface GroupCard {
   readonly front: boolean;
   /** Degrees it leans, about its own middle. */
   readonly angle: number;
-  /** The whole card it stands for: a strip is the edge of one lying under its neighbor. Cards move by these. */
-  readonly card: Rect;
 }
 
 export type GroupMode = "whole" | "tiles" | "stack" | "small" | "fan";
@@ -102,7 +100,6 @@ const flat = (index: number, rect: Rect, look: CardLook): GroupCard => ({
   look,
   front: true,
   angle: 0,
-  card: rect,
 });
 
 /** `count` slots of one size from the left, in rows of `columns`. */
@@ -188,7 +185,6 @@ function stack(place: Rect, { count, front, aspect, numbered, readable }: GroupS
       look: "strip",
       front: false,
       angle: 0,
-      card: { ...area, x: before ? left : left + each - own, width: own },
     };
   });
   return { mode: "stack", cards };
@@ -230,7 +226,6 @@ function fan(area: Rect, { count, front, aspect, numbered }: GroupShape): GroupL
       // Side by side none covers another, so each is as good as in front.
       front: inFront || shown.width >= rect.width - 1,
       angle,
-      card: moved(rect),
     })),
   };
 }
@@ -303,7 +298,6 @@ export function groupAtEnd(lie: GroupLie, area: Rect): GroupLie {
       ...each,
       rect: moved(each.rect),
       shown: moved(each.shown),
-      card: moved(each.card),
     })),
   };
 }
@@ -578,7 +572,6 @@ function broadStackOf(area: Rect, { count, front }: GroupShape, kind: keyof type
       look: "strip",
       front: false,
       angle: 0,
-      card: { ...area, x: before ? left : left + each - wide, width: wide },
     };
   });
   return { mode: "stack", cards };
