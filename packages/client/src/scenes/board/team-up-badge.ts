@@ -173,6 +173,8 @@ export function drawTeamUpRing(scene: Phaser.Scene, slot: BadgeSlot, badge: Team
     .setPadding(8, 5, 8, 5)
     .setName(`teamUpRingLabel:${slot.key}`)
     .setDepth(LABEL_DEPTH + 1);
+  // Two long names, both waiting, can outgrow a narrow window: 4px clear at each side, and the padding.
+  if (text.width > viewport.width - 8) text.setWordWrapWidth(viewport.width - 24);
   const rect = badgeLabelRect(slot, { width: text.width, height: text.height }, viewport);
   text.setPosition(rect.x, rect.y);
   const plate = scene.add
