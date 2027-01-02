@@ -11,7 +11,13 @@
 import type Phaser from "phaser";
 import { ensurePictureLoaded, type Picture } from "../../art/pictures.js";
 import { accent, signal, surface, typeRole } from "../../tokens.js";
-import { ringLabel, teamUpBlurbFor } from "../../view/team-up-model.js";
+import {
+  ringLabel,
+  teamUpBlurbFor,
+  type TeamUpForm,
+  type TeamUpNeed,
+  type TeamUpWaiting,
+} from "../../view/team-up-model.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitWrapped } from "../../ui/widgets.js";
 import { badgeLabelRect, type BadgeSlot } from "../../view/team-up-layout.js";
@@ -27,8 +33,8 @@ export interface TeamUpBadge {
   readonly picture: Picture;
   /** The engine lets the pair's Team-Up cards be played. Not: a quiet ring. */
   readonly playable: boolean;
-  /** Who of the pair still needs hero form, for the hover label. */
-  readonly needsHero: readonly string[];
+  /** Who of the pair must change form, for the hover label. */
+  readonly needs: readonly TeamUpNeed[];
 }
 
 /** What every ring on a draw shares; `hoverId` is a ring's slot key (a pair on a panel), `onOpen` gets the pair's key. */
@@ -47,8 +53,8 @@ export interface RingOptions {
 /** The rings for the board's panels: which pairs each seat provides, and how to draw them. */
 export interface TeamUpRings extends RingOptions {
   readonly byPlayer: ReadonlyMap<string, readonly TeamUpBadge[]>;
-  /** Seats whose identity holds a present pair up by showing its alter-ego side: they carry the yellow blurb. */
-  readonly waiting: ReadonlyMap<string, readonly string[]>;
+  /** Seats whose identity holds a present pair up by showing another side: they carry the yellow blurb. */
+  readonly waiting: ReadonlyMap<string, TeamUpWaiting>;
   readonly smallScreen: boolean;
 }
 
@@ -104,12 +110,19 @@ function strokeDashedCircle(g: Phaser.GameObjects.Graphics, cx: number, cy: numb
  * hero form") when the full sentence does not fit, then two lines in a very narrow chip, never clipped.
  * Returns the height it took.
  */
-export function drawTeamUpBlurb(scene: Phaser.Scene, x: number, y: number, width: number, dim = 1): number {
+export function drawTeamUpBlurb(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  width: number,
+  form: TeamUpForm,
+  dim = 1,
+): number {
   const inner = Math.max(40, width - 10);
   const style = textStyle(typeRole.label, surface.ink.hex, dim);
   // No tracking: the blurb is a sentence in a narrow chip, and the fit must not be fooled by letter spacing.
   const text = scene.add.text(x + 5, y + 3, "X", style).setLetterSpacing(0);
-  text.setText(teamUpBlurbFor((candidate) => (text.setText(candidate.toUpperCase()), text.width <= inner)));
+  text.setText(teamUpBlurbFor((candidate) => (text.setText(candidate.toUpperCase()), text.width <= inner), form));
   text.setText(text.text.toUpperCase());
   // The narrow hero panel (about 80px of text) cannot hold even the short wording on one line at a readable size: it wraps
   // to two lines there, a word at a time (`fitWrapped`), rather than clip with an ellipsis.
@@ -133,12 +146,14 @@ export function drawTeamUpRowBlurb(
   x: number,
   y: number,
   width: number,
+  form: TeamUpForm,
   besideRing: boolean,
   dim = 1,
 ): void {
   const text = rowBlurbText(scene, dim).setPosition(x + 5, y + SEAT_BLURB_HEIGHT / 2);
   const words = teamUpBlurbFor(
     (candidate) => (text.setText(candidate.toUpperCase()), text.width <= width - 10),
+    form,
     besideRing,
   );
   text.setText(words.toUpperCase());
@@ -149,8 +164,8 @@ export function drawTeamUpRowBlurb(
 }
 
 /** The narrowest `drawTeamUpRowBlurb` can be: its shortest wording, in the language that is on. */
-export function teamUpRowBlurbMinWidth(scene: Phaser.Scene, besideRing: boolean): number {
-  const text = rowBlurbText(scene, 1).setText(teamUpBlurbFor(() => false, besideRing).toUpperCase());
+export function teamUpRowBlurbMinWidth(scene: Phaser.Scene, form: TeamUpForm, besideRing: boolean): number {
+  const text = rowBlurbText(scene, 1).setText(teamUpBlurbFor(() => false, form, besideRing).toUpperCase());
   const width = Math.ceil(text.width) + 10;
   text.destroy();
   return width;

@@ -923,13 +923,14 @@ function blocksOf(
   if (keyword) note("keyword", 4, keyword);
   const off = inactiveKeywordNote(panel.inactiveKeywords);
   if (off) note("keywordOff", 6, off, "note", ink.meta, true);
-  if (options.playerId && ctx.teamUpRings?.waiting.has(options.playerId)) {
+  const waiting = options.playerId ? ctx.teamUpRings?.waiting.get(options.playerId) : undefined;
+  if (waiting) {
     blocks.push({
       key: "teamUp",
       priority: 4,
       count: 1,
       height: 34,
-      draw: (at) => void drawTeamUpBlurb(scene, at.x, at.y, at.width, dim),
+      draw: (at) => void drawTeamUpBlurb(scene, at.x, at.y, at.width, waiting.form, dim),
     });
   }
 

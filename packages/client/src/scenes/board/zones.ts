@@ -2003,11 +2003,10 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
       )
     : [];
   // Measured once for each hero who holds a Team-Up back: the narrowest their yellow blurb can be.
-  const blurbLeast = model.team.map((seat) =>
-    !seat.eliminated && ctx.teamUpRings?.waiting.has(seat.playerId)
-      ? teamUpRowBlurbMinWidth(scene, hasRing(ctx, seat))
-      : null,
-  );
+  const blurbLeast = model.team.map((seat) => {
+    const waiting = seat.eliminated ? undefined : ctx.teamUpRings?.waiting.get(seat.playerId);
+    return waiting ? teamUpRowBlurbMinWidth(scene, waiting.form, hasRing(ctx, seat)) : null;
+  });
   const layout = teamLayout(
     rect,
     model.team.length,
@@ -2400,7 +2399,7 @@ function seatPips(seat: SeatRow) {
 /** Whether the ring of a pair this hero holds back is beside their row: the blurb may then say just "Hero form". */
 const hasRing = (ctx: BoardDrawContext, seat: SeatRow): boolean =>
   (ctx.teamUpRings?.byPlayer.get(seat.playerId) ?? []).some(({ key }) =>
-    ctx.teamUpRings?.waiting.get(seat.playerId)?.includes(key),
+    ctx.teamUpRings?.waiting.get(seat.playerId)?.pairs.includes(key),
   );
 
 function drawLiveSeat(
@@ -2547,7 +2546,9 @@ function drawLiveSeat(
   });
   const notes = seatNotes(seat);
   const blurb = blurbAt(textLeft);
-  if (blurb !== null) drawTeamUpRowBlurb(scene, textLeft, blurbTop, blurb, hasRing(ctx, seat), dim);
+  const waiting = ctx.teamUpRings?.waiting.get(seat.playerId);
+  if (blurb !== null && waiting)
+    drawTeamUpRowBlurb(scene, textLeft, blurbTop, blurb, waiting.form, hasRing(ctx, seat), dim);
   if (notes.length > 0) {
     const room = Math.max(0, row.x + row.width - 6 - cursor - (besideSeatChips(row, lineY) ? chipReserve : 0));
     const cg = scene.add.graphics();

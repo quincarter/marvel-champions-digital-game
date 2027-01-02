@@ -484,6 +484,7 @@ import {
   teamUpPairsOf,
   type TeamUpPair,
   type TeamUpState,
+  type TeamUpWaiting,
   type TeamUpWatch,
 } from "../view/team-up-model.js";
 import { LOOSE_DRAWERS } from "./board/loose/index.js";
@@ -637,8 +638,8 @@ const WHOLE_LOG_INTENTS: ReadonlySet<GamepadIntent> = new Set<GamepadIntent>([
 export class BoardScene extends Phaser.Scene {
   /** Team-Ups present in the latest state (relevant to this game, both characters in play in any form). */
   #teamUps: readonly TeamUpState[] = [];
-  /** Seats showing an alter-ego that holds a present pair up (they carry the yellow blurb). */
-  #teamUpWaiting: ReadonlyMap<string, readonly string[]> = new Map();
+  /** Seats showing a side that holds a present pair up (they carry the yellow blurb). */
+  #teamUpWaiting: ReadonlyMap<string, TeamUpWaiting> = new Map();
   /** Which Team-Up pairs have had their splash this game (`view/team-up-model.ts#observeTeamUps`). Null before the first state. */
   #teamUpWatch: TeamUpWatch | null = null;
   /** Splashes waiting for a clear moment: not over the villain-phase walkthrough or a campaign beat. */
@@ -3067,7 +3068,7 @@ export class BoardScene extends Phaser.Scene {
     const game = tableGame(appSession().store.state.game);
     if (!game || this.#teamUps.length === 0) return undefined;
     const byPlayer = new Map<string, TeamUpBadge[]>();
-    for (const { pair, playable, needsHero } of this.#teamUps) {
+    for (const { pair, playable, needs } of this.#teamUps) {
       const picture = teamUpArtFor(TEAM_UP_ART, pair.names)?.badge;
       if (!picture) continue;
       for (const player of teamUpProviders(game, pair)) {
@@ -3078,7 +3079,7 @@ export class BoardScene extends Phaser.Scene {
             label: pair.label,
             picture,
             playable,
-            needsHero,
+            needs,
           },
         ]);
       }
