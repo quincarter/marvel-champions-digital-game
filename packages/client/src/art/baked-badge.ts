@@ -62,7 +62,8 @@ const sizeOf = (scene: Phaser.Scene, key: string): Size => {
 /** The texture of `crop` at `size` (never larger than the crop itself), baked once. Older sizes nothing draws go. */
 function bakedCopy(scene: Phaser.Scene, key: string, crop: Rect, size: Size, disc: boolean): string {
   const { textures } = scene;
-  const cut = `${key}:badge:${[crop.x, crop.y, crop.width, crop.height].map(Math.round).join(",")}@`;
+  const where = [crop.x, crop.y, crop.width, crop.height].map(Math.round).join(",");
+  const cut = `${key}:badge:${disc ? "round" : "whole"}:${where}@`;
   const bakedKey = `${cut}${size.width}x${size.height}`;
   if (textures.exists(bakedKey)) return bakedKey;
   const drawn = texturesDrawn(scene.game.scene.scenes);

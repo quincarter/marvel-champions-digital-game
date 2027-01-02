@@ -156,6 +156,11 @@ test.describe("Team-Up: Gambit and Rogue", () => {
 
     // The tap path: any tap on the splash closes it, and it does not come back.
     await tapSplashThenWaitClosed(page);
+    const splashCopies = await page.evaluate(() => {
+      const { __mcGame } = window as unknown as { __mcGame: { textures: { getTextureKeys: () => string[] } } };
+      return __mcGame.textures.getTextureKeys().filter((key) => key.includes(":badge:whole:"));
+    });
+    expect(splashCopies, "the splash's screen-sized copy goes with it").toEqual([]);
     expect(await teamUpRings(page), "the quiet ring is there with both in alter-ego").toHaveLength(2);
     expect(
       (await findVisibleText(page, "team-up", "Board")).length,
