@@ -141,6 +141,24 @@ describe("resolveAnchor — card", () => {
   });
 });
 
+describe("resolveAnchor — a card in play behind another tab (#1753)", () => {
+  const id = toInstanceId("i1");
+  const frame: AnchorFrame = { ...EMPTY_FRAME, instanceOfCode: () => id, offTable: () => false };
+  const anchor = { kind: "card", code: cardId("01006a") } as const;
+
+  it("names the tab to switch to", () => {
+    const table = anchorTable(PHONE, { playerCount: 1, activeTab: "enemies" as const });
+    expect(resolveAnchor(anchor, table, frame)?.tab).toBe("me");
+  });
+
+  it("is null for a hand card, which every tab shows, and on the tab it should be on", () => {
+    const enemies = anchorTable(PHONE, { playerCount: 1, activeTab: "enemies" as const });
+    expect(resolveAnchor(anchor, enemies, { ...frame, offTable: () => true })).toBeNull();
+    const me = anchorTable(PHONE, { playerCount: 1, activeTab: "me" as const });
+    expect(resolveAnchor(anchor, me, frame)).toBeNull();
+  });
+});
+
 describe("resolveAnchor — choice", () => {
   const rect: Rect = { x: 5, y: 6, width: 7, height: 8 };
 

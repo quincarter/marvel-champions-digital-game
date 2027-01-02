@@ -18,6 +18,10 @@ import {
 } from "./tutorial-checkpoints.js";
 
 describe("TUTORIAL_CHECKPOINTS (docs/guided-mode.md G6c part 2)", () => {
+  test("every lesson but How to win has one, so the hub can start any of them", () => {
+    expect(Object.keys(TUTORIAL_CHECKPOINTS)).toEqual(TUTORIAL_LESSONS.slice(1).map((lesson) => lesson.id));
+  });
+
   const lessonIds = Object.keys(TUTORIAL_CHECKPOINTS) as TutorialLessonId[];
 
   for (const lessonId of lessonIds) {
@@ -37,7 +41,7 @@ describe("TUTORIAL_CHECKPOINTS (docs/guided-mode.md G6c part 2)", () => {
         snapshot = result.snapshot;
       }
 
-      // `startTutorialGame`'s own trailing step: a still-pending trivial choice (e.g. lesson 4's checkpoint
+      // `startTutorialGame`'s own trailing step: a still-pending trivial choice (the villain phase's checkpoint
       // leaves the end-of-player-phase discard owed) gets answered empty before handing over.
       if (snapshot.state.pendingChoice) {
         const choice = snapshot.state.pendingChoice;

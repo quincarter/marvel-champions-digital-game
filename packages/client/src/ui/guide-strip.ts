@@ -2,7 +2,7 @@
  * The compact bottom guide strip (guided mode G7c, `docs/guided-mode.md` §4 "Left for G7"): a single yellow band
  * pinned to the bottom of the villain-phase walkthrough (`scenes/villain-phase.ts`) or the defend choice sheet
  * (`scenes/choice.ts`) on a small screen — both overlays cover the whole canvas there, which used to hide
- * `McGuideCallout` (and lesson 4's own copy) entirely (guided-phone.dc's own P05: a yellow strip with the `GUIDE`
+ * `McGuideCallout` (and the lesson's own copy) entirely (guided-phone.dc's own P05: a yellow strip with the `GUIDE`
  * stamp, the step's short line, and the two §3.10 exits, never the full callout — there's no room for its
  * title/body/step-label inside either overlay's own layout at 390px).
  *
@@ -11,6 +11,7 @@
  * neither host keeps a persistent instance across redraws (both scenes already tear down and rebuild their whole
  * display list every time, `scenes/board/guide-mount.ts`'s own header explains why that's the rule here).
  */
+import { t } from "../i18n/translate.js";
 import type Phaser from "phaser";
 import { border, hit, signal, surface, typeRole } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
@@ -28,7 +29,7 @@ export interface GuideStripContent {
    * An `"acknowledge"` step's own primary label ("Got it", `GuideControllerView.panel.primaryLabel`) — the strip's
    * one way to advance a step that has no `completes` predicate and no other surface to press. Omit for an
    * `"await"` step (nothing to acknowledge; the strip's own text already says what to do) — found in G11 QA on
-   * phone/tablet portrait: with no primary here at all, `villain-phase-order` (guided mode lesson 4's opening
+   * phone/tablet portrait: with no primary here at all, `villain-phase-order` (the villain phase lesson's opening
    * acknowledge step) had no way to dismiss from this strip, so a player who didn't also have a rail/callout open
    * could never advance it by hand (only lesson-model.ts's own auto-advance rescued it).
    */
@@ -62,7 +63,7 @@ export function drawGuideStrip(scene: Phaser.Scene, rect: Rect, content: GuideSt
   // Measured before anything is drawn, so the box can be sized to the label without the label having to be
   // reparented on top of it after the fact — `scene.add.*` stacks strictly in call order.
   const stampMeasure = scene.add
-    .text(0, 0, "GUIDE", textStyle({ ...typeRole.label, size: 10 }, surface.paper.hex))
+    .text(0, 0, t("lesson.guideStamp"), textStyle({ ...typeRole.label, size: 10 }, surface.paper.hex))
     .setVisible(false);
   const stampPad = 8;
   const stampHeight = 20;
@@ -73,7 +74,12 @@ export function drawGuideStrip(scene: Phaser.Scene, rect: Rect, content: GuideSt
     .fillStyle(surface.ink.hex, 1)
     .fillRect(rect.x + pad, cy - stampHeight / 2, stampWidth, stampHeight);
   scene.add
-    .text(rect.x + pad + stampPad, cy, "GUIDE", textStyle({ ...typeRole.label, size: 10 }, surface.paper.hex))
+    .text(
+      rect.x + pad + stampPad,
+      cy,
+      t("lesson.guideStamp"),
+      textStyle({ ...typeRole.label, size: 10 }, surface.paper.hex),
+    )
     .setOrigin(0, 0.5)
     .setLetterSpacing(1);
 
@@ -92,7 +98,7 @@ export function drawGuideStrip(scene: Phaser.Scene, rect: Rect, content: GuideSt
   onTap(stopZone, () => content.onStop());
 
   const skipLabel = scene.add
-    .text(0, 0, "Skip", textStyle({ ...typeRole.label, size: 12 }, surface.inkOnHue.hex))
+    .text(0, 0, t("lesson.skip"), textStyle({ ...typeRole.label, size: 12 }, surface.inkOnHue.hex))
     .setOrigin(0.5, 0.5);
   const skipWidth = Math.max(hit.target, skipLabel.width + 16);
   const skipX = rect.x + rect.width - pad - stopWidth - 8 - skipWidth;

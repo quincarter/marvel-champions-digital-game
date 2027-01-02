@@ -10,6 +10,7 @@
  * the whole Continue back to Title (§3.10) — neither callback fires, so no game starts and nothing about the
  * save changes. Start is "forward": it resumes the lesson (not `primary`, so A with nothing focused never chooses for the player).
  */
+import { t } from "../i18n/translate.js";
 import type Phaser from "phaser";
 import { SCENES } from "./keys.js";
 import { PromptScene, type Prompt } from "./overlay/prompt-scene.js";
@@ -43,7 +44,7 @@ export class TutorialResumeConfirmOverlay extends PromptScene {
       body: this.#data.body,
       buttons: [
         { key: "resume", label: this.#data.resumeLabel, kind: "primary" },
-        { key: "plain", label: "Continue as a normal game", kind: "secondary" },
+        { key: "plain", label: t("lesson.resume.plain"), kind: "secondary" },
       ],
     };
   }
