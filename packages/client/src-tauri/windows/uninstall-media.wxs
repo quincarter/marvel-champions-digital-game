@@ -8,11 +8,24 @@
 
      Only on a real uninstall. An update removes the old version too, with UPGRADINGPRODUCTCODE set; and the -setup.exe
      removes the .msi version before it installs, with a `keep-media` file there to say so (uninstall-media.nsh).
+     A folder the player chose for them (src/media_folder.rs, in the registry) is deleted the same way, but only the game's
+     own subfolder in it: it must have the game's name for it and the game's marker file in it.
+
      It runs as the player (Impersonate), once the uninstall has succeeded (commit), and a failure is ignored. -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Fragment>
     <!-- Empty: tauri.conf.json names it so that this fragment is linked in. -->
     <ComponentGroup Id="UninstallMedia" />
+
+    <Property Id="MEDIAFOLDER" Secure="yes">
+      <RegistrySearch
+        Id="ChosenMediaFolder"
+        Root="HKCU"
+        Key="Software\com.quincarter.marvelchampions"
+        Name="media-folder"
+        Type="raw"
+      />
+    </Property>
 
     <CustomAction
       Id="SetDeleteMedia"
@@ -27,9 +40,25 @@
       Impersonate="yes"
       Return="ignore"
     />
+    <CustomAction
+      Id="SetDeleteChosenMedia"
+      Property="DeleteChosenMedia"
+      Value="&quot;[SystemFolder]cmd.exe&quot; /c if not exist &quot;[LocalAppDataFolder]com.quincarter.marvelchampions\keep-media&quot; for %I in (&quot;[MEDIAFOLDER]&quot;) do if &quot;%~nxI&quot;==&quot;Marvel Champions Media&quot; if exist &quot;%~I\.marvel-champions-media&quot; rmdir /s /q &quot;%~I&quot; &amp; if not exist &quot;%~I&quot; reg delete HKCU\Software\com.quincarter.marvelchampions /f"
+    />
+    <CustomAction
+      Id="DeleteChosenMedia"
+      BinaryKey="WixCA"
+      DllEntry="WixQuietExec"
+      Execute="commit"
+      Impersonate="yes"
+      Return="ignore"
+    />
     <InstallExecuteSequence>
       <Custom Action="SetDeleteMedia" Before="DeleteMedia">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
       <Custom Action="DeleteMedia" Before="InstallFinalize">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <!-- After the other one, which waits for a game still at work. -->
+      <Custom Action="SetDeleteChosenMedia" Before="DeleteChosenMedia">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND MEDIAFOLDER</Custom>
+      <Custom Action="DeleteChosenMedia" After="DeleteMedia">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND MEDIAFOLDER</Custom>
     </InstallExecuteSequence>
   </Fragment>
 </Wix>

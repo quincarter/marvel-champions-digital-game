@@ -4,6 +4,9 @@
 # dpkg then passes "upgrade" (and others), rpm the number of versions left, which is 0 only for a real removal. "purge"
 # is left out too: it can come long after the removal, when an AppImage may have downloaded the files again.
 #
+# A player may have chosen another folder for them (src/media_folder.rs writes its path to `media-folder`). Only the game's
+# own subfolder there is deleted: it must have the game's name for it and the game's marker file in it.
+#
 # It runs as root, so each folder is deleted as its own user: a link in someone's home can't point root at other files.
 case "${1:-}" in
   remove | 0) ;;
@@ -21,8 +24,17 @@ done
 
 getent passwd | while IFS=: read -r user _ uid _ _ home _; do
   [ "$uid" -ge 1000 ] && [ "$uid" -ne 65534 ] || continue
-  media="$home/.local/share/com.quincarter.marvelchampions/media"
-  [ -d "$media" ] || continue
-  runuser -u "$user" -- rm -rf "$media" < /dev/null || true
+  data="$home/.local/share/com.quincarter.marvelchampions"
+  [ -d "$data" ] || continue
+  chosen=$(runuser -u "$user" -- head -n 1 "$data/media-folder" 2> /dev/null < /dev/null) || chosen=""
+  case "$chosen" in
+    /*"/Marvel Champions Media")
+      if runuser -u "$user" -- test -f "$chosen/.marvel-champions-media" < /dev/null; then
+        runuser -u "$user" -- rm -rf "$chosen" "$data/media-folder" "$data/media-move" < /dev/null || true
+      fi
+      ;;
+  esac
+  [ -d "$data/media" ] || continue
+  runuser -u "$user" -- rm -rf "$data/media" < /dev/null || true
 done
 exit 0

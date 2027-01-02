@@ -474,11 +474,25 @@ PY
     # With the game goes what it downloaded (pictures and music, over a gigabyte); saves and settings stay beside it.
     # Only when there was a game here to delete, and no installed package that uses the same files.
     media=""
+    chosen=""
+    data="${XDG_DATA_HOME:-$HOME/.local/share}/com.quincarter.marvelchampions"
     if [ -f "$INSTALLED" ] && ! command -v marvel-champions > /dev/null; then
-      media="${XDG_DATA_HOME:-$HOME/.local/share}/com.quincarter.marvelchampions/media"
+      media="$data/media"
+      # A folder the player chose for them instead (src-tauri/src/media_folder.rs). Only the game's own subfolder there: it
+      # must have the game's name for it and the game's marker file in it.
+      if [ -f "$data/media-folder" ]; then chosen="$(head -n 1 "$data/media-folder")"; fi
+      case "$chosen" in
+        /*"/Marvel Champions Media") [ -f "$chosen/.marvel-champions-media" ] || chosen="" ;;
+        *) chosen="" ;;
+      esac
     fi
     # The downloads go first: a game still writing there can stop that, and with the game itself still in place, running
     # this again finishes the job.
+    if [ -n "$chosen" ]; then
+      rm -rf "$chosen" 2> /dev/null ||
+        die "the pictures and music in $chosen could not all be deleted, as when the game is still running. Close it, then run this again."
+      rm -f "$data/media-folder" "$data/media-move"
+    fi
     if [ -n "$media" ] && ! rm -rf "$media" 2> /dev/null; then
       die "the pictures and music in $media could not all be deleted, as when the game is still running. Close it, then run this again."
     fi
