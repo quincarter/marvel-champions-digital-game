@@ -745,8 +745,8 @@ export class LooseMotion {
     this.finish();
   }
 
-  #landOne(still: boolean, free: boolean): void {
-    if (!free || this.#untilStill.length === 0) {
+  #landOne(still: boolean, free: boolean, opening: boolean): void {
+    if (!free || this.#untilStill.length === 0 || (opening && !still)) {
       this.#waitedFrom = null;
       return;
     }
@@ -760,11 +760,12 @@ export class LooseMotion {
   /**
    * Once a frame: moves what is drawn, fires what is due and meets the plan's moments. `still`: nothing else on screen
    * moves either. `free`: no finger is down, and no other motion plays on the table.
+   * `opening`: a scene opens, or has still to, which can be a whole decision away: a still frame is as good as any.
    */
-  tick(still: boolean, free: boolean): void {
+  tick(still: boolean, free: boolean, opening: boolean): void {
     const paid = this.#pay();
     // A frame that builds the table has enough to do.
-    this.#landOne(still, free && !paid && !this.#plan);
+    this.#landOne(still, free && !paid && !this.#plan, opening);
     const plan = this.#plan;
     if (!plan) return;
     const shown = this.#clock.at;

@@ -94,13 +94,13 @@ vi.mock("../../../view/board-model.js", () => ({
 
 /** Frames up to `ms` of the scene's time: one long step would only move the motion's clock by its cap. */
 function play(clock: { now: number }, motion: LooseMotion, ms: number): void {
-  if (motion.debug().at === 0) motion.tick(true, true);
+  if (motion.debug().at === 0) motion.tick(true, true, false);
   while (clock.now + 16 < ms) {
     clock.now += 16;
-    motion.tick(true, true);
+    motion.tick(true, true, false);
   }
   clock.now = ms;
-  motion.tick(true, true);
+  motion.tick(true, true, false);
 }
 
 afterEach(() => {
@@ -146,16 +146,16 @@ describe("loose card motion on the scene's clock", () => {
   it("starts its clock on the first frame after the command, however long landing it took", () => {
     land();
     clock.now = 900;
-    motion.tick(true, true);
+    motion.tick(true, true, false);
     expect(motion.debug().at).toBe(0);
     expect(motion.holding).toBe(true);
   });
 
   it("moves on by no more than a step in a long frame, so nothing is skipped", () => {
     land();
-    motion.tick(true, true);
+    motion.tick(true, true, false);
     clock.now = 600;
-    motion.tick(true, true);
+    motion.tick(true, true, false);
     expect(motion.debug().at).toBe(50);
     expect(motion.holding).toBe(true);
   });
@@ -166,7 +166,7 @@ describe("loose card motion on the scene's clock", () => {
     const plan = land()!;
     for (let now = 0; now <= 40_000; now += 400) {
       clock.now = now;
-      motion.tick(true, true);
+      motion.tick(true, true, false);
     }
     expect(cues).toEqual(plan.cues.map((cue) => cue.at));
     expect(motion.running).toBe(false);
@@ -781,15 +781,20 @@ describe("a second deck's card in flight", () => {
       // One given up costs the next no wait.
       whenStill(() => landed.push("given up"))();
       whenStill(() => landed.push("third"));
-      const after = (ms: number, free: boolean): string[] => {
-        for (const end = clock.now + ms; clock.now < end; clock.now += 33) motion.tick(false, free);
+      const after = (ms: number, free: boolean, opening = false): string[] => {
+        for (const end = clock.now + ms; clock.now < end; clock.now += 33) motion.tick(false, free, opening);
         return landed;
       };
       expect(after(3000, false)).toEqual([]);
+      expect(after(3000, true, true)).toEqual([]);
       expect(after(900, true)).toEqual([]);
       expect(after(200, true)).toEqual(["first"]);
       expect(after(800, true)).toEqual(["first"]);
       expect(after(300, true)).toEqual(["first", "third"]);
+      // A scene that waits for a decision before it opens holds nothing back on a table that stands still.
+      whenStill(() => landed.push("mulligan"));
+      motion.tick(true, true, true);
+      expect(landed).toEqual(["first", "third", "mulligan"]);
     });
 
     it("has a sheet land once nothing moves, on a table that closes too", async () => {
@@ -807,7 +812,7 @@ describe("a second deck's card in flight", () => {
       };
       const land = (): unknown => motion.land(events, hawkeye, { frame, model: before, game: hawkeye });
       const tick = async (still = true): Promise<void> => {
-        motion.tick(still, true);
+        motion.tick(still, true, false);
         await ticks();
       };
       land();

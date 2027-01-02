@@ -1247,9 +1247,8 @@ export class BoardScene extends Phaser.Scene {
     if (this.#model && this.#logOpen && choicePeeking() !== this.#drawnPeeking) this.#draw();
     this.#swap.update();
     // A finger that rests on a card it holds moves nothing, and is about to.
-    const moving =
-      this.#swap.playing || this.#villainMotion?.running || this.#motion.moving || (this.#scenery?.opening ?? false);
-    this.#motion.loose.tick(frameStill(), !this.input.activePointer.isDown && !moving);
+    const moving = this.#swap.playing || this.#villainMotion?.running || this.#motion.moving;
+    this.#motion.loose.tick(frameStill(), !this.input.activePointer.isDown && !moving, this.#scenery?.opening ?? false);
     this.#aim?.tick();
     this.#pull?.tick();
     // A layout picked anywhere (Table view, Settings, another device) plays the same switch here.
