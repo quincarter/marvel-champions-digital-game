@@ -1,8 +1,11 @@
 /**
  * The powers as they are painted: a figure cut from a card (`cut.py`) with its light, smoke, sparks and marks, drawn by
- * shaders on a 1100 x 730 canvas. `render.mjs` opens this in a browser and saves each as a sheet of frames. `over` draws
- * the power, `card` what it leaves on the card it hits and `mat` what it leaves on the table, at `t` ms from the hit.
+ * shaders on a 1100 x 730 canvas. `render.mjs` opens this in a browser and saves each as a sheet of frames. `over`
+ * draws the power, `card` what it leaves on the card it hits and `mat` what it leaves on the table, at `t` ms from the
+ * hit.
  */
+import { blades } from "./blades.js";
+import { parts, samples } from "./moves.js";
 import { strength } from "./strength.js";
 
 export const W = 1100,
@@ -20,13 +23,17 @@ const gc = document.createElement("canvas");
 gc.width = W;
 gc.height = H;
 const gl = gc.getContext("webgl2", { premultipliedAlpha: false, preserveDrawingBuffer: true });
+/** How many moments of a fast figure are mixed into its blur. */
+const BLUR = 24;
 const LIB = `#version 300 es
 precision highp float;
 out vec4 O;
 uniform sampler2D uB,uA;
 uniform float t;
 uniform vec2 F,G;
-uniform vec4 uX[8];
+// where the figure was at each moment the blur mixes, the last of them now
+const int NOW=${BLUR - 1};
+uniform vec4 uX[NOW+1];
 uniform vec2 uS;
 uniform vec2 uP;
 uniform float uAl,uK1,uK2;
@@ -153,13 +160,13 @@ vec4 art(vec2 p,int i,float lod){
   a.rgb*=a.a;
   return a;
 }
-vec4 artB(vec2 p){vec4 s=vec4(0);for(int i=0;i<8;i++)s+=art(p,i,1.0);return s/8.;}
+vec4 artB(vec2 p){vec4 s=vec4(0);for(int i=0;i<=NOW;i++)s+=art(p,i,1.0);return s/float(NOW+1);}
 void figure(inout vec3 b,vec2 p,vec3 lit,vec2 lp,float k){
-  float sh=art(p-vec2(16.,26.),7,5.).a;
+  float sh=art(p-vec2(16.,26.),NOW,5.).a;
   ov(b,vec3(.01,.01,.03),sh*.5*uAl);
   vec4 a=artB(p);
   vec2 d=normalize(lp-p+.01);
-  float rim=clamp(a.a-art(p+d*7.,7,3.).a,0.,1.);
+  float rim=clamp(a.a-art(p+d*7.,NOW,3.).a,0.,1.);
   float fall=exp(-length(lp-p)/260.);
   vec3 c=a.rgb*(1.+lit*fall*k*1.2)+lit*rim*k*(.35+1.4*fall)*a.a;
   b=b*(1.-a.a*uAl)+c*uAl;
@@ -247,6 +254,7 @@ const VS = `#version 300 es
 in vec2 a;void main(){gl_Position=vec4(a,0,1);}`;
 const PR = {},
   TX = {};
+const MAIN = ["void main(){vec2 p=vec2(gl_FragCoord.x,730.-gl_FragCoord.y);vec3 b;", "O=vec4(fin(b),1.);}"];
 function prog(k, body) {
   if (PR[k]) return PR[k];
   const mk = (ty, s) => {
@@ -258,13 +266,7 @@ function prog(k, body) {
   };
   const g = gl.createProgram();
   gl.attachShader(g, mk(gl.VERTEX_SHADER, VS));
-  gl.attachShader(
-    g,
-    mk(
-      gl.FRAGMENT_SHADER,
-      LIB + "void main(){vec2 p=vec2(gl_FragCoord.x,730.-gl_FragCoord.y);vec3 b;" + body + "O=vec4(fin(b),1.);}",
-    ),
-  );
+  gl.attachShader(g, mk(gl.FRAGMENT_SHADER, LIB + MAIN.join(body)));
   gl.linkProgram(g);
   if (!gl.getProgramParameter(g, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(g));
   return (PR[k] = g);
@@ -291,7 +293,13 @@ export const loadArt = async (root, names) => {
     TX[n] = { o, w: b.width, h: b.height };
   }
 };
+/** With a list in `to`, what would be drawn is written there and nothing is drawn: `render.mjs --stale`. */
+export const drawn = { to: null };
 function gpu(k, body, t, o = {}) {
+  if (drawn.to) {
+    const { at, ...rest } = o;
+    return void drawn.to.push([body, t, rest, at ? [at(t), at(t - (o.blur ?? 18))] : null]);
+  }
   const g = prog(k, body);
   gl.useProgram(g);
   gl.viewport(0, 0, W, H);
@@ -322,8 +330,9 @@ function gpu(k, body, t, o = {}) {
     gl.uniform2f(u("uP"), o.pin[0], o.pin[1]);
     gl.uniform1f(u("uAl"), o.al);
     const v = [];
-    for (let i = 0; i < 8; i++) {
-      const q = o.at(t - 18 + (18 * i) / 7);
+    for (let i = 0; i < BLUR; i++) {
+      // As long as from one frame to the next where most things are fastest, or they would show twice in between
+      const q = o.at(t - (o.blur ?? 18) * (1 - i / (BLUR - 1)));
       v.push(q.x, q.y, q.s, q.r);
     }
     gl.uniform4fv(u("uX[0]"), v);
@@ -600,12 +609,12 @@ export const FX3 = {
             }` +
           `
             {
-              vec2 pv=uX[7].xy;
+              vec2 pv=uX[NOW].xy;
               float n=fbm(p*.021+vec2(0.,t*.0006))*1.15+.25*ns(p*.09)-.15;
               float th=uK1*1.15;
               float keep=smoothstep(th,th+.05,n);
               float edge=(1.-smoothstep(th+.03,th+.2,n))*step(.001,uK1);
-              float sh=art(p-vec2(18.,30.),7,5.).a;
+              float sh=art(p-vec2(18.,30.),NOW,5.).a;
               ov(b,vec3(0.,0.,.02),sh*.55*keep);
               vec4 a=artB(p);
               float lum=dot(a.rgb,vec3(.33));
@@ -614,7 +623,7 @@ export const FX3 = {
               vec3 goo=vec3(.01,.012,.022)+vec3(.5,.62,.9)*g;
               vec3 cc=a.rgb*1.16;
               vec2 d=normalize(G-p+.01);
-              float rim=clamp(a.a-art(p+d*7.,7,3.).a,0.,1.);
+              float rim=clamp(a.a-art(p+d*7.,NOW,3.).a,0.,1.);
               cc+=vec3(.9,.35,.45)*rim*exp(-max(t,0.)/160.)*step(-40.,t)*a.a;
               cc=mix(cc,goo*a.a,edge);
               b=b*(1.-a.a*keep)+cc*keep;
@@ -652,6 +661,7 @@ export const FX3 = {
 // Second batch: the other powers, on the painted cut-outs.
 const LIB2 = `
 uniform vec4 uQ;uniform float uWv;
+uniform vec4 uWas;
 // beam from a to b: turbulent sheath, hot core
 vec3 beam(vec2 p,vec2 a,vec2 b,float w,float head,float tail,vec3 col,float seed){
   vec2 d=b-a;
@@ -713,7 +723,7 @@ void gouge(inout vec3 b,vec2 p,vec2 a,vec2 c,float w,float pr,float hot,vec3 col
   ov(b,vec3(0),smoothstep(2.1,.9,abs(r))*.4*al);
   b+=vec3(.9)*smoothstep(.5,0.,abs(r-1.15))*.55*al;
   ov(b,mix(vec3(.015,.014,.018),vec3(.16,.14,.14),smoothstep(-.2,1.,r)*ns(p*.3)),in_*al);
-  b+=col*hot*(exp(-r*r*3.)*1.4+exp(-abs(y)/16.)*.3)*al;
+  b+=col*hot*(exp(-r*r*3.)*1.4+exp(-abs(y)/16.)*.3*bow)*al;
 }
 // bullet hole
 void hole(inout vec3 b,vec2 p,vec2 c,float s,float seed){
@@ -803,11 +813,26 @@ float tube(vec2 p,vec2 a,vec2 e,float amp,float ph,float tip,float w,out float q
   return smoothstep(1.,1.-1.6/W,abs(q));
 }
 `;
-const LIBX = LIB.replace(
+const MAIN2 = [
+  "void main(){vec2 p=vec2(gl_FragCoord.x,730.-gl_FragCoord.y);vec3 b=base(p);" +
+    "float s=t/1000.;float sm,sd;vec3 li;",
+  "O=vec4(fin(b),1.);}",
+];
+const WAVE = [
   "vec4 a=textureLod(uA,uv,lod)",
   "uv+=uWv*vec2(sin(uv.y*7.-t*.011),cos(uv.x*8.-t*.013))*length(uv-uP);vec4 a=textureLod(uA,clamp(uv,0.,1.),lod)",
-).replace("uniform float uAl,uK1,uK2;", "uniform float uAl,uK1,uK2;uniform vec4 uQ;uniform float uWv;");
+];
+/** Every shader function a power may use, and what is round each power's own code. */
+export const LIBRARY = LIB + LIB2;
+export const AROUND = [VS, ...MAIN, ...MAIN2, ...WAVE, BLUR, prog, prog2, gpu, G2, loadArt]
+  .join("\n")
+  .replace(/\/\/.*$/gm, "");
+const LIBX = LIB.replace(WAVE[0], WAVE[1]).replace(
+  "uniform float uAl,uK1,uK2;",
+  "uniform float uAl,uK1,uK2;uniform vec4 uQ;uniform float uWv;",
+);
 function prog2(k, body) {
+  if (PR[k] && PR[k].body !== body) throw new Error(`two shaders are called ${k}: give one of the powers another name`);
   if (PR[k]) return PR[k];
   const mk = (ty, s) => {
     const o = gl.createShader(ty);
@@ -820,32 +845,28 @@ function prog2(k, body) {
   gl.attachShader(g, mk(gl.VERTEX_SHADER, VS));
   gl.attachShader(
     g,
-    mk(
-      gl.FRAGMENT_SHADER,
-      LIBX +
-        LIB2.replace("uniform vec4 uQ;uniform float uWv;", "") +
-        "void main(){vec2 p=vec2(gl_FragCoord.x,730.-gl_FragCoord.y);vec3 b=base(p);" +
-        "float s=t/1000.;float sm,sd;vec3 li;" +
-        body +
-        "O=vec4(fin(b),1.);}",
-    ),
+    mk(gl.FRAGMENT_SHADER, LIBX + LIB2.replace("uniform vec4 uQ;uniform float uWv;", "") + MAIN2.join(body)),
   );
   gl.bindAttribLocation(g, 0, "a");
   gl.linkProgram(g);
   if (!gl.getProgramParameter(g, gl.LINK_STATUS)) throw Error(k + gl.getProgramInfoLog(g));
+  g.body = body;
   return (PR[k] = g);
 }
 function G2(k, body, t, o = {}) {
+  if (drawn.to) return gpu(k, body, t, { al: 1, ...o });
   const g = prog2(k, body);
   gl.useProgram(g);
   const u = (n) => gl.getUniformLocation(g, n);
   gl.uniform4f(u("uQ"), ...(o.q ?? [0, 0, 0, 0]));
+  gl.uniform4fv(u("uWas"), o.was ?? [0, 0, 0, 0]);
   gl.uniform1f(u("uWv"), o.wv ?? 0);
   PR[k] = g;
   gpu(k, body, t, { al: 1, ...o });
 }
 const pin = (n, X, Y) => {
   const m = META[n];
+  if (!m) throw new Error(`no cut-out of ${n}: run scripts/powers/cut.py`);
   let a = ((X - m.x0) * m.k) / m.w;
   if (m.flip) a = 1 - a;
   return [a, ((Y - m.y0) * m.k) / m.h];
@@ -857,10 +878,11 @@ const pt = (n, A, pn, X, Y) => {
     dy = (q[1] - pn[1]) * m.h * A.s;
   return [A.x + dx * Math.cos(A.r) - dy * Math.sin(A.r), A.y + dx * Math.sin(A.r) + dy * Math.cos(A.r)];
 };
-const FIG = (lit, k) => `if(uAl>0.)figure(b,p,${lit},G,${k});`;
-const BOOM = (sz, c, f, a = 0.8) =>
-  `li=boom(p,G,s,${sz}.,${c},${f},sm,sd);ov(b,mix(vec3(.06),vec3(.5,.47,.45),sd),sm*.6);b+=li*${a};`;
-const FLASH = (c) => `{float r=length(p-G);b+=${c}*exp(-r*r/5000.)*exp(-max(t,0.)/45.)*step(0.,t)*.55;}`;
+const FIG = (lit, k, from = "G") => `if(uAl>0.)figure(b,p,${lit},${from},${k});`;
+const BOOM = (sz, c, f, a = 0.8, at = "G", s = "s") =>
+  `li=boom(p,${at},${s},${sz}.,${c},${f},sm,sd);ov(b,mix(vec3(.06),vec3(.5,.47,.45),sd),sm*.6);b+=li*${a};`;
+const FLASH = (c, at = "G", since = "t") =>
+  `{float r=length(p-${at});b+=${c}*exp(-r*r/5000.)*exp(-max(${since},0.)/45.)*step(0.,${since})*.55;}`;
 // hero leans out of the card and stands at (X,Y); pin is the firing hand
 const stand = (X, Y, s, o = {}) => {
   const i = o.in ?? -560,
@@ -1326,7 +1348,7 @@ Object.assign(
             `
               {
                 float u=uQ.x;
-                vec2 c=uX[7].xy;
+                vec2 c=uX[NOW].xy;
                 if(u<0.){
                   vec2 a=vec2(uK1,uK2),d=uQ.zw;
                   for(int j=0;j<2;j++){
@@ -1342,16 +1364,16 @@ Object.assign(
               }` +
               `
                 if(uAl>0.){
-                  ov(b,vec3(.12,0.,.06),smoothstep(70.,20.,length(p-uX[7].xy))*.5);
-                  figure(b,p,vec3(.5,.1,.25),uX[7].xy,.1);
-                  float r=length(p-uX[7].xy);
+                  ov(b,vec3(.12,0.,.06),smoothstep(70.,20.,length(p-uX[NOW].xy))*.5);
+                  figure(b,p,vec3(.5,.1,.25),uX[NOW].xy,.1);
+                  float r=length(p-uX[NOW].xy);
                   float n=fbm(p*.05+vec2(0.,t*.01));
                   b+=tint(smoothstep(46.,74.,r)*exp(-(r-56.)/24.)*n*1.1,vec3(1.,.14,.5))*.8;
                 }` +
               `
                 {
                   float z=uQ.x/1000.;
-                  vec2 c=uX[7].xy;
+                  vec2 c=uX[NOW].xy;
                   li=boom(p,c,z,105.,vec3(1.,.14,.52),false,sm,sd);
                   ov(b,mix(vec3(.07,.02,.05),vec3(.5,.38,.44),sd),sm*.55);
                   b+=li*.85;
@@ -1832,7 +1854,7 @@ Object.assign(
               {
                 float u=uQ.x;
                 if(u<0.){
-                  vec2 e=seg(p,uX[7].xy,uX[7].xy-normalize(vec2(uK1,uK2)-vec2(435.,385.))*190.);
+                  vec2 e=seg(p,uX[NOW].xy,uX[NOW].xy-normalize(vec2(uK1,uK2)-vec2(435.,385.))*190.);
                   b+=vec3(.8,.9,1.)*exp(-e.x*e.x/14.)*(1.-e.y)*.55;
                 }
                 if(u>0.){
@@ -2019,4 +2041,9 @@ Object.assign(
     return o;
   })(),
 );
-Object.assign(FX3, strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, stand }));
+/** How long after the one before it the frame being drawn is, in ms: `render.mjs` says so. */
+export const frame = { gap: 18 };
+const KIT = parts({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, stand, frame });
+Object.assign(FX3, strength(KIT), blades(KIT));
+/** The ready-made moves as they come, to be looked at. */
+export const SAMPLES = samples(KIT);
