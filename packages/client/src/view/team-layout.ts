@@ -55,10 +55,10 @@ export const SEAT_BLURB_HEIGHT = 16;
 export const seatChipsTop = (row: Rect): number => row.y + row.height - (row.height < TEAM_ROW_MAX ? 26 : 28);
 
 /** The least any row shrinks to, so another can hold its blurb: its chips stay below its detail line (22, 11 tall). */
-export const TEAM_ROW_LENDS = 22 + 11 + 2 + 26;
+const TEAM_ROW_LENDS = 22 + 11 + 2 + 26;
 
 /** The least a row that pictures a card shrinks to: a shorter picture is under `THUMB_MIN_WIDTH`, and is not drawn. */
-export const TEAM_ROW_PICTURED = SEAT_THIRD_LINE + 33 + 4;
+const TEAM_ROW_PICTURED = SEAT_THIRD_LINE + 33 + 4;
 
 /** What a seat's row asks of the panel beyond an even share. */
 export interface RowAsk {
@@ -77,7 +77,8 @@ export function seatRowAsk(seat: {
   const least = seat.pictured ? TEAM_ROW_PICTURED : TEAM_ROW_LENDS;
   if (!seat.waits) return { grows: 0, least };
   const notes = seat.pipsOrNotes ? TEAM_ROW_NOTES : 0;
-  // Without the height it asks for, the blurb can still sit beside the chips, under any pips and notes.
+  // Without the height it asks for, the blurb can still sit beside the chips, under any pips and notes. Whether those
+  // leave it the width is not asked, so no row changes height as View and Act come and go.
   return { grows: TEAM_ROW_BLURB + notes, least: Math.max(least, SEAT_THIRD_LINE + notes + SEAT_BLURB_HEIGHT) };
 }
 
@@ -210,7 +211,7 @@ export function seatTextBudgets(
   seat: { readonly blurbLeast: number | null; readonly pipsWidth: number; readonly pipsOrNotes: boolean },
 ): readonly number[] {
   if (rowStyle === "one-line" || row.height < 52) return [SEAT_LINE_TEXT];
-  const pips = besideSeatChips(row, row.y + SEAT_THIRD_LINE) ? seat.pipsWidth : 0;
+  const pips = besideSeatChips(row, row.y + SEAT_THIRD_LINE) && seat.pipsWidth > 0 ? seat.pipsWidth + 6 : 0;
   const top = seatBlurbTop(row, seat.pipsOrNotes);
   // A blurb above the chips, or one that would run out of the row, takes none of their width.
   if (seat.blurbLeast === null || !besideSeatChips(row, top) || seatBlurbWidth(row, row.x + 6, top, 0, 0) === null)
