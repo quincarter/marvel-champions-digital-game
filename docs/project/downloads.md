@@ -78,7 +78,8 @@ touches your saves or settings:
 - **A folder you chose yourself** goes the same way in each case, but only the files the game put in its own
   `Marvel Champions Media` folder there, and only if its drive is plugged in. What could not be deleted stays, and is
   yours to delete: **Remove all**, the `-setup.exe` uninstaller, the Steam script and the Linux package manager name
-  the folder; the `.msi` can't. A new install doesn't take over a folder an earlier one left: delete it, or choose another place.
+  the folder; the `.msi` can't. While the app's own data is still there, a new install goes on using the folder. Once
+  that data is gone, it doesn't take the folder over: delete it, or choose another place.
 - **Android, iPhone and iPad**: the system deletes them with the app, and your saves too:
   [make a copy first](save-data.md#keeping-a-copy).
 

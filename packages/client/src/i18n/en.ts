@@ -7983,7 +7983,7 @@ export const en = {
   "media.settings.remove": "Remove",
   "media.settings.removeFailed": "Some of it could not be removed. Try again in a moment.",
   "media.settings.removeLeft":
-    "There may still be files in {paths}. Plug in its drive if it is unplugged, and close any program using the files. Then press Remove all again, or delete the folder yourself.",
+    "There may still be files in {paths}. Plug in its drive if it is unplugged, and close any program using the files. Then press Remove all again, or delete the folder yourself. If you deleted it already, there is nothing left to do.",
   "media.settings.cancel": "Cancel",
   "media.settings.inUse": "These are your card language's pictures, so they stay while you use it.",
   "media.settings.noRoom": "Not enough free space for this.",
@@ -7999,7 +7999,8 @@ export const en = {
   "media.settings.folder.move": "Move it",
   "media.settings.folder.leave": "Leave it, start fresh",
   "media.settings.folder.moving": "Moving the pictures and music",
-  "media.settings.folder.movingNote": "The old folder stays in use until everything is in the new one.",
+  "media.settings.folder.movingNote":
+    "Keep the game open until this is done. The old folder stays in use until everything is in the new one.",
   "media.settings.folder.cleaningNote": "Everything is in the new folder. Deleting the old copy.",
   "media.settings.folder.wait": "Wait for the move to finish.",
   "media.settings.folder.moved": "Done. Everything was moved here.",
