@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, focusRect, pressAt, settle, trackPageErrors, waitFor } from "../../helpers.js";
+import { activeScenes, findText, focusRect, pressAt, settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { gameFacts, hook, openApp } from "../../wave6-helpers-b.js";
 import { centre, stops, type Box } from "../shared.js";
 import { keepLayout } from "./helpers.js";
@@ -91,6 +91,12 @@ test("an attachment on a covered side scheme is picked once its scheme comes for
   };
   await press(`card:${scheme}`);
   await waitFor(async () => ((await focusRect(page, `card:${card}`)) ? true : null), "the scheme's attachment");
+  // Until its picture has loaded its name stands for it, somewhere else on the scheme.
+  await waitFor(async () => {
+    const named = (await findText(page, "Charge", "Board")).some(({ text }) => text === "Charge");
+    return named ? null : true;
+  }, "the attachment's picture");
+  await settle(page);
   await page.screenshot({ path: info.outputPath("holder.png") });
   await press(`card:${card}`);
   await waitFor(async () => ((await activeScenes(page)).includes("InspectOverlay") ? true : null), "the card read");
