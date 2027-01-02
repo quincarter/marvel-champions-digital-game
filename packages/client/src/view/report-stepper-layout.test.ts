@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { hit } from "../tokens.js";
 import { rectsOverlap } from "./layout.js";
-import { reportStepperLayout } from "./report-stepper-layout.js";
+import { reportStepperHeight, reportStepperLayout } from "./report-stepper-layout.js";
 
 const laid = (width: number, height: number, count = 6) => reportStepperLayout({ x: 12, y: 100, width, height }, count);
 
@@ -33,4 +33,14 @@ test("the caption goes first, then the quick numbers join the row, all six on an
 
 test("a row too narrow for them all keeps some from the whole range, the largest among them", () => {
   expect(laid(336, 60).picks.map(({ index }) => index)).toEqual([1, 3, 5].slice(-laid(336, 60).picks.length));
+});
+
+test("the height a box asks for holds the caption and every quick number, and no less would", () => {
+  for (const width of [220, 300, 351, 388, 600])
+    for (const count of [1, 3, 6]) {
+      const height = reportStepperHeight(width, count);
+      const { captionY, picks } = laid(width, height, count);
+      expect([width, count, captionY !== null, picks.length]).toEqual([width, count, true, count]);
+      expect(Math.max(...picks.map(({ rect }) => rect.y + rect.height))).toBeCloseTo(100 + height);
+    }
 });

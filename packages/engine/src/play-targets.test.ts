@@ -6,9 +6,10 @@ import { flat } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import type { Command } from "./commands.js";
 import { playerId, type InstanceId } from "./ids.js";
-import { playPayment, playTargets } from "./play-targets.js";
+import { abilityTargets, playPayment, playTargets } from "./play-targets.js";
 import { preview } from "./preview.js";
 import { activeVillain, mustInstance, mustPlayer } from "./query.js";
+import type { AbilityCost, AbilityDefinition } from "./abilities.js";
 import type { EffectSpec, TargetRef } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
@@ -143,6 +144,76 @@ describe("playTargets", () => {
   it("is null for a card that is not an event", () => {
     const { state, guard } = game();
     expect(playTargets(state, deps, p1, guard)).toBeNull();
+  });
+});
+
+describe("abilityTargets", () => {
+  const scheme: TargetRef = { kind: "slot", slot: "scheme" };
+  const aScheme: EffectSpec = { kind: "chooseTarget", slot: "scheme", chooser: you, query: { categories: ["scheme"] } };
+  const two = { kind: "const", value: 2 } as const;
+  const read = (definition: Partial<AbilityDefinition>, at = game().state) => {
+    const ability = stubAbility("aimed.action", { trigger: { kind: "action" }, effects: [], ...definition });
+    const source = mustPlayer(at, p1).identity.instanceId;
+    return abilityTargets(at, depsOf(ability), p1, source, ability.ref.id);
+  };
+  const withThreat = (state: GameState): GameState => {
+    const main = state.mainScheme.instanceId;
+    return { ...state, instances: { ...state.instances, [main]: { ...state.instances[main]!, threat: 5 } } };
+  };
+
+  it("offers the ability's first choice, and says what guard keeps out of an attack", () => {
+    const { state, guard, villain } = game();
+    const found = read({ label: ["attack"], effects: [choose(["enemy"]), hit] }, state)!;
+    expect(found).toMatchObject({ targets: [guard], each: false, labels: ["attack"], replacedBy: [] });
+    expect(found.barred).toEqual([{ instanceId: villain, bar: { kind: "guard", byInstanceId: guard } }]);
+  });
+
+  it("reads an opening condition as the game stands, each card of a kind included (Mark V Helmet, 01037)", () => {
+    const state = withThreat(game().state);
+    const main = state.mainScheme.instanceId;
+    const helmet = (hero: boolean): Partial<AbilityDefinition> => ({
+      effects: [
+        {
+          kind: "if",
+          condition: { kind: "form", player: you, form: hero ? "hero" : "alterEgo" },
+          then: [{ kind: "thwart", target: { kind: "each", query: { categories: ["scheme"] } }, amount: two }],
+          otherwise: [aScheme, { kind: "thwart", target: scheme, amount: two }],
+        } as EffectSpec,
+      ],
+    });
+    expect(read(helmet(true), state)).toMatchObject({ targets: [main], each: true });
+    expect(read(helmet(false), state)).toMatchObject({ targets: [main], each: false });
+  });
+
+  it("leaves out a scheme with no threat to remove", () => {
+    const { state } = game();
+    const main = state.mainScheme.instanceId;
+    const empty = { ...state, instances: { ...state.instances, [main]: { ...state.instances[main]!, threat: 0 } } };
+    const removal = { effects: [aScheme, { kind: "removeThreat", target: scheme, amount: two } as EffectSpec] };
+    expect(read(removal, withThreat(state))!.targets).toEqual([main]);
+    expect(read(removal, empty)).toMatchObject({ targets: [], unremovable: [] });
+  });
+
+  it("is null where the target is not the first thing chosen, or something is shown to the player before it", () => {
+    const ping: EffectSpec = { kind: "dealDamage", target: enemy, amount: two };
+    expect(read({ effects: [choose(["enemy"]), ping] })).not.toBeNull();
+    expect(
+      read({ effects: [{ kind: "draw", player: you, amount: two } as never, choose(["enemy"]), ping] }),
+    ).toBeNull();
+    expect(read({ effects: [{ ...choose(["enemy"]), count: 2 } as EffectSpec, ping] })).toBeNull();
+    expect(read({ effects: [{ ...choose(["enemy"]), optional: true } as EffectSpec, ping] })).toBeNull();
+    // Domino's Pistol (40046): the discarded card is seen before the enemy is chosen.
+    expect(read({ cost: { discardFromDeck: 1 }, effects: [choose(["enemy"]), ping] })).toBeNull();
+    // Paying may defeat the guard, so what it will reach is not known: in an either/or's branch and a conditional's too.
+    const clears = { dealDamage: { amount: 9 } } as unknown as AbilityCost;
+    expect(read({ cost: clears, effects: [choose(["enemy"]), ping] })).toBeNull();
+    expect(read({ cost: { either: [{ exhaustSelf: true }, clears] }, effects: [choose(["enemy"]), ping] })).toBeNull();
+    const conditional = { condition: { kind: "form", player: you, form: "hero" }, then: clears, else: {} } as const;
+    expect(read({ cost: { conditional }, effects: [choose(["enemy"]), ping] })).toBeNull();
+    expect(read({ cost: { exhaustSelf: true, resources: 1 }, effects: [choose(["enemy"]), ping] })).not.toBeNull();
+    expect(read({ effects: [ping, choose(["enemy"]), ping], costEffects: 1 })).toBeNull();
+    const paid = { kind: "if", condition: { kind: "paidWith", resource: "mental" }, then: [choose(["enemy"]), ping] };
+    expect(read({ effects: [paid as unknown as EffectSpec] })).toBeNull();
   });
 });
 
