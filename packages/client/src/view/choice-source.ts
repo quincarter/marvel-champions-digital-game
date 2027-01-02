@@ -52,6 +52,7 @@
  */
 
 import { cardNameResolverOf } from "./option-label-text.js";
+import { loneDiscardOf } from "./held-pick.js";
 import type { AbilityId } from "@mc/content";
 import { en } from "../i18n/en.js";
 import { languageNow, t, tPlural, type MessageKey } from "../i18n/translate.js";
@@ -492,11 +493,15 @@ function otherControllerOf(
 export function promptTitleOf(
   prompt: ChoicePrompt,
   deps: EngineDeps,
-  counts?: Pick<PendingChoice, "minSelections"> & Partial<Pick<PendingChoice, "frameId" | "options" | "playerId">>,
+  counts?: Pick<PendingChoice, "minSelections"> &
+    Partial<Pick<PendingChoice, "frameId" | "maxSelections" | "options" | "playerId" | "onBehalfOf">>,
   /** With the choice's frame, lets a `chooseNumber` raised by a deck-discard cost say what the number is for. */
   state?: GameState,
 ): string {
   const kind = prompt.kind;
+  // One card that may go or stay is asked by its name wherever the question is worded (#1827).
+  const lone = state && counts ? loneDiscardOf(state, { ...counts, prompt }) : null;
+  if (lone) return lone.title;
   // RRG 1.8 "End of Player Phase" (p. 17): a player may discard any number, then must discard down to hand size.
   // Title the question by what is owed: "Discard any cards?" when nothing is, and when some are, the floor and why
   // ("Discard at least 2 (hand size 5)"; the sheet's count line adds that more may go).

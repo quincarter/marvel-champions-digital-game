@@ -1,0 +1,3 @@
+kind: Changed
+body: When the last card in your hand may be discarded, the game asks about it by name with Discard and Keep, one press each and nothing to pick first (#1827, suggested by @bluefireF5ran)
+time: 2027-01-01T21:02:42.5395654-05:00

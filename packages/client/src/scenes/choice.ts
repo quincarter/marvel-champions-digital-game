@@ -51,10 +51,10 @@ import type { PadLayer, PickBumper } from "../view/pad-layer-bindings.js";
 import { padPickBinding, padPickSlotOf } from "../view/pick-assign.js";
 import { clipHoverRect, hoverSlotOf } from "../view/card-hover.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
-import { costDamageWarningOf } from "../view/cost-damage-warning.js";
+import { openingSelectionOf } from "../view/opening-selection.js";
 import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
 import { spendQuestionOf } from "../view/spend-question.js";
-import { heldKindOf, heldTitleOf, withinTotal } from "../view/held-pick.js";
+import { heldKindOf, heldTitleOf, loneDiscardOf, withinTotal, type LoneDiscard } from "../view/held-pick.js";
 import { foundAskOf, handAskOf } from "../view/held-ask.js";
 import { asksOnTable, handQuestionOf, tableQuestionOf } from "../view/table-question.js";
 import { askSurfaceOf, type BoxAsk } from "../view/ask-surface.js";
@@ -269,7 +269,6 @@ import {
   choiceFocusOrder,
   commitLabelOf,
   confirmMinimum,
-  initialChoiceSelection,
   isAcknowledgeOnly,
   sameChoiceTarget,
   type ChoiceFocusTarget,
@@ -1261,11 +1260,9 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#peekingAt = null;
       this.#peekForLog = false;
       const report = reportNumberEntryOf(choice);
-      const game = this.#sessionState().game;
-      const undoesCost = game !== null && costDamageWarningOf(game, choice, gameDeps()) !== null;
       this.#selected = report
         ? [...reportAnswerOf(report, report.start)]
-        : [...initialChoiceSelection(choice, undoesCost)];
+        : [...openingSelectionOf(this.#sessionState().game, choice, gameDeps())];
       this.#focus = isBreakChoice(choice) ? { kind: "confirm" } : null;
       this.#breakManual = false;
       this.#pairing = beginPairing(choice);
@@ -1621,6 +1618,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         ? characterPanel(state.game, decider.identity.instanceId, gameDeps())
         : null;
     // A card pick out of a deck says what is being done in the title and who asks in a line beneath (`choiceHeaderOf`).
+    const lone = this.#loneDiscard(choice);
     const ownTitle =
       choice.prompt.kind === "lookAt"
         ? lookAtTitleOf(state.game, choice, state.perspectiveId ?? choice.playerId)
@@ -1857,7 +1855,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       noteTop,
       isAcknowledgeOnly(choice)
         ? lookAtAdvisoryOf(state.game, choice)
-        : reportNumberEntryOf(choice) !== null
+        : lone || reportNumberEntryOf(choice) !== null
           ? ""
           : (this.#localNow()?.note(this.#selected) ??
             chosenResourcesNoteOf(choice.prompt) ??
@@ -2293,6 +2291,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const game = this.#sessionState().game;
     // The compact sheet is the docked phase's own, even drawn before the phase's scene counts as running.
     const compact = this.#commitHeight === COMPACT_COMMIT_HEIGHT;
+    if (this.#loneDiscard(choice)) return t("handPick.discard");
     if (!game || this.#localNow() || !(compact || this.#looseVillainPhase(game))) return commitLabelOf(choice);
     const nameOf = (option: PendingChoice["options"][number]): string =>
       option.ref.kind === "player" ? this.#seatName(game, option.ref.playerId) : optionLabelOf(game, option);
@@ -2395,6 +2394,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const width = sheet.width - COMPACT_INSET * 2;
     let top = sheet.y + COMPACT_INSET;
     const drawnFrom = this.children.list.length;
+    const lone = this.#loneDiscard(choice);
     // Drawn last, once the choices have kept their sizes and the free height is known.
     const sourceTop = top;
     if (sourcePanel) top += COMPACT_SOURCE_HEIGHT + 4;
@@ -2436,11 +2436,14 @@ export class ChoiceOverlay extends Phaser.Scene {
         ? [why ?? divideLine ?? lookLine]
         : [
             seat,
-            special ??
+            // The title asks it already where no asking card stands in its place.
+            (lone ? (sourcePanel ? lone.title : null) : special) ??
               action ??
-              (shown.minSelections === shown.maxSelections
-                ? pickWordsOf(shown.options, shown.minSelections)
-                : t("choice.selectCount", { range })),
+              (lone
+                ? null
+                : shown.minSelections === shown.maxSelections
+                  ? pickWordsOf(shown.options, shown.minSelections)
+                  : t("choice.selectCount", { range })),
             choice.ordered ? t("choice.orderMatters") : null,
             choice.soleDecider ? t("choice.peril") : null,
             shown.options.some((option) => optionArtOf(game, option.ref) !== null) ? t("choice.words.holdRead") : null,
@@ -3266,7 +3269,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       local?.title ??
       looked ??
       discards ??
-      (lifts ? heldTitleOf(choice) : null) ??
+      (lifts && !this.#loneDiscard(choice) ? heldTitleOf(choice) : null) ??
       promptTitleOf(choice.prompt, deps, choice, game);
     const header = choiceHeaderOf(game, choice, deps, title);
     // The Board's own question says itself what it is for.
@@ -3368,7 +3371,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       // One press answers a single pick: its cards say what each comes to, and nothing is picked to count.
       many ? local?.note(this.#selected) : null,
       sheet?.note ?? null,
-      count
+      count || this.#loneDiscard(choice)
         ? null
         : ask?.count ||
           discardCountNoteOf(choice.prompt, choice) ||
@@ -3420,16 +3423,16 @@ export class ChoiceOverlay extends Phaser.Scene {
                 }
               : {
                   label: ask.confirm.label,
-                  enabled: ask.confirm.enough && this.#canCommit(choice),
+                  enabled: ask.confirm.enough && this.#canSend(choice),
                   glyph: (set: GlyphInputSet) =>
                     confirmGlyphIds(
                       set,
                       focused(),
                       choiceFocusKey({ kind: "confirm" }),
                       this.#primaryKey(),
-                      ask.confirm.enough && this.#canCommit(choice),
+                      ask.confirm.enough && this.#sendsNow(choice),
                     ),
-                  onClick: () => void (answers() && this.#confirm()),
+                  onClick: () => void (answers() && this.#send(choice)),
                 },
             decline: decline && { label: decline.label, onClick: decline.onClick },
             back: backOut,
@@ -3496,7 +3499,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#route = [
       ...(covered ? [{ kind: "reveal" } as const] : []),
       ...stops.map((id): ChoiceFocusTarget => ({ kind: "option", optionId: optionOf(id) })),
-      // The lifted hand's Discard is dead until a card is picked, and its "Keep all" stays beside it.
+      // The lifted hand's Discard is dead until a card is picked, except a lone discard's, which answers by itself; its
+      // "Keep all" stays beside it.
       ...(!covered && (lift ? lift.confirm.enabled : send) ? [{ kind: "confirm" } as const] : []),
       ...(decline && (lift || !send) ? [{ kind: "decline" } as const] : []),
       // Last: the first press of a key or a pad lands on a card to pick, not on the one asking.
@@ -3529,8 +3533,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     };
   }
 
-  /** What declining is called: on a table of loose cards the end-of-turn discard keeps the hand, and says so. */
+  /**
+   * What declining is called: a lone card to discard is kept, and on a table of loose cards the end-of-turn discard
+   * keeps the hand, and says so.
+   */
   #declineWords(game: GameState | null, choice: PendingChoice): string {
+    if (this.#loneDiscard(choice)) return t("handPick.keep");
     const keeps = choice.prompt.kind === "discardDownToHandSize" && this.#boardScene()?.looseCardsShown() === true;
     return keeps ? t("handPick.keepAll") : declineLabelOf(game, choice);
   }
@@ -4986,7 +4994,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           ? lookAtCaption()
           : picked.length > 0
             ? t("choice.hint.tapAdd")
-            : t("choice.hint.tapSelect"),
+            : t(this.#loneDiscard(choice) ? "handPick.readHint" : "choice.hint.tapSelect"),
         typeRole.label,
         surface.ink.hex,
         ink.label,
@@ -5136,6 +5144,30 @@ export class ChoiceOverlay extends Phaser.Scene {
     return canConfirmChoice(choice, this.#selected.length) && (!local || local.canConfirm(this.#selected));
   }
 
+  /** The one card this decision can discard, asked as "Discard X?"; null for any other, and for the Board's own. */
+  #loneDiscard(choice: PendingChoice): LoneDiscard | null {
+    const { game } = this.#sessionState();
+    return game && !this.#localNow() ? loneDiscardOf(game, choice) : null;
+  }
+
+  /** Whether the commit button can be pressed: a lone discard's answers by itself, with no pick first. */
+  #canSend(choice: PendingChoice): boolean {
+    return this.#canCommit(choice) || this.#loneDiscard(choice) !== null;
+  }
+
+  /** Whether a key presses the commit as things stand: a lone discard's only with the focus on it, or the card picked. */
+  #sendsNow(choice: PendingChoice): boolean {
+    return this.#canCommit(choice) || (this.#focus?.kind === "confirm" && this.#canSend(choice));
+  }
+
+  /** A press on the commit button. */
+  #send(choice: PendingChoice): void {
+    if (!this.#canSend(choice) || this.#motion.leaving) return;
+    const lone = this.#loneDiscard(choice);
+    if (lone) this.#selected = [lone.optionId];
+    void this.#confirm();
+  }
+
   /**
    * An optional interrupt/response window's plain-words context (`view/trigger-window-context.ts`): the headline
    * (what is about to happen or just happened), why now, and what confirming does. Returns the height used;
@@ -5184,7 +5216,7 @@ export class ChoiceOverlay extends Phaser.Scene {
    * Confirm's glyph (`view/choice-glyphs.ts`): A / Enter while it is what they would press, Start on a pad otherwise,
    * nothing while it is greyed or the reveal cover hides it.
    */
-  #hintCommit(button: McButton, ready: boolean): void {
+  #hintCommit(button: McButton, ready: boolean | (() => boolean)): void {
     if (!this.#glyphsFit()) return;
     this.#hints.button(button, ["activate"], "ink", {
       idsNow: (set) =>
@@ -5193,7 +5225,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           this.#focus ? choiceFocusKey(this.#focus) : null,
           choiceFocusKey({ kind: "confirm" }),
           this.#primaryKey(),
-          ready,
+          typeof ready === "boolean" ? ready : ready(),
           sheetBase()?.opensPause === true,
         ),
     });
@@ -5218,8 +5250,10 @@ export class ChoiceOverlay extends Phaser.Scene {
   /** One red commit, plus a quiet alternative when declining is legal. */
   #drawCommit(sheet: Rect, commitTop: number, choice: PendingChoice): void {
     // A payment is judged by the engine, and declining it is its own, named control (view/payment-sheet.ts).
-    // The same test as the keyboard's and the pad's (`#canCommit`): a cost pick also needs its combined total (PR #992).
-    const canCommit = this.#canCommit(choice);
+    // The keyboard's and the pad's test (`#canCommit`; a cost pick also needs its combined total, PR #992), but for a
+    // lone discard: its button is ready with nothing picked, while a key needs the focus on it (`#sendsNow`), so a
+    // stray Enter or Start throws nothing away.
+    const canCommit = this.#canSend(choice);
     const payment = this.#paymentSheet();
     const canDecline = canDeclineChoice(choice);
     const commitWidth = canDecline ? (sheet.width - 32) / 2 : sheet.width - 24;
@@ -5236,10 +5270,10 @@ export class ChoiceOverlay extends Phaser.Scene {
       },
       enabled: canCommit,
       reason: payment ? payment.confirmLabel : t("choice.chooseToContinue", { count: confirmMinimum(choice) }),
-      onClick: () => void this.#confirm(),
+      onClick: () => this.#send(choice),
     });
     this.#buttons.push(commit);
-    this.#hintCommit(commit, canCommit);
+    this.#hintCommit(commit, () => this.#sendsNow(choice));
     if (canDecline) {
       // X (G on the keyboard) declines from anywhere on the sheet (`#onIntent`'s "toggleGuide"); B only clears focus or
       // backs out, so it is not Decline's glyph.
@@ -6376,7 +6410,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#guideStrip?.onPrimary?.();
       return;
     }
-    if (this.#canCommit(choice)) void this.#confirm();
+    this.#send(choice);
   }
 
   /** Opens the card a stop that only reads one stands for; false for any other option. */

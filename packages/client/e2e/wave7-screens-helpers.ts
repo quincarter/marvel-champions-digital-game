@@ -223,7 +223,7 @@ export async function answerFirst(page: Page): Promise<void> {
 }
 
 /** Words on a sheet's button that turn the offer down. */
-const DECLINE_LABEL = /^(decline|don['’]t .+|no defender)$/i;
+const DECLINE_LABEL = /^(decline|keep|keep all|don['’]t .+|no defender)$/i;
 
 /**
  * Answers the open decision sheet by declining when it can be declined (an optional hero card, "Discard any cards?",
