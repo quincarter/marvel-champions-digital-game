@@ -44,7 +44,7 @@ export type DeckBuilderEventDetail =
   | { readonly type: "tip-link"; readonly aspect: string }
   /** The deck name's accepted text. */
   | { readonly type: "name"; readonly text: string }
-  /** "Keep the record of <deck>" on a copy (#1827). */
+  /** "Keep the record" on a copy (#1827). */
   | { readonly type: "keep-record"; readonly keep: boolean }
   | { readonly type: "tab"; readonly tab: BuilderTab }
   | { readonly type: "rail-tab"; readonly tab: RailTab }

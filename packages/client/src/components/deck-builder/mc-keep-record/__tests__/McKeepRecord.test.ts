@@ -7,7 +7,7 @@ import type { McKeepRecord } from "../McKeepRecord.js";
 afterEach(() => document.body.replaceChildren());
 
 it("is a checkbox that says the other answer when pressed", async () => {
-  const model = { label: "Keep the record of Webs (7 games)", detail: "2 cards changed", keep: true };
+  const model = { label: "Keep the record (7 games)", detail: "2 cards changed from Webs", keep: true };
   const el = await mount<McKeepRecord>("mc-keep-record", { model });
   expect(stopKeys(el)).toEqual(["keep-record"]);
   const seen = builderEvents(el);

@@ -200,7 +200,7 @@ afterEach(() => {
   delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
   delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
   document.body.replaceChildren();
-  h.waiting.length = h.removals.length = h.hosts.length = h.handled.length = 0;
+  h.waiting.length = h.removals.length = h.hosts.length = h.handled.length = h.histories.length = 0;
   h.composes = h.pictures = 0;
   h.failBuild = false;
   h.failModel = false;
@@ -339,6 +339,20 @@ describe("McDeckBuilderRoute", () => {
     h.histories[0]!(answer(false));
     await flush();
     expect(host.state.recordFacts?.started).toBe(true);
+  });
+
+  it("reads the copied deck's name again after a language change (#1827)", async () => {
+    const { announceLanguageChange } = await import("../../../../language-change.js");
+    await mount(new FocusService(new FocusRingView()), fakeScene().phaser);
+    const { state } = h.hosts.at(-1)!;
+    const from = [{ key: "starter:p", name: "P", at: 1, identityCardId: "hero", aspects: [], cards: [] }];
+    state.deck = { ...saved, lineage: { keep: true, from } } as never;
+    announceLanguageChange();
+    expect(h.histories).toHaveLength(1);
+    const history = { started: false, carried: { games: 1 }, parentNewestStart: null };
+    h.histories[0]!({ history, parentName: "El mazo" });
+    await flush();
+    expect(state.recordFacts?.parentName).toBe("El mazo");
   });
 
   it("allocates nothing when the hand-off resolves and the page goes before its continuation runs", async () => {

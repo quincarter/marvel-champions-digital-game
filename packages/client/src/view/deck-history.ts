@@ -173,7 +173,7 @@ export function deckHistoryOf(saves: readonly SaveMeta[], names: StatsNames, que
   filed.forEach((game, at) => {
     const version = versionOf(filedLists[at]!);
     version.games.push(game);
-    if (!game.list) version.published = true;
+    if (!game.list && game.raw.startsWith("starter:")) version.published = true;
   });
   if (parent) versionOf(parent);
   if (query.now) versionOf(query.now).list = query.now;

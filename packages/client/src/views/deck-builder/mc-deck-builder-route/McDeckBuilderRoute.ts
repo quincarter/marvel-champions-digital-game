@@ -409,7 +409,14 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     visit.add(onLoadedPacksChange(recount));
     visit.add(onSyncApplied(recount));
     visit.add(onArtChange(() => alive() && compose()));
-    visit.add(onLanguageChange(() => alive() && compose()));
+    visit.add(
+      onLanguageChange(() => {
+        if (!alive()) return;
+        compose();
+        // The name of the deck a copy came from is worded as it is read.
+        host.readRecordFacts();
+      }),
+    );
     // After an overlay closes the page is live again and reads its stops again.
     visit.listen(window, PAGE_LIVE_EVENT, () => this.#queueStops());
     // Real DOM focus on a stop (a screen reader, a key) moves the route there too.

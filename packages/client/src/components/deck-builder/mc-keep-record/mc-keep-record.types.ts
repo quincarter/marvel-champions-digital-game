@@ -1,8 +1,8 @@
-/** "Keep the record of <deck>" (#1827): offered on a copy whose parent has games. */
+/** "Keep the record" (#1827): offered on a copy whose parent has games. */
 export interface KeepRecordModel {
-  /** "Keep the record of Web Warriors (7 games)". */
+  /** "Keep the record (7 games)". */
   readonly label: string;
-  /** How many cards the copy changed. */
+  /** What the copy changed, and the deck it came from: "2 cards changed from Web Warriors". */
   readonly detail: string;
   readonly keep: boolean;
 }

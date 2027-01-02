@@ -145,6 +145,13 @@ describe("deckHistoryOf: a deck edited in place (#1827)", () => {
     expect(rows(historyOf(saves, deckOf("d", A)))).toEqual([[1, 1, null]]);
   });
 
+  test("a game of the player's own deck with no recorded list is not called a precon's", () => {
+    const unlisted = game("d", 10);
+    const { deck: _deck, ...seat } = unlisted.config.players[0] as unknown as { deck: unknown };
+    const saves = [{ ...unlisted, config: { ...unlisted.config, players: [seat] } } as unknown as SaveMeta];
+    expect(historyOf(saves, deckOf("d", A)).versions).toMatchObject([{ games: 1, published: false }]);
+  });
+
   test("a game still being played makes it started, and counts nowhere", () => {
     const history = historyOf([game("d", 10, A, { status: "active", outcome: null })], deckOf("d", A));
     expect(history).toMatchObject({ started: true, own: { games: 0 } });
