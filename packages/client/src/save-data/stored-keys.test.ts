@@ -23,6 +23,8 @@ const ENTRIES: Readonly<Record<string, "synced" | "device" | "fields">> = {
   "mc-achievements-seen": "synced",
   "mc-rank-seen": "synced",
   "mc-unlock-splash-seen": "synced",
+  // Which deck's record games with no deck count in (#1827).
+  "mc-deck-assignments": "synced",
   "mc-dossier-seen": "synced",
   "mc-story-pages-seen": "synced",
   "mc-watch-history": "synced",

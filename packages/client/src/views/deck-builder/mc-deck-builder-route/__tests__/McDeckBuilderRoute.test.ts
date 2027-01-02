@@ -16,6 +16,10 @@ const h = vi.hoisted(() => ({
   hosts: [] as BuilderHost[],
   handled: [] as unknown[],
   composes: 0,
+  folds: 0,
+  /** Whether folds wait to be answered, and their answers. */
+  holdFolds: false,
+  held: [] as ((insights: unknown) => void)[],
   /** Picture lease holders made: one per started visit. */
   pictures: 0,
   /** Building the editor throws (its actions fail to construct). */
@@ -52,14 +56,19 @@ vi.mock("../../../../view/card-pool-search.js", () => ({
   },
 }));
 vi.mock("../../../../session.js", () => ({
-  appSession: () => ({ settings: { cardSize: "medium" }, store: { listSaves: () => new Promise(() => undefined) } }),
+  appSession: () => ({ settings: { cardSize: "medium" }, store: { listSaves: () => Promise.resolve([]) } }),
   deckStorage: () => ({
     get: () => Promise.resolve(saved),
     remove: () => new Promise<void>((resolve) => h.removals.push(resolve)),
   }),
   campaignService: () => ({}),
 }));
-vi.mock("../../../../view/player-stats-client.js", () => ({ loadDeckInsights: () => Promise.resolve(null) }));
+vi.mock("../../../../view/player-stats-client.js", () => ({
+  loadDeckInsights: () => {
+    h.folds++;
+    return h.holdFolds ? new Promise((resolve) => h.held.push(resolve)) : Promise.resolve(null);
+  },
+}));
 vi.mock("../../../../packs/pack-registry.js", () => ({ onLoadedPacksChange: () => () => undefined }));
 vi.mock("../../../../content/campaign-pool.js", () => ({ campaignPool: () => [] }));
 vi.mock("../../../../platform/deck-builder-view.js", () => ({
@@ -282,6 +291,30 @@ describe("McDeckBuilderRoute", () => {
     h.hosts[1]!.screen.leave("Decks");
     expect(scene.started).toEqual(["Decks"]);
     service.destroy();
+  });
+
+  it("folds the games' insights again when a sync lands (#1827)", async () => {
+    const { emitSyncApplied } = await import("../../../../sync/sync-events.js");
+    h.folds = 0;
+    await mount(new FocusService(new FocusRingView()), fakeScene().phaser);
+    expect(h.folds).toBe(1);
+    emitSyncApplied();
+    await flush();
+    expect(h.folds).toBe(2);
+  });
+
+  it("keeps the newer fold when an older one answers late (#1827)", async () => {
+    const { emitSyncApplied } = await import("../../../../sync/sync-events.js");
+    Object.assign(h, { holdFolds: true, held: [] });
+    await mount(new FocusService(new FocusRingView()), fakeScene().phaser);
+    emitSyncApplied();
+    await flush();
+    h.held[1]!("newer");
+    await flush();
+    h.held[0]!("older");
+    await flush();
+    expect(h.hosts.at(-1)!.state.insights).toBe("newer");
+    h.holdFolds = false;
   });
 
   it("allocates nothing when the hand-off resolves and the page goes before its continuation runs", async () => {
