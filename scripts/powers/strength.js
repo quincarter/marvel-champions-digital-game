@@ -35,7 +35,6 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
     Array.from({ length: n }, (_, i) => `b+=sparks(p,G,s,${i + 1}.,${250 + i * 40}.,${col},.8,300.);`).join("");
   const ROCKS = (n, a, c) => `rocks(b,p,G+vec2(0.,60.),s,1.,${n}.,${a},${c},1.-P(850.,1060.));`;
   const LIT = (col, rest = 0.14) => FIG(col, `exp(-max(t,0.)/150.)*smoothstep(-70.,0.,t)+${rest}`);
-  const fade = (a, z) => `(1.-P(${a}.,${z}.))`;
 
   /** One figure, one blow. */
   const blow = (name, { art, px, way, behind = "", between = "", after = "", shake = [34, 520], q, more }) => {
@@ -151,27 +150,30 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
     };
   }
 
-  // Steel slides over the card, then the fist rings like a bell
+  // Plates of steel close over his card, then the fist rings like a bell
   blow("colossus", {
     art: "steel",
     px: [265, 375],
-    way: lunge({ from: [40, -30], to: [0, 6], s: [0.05, 0.27], r: [0.16, -0.04], arc: 40, lead: -330, pace: 2.2 }),
+    way: lunge({ from: [70, -128], to: [0, 6], s: [0.06, 0.27], r: [0.16, -0.04], arc: 40, lead: -330, pace: 2.2 }),
     shake: [46, 560],
     behind:
       `
         {
-          vec2 q=(p-F+vec2(30.,-40.))/vec2(78.,108.);
-          float on=${fade(-260, -120)};
-          for(int i=0;i<6;i++){
-            float f=float(i),sd=mod(f,2.)*2.-1.,k=eo(P(-550.+f*32.,-430.+f*32.));
-            vec2 c=vec2(sd*(1.-k)*1.5,-.83+f*.333);
-            vec2 m=abs(q-c)-vec2(1.,.172);
-            float e=max(m.x*78.,m.y*108.);
-            float y=(q.y-c.y)/.172,sh=exp(-sq(q.x*1.4+q.y*.6-3.*P(-420.,-220.)+1.4)*9.);
-            vec3 st=vec3(.38,.42,.48)*(1.15-.7*y*y)+vec3(.5)*exp(-sq((y+.45)*5.))+vec3(.9)*sh;
-            st*=.85+.3*fbm(vec2(q.x*3.,q.y*90.));
-            ov(b,vec3(.02),smoothstep(3.,0.,e)*on*k);
-            ov(b,st,smoothstep(0.,-1.5,e)*on*k);
+          // where his card is in the frame, whichever way the frame is turned
+          vec2 c0=vec2(200.,417.);
+          float on=1.-P(-290.,-170.);
+          for(int i=0;i<18;i++){
+            float f=float(i),k=eo(P(-556.+f*9.,-400.+f*9.)),an=f*2.4;
+            vec2 o=vec2(cos(an),sin(an))*((1.-k)*190.+k*(8.+46.*sqrt(f/18.)));
+            vec2 q=(p-c0-o)*rot(an+(1.-k)*5.);
+            vec2 m=abs(q)-vec2(27.,17.);
+            float e=max(max(m.x,m.y),(abs(q.x)+abs(q.y))-36.),y=q.y/17.;
+            vec3 st=vec3(.36,.41,.47)*(1.2-.5*y)+vec3(.9)*exp(-sq((q.x+q.y)*.045-2.5+5.*P(-470.,-260.))*3.);
+            st*=.85+.3*fbm(vec2(q.x*.04,q.y*.9));
+            float vis=on*min(1.,k*2.5);
+            ov(b,vec3(.02),smoothstep(3.5,0.,e)*vis);
+            ov(b,st,smoothstep(0.,-1.5,e)*vis);
+            b+=vec3(.7,.85,1.)*smoothstep(3.,0.,abs(e+2.5))*.35*vis;
           }
         }` +
       RUSH("vec3(.8,.9,1.)") +

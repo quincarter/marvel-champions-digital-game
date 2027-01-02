@@ -147,5 +147,17 @@ export const flight = (page: Page) =>
     (window as unknown as { __mcBoardDebug: { looseMotion(): Flight } }).__mcBoardDebug.looseMotion(),
   ) as Promise<Flight>;
 
+/** With motion on, a press while "Round 1, your turn" or a change of layout plays only ends it. */
+export const tableStill = (page: Page) =>
+  waitFor(
+    () =>
+      page.evaluate(() => {
+        const board = (window as unknown as { __mcBoardDebug: { openingTurn(): boolean; tableSwapping(): boolean } })
+          .__mcBoardDebug;
+        return (!board.openingTurn() && !board.tableSwapping()) || null;
+      }),
+    "the table is open to presses",
+  );
+
 export const landed = (page: Page) =>
   waitFor(async () => ((await flight(page)).running ? null : true), "the cards have landed", 15_000);

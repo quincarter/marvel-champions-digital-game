@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clickFocus, focusRect, settle, trackPageErrors, waitFor } from "../helpers.js";
-import { centre, landed } from "./shared.js";
+import { centre, landed, tableStill } from "./shared.js";
 
 /** A hero's power over their attack: a real sheet from `art/powers/`, loaded, drawn and taken away. */
 
@@ -38,6 +38,7 @@ const sheets = (page: Page): Promise<Sheets> =>
 
 async function readyToAttack(page: Page, openGame: OpenGame): Promise<void> {
   await openGame(page);
+  await tableStill(page);
   await clickFocus(page, "basic:changeForm");
   await waitFor(() => focusRect(page, "basic:attack"), "Attack is offered");
   await landed(page);
