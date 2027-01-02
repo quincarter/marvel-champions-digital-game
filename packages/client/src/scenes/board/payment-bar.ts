@@ -245,9 +245,9 @@ export function drawPaymentFoot(
   const ordered = payment.spent.size > 1 && payment.orderNote !== null ? ` ${order}` : "";
   const notes = paymentNotes(ctx, payment, null);
   const overpaying = overpayLines(payment).map(boxLine(scene, payment));
-  const said = ask?.question || payment.headline;
-  const ended = /[.?!]$/.test(said) ? said : `${said}.`;
-  const what = payment.payReady && !ask ? t("board.bar.readyFor", { what: said }) : ended;
+  const sentence = (said: string): string => (/[.?!]$/.test(said) ? said : `${said}.`);
+  const asked = [payment.headline, ask?.question].flatMap((said) => (said ? [sentence(said)] : [])).join(" ");
+  const what = payment.payReady && !ask ? t("board.bar.readyFor", { what: payment.headline }) : asked;
   // Beside the hand there is no height for the row: what can pay stands at the end of the words.
   const aside = buttonsAt ? payersBeside(ctx, box, payment) : null;
   const instruction = aside || (payment.payReady && !ask) ? "" : ` ${t("board.bar.tapGlowing")}`;
@@ -418,14 +418,24 @@ function lightUp(scene: Phaser.Scene, line: Phaser.GameObjects.Text): void {
 }
 
 /** The same payment in the prompt box: the card for a title, and everything the strip says under it. */
-function drawPaymentBox(ctx: BoardDrawContext, box: Rect, payment: PaymentView): void {
+export function drawPaymentBox(
+  ctx: BoardDrawContext,
+  box: Rect,
+  payment: PaymentView,
+  /** A payment the game asks for as a decision: its words, and its own ways to answer. */
+  ask: Pick<TableAsk, "question" | "buttons"> | null = null,
+): void {
   const { scene, controller } = ctx;
   const aside = hasRows(payment) ? payersBeside(ctx, box, payment, BUTTONS_LEAST) : null;
+  const asked = ask?.question ? [{ text: ask.question }] : [];
   drawPromptBox(ctx, box, {
     title: payment.headline,
     compacts: true,
-    lines: paymentBoxLines(payment, whatToSpend(payment).trim(), ctx.smallScreen).map(boxLine(scene, payment)),
-    closedLines: closedPaymentBoxLines(payment, ctx.smallScreen).map(boxLine(scene, payment)),
+    lines: [
+      ...asked,
+      ...paymentBoxLines(payment, whatToSpend(payment).trim(), ctx.smallScreen).map(boxLine(scene, payment)),
+    ],
+    closedLines: [...asked, ...closedPaymentBoxLines(payment, ctx.smallScreen).map(boxLine(scene, payment))],
     ...(aside ? { aside } : hasRows(payment) ? {} : paymentStrip(ctx, payment)),
     ...paymentRows(ctx, payment),
     progress: {
@@ -433,9 +443,14 @@ function drawPaymentBox(ctx: BoardDrawContext, box: Rect, payment: PaymentView):
       paid: payment.paid,
       pips: promptPips(payment.required, payment.requiredLabel),
     },
-    primary: payButton(controller, payment),
-    cancel: { label: t("common.cancel"), onClick: () => controller.cancel() },
+    ...(ask
+      ? ask.buttons
+      : {
+          primary: payButton(controller, payment),
+          cancel: { label: t("common.cancel"), onClick: () => controller.cancel() },
+        }),
     placed: ({ primary, cancel }) => {
+      if (ask) return ask.buttons.placed?.({ primary, cancel });
       ctx.frame.focusRects.set("payment:pay", primary!);
       ctx.frame.focusRects.set("payment:cancel", cancel!);
     },

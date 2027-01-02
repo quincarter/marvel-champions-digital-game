@@ -19,10 +19,9 @@ import {
   eventTarget,
   exists,
   gets,
-  heal,
   heroResponse,
-  anyIn,
   ifThen,
+  moveDamage,
   on,
   playOnlyIf,
   query,
@@ -78,15 +77,10 @@ const ANOTHER_WEB_WARRIOR_CARD: TargetQuery = { ...A_WEB_WARRIOR_CARD, self: fal
  * `core/heroes/black-panther.ts` 01049), so this is not an attack: no guard check should gate which enemy the
  * damage can move to (it must always be "the attacking enemy," the one Daredevil just defended against, regardless
  * of whether some other enemy has guard), and no retaliate/"after X attacks" surface should open for a plain
- * damage transfer. That rules out `attack(..., { moveDamageFrom })` (`spec.ts`'s own "'move N damage from your hero
- * to an enemy' (capped by the damage there)" doc is for the attack-labeled shape only) — composed instead from two
- * already-landed effects: `heal(1, self, { bind: "moved" })` reports the amount actually healed (capped at the
- * damage there, RRG 1.8 "Move", p. 30) under `moved.amount` (`core/scenarios/rhino.ts`'s own "Hard to Keep Down"
- * bind precedent), then `dealDamage(varOf("moved.amount"), eventSourceEnemy)` (not an attack: no guard, no
- * retaliate, `dealDamage`'s own docblock) deals exactly that much to the attacking enemy — `eventSourceEnemy` on a
- * `defended` event is the attacker if it is an enemy. Old Rivals' Gamora is none (ruling Oct 26, 2023 (102)), so
- * against her attack nothing moves. With no damage on Daredevil (an attack he took no damage from) both effects
- * move/deal 0, a no-op, matching "move 1 damage" having nothing to move.
+ * damage transfer. So `moveDamage(self, eventSourceEnemy, { amount: 1 })`, not `attack(..., { moveDamageFrom })`.
+ * `eventSourceEnemy` on a `defended` event is the attacker if it is an enemy. Old Rivals' Gamora is none (ruling Oct
+ * 26, 2023 (102)), so against her attack nothing moves. With no damage on Daredevil, or an attacker that cannot take
+ * damage, there is no move to make (RRG 1.8 "Move", p. 30) and the response is not offered.
  *
  * **Spider-Man Noir (ally, 31015)** — "X is equal to the number of facedown cards attached to Spider-Man Noir.
  * \nResponse: After you resolve a treachery, if you control another Web-Warrior card, attach that treachery
@@ -137,11 +131,7 @@ export const SPDR_ALLIES = defineAbilities({
 
   "31014.daredevil-response": response(
     after.defends(query("ally", { self: true })),
-    // No attacking enemy (Old Rivals' Gamora is none, ruling Oct 26, 2023 (102)): the move does nothing.
-    ifThen(anyIn(eventSourceEnemy), [
-      heal(1, self, { bind: "moved" }),
-      dealDamage(varOf("moved.amount"), eventSourceEnemy),
-    ]),
+    moveDamage(self, eventSourceEnemy, { amount: 1 }),
   ),
 
   "31015.spider-man-noir-constant": constant(

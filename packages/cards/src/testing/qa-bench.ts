@@ -79,14 +79,14 @@ export function table(opts: { readonly side?: boolean; readonly crisis?: boolean
   return { state, side, crisis };
 }
 
-/** An encounter card relabeled Sentinel Mark IV with patrol (printed guard removed), engaged with P1. */
-export function withPatrolMinion(state: GameState): GameState {
+/** An encounter card relabeled Sentinel Mark IV with patrol (printed guard removed), or with guard, engaged with P1. */
+export function withPatrolMinion(state: GameState, keyword: "patrol" | "guard" = "patrol"): GameState {
   const sentinel = PLAYABLE_CARDS.find((card) => card.id === cardId(SENTINEL));
   if (sentinel?.type !== "minion") throw new Error("no Sentinel Mark IV");
   const spare = activeEncounterDeck(state).deck[0]!;
   const pooled: GameState = {
     ...patchInstance(state, spare, { cardId: sentinel.id }),
-    cardPool: { ...state.cardPool, [sentinel.id]: { ...sentinel, keywords: [{ name: "patrol" }] } },
+    cardPool: { ...state.cardPool, [sentinel.id]: { ...sentinel, keywords: [{ name: keyword }] } },
   };
   const pile = activeEncounterDeck(pooled);
   return {

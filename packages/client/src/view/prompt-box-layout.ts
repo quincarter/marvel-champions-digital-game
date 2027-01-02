@@ -203,6 +203,8 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
   const lines = parts.lines.map((size) => row(size, LINE_GAP));
 
   if (beside) y = rect.y + rect.height - rows;
+  // Under the whole picture, where that is taller than the words beside it.
+  else y = Math.max(y, rect.y + edge + (parts.leadHeight ?? 0) + (parts.leadHeight ? LINE_GAP : 0));
 
   const strip: Rect | null =
     stripHeight > 0 ? { x: joined ? left + full - stripWidth : left, y, width: stripWidth, height: stripHeight } : null;

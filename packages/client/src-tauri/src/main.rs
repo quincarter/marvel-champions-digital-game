@@ -10,13 +10,9 @@ fn main() {
   if std::env::var_os("PULSE_LATENCY_MSEC").is_none() {
     std::env::set_var("PULSE_LATENCY_MSEC", "90");
   }
-  // Linux: WebKitGTK's DMA-BUF renderer left canvas-backed textures corrupt or blank on Bazzite and the Steam Deck
-  // (blocky noise, white tiles; the owner, 2026-10-24). The usual Tauri-on-Linux workaround, set only when the player
-  // hasn't chosen their own.
+  // Linux: how the webview draws, the safe way unless the player switched hardware acceleration on (graphics_mode.rs).
   #[cfg(target_os = "linux")]
-  if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
-    std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
-  }
+  marvel_champions_lib::choose_graphics_mode();
   // Linux: WebKitGTK under Wayland froze the page for good when the screen slept or a TV was switched off (Bazzite,
   // KDE; the owner, 2026-10-25). Under X11 (XWayland) the owner's tests were steadier, though a long screen sleep still
   // hung the page once (`hang_watchdog.rs` recovers that). Wayland stays the fallback where there is no X11 at all. Set

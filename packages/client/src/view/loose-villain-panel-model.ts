@@ -141,7 +141,7 @@ export interface StepChooseOne {
   readonly card: InstanceId | null;
   readonly rulesText: string;
   readonly decider: string | null;
-  /** In the card's order; `why`: it cannot be picked now, and the reason. */
+  /** Those that can be picked, then those that cannot (`why`: the reason), each in the card's order. */
   readonly rows: readonly { readonly optionId: string; readonly label: string; readonly why: string | null }[];
   readonly picked: string | null;
 }

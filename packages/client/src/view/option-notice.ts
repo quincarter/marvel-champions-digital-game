@@ -33,7 +33,7 @@ export interface OptionNotice {
 
 /**
  * One notice per "choose one" in this batch of events that took its only option with the others barred, or had none
- * left, for a choice one of `viewers` was making. In card order.
+ * left, for a choice one of `viewers` was making: the option taken, then the others in card order.
  */
 export function optionNoticesOf(
   events: readonly GameEvent[],
@@ -68,17 +68,15 @@ export function optionNoticesOf(
     if (isLastSpaceTaken(event, state)) return [];
     const unavailable = event.unavailable;
     if (unavailable.chooserId !== null && !viewers.includes(unavailable.chooserId)) return [];
-    const placed: { readonly at: number; readonly row: OptionNoticeRow }[] = [
-      {
-        at: event.index,
-        row: { kind: "taken", label: localizedOptionLabel(event.label, undefined, cardNameResolverOf(state)) },
-      },
-      ...unavailableOptionReasons(state, unavailable, deps).map(({ index, label, why }) => ({
-        at: index,
-        row: { kind: "unavailable" as const, label, why },
+    // The one taken first, as the "choose one" itself lists what can be picked before what cannot (`choiceRowsOf`).
+    const rows: OptionNoticeRow[] = [
+      { kind: "taken", label: localizedOptionLabel(event.label, undefined, cardNameResolverOf(state)) },
+      ...unavailableOptionReasons(state, unavailable, deps).map(({ label, why }) => ({
+        kind: "unavailable" as const,
+        label,
+        why,
       })),
     ];
-    const rows = placed.sort((a, b) => a.at - b.at).map(({ row }) => row);
     const source = unavailable.sourceInstanceId ? cardName(state, unavailable.sourceInstanceId) : null;
     return [{ title: source ? t("notice.onlyOne.titleFor", { card: source }) : t("notice.onlyOne.title"), rows }];
   });

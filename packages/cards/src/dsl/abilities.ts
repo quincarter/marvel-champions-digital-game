@@ -4006,7 +4006,8 @@ export const on = {
    * Ever-Lovin' Blue-Eyed Thing, "After you heal 4 or more damage from Ben Grimm":
    * `response(after.healed(YOUR_IDENTITY, { atLeast: 4, byYou: true }), giveTough(yourIdentity))`. A response pattern
    * only, as it reads the damage healed; `on.wouldHeal` is the interrupt. Not heard: healing paid as a cost
-   * (`cost.healIdentity`) and damage moved off a character, which heal without a `healDamage` event. `fromPlayOf`:
+   * (`cost.healIdentity`). Damage moved off a character is healed there and is heard (`moveDamage`, and an attack's
+   * `moveDamageFrom`, whose response waits for the attack's own). `fromPlayOf`:
    * healed by a card matching this as it is played (`EventPattern.fromPlayOf`; see `on.threatRemoved`).
    */
   healed: (

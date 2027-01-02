@@ -41,7 +41,7 @@ function drawEach(
   panels: readonly CharacterPanel[],
   draw: (panel: CharacterPanel, at: Rect, pays: Pays) => void,
 ): void {
-  const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
+  const paying = payingCards((ctx.handAsk?.hand?.payment ?? ctx.controller.paymentView())?.tableSources ?? []);
   panels.forEach((panel, index) => {
     const id = panel.instanceId;
     asCard(ctx, id, () => draw(panel, places[index]!, paying.get(id)));
