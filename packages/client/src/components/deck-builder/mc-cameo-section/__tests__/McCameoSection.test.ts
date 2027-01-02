@@ -9,7 +9,7 @@ afterEach(() => document.body.replaceChildren());
 
 const model = (over: Partial<CameoSectionModel> = {}): CameoSectionModel => ({
   label: "Cameo's ally",
-  ally: { cardId: "01002", name: "Black Cat", hero: "Spider-Man", picture: { src: null } },
+  ally: { cardId: "01002", name: "Black Cat", hero: "Spider-Man", picture: { src: null }, need: null },
   noneText: "None chosen yet.",
   chooseLabel: "Change ally",
   clearLabel: "Clear",
@@ -29,6 +29,14 @@ describe("mc-cameo-section", () => {
     press(stop(el, "cameo-choose"));
     press(stop(el, "cameo-clear"));
     expect(events).toEqual([{ type: "open", cardId: "01002" }, { type: "cameo-choose" }, { type: "cameo-clear" }]);
+  });
+
+  it("says in words what the planned ally lacks here, only when it lacks something", async () => {
+    const quiet = await mount<McCameoSection>("mc-cameo-section", { model: model() });
+    expect(inner(quiet, ".need")).toBeNull();
+    const ally = { ...model().ally!, need: "Not in this deck: X-23" };
+    const el = await mount<McCameoSection>("mc-cameo-section", { model: model({ ally }) });
+    expect(inner(el, ".need")!.textContent).toBe("Not in this deck: X-23");
   });
 
   it("says none is chosen and offers only the choice", async () => {

@@ -10,13 +10,14 @@ import {
   POOL_HERO_SHELF_PACKS,
   POOL_PACKS,
   currentCardsById,
+  currentDeps,
   currentPool,
   currentPoolKey,
 } from "../../content/pool.js";
 import { lockedPackCodesOfPool } from "../../progression/my-packs.js";
 import { unlocks } from "../../progression/progression.js";
-import { campaignCardsById, campaignPool } from "../../content/campaign-pool.js";
-import { openRunPacksNow, packsClashingWithRun } from "../../campaign/run-packs.js";
+import { campaignCardsById, campaignPacks, campaignPlayedPool, campaignPool } from "../../content/campaign-pool.js";
+import { openRunPacksNow } from "../../campaign/run-packs.js";
 import { artLanguageNow } from "../../art/art-source.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
 import { isHouseRulePack, type PackRuntime } from "../../packs/pack-runtime.js";
@@ -47,6 +48,10 @@ export const identities = (): readonly HeroIdentityCard[] => {
 
 export const cardById = (): ReadonlyMap<string, AnyCard> => (campaignMode ? campaignCardsById() : currentCardsById());
 
+/** The pool as a game would deal it, cards and abilities from the same pack copies. */
+export const playedPoolNow = (): ReturnType<typeof campaignPlayedPool> =>
+  campaignMode ? campaignPlayedPool() : { cardsById: currentCardsById(), deps: currentDeps() };
+
 /** What the search worker's documents are keyed by: the loaded packs, and in a campaign the open run's pack copies. */
 export const poolKeyNow = (): string =>
   campaignMode
@@ -67,15 +72,7 @@ const BASE_PACK_INFOS: readonly PackInfo[] = POOL_PACKS.map((pack) => ({
  * The custom packs the pool is made of now: the loaded ones, or in a campaign's deck editor the open run's own copies
  * first, then the loaded packs the run neither carries nor clashes with, as `campaignPool` takes their cards (#978).
  */
-function poolPacksNow(): readonly PackRuntime[] {
-  const loaded = loadedPacks();
-  if (!campaignMode) return loaded;
-  const run = openRunPacksNow();
-  if (run.length === 0) return loaded;
-  const carried = new Set(run.map((pack) => pack.id));
-  const clashing = packsClashingWithRun(loaded, run);
-  return [...run, ...loaded.filter((pack) => !carried.has(pack.id) && !clashing.has(pack.id))];
-}
+const poolPacksNow = (): readonly PackRuntime[] => (campaignMode ? campaignPacks() : loadedPacks());
 
 /** The base packs, then one per custom pack in the pool (all in the "Custom packs" cycle), so the Pack filter can name them. */
 export const packInfos = (): readonly PackInfo[] => {

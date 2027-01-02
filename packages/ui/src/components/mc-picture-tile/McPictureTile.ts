@@ -135,7 +135,7 @@ export class McPictureTile extends LitElement {
     const closer = `position:absolute;${wide ? "height" : "width"}:${zoom * 100}%;${wide ? "width" : "height"}:auto;max-width:none;left:${left};top:${top};transform:translate(-${left}, -${top})`;
     const imgStyle =
       fit === "cover"
-        ? zoom === 1
+        ? subject.zoom === undefined
           ? `object-fit:cover;object-position:${at}`
           : closer
         : cut
@@ -159,7 +159,7 @@ export class McPictureTile extends LitElement {
                 if (retry !== undefined) this.#retried.delete(retry);
                 const img = event.target as HTMLImageElement;
                 if (
-                  (subject.centered || zoom !== 1 || this.corners || this.cardId !== "") &&
+                  (subject.centered || subject.zoom !== undefined || this.corners || this.cardId !== "") &&
                   !this.#sizes.has(src) &&
                   img.naturalWidth > 0
                 ) {

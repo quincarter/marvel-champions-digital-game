@@ -3085,7 +3085,6 @@ export class BoardScene extends Phaser.Scene {
         if (pair) this.#openTeamUpInfo(pair);
       },
       onReady: () => this.#draw(),
-      masks: this.#frame.masks,
       onFocusRect: (pairKey, rect) => {
         const key = focusKey({ kind: "teamUp", pairKey });
         if (!this.#frame.focusRects.has(key)) this.#frame.focusRects.set(key, rect);

@@ -7,7 +7,10 @@ export interface PictureFocus {
    * means it) instead of the point being a CSS `object-position` share of the overflow.
    */
   readonly centered?: boolean;
-  /** How much larger than just filling the box the picture is drawn, held by the point (1). Not with `centered`. */
+  /**
+   * How much larger than just filling the box the picture is drawn. Given at all, 1 included, the whole picture is hung
+   * in the box rather than fitted by `object-fit`, which a browser can draw as grain in a small box.
+   */
   readonly zoom?: number;
 }
 

@@ -194,7 +194,7 @@ const FORM_TYPES: Readonly<Record<string, MessageKey>> = {
   mass: "triggerHeadline.formType.mass",
   suit: "triggerHeadline.formType.suit",
 };
-const formTypeWord = (type: string): string => (FORM_TYPES[type] ? t(FORM_TYPES[type]) : type);
+export const formTypeWord = (type: string): string => (FORM_TYPES[type] ? t(FORM_TYPES[type]) : type);
 
 /** What a form change changes to: the named hero face of an identity with several, an additional form's name. */
 function formChangeTarget(
