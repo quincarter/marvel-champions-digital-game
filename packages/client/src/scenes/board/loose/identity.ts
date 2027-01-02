@@ -6,6 +6,7 @@
 
 import { ownArt } from "../card-lift.js";
 import { t } from "../../../i18n/translate.js";
+import { teamUpNeedText } from "../../../view/team-up-model.js";
 import { surface } from "../../../tokens.js";
 import { changedHandSizeText, type BoardModel, type CharacterPanel } from "../../../view/board-model.js";
 import { dealtPileParts } from "../../../view/dealt-pile.js";
@@ -86,7 +87,7 @@ function layoutOf(
     plates: identityPlates({
       defeat,
       effects: panel.effects,
-      teamUp: waiting ? t(`teamUp.needsShort.${waiting.form}`) : null,
+      teamUp: waiting ? teamUpNeedText(waiting, "needsShort") : null,
       droppedTag,
       inactive: inactiveKeywordNote(panel.inactiveKeywords),
       form: ctx.cardLabels ? panel.subtitle : null,

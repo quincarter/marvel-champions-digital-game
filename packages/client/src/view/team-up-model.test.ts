@@ -28,11 +28,13 @@ import {
   ringLabel,
   splashTitle,
   teamUpBlurbFor,
+  teamUpNeedText,
   teamUpWaitingSeats,
   teamUpStatus,
   teamUpRoleOf,
   teamUpTagFor,
   teamUpPairsOf,
+  type TeamUpForm,
 } from "./team-up-model.js";
 
 const PAIRS = teamUpPairsOf(POOL_CARDS);
@@ -420,7 +422,7 @@ describe("Team-Up roles, tags and the Inspect notice", () => {
   });
 });
 
-describe("presentTeamUps: present in any form, playable only when both show the hero side", () => {
+describe("presentTeamUps: present in any form, playable only when both show the side named", () => {
   const keys = (game: GameState) => presentTeamUps(game, PAIRS).map((s) => [s.pair.key, s.playable]);
   const presentPairs = (game: GameState) => presentTeamUps(game, PAIRS).map((s) => s.pair);
   const formOf = (game: GameState, index: number, form: "hero" | "alterEgo"): GameState => ({
@@ -562,7 +564,7 @@ describe("which panels carry the yellow 'needs ... form' blurb", () => {
       `Team-Up: ${pair.label} (needs Gwen Stacy in alter-ego form)`,
     );
     expect([...teamUpWaitingSeats(game, [state!])]).toEqual([
-      [game.players[0]!.playerId, { form: "alterEgo", pairs: [pair.key] }],
+      [game.players[0]!.playerId, { name: "Gwen Stacy", form: "alterEgo", pairs: [pair.key] }],
     ]);
     expect(teamUpDetail(game, pair, [], (seat) => seat).status).toBe(
       "Team-Up cards need Gwen Stacy in alter-ego form.",
@@ -576,15 +578,48 @@ describe("which panels carry the yellow 'needs ... form' blurb", () => {
     );
   });
 
-  test("a hero on the wrong one of two hero forms is asked for the other (Archangel, for Angel)", async () => {
-    const game = heroForms(await startGame("angel-protection", "psylocke-justice"));
-    const archangel: GameState = {
-      ...game,
-      players: game.players.map((p, i) => (i === 0 ? { ...p, identity: { ...p.identity, heroFormIndex: 1 } } : p)),
-    };
+  test("where only one of two hero forms has the name, it is named, from Archangel and from Warren", async () => {
+    const start = await startGame("angel-protection", "psylocke-justice");
     const pair = PAIRS.find(({ names }) => names.includes("Angel"))!;
+    const game = heroForms(start);
+    const archangel = (from: GameState): GameState => ({
+      ...from,
+      players: from.players.map((p, i) =>
+        i === 0 ? { ...p, identity: { ...p.identity, form: "hero", heroFormIndex: 1 } } : p,
+      ),
+    });
     expect(presentTeamUps(game, [pair])[0]!.playable).toBe(true);
-    expect(presentTeamUps(archangel, [pair])[0]!.needs).toEqual([{ name: "Angel", form: "otherHero" }]);
+    for (const wrong of [archangel(game), flip(game, 0, "alterEgo")]) {
+      const states = presentTeamUps(wrong, [pair]);
+      expect(states[0]!.needs).toEqual([{ name: "Angel", form: "face" }]);
+      expect(teamUpNeedText(teamUpWaitingSeats(wrong, states).get(wrong.players[0]!.playerId)!, "needsShort")).toBe(
+        "Team-Up: Angel form",
+      );
+    }
+    // Each needs its own form: the sentence says both.
+    const mixed = teamUpDetail(archangel(start), pair, [], (seat) => seat);
+    expect(mixed.status).toBe("Team-Up cards need the Angel hero form and Psylocke in hero form.");
+    expect(mixed.providers[0]!.by).toContain("in hero form (Archangel)");
+  });
+
+  test("a hero whose name an ally shows already is not asked to change form (Janet beside Nadia)", async () => {
+    const start = await startGame("ant-leadership", "wsp-aggression");
+    // Neither deck holds Janet, so a card of Player 1's becomes her.
+    const spare = getInstance(start, start.players[0]!.deck[0]!)!;
+    const withJanet: GameState = {
+      ...start,
+      cardPool: { ...start.cardPool, "13012": POOL_CARDS.find(({ id }) => id === "13012")! },
+      instances: { ...start.instances, [spare.instanceId]: { ...spare, cardId: "13012" as typeof spare.cardId } },
+    };
+    const pair = PAIRS.find(({ names }) => names.includes("Wasp"))!;
+    const both = withAllyInPlay(withJanet, start.players[0]!.playerId, "13012");
+    const [state] = presentTeamUps(both, [pair]);
+    expect(state!.needs).toEqual([{ name: "Ant-Man", form: "hero" }]);
+    expect([...teamUpWaitingSeats(both, [state!]).keys()]).toEqual([both.players[0]!.playerId]);
+    const ready = flip(both, 0, "hero");
+    expect(presentTeamUps(ready, [pair])[0]!.playable).toBe(true);
+    expect(teamUpWaitingSeats(ready, presentTeamUps(ready, [pair])).size).toBe(0);
+    expect(teamUpDetail(ready, pair, [], (seat) => seat).playable).toBe(true);
   });
 
   test("the hover label says who needs which form, each form once", () => {
@@ -607,12 +642,14 @@ describe("the splash banner", () => {
 });
 
 describe("the blurb's one-line text", () => {
+  const need = (form: TeamUpForm) => ({ name: "Angel", form });
   test("the full sentence when it fits, the short one when it does not", () => {
-    expect(teamUpBlurbFor(() => true, "hero")).toBe("Team-Up: needs hero form");
-    expect(teamUpBlurbFor((text) => text.length < 20, "hero")).toBe("Team-Up: hero form");
-    expect(teamUpBlurbFor(() => false, "hero")).toBe("Team-Up: hero form");
-    expect(teamUpBlurbFor(() => false, "hero", true)).toBe("Hero form");
-    expect(teamUpBlurbFor(() => true, "alterEgo")).toBe("Team-Up: needs alter-ego form");
+    expect(teamUpBlurbFor(() => true, need("hero"))).toBe("Team-Up: needs hero form");
+    expect(teamUpBlurbFor((text) => text.length < 20, need("hero"))).toBe("Team-Up: hero form");
+    expect(teamUpBlurbFor(() => false, need("hero"))).toBe("Team-Up: hero form");
+    expect(teamUpBlurbFor(() => false, need("hero"), true)).toBe("Hero form");
+    expect(teamUpBlurbFor(() => true, need("alterEgo"))).toBe("Team-Up: needs alter-ego form");
+    expect(teamUpBlurbFor(() => true, need("face"))).toBe("Team-Up: needs Angel form");
   });
 });
 
