@@ -1356,7 +1356,7 @@ describe("an event waiting for its payment", () => {
 
 describe("a hit on a villain who fills a side of the table", () => {
   /** Where the burst is drawn once the table after the blow is `after`. */
-  function burstAt(after: Partial<BoardFrame>) {
+  function burstAt(after: Partial<BoardFrame>, moved = events, played = game, over: [string, object][] = []) {
     session.reducedMotion = false;
     const bursts: { x: number; y: number; depth: number }[] = [];
     const container = (x: number, y: number) => {
@@ -1381,9 +1381,10 @@ describe("a hit on a villain who fills a side of the table", () => {
     const hits = new Map([
       ["ally", { x: 300, y: 500, width: 100, height: 140 }],
       ["minion", { x: 1100, y: 50, width: 300, height: 200 }],
+      ...over,
     ]);
     const sided = { ...frame, hitRects: hits, sideShapes: new Map([["minion", []]]) } as unknown as BoardFrame;
-    motion.land(events, game, { frame: sided, model: before, game });
+    motion.land(moved, played, { frame: sided, model: before, game });
     motion.render({ ...sided, ...after } as BoardFrame);
     motion.reset();
     return bursts.find((each) => each.depth === 998)!;
@@ -1401,6 +1402,24 @@ describe("a hit on a villain who fills a side of the table", () => {
     expect(at.x).toBeGreaterThan(1340);
     expect(at.x).toBeLessThan(1400);
     expect(at.y).toBeLessThan(80);
+  });
+
+  it("is numbered away from an event held up over the table, not from its place in the hand", () => {
+    const withSpell = {
+      ...game,
+      instances: { ...game.instances, spell: { instanceId: "spell", cardId: "storm", controllerId: "p1" } },
+      cardPool: { ...game.cardPool, storm: { type: "event" } },
+    } as unknown as GameState;
+    const cast = [
+      { type: "cardPlayed", playerId: "p1", instanceId: "spell" },
+      { type: "damageDealt", sourceInstanceId: "spell", targetInstanceId: "minion", amount: 2 },
+    ] as unknown as GameEvent[];
+    // It lies to the left of the minion, and comes at them from the middle of the screen, to their right.
+    const at = burstAt({}, cast, withSpell, [
+      ["spell", { x: 250, y: 750, width: 100, height: 140 }],
+      ["minion", { x: 450, y: 100, width: 100, height: 140 }],
+    ]);
+    expect(at).toMatchObject({ x: 450, y: 100 });
   });
 });
 

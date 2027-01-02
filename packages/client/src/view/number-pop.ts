@@ -61,18 +61,19 @@ const POP = 1.18;
  */
 export function numberSpot(
   rect: Rect,
-  from: { readonly x: number } | null,
+  from: Rect | null,
   half: { readonly width: number; readonly height: number },
   window: Rect,
 ): { readonly x: number; readonly y: number } {
   const x = rect.x + rect.width / 2;
   const y = rect.y + rect.height / 2;
+  const fromRight = from !== null && from.x + from.width / 2 > x;
   const height = Math.min(rect.height, window.height * MOST_HIT);
   const width = Math.min(rect.width, height * (rect.width > rect.height ? 1.4 : 1 / 1.4));
   const inside = (at: number, start: number, size: number, reach: number): number =>
     Math.max(start + reach * POP, Math.min(start + size - reach * POP, at));
   return {
-    x: inside(x + ((from?.x ?? x) > x ? -width : width) / 2, window.x, window.width, half.width),
+    x: inside(x + (fromRight ? -width : width) / 2, window.x, window.width, half.width),
     y: inside(y - height / 2, window.y, window.height, half.height),
   };
 }

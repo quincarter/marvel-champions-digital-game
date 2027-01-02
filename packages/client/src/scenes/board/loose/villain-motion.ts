@@ -473,7 +473,10 @@ export class VillainMotion {
     if (!target) return;
     if (act.kind === "burst") {
       const blow = running.plan.acts.find((each) => each.kind === "lunge" && each.target === act.target);
-      const from = blow?.kind === "lunge" ? this.#rect(frame, blow.card, running) : null;
+      const from =
+        blow?.kind === "lunge"
+          ? (frame.characterCards.get(blow.card)?.out ?? this.#rect(frame, blow.card, running))
+          : null;
       return this.#burst(act, startedAt, target, from, still, running.slots.get(act) ?? 0);
     }
     const from = this.#rect(frame, act.card, running);

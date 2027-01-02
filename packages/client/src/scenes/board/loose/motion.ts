@@ -1512,16 +1512,19 @@ export class LooseMotion {
     );
   }
 
+  /** Where a card strikes from: held up over the table if it is thrown, or setting out from its place. */
+  #source(card: InstanceId): Rect | undefined {
+    const thrown = this.#plan!.acts.find((act) => act.kind === "throw" && act.card === card);
+    return thrown?.kind === "throw"
+      ? this.#heldUpRect(thrown.from === "hand")
+      : (this.#frame?.characterCards.get(card)?.out ?? this.#rects.get(card));
+  }
+
   /** Where a power sets out from and what it hits, settled as it is first drawn: the blow may move any of them. */
   #course(act: Extract<MotionAct, { kind: "power" }>): { from: Point; target: Rect; marked: readonly Marked[] } | null {
     const main = this.#mainTarget(act);
     const target = main && this.#struck(main)?.rect;
-    const thrown = this.#plan!.acts.find((each) => each.kind === "throw" && each.card === act.card);
-    // Where the card is when its power gathers: held up over the table, or setting out from its place.
-    const source =
-      thrown?.kind === "throw"
-        ? this.#heldUpRect(thrown.from === "hand")
-        : (this.#frame?.characterCards.get(act.card)?.out ?? this.#rects.get(act.card));
+    const source = this.#source(act.card);
     if (!target || !source) return null;
     // What it leaves on a card goes as that card lifts off in defeat.
     const marked = [act.target, ...act.also].flatMap((id) => {
@@ -1549,15 +1552,14 @@ export class LooseMotion {
     this.#placers.push((now) => played.place(clipTime(act, now)));
   }
 
-  /** Where the blow on `target` comes from: who lunged at it, or the card thrown at it or played on it. */
-  #striker(target: InstanceId): Point | null {
-    for (const act of this.#plan!.acts) {
-      if (act.kind !== "power" && act.kind !== "lunge" && act.kind !== "throw") continue;
-      if (act.target !== target && !(act.kind === "power" && act.also.includes(target))) continue;
-      const rect = this.#rects.get(act.card);
-      if (rect) return centerOf(rect);
-    }
-    return null;
+  /** Where the blow this number tells of comes from: whoever lunged, or the card thrown or played, as it lands. */
+  #striker({ target, start }: Extract<MotionAct, { kind: "burst" }>): Rect | null {
+    const blows = this.#plan!.acts.flatMap((act) =>
+      (act.kind === "lunge" || act.kind === "throw") && act.hit === start ? [act] : [],
+    );
+    // One blow on several names only the first of them.
+    const blow = blows.find((act) => act.target === target) ?? blows[0];
+    return (blow && this.#source(blow.card)) ?? null;
   }
 
   #burst(act: Extract<MotionAct, { kind: "burst" }>, still: boolean): void {
@@ -1588,7 +1590,7 @@ export class LooseMotion {
       return label;
     });
     const half = { width: Math.max(radius * 1.2, ...words.map((word) => word.width / 2)), height: radius };
-    const at = numberSpot(rect, this.#striker(act.target), half, this.#screen());
+    const at = numberSpot(rect, this.#striker(act), half, this.#screen());
     const box = this.#add(scene.add.container(at.x, at.y, [star, ...words]).setDepth(998));
     this.#placers.push((now) => {
       box.setVisible(now >= act.start && now < act.end);
