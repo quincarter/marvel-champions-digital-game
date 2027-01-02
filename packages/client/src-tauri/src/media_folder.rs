@@ -702,6 +702,10 @@ pub fn remove_own(place: &Place, keep: bool) -> Result<(), String> {
   let linked = is_link(&place.root);
   let real = if linked { fs::canonicalize(&place.root).map_err(|_| MISSING.to_string())? } else { place.root.clone() };
   let root = &real;
+  if linked && !place.is_chosen() && root.join(MARKER).exists() {
+    // It leads to a folder that was chosen, maybe by another install: only the link is this one's.
+    return if keep { Ok(()) } else { drop_link(&place.root) };
+  }
   let record = root.join(INSTALLED_FILE);
   // Cut short earlier: that list first, but not a file a pack installed since holds again.
   if drop_listed(root, &held(root)).is_ok() {
@@ -1652,6 +1656,18 @@ mod tests {
     assert!(is_whole(&theirs.root));
     desk.note(Some(&theirs.root), &[]);
     assert_eq!(remove_everywhere(&desk.dir.join("data")), [theirs.root.clone()]);
+    assert!(is_whole(&theirs.root) && theirs.is_there());
+  }
+
+  #[test]
+  fn a_default_folder_that_leads_to_another_installs_loses_only_the_link() {
+    let desk = Desk::new("linked-another");
+    let theirs = Record::new().at(&desk.there().root, &desk.default());
+    theirs.make().unwrap();
+    fill(&theirs.root);
+    link(&desk.default(), &theirs.root);
+    assert!(remove_everywhere(&desk.dir.join("data")).is_empty());
+    assert!(fs::symlink_metadata(desk.default()).is_err());
     assert!(is_whole(&theirs.root) && theirs.is_there());
   }
 
