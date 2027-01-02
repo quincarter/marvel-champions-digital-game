@@ -8,6 +8,8 @@ import type Phaser from "phaser";
 import { artBehind, carryOf, middleOf, plateIn, type CardShape, type Point } from "../../../view/card-zoom.js";
 import type { Rect } from "../../../view/layout.js";
 import { clampedProgress, lerp } from "../../../view/motion-math.js";
+import { surface } from "../../../tokens.js";
+import { fillCardShape } from "../../../ui/card-frame.js";
 import { windowAt } from "../../../view/stack-slide.js";
 import { tableKeyOf } from "../../../art/card-art.js";
 import { isGlow, isStamp, pictureOf, plateOf, type CardPicture } from "./card-parts.js";
@@ -25,6 +27,9 @@ export type Movable = Phaser.GameObjects.GameObject & {
   list?: readonly Movable[];
   setVisible(visible: boolean): unknown;
 };
+
+/** How much of the way a picture takes to come up on a card that had none. */
+const DAWN = 0.5;
 
 /**
  * When the words of the look a card loses are gone, and from when to when those of its new one come, in shares of the
@@ -213,8 +218,28 @@ export interface Midway {
   readonly words: Fade;
   /** What lies over its picture: its edge. */
   readonly over: Fade;
-  /** The dark over all of it. */
-  readonly veil: number;
+  readonly dark: Dark;
+  /** How much of its scan has come up over its ground, and how solid the moving picture is as a whole. */
+  readonly art: number;
+  readonly solid: number;
+}
+
+/** How dark its picture is under its numbers, and all of it over them; and how far past the picture that goes. */
+interface Dark {
+  readonly under: number;
+  readonly all: number;
+  readonly grow: number;
+}
+
+const darkOf = (tag: CardPicture | undefined): Dark => {
+  const { alpha = 0, grow = 0, all = false } = tag?.dark ?? {};
+  return { under: all ? 0 : alpha, all: all ? alpha : 0, grow };
+};
+
+/** How a card at rest sets off: as it was drawn. */
+export function restOf(picture: Anatomy["picture"]): Omit<Midway, "plates"> {
+  const art = picture && !scanOf(picture.body) ? 0 : 1;
+  return { words: UNFADED, over: UNFADED, dark: darkOf(picture?.tag), art, solid: 1 };
 }
 
 export interface ZoomStart extends Midway {
@@ -225,21 +250,22 @@ export interface ZoomStart extends Midway {
 interface Lens {
   readonly box: Phaser.GameObjects.Container;
   readonly image: Phaser.GameObjects.Image | null;
-  /** The old look had no picture: this one comes up over the ground. */
-  readonly dawns: boolean;
+  /** The old look, where only that has a scan: it goes on behind the window. */
+  readonly keeps: CardShape | null;
   readonly under: Phaser.GameObjects.Graphics;
   readonly over: Phaser.GameObjects.Graphics;
-  /** The dark of either look, over its numbers too. */
+  /** The dark of either look: under its numbers, and over them too. */
+  readonly shade: Phaser.GameObjects.Graphics;
   readonly veil: Phaser.GameObjects.Graphics | null;
-  readonly darken: CardPicture["veil"];
   readonly lost: Phaser.GameObjects.Graphics | null;
   readonly of: CardPicture;
   readonly was: CardPicture | null;
   /** The new look shows nothing (past the edge of its row): the old picture goes on, fading. */
-  readonly leaves: CardShape | null;
+  readonly leaves: boolean;
   readonly drawn: NonNullable<Anatomy["picture"]>;
-  /** How solid the card was drawn. */
+  /** How solid the card's body was drawn, and the scan that moves. */
   readonly alpha: number;
+  readonly scanAlpha: number;
 }
 
 export class CardZoom {
@@ -270,22 +296,26 @@ export class CardZoom {
 
   /** Makes the picture that moves, and gives it back to be laid right under the card's words; null where it has none. */
   lens(scene: Phaser.Scene): Phaser.GameObjects.Container | null {
-    const leaves = this.#now.picture ? null : (this.#was?.shape ?? null);
+    const leaves = !this.#now.picture;
     const picture = this.#now.picture ?? this.#was?.picture;
     if (!picture) return null;
     const was = leaves ? null : (this.#was?.picture?.tag ?? null);
     const { body, tag } = picture;
     const { alpha = 1 } = body;
-    const scan = scanOf(body);
-    const key = scan && sharper(scan, scanOf(this.#was?.picture?.body));
-    const image = key ? scene.add.image(0, 0, key).setOrigin(0, 0).setAlpha(alpha) : null;
+    const old = scanOf(this.#was?.picture?.body);
+    const own = scanOf(this.#now.picture?.body);
+    const scan = own ?? old;
+    const keeps = !own && old && this.#was ? this.#was.shape : null;
+    const key = scan && sharper(scan, old);
+    const scanAlpha = scan?.alpha ?? 1;
+    const image = key ? scene.add.image(0, 0, key).setOrigin(0, 0) : null;
     const [under, over] = [scene.add.graphics(), scene.add.graphics()];
     const lost = was?.over ? scene.add.graphics() : null;
-    const box = scene.add.container(0, 0, [under, ...(image ? [image] : []), ...(lost ? [lost] : []), over]);
-    const dawns = this.#was?.picture != null && this.#was.shape.art === null;
-    const darken = tag.veil ?? this.#was?.picture?.tag.veil;
-    const veil = darken ? scene.add.graphics() : null;
-    this.#lens = { box, image, dawns, under, over, veil, darken, lost, of: tag, was, leaves, drawn: picture, alpha };
+    const shade = scene.add.graphics();
+    const box = scene.add.container(0, 0, [under, ...(image ? [image] : []), shade, ...(lost ? [lost] : []), over]);
+    const veil = this.#start.dark.all > 0 || darkOf(this.#now.picture?.tag).all > 0 ? scene.add.graphics() : null;
+    const made = { box, image, under, shade, over, veil, lost };
+    this.#lens = { ...made, keeps, leaves, of: tag, was, drawn: picture, alpha, scanAlpha };
     for (const made of this.#pictures()) made.alpha = 0;
     return box;
   }
@@ -313,8 +343,8 @@ export class CardZoom {
       both || !this.#was
         ? { goes: 0, comes: 1 }
         : { goes: over.goes * (1 - share), comes: over.comes + (1 - over.comes) * share };
-    const veil = lerp(this.#start.veil, this.#now.picture?.tag.veil ? 1 : 0, share);
-    if (this.#lens) poseLens(this.#lens, now, edges, veil, share);
+    const live = { over: edges, ...this.#pictureAt(share) };
+    if (this.#lens) poseLens(this.#lens, now, live);
     const plates = new Map<string, PlateNow>();
     for (const [key, plate] of this.#now.plates) {
       const had = this.#start.plates.get(key);
@@ -331,7 +361,24 @@ export class CardZoom {
     if (this.#was)
       for (const [key, plate] of this.#poseWas(this.#was, now, goes, 1 - clampedProgress(share, loses.gone), share))
         plates.set(key, plate);
-    this.#live = { plates, words: { goes, comes }, over: edges, veil };
+    this.#live = { ...live, plates, words: { goes, comes } };
+  }
+
+  #pictureAt(share: number): Pick<Midway, "dark" | "art" | "solid"> {
+    const { dark, art, solid } = this.#start;
+    const { picture } = this.#now;
+    // One that leaves its row goes as it is, all of it at once.
+    if (!picture) return { dark, art, solid: solid * (1 - share) };
+    const will = darkOf(picture.tag);
+    return {
+      dark: {
+        under: lerp(dark.under, will.under, share),
+        all: lerp(dark.all, will.all, share),
+        grow: lerp(dark.grow, will.grow, share),
+      },
+      art: scanOf(picture.body) ? lerp(art, 1, clampedProgress(share, DAWN)) : art * (1 - share),
+      solid: lerp(solid, 1, share),
+    };
   }
 
   /** Gives back the plates only the old look has, as they are by now. `left`: how much of a whole one is left. */
@@ -390,14 +437,12 @@ function sharper(now: Phaser.GameObjects.Image, was: Phaser.GameObjects.Image | 
   return was && was.width > now.width && tableKeyOf(was.texture.key) === tableKeyOf(key) ? was.texture.key : key;
 }
 
-/** How much of the way a picture takes to come up on a card that had none. */
-const DAWN = 0.5;
-
-function poseLens(lens: Lens, { window, art: seen, turn }: CardShape, edges: Fade, dark: number, share: number): void {
-  const { box, image, under, over, veil, darken, lost, of, was, leaves, drawn } = lens;
+function poseLens(lens: Lens, { window, art: seen, turn }: CardShape, live: Omit<Midway, "plates" | "words">): void {
+  const { box, image, under, shade, over, veil, lost, keeps, leaves, of, was, drawn } = lens;
+  const { over: edges, dark } = live;
   if (!box.scene) return;
-  const art = leaves?.art ? artBehind(leaves.window, leaves.art, window) : seen;
-  if (leaves) box.setAlpha(1 - share);
+  const art = keeps?.art ? artBehind(keeps.window, keeps.art, window) : seen;
+  box.setAlpha(live.solid);
   const carried = carriedSince(drawn);
   const middle = middleOf(window);
   const here: Rect = { x: -window.width / 2, y: -window.height / 2, width: window.width, height: window.height };
@@ -417,14 +462,17 @@ function poseLens(lens: Lens, { window, art: seen, turn }: CardShape, edges: Fad
         Math.min(image.width - cut.x, window.width / scale),
         Math.min(image.height - cut.y, window.height / scale),
       );
-    if (lens.dawns) image.setAlpha(lens.alpha * clampedProgress(share, DAWN));
+    image.setAlpha(lens.scanAlpha * live.art);
   }
   of.under?.(under.clear(), here);
   of.over?.(over.clear(), here);
   over.setAlpha(leaves ? 1 : edges.comes);
+  const darken = (g: Phaser.GameObjects.Graphics, alpha: number): void =>
+    void fillCardShape(g.clear().fillStyle(surface.ink.hex, alpha), here, dark.grow);
+  darken(shade, dark.under);
   if (veil?.scene) {
     veil.setPosition(box.x, box.y).setRotation(box.rotation).setScale(box.scaleX).setVisible(box.visible);
-    darken?.(veil.clear().setAlpha(dark), here);
+    darken(veil.setAlpha(live.solid), dark.all);
   }
   if (lost) was?.over?.(lost.clear().setAlpha(edges.goes), here);
 }

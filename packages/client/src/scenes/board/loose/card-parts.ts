@@ -9,14 +9,20 @@ import type { Rect } from "../../../view/layout.js";
 type Made = Phaser.GameObjects.GameObject;
 type Paint = (g: Phaser.GameObjects.Graphics, window: Rect) => void;
 
+/** The dark of an exhausted card: how strong, how far past its picture, and whether its numbers lie under it too. */
+export interface CardDark {
+  readonly alpha: number;
+  readonly grow: number;
+  readonly all: boolean;
+}
+
 export interface CardPicture {
   /** What shows of the card's scan: all of it, or a cut of the art. */
   readonly window: Rect;
   /** What lies under the picture and over it (a shadow, an edge), for any window. */
   readonly under?: Paint;
   readonly over?: Paint;
-  /** What lies over its numbers too: the dark of an exhausted card. */
-  readonly veil?: Paint;
+  readonly dark?: CardDark;
   /** What those were drawn with. */
   readonly parts: readonly Made[];
 }
@@ -72,11 +78,11 @@ export function tagPictureOver(scene: Phaser.Scene, from: number, over: Paint, .
   pictures.set(image, { ...picture, over: both, parts: [...picture.parts, ...parts] });
 }
 
-/** Lays `veil` over all of the card whose picture was drawn since `from`. */
-export function tagVeil(scene: Phaser.Scene, from: number, veil: Paint, ...parts: Made[]): void {
+/** The card whose picture was drawn since `from` lies in this dark. */
+export function tagDark(scene: Phaser.Scene, from: number, dark: CardDark, ...parts: Made[]): void {
   const image = pictureIn(scene.children.list.slice(from));
   const picture = image && pictures.get(image);
-  if (picture) pictures.set(image, { ...picture, veil, parts: [...picture.parts, ...parts] });
+  if (picture) pictures.set(image, { ...picture, dark, parts: [...picture.parts, ...parts] });
 }
 
 export function tagPlate(objects: readonly object[], key: string, at: Rect): void {

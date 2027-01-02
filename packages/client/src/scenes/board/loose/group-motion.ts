@@ -29,6 +29,7 @@ import {
   CardZoom,
   carriedShape,
   readCard,
+  restOf,
   UNFADED,
   type Anatomy,
   type Fade,
@@ -293,9 +294,8 @@ export class GroupMotion {
   #startOf(key: string, last: Seen, under: Start | undefined, live: Moving | undefined, share: number): Start {
     const was = this.#losing.get(key) ?? null;
     const picture = last.anatomy?.picture ?? null;
-    const veil = picture?.tag.veil ? 1 : 0;
-    if (!under || share >= 1)
-      return { ...last, shape: carriedShape(last.shape, picture), was, words: UNFADED, over: UNFADED, veil };
+    const rest = restOf(picture);
+    if (!under || share >= 1) return { ...last, shape: carriedShape(last.shape, picture), was, ...rest };
     const along = shapeAt(startShape(under.shape, last.shape), last.shape, share);
     // A loose card that only slides is moved by its own box: that much of where the box is has been counted already.
     const by = live && !live.zoom && !live.drawn && picture?.holders.length ? live.by : { x: 0, y: 0 };
@@ -327,7 +327,9 @@ export class GroupMotion {
       was,
       words: fadeOn(midway?.words),
       over: fadeOn(midway?.over),
-      veil: midway?.veil ?? veil,
+      dark: midway?.dark ?? rest.dark,
+      art: midway?.art ?? rest.art,
+      solid: midway?.solid ?? rest.solid,
     };
   }
 
@@ -364,7 +366,7 @@ export class GroupMotion {
     const { veil } = zoom;
     if (veil) {
       // Over the box an exhausted card leans in, and what was drawn after that stays as bright as at rest.
-      const held = now.picture?.tag.veil ? now.picture.holders[0] : undefined;
+      const held = now.picture?.tag.dark?.all ? now.picture.holders[0] : undefined;
       if (drawn) {
         drawn.card.add(veil);
         if (held) drawn.card.moveAbove(veil as Phaser.GameObjects.GameObject, held);

@@ -30,7 +30,7 @@ import { countTween, ownTween } from "../../ui/bound-tween.js";
 import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { drawArt, type ArtFit } from "../../art/card-art.js";
-import { tagCard, tagGlow, tagPictureOver, tagStamp, tagVeil } from "./loose/card-parts.js";
+import { tagCard, tagGlow, tagPictureOver, tagStamp, tagDark } from "./loose/card-parts.js";
 import type { ArtSource } from "../../art/art-source.js";
 import {
   CHIP_THUMB_HEIGHTS,
@@ -1359,11 +1359,9 @@ function drawCardShapedPanel(
   // The card itself turns, the way it does on the table. No word needed.
   const exhaustMotion = ctx.motion.exhaustMotion(panel.instanceId);
   if (tilt && panel.exhausted) {
-    const darken = (g: Phaser.GameObjects.Graphics, { x, y, width, height }: Rect): void =>
-      void g.fillStyle(surface.ink.hex, TILT_SHADE).fillRoundedRect(x, y, width, height, 8);
-    const shade = scene.add.graphics();
-    darken(shade, rect);
-    tagVeil(scene, firstDrawn, (g, face) => darken(g, grown(face, 3)), shade);
+    const shade = scene.add.graphics().fillStyle(surface.ink.hex, TILT_SHADE);
+    shade.fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);
+    tagDark(scene, firstDrawn, { alpha: TILT_SHADE, grow: 3, all: true }, shade);
   }
   if (panel.exhausted || exhaustMotion)
     turnSideways(scene, rect, scene.children.list.slice(firstDrawn), panel.exhausted, exhaustMotion, tilt);

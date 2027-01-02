@@ -122,6 +122,7 @@ const schemeGround = (ctx: BoardDrawContext, id: InstanceId) => {
  * A row tile's picture: the card's art, cut from its scan. On a tile with room for words the whole small card lies at the
  * right end instead under Large schemes, and where the art cannot be told from the text (a pack's own card, or one not
  * printed sideways). In a smaller tile that card would be a speck on black, so the picture fills it there.
+ * So it does in front of a stack whose player asked for the art.
  * Returns the width that leaves for the name, the lines and the bar.
  */
 export function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): number {
@@ -136,7 +137,7 @@ export function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: Schem
     const table = scene.textures.get(given).getSourceImage();
     const window = scheme.isMain ? MAIN_SCHEME_ART : SIDE_SCHEME_ART;
     const template = !isPackArtKey(given) && isSidewaysScan(table.width, table.height);
-    if (saysWords(rect) && (ctx.largeSchemes || !template)) {
+    if (saysWords(rect) && ctx.stackFront !== "art" && (ctx.largeSchemes || !template)) {
       const width = Math.min(Math.round(rect.height * 1.4), Math.round(rect.width * 0.5));
       const slot = { x: rect.x + rect.width - width, y: rect.y, width, height: rect.height };
       if (drawArt(scene, given, slot)) textWidth -= width;

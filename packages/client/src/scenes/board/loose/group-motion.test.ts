@@ -5,6 +5,7 @@ import { nameForSlide } from "../slide-tag.js";
 import { tagCard, tagGlow, tagPicture, tagPlate, tagStamp } from "./card-parts.js";
 import { GroupMotion, looksOther, type Drawn } from "./group-motion.js";
 
+vi.mock("../../../ui/card-frame.js", () => ({ fillCardShape: (g: Made) => g }));
 vi.mock("../../../ui/idle-render.js", () => ({ markRenderDirty: () => {} }));
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["performance"] }));
@@ -44,6 +45,9 @@ class Made {
   setVisible = (visible: boolean): this => this.set({ visible });
   setCrop = (...crop: number[]): this => this.set({ crop });
   clear = (): this => this;
+  /** How strong what it is filled with is. */
+  fill = 0;
+  fillStyle = (_color: number, fill: number): this => this.set({ fill });
   /** As Phaser has it: one that is in the container already keeps its place. */
   add = (made: Made): this => {
     if (!this.list!.includes(made)) this.list!.push(made);
@@ -759,7 +763,7 @@ it("takes away a number only the old look has from where that had got to, as a c
 it("keeps the dark of an exhausted card over the box it leans in, its numbers too, all the way", () => {
   const { draw, frame, withExtra } = table();
   withExtra((_look, window, image) => {
-    tagPicture(image, { window, parts: [], veil: () => {} });
+    tagPicture(image, { window, parts: [], dark: { alpha: 0.42, grow: 3, all: true } });
     return [];
   });
   const motion = new GroupMotion();
@@ -770,9 +774,63 @@ it("keeps the dark of an exhausted card over the box it leans in, its numbers to
   const veil = card.list![card.list!.indexOf(leaning) + 1]!;
   expect(veil.type).toBe("Graphics");
   for (let ms = 0; ms < FAN_MS - 20; ms += 20) {
-    expect(veil.alpha).toBe(1);
+    expect(veil.fill).toBeCloseTo(0.42);
     frame(20);
   }
   frame(FAN_MS);
   expect(veil.scene).toBeUndefined();
+});
+
+it("never lights an exhausted card up between its strip's dark and its tile's, each with an edge of its own", () => {
+  const { draw, frame, withExtra } = table();
+  withExtra((look, window, image) => {
+    const dark = look === "strip" ? { alpha: 0.62, grow: 0, all: false } : { alpha: 0.42, grow: 3, all: true };
+    tagPicture(image, { window, parts: [], over: () => {}, dark });
+    return [];
+  });
+  const motion = new GroupMotion();
+  draw(motion, 0, "strip", strip);
+  for (const [version, look, window, first] of [
+    [1, "whole", whole, 0.62],
+    [2, "strip", strip, 0.42],
+  ] as const) {
+    const { moving, card, ghost } = draw(motion, version, look, window);
+    const veil = card.list!.find((made) => made.type === "Graphics" && made.fill > 0) ?? card.list!.at(-1)!;
+    const seen = () => 1 - moving()!.list!.reduce((light, { fill }) => light * (1 - fill), 1 - veil.fill);
+    expect(ghost).toBeTruthy();
+    expect(seen()).toBeCloseTo(first);
+    for (let ms = 0; ms < FAN_MS - 20; ms += 20) {
+      expect(seen()).toBeGreaterThan(0.4);
+      expect(seen()).toBeLessThan(0.65);
+      frame(20);
+    }
+    frame(FAN_MS);
+  }
+});
+
+it("lets the scan go on over the ground and fade where only the old look has one, never black at once", () => {
+  const { draw, frame, withExtra } = table();
+  withExtra((look, window, image) => (look === "strip" && unscanned(window, image), []));
+  const motion = new GroupMotion();
+  draw(motion, 0, "whole", whole);
+  const { moving } = draw(motion, 1, "strip", strip);
+  const scan = () => moving()!.list!.find(({ type }) => type === "Image")!;
+  expect(scan().alpha).toBe(1);
+  expect(scan().crop.length).toBeGreaterThan(0);
+  frame(FAN_MS / 10);
+  expect(scan().alpha).toBeGreaterThan(0);
+  expect(scan().alpha).toBeLessThan(1);
+});
+
+it("goes on from how far a picture has come up when another stack sets the cards moving again", () => {
+  const { draw, frame, withExtra } = table();
+  withExtra((look, window, image) => (look === "strip" && unscanned(window, image), []));
+  const motion = new GroupMotion();
+  draw(motion, 0, "strip", strip);
+  const scan = ({ moving }: ReturnType<typeof draw>) => moving()!.list!.find(({ type }) => type === "Image")!.alpha;
+  const before = draw(motion, 1, "whole", whole);
+  frame(FAN_MS / 10);
+  const risen = scan(before);
+  expect(risen).toBeGreaterThan(0.1);
+  expect(scan(draw(motion, 2, "whole", whole))).toBeCloseTo(risen);
 });

@@ -5,7 +5,7 @@ import { drawCharacter, drawDefeatFlash, drawStatusClearFlash, stampFade } from 
 import type { BoardDrawContext } from "./context.js";
 import { counterKey, isGlow, isStamp, pictureOf, plateOf, tagPlate } from "./loose/card-parts.js";
 import { drawCounterBadges } from "./loose/play-area.js";
-import { paintWholeScheme } from "./loose/scheme-tile.js";
+import { drawTilePicture, paintWholeScheme } from "./loose/scheme-tile.js";
 import { paintCardFace } from "./loose/stacks.js";
 import { drawPictureTile } from "./loose/tiles/picture-tile.js";
 import { drawAttachedCard, drawFormCards } from "./zones.js";
@@ -20,6 +20,8 @@ const made = vi.hoisted(() => (list: unknown[], type: string) => {
   list.push(chain);
   return chain;
 });
+
+const drawArt = vi.hoisted(() => vi.fn((..._args: unknown[]) => null));
 
 vi.mock("phaser", () => {
   class Nothing {}
@@ -41,7 +43,7 @@ vi.mock("../../ui/widgets.js", () => ({
   McButton: class {},
   McHpPlate: class {},
 }));
-vi.mock("../../art/card-art.js", () => ({ drawArt: () => null, cardArt: () => ({}), artKeyFor: () => "" }));
+vi.mock("../../art/card-art.js", () => ({ drawArt, cardArt: () => ({}), artKeyFor: () => "" }));
 vi.mock("../../ui/rex.js", () => ({ setMask: () => undefined, rexUI: {} }));
 vi.mock("../../session.js", () => ({ appSession: () => ({ store: { state: { game: null } } }) }));
 
@@ -170,7 +172,7 @@ describe("what a card is told apart into, to be moved as one", () => {
     expect(pictureOf(bodies(list)[0] as object)!.over).toBeDefined();
   });
 
-  it("has the dark of an exhausted card over all of it, its numbers too, and on a strip on its picture", () => {
+  it("knows the dark of an exhausted card, over its numbers too but on a strip", () => {
     const exhausted = { ...panel("a"), exhausted: true };
     const paints = {
       whole: (ctx: BoardDrawContext) => drawCharacter(ctx, rect, exhausted, { shape: "card", exhaustTilt: true }),
@@ -181,7 +183,7 @@ describe("what a card is told apart into, to be moved as one", () => {
     for (const [look, paint] of Object.entries(paints)) {
       const { ctx, list } = table();
       paint(ctx);
-      expect(pictureOf(bodies(list)[0] as object)![look === "strip" ? "over" : "veil"]).toBeDefined();
+      expect(pictureOf(bodies(list)[0] as object)!.dark).toMatchObject({ all: look !== "strip" });
     }
   });
 
@@ -199,6 +201,22 @@ describe("what a card is told apart into, to be moved as one", () => {
       expect(pictureOf(bodies(list)[0] as object)!.over).toBeDefined();
     }
   });
+
+  it.each([
+    ["art", 300],
+    ["auto", 150],
+  ] as const)(
+    "has a wide scheme tile filled with its picture only where the player asked for the art (%s)",
+    (stackFront, width) => {
+      const { ctx } = table();
+      const textures = { exists: () => true, get: () => ({ getSourceImage: () => ({ width: 70, height: 100 }) }) };
+      Object.assign(ctx.scene, { textures });
+      Object.assign(ctx, { stackFront, art: { request: () => "scan" } });
+      drawArt.mockClear();
+      drawTilePicture(ctx, { x: 0, y: 0, width: 300, height: 160 }, { instanceId: "s" } as never);
+      expect(drawArt.mock.calls[0]![2]).toMatchObject({ width });
+    },
+  );
 
   it("has the red stripe of a count that loses the game for a plate, to narrow with the card", () => {
     const { ctx, list } = table();

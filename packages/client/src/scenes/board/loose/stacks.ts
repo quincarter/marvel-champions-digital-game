@@ -15,7 +15,7 @@ import { Thumb } from "../../../view/stack-fan.js";
 import type { FrontKey } from "../../../view/stack-state.js";
 import { makeAttachedTap } from "../character-panel.js";
 import type { BoardDrawContext, BoardFrame } from "../context.js";
-import { tagCard, taggedSince, tagPictureOver } from "./card-parts.js";
+import { tagCard, tagDark, taggedSince, tagPictureOver } from "./card-parts.js";
 import { drawTileArt } from "./tiles/tile-parts.js";
 
 /** Over a group's cards. */
@@ -66,6 +66,9 @@ interface PaintedCard {
   readonly usable: boolean;
 }
 
+/** How dark an exhausted card is there. */
+const STRIP_DARK = 0.62;
+
 /** A card too small for words: its picture, dark once exhausted, with a gold edge while it can be used. No press. */
 export function paintCardFace(
   ctx: BoardDrawContext,
@@ -84,7 +87,6 @@ export function paintCardFace(
     fillCardShape(g.fillStyle(surface.ink.hex, 1), at);
   };
   const edge = (g: Phaser.GameObjects.Graphics, at: Rect): void => {
-    if (card.dark) fillCardShape(g.fillStyle(surface.ink.hex, 0.62), at);
     strokeCardShape(g.lineStyle(card.usable ? 2.5 : 1.5, card.usable ? signal.caution.hex : surface.ink.hex, 1), at);
   };
   const under = scene.add.graphics();
@@ -92,6 +94,10 @@ export function paintCardFace(
   const art = picture ? picture() : drawTileArt(ctx, rect, card.art);
   if (!taggedSince(scene, from)) tagCard(art, rect, ground, under);
   const over = scene.add.graphics();
+  if (card.dark) {
+    fillCardShape(over.fillStyle(surface.ink.hex, STRIP_DARK), rect);
+    tagDark(scene, from, { alpha: STRIP_DARK, grow: 0, all: false });
+  }
   edge(over, rect);
   tagPictureOver(scene, from, edge, over, under);
   ownArt(ctx.frame, scene, id, from);
