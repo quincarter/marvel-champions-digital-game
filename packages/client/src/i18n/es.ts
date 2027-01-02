@@ -4049,6 +4049,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "teamUp.cardCost": "{card}  (coste: {cost})",
   "teamUp.seat": "Jugador {n}",
   "teamUp.whyNot": "Equipo necesita {form}",
+  "teamUp.whyNotFormAndPlay": "Equipo necesita {form} y a {names} en juego",
   "teamUp.whyNotInPlay": "Equipo necesita a {names} en juego",
   "teamUp.notice.needsBoth": "Equipo: necesita a {pair} en juego.",
   "teamUp.notice.needsForm": "Equipo: necesita {form}.",

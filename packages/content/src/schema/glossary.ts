@@ -915,9 +915,13 @@ const KEYWORD_RAW: Record<KeywordName, UntaggedEntry<KeywordName>> = {
     kind: "keyword",
     displayName: "Team-Up",
     definition:
-      "This keyword names two characters. A player can only include the card in their deck if their identity's hero or alter-ego title matches one of the two. The card can only be played while both named characters are in play as friendly characters, either as an identity in either form or as an ally whose title or subtitle matches.",
-    // RRG v1.8 p. 43 Team-Up: a friendly identity (either form) or ally by title or subtitle; rulings 2025-07-11, 2025-09-12.
-    sources: [{ kind: "rrg", page: 43 }],
+      "This keyword names two characters. A player can only include the card in their deck if their identity's hero or alter-ego title matches one of the two. The card can only be played while both named characters are in play as friendly characters, either as an identity whose faceup side has that title (hero or alter-ego) or as an ally whose title or subtitle matches.",
+    // RRG v1.8 p. 43 Team-Up: a friendly identity or ally by title or subtitle; p. 23 Identity: a title means only the
+    // side that has it, so Gwen Stacy counts while her alter-ego is up; rulings 2025-07-11, 2025-09-12.
+    sources: [
+      { kind: "rrg", page: 43 },
+      { kind: "rrg", page: 23 },
+    ],
   },
   teamwork: {
     id: "teamwork",

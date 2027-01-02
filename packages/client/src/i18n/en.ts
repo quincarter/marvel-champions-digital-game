@@ -3987,6 +3987,7 @@ export const en = {
   "teamUp.cardCost": "{card}  (cost {cost})",
   "teamUp.seat": "Player {n}",
   "teamUp.whyNot": "Team-Up needs {form}",
+  "teamUp.whyNotFormAndPlay": "Team-Up needs {form} and {names} in play",
   "teamUp.whyNotInPlay": "Team-Up needs {names} in play",
   "teamUp.notice.needsBoth": "Team-Up: needs {pair} both in play.",
   "teamUp.notice.needsForm": "Team-Up: needs {form}.",
