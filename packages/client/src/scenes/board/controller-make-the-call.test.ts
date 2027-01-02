@@ -269,9 +269,8 @@ describe("01071 Make the Call, Moon Knight found first: picking Hulk (the mirror
 });
 
 describe("01071 Make the Call, combos narrowing the allies to one (#1242)", () => {
-  beforeEach(() => setUp("paidFirst"));
-
-  test("the one ally left is still shown in the list before it is played", async () => {
+  beforeEach(async () => {
+    await setUp("paidFirst");
     // Combos written in as the engine would report them (no card in the pool over-offers here): only Moon Knight pays.
     const actions = stub.state.legal as { playerId: PlayerId; actions: ReturnType<typeof legalActions> };
     if (actions.actions.kind !== "turn") throw new Error("not a turn");
@@ -279,6 +278,9 @@ describe("01071 Make the Call, combos narrowing the allies to one (#1242)", () =
       e.action.kind === "playCard" && e.action.instanceId === call ? { ...e, combos: [{ target: moonKnight }] } : e,
     );
     stub.state = { ...stub.state, legal: { ...actions, actions: { ...actions.actions, legal } } };
+  });
+
+  test("the one ally left is still shown in the list before it is played", async () => {
     const controller = new BoardController(host());
     await controller.playCard(call);
     // Asked before the sole narrowed target is taken (Codex review of PR #1285), as Make the Call's list always is.
@@ -289,5 +291,21 @@ describe("01071 Make the Call, combos narrowing the allies to one (#1242)", () =
     await controller.chooseSearched(moonKnight);
     await controller.confirmSearched();
     expect(expectSent(moonKnight, hulk).payment).toEqual([]);
+  });
+
+  test("a table of loose cards asks the same list as a decision: only what may be picked, and why the rest may not", async () => {
+    const controller = new BoardController(host());
+    await controller.playCard(call);
+    const open = controller.searchedPick()!.options.filter((option) => option.available);
+    const asked = controller.searchedDecision()!;
+    expect(asked.choice.options.map(({ ref }) => ref)).toEqual(
+      open.map(({ instanceId }) => ({ kind: "card", instanceId })),
+    );
+    expect([asked.choice.minSelections, asked.choice.maxSelections]).toEqual([1, 1]);
+    expect(asked.note()).toBe("Can't choose: Hulk");
+    expect(await controller.answerSearched(hulk), "one that cannot be paid for").toBe(false);
+    expect(controller.selection.kind).toBe("choosingSearched");
+    expect(await controller.answerSearched(moonKnight)).toBe(true);
+    expect(controller.searchedDecision()).toBeNull();
   });
 });

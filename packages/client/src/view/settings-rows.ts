@@ -90,6 +90,7 @@ import {
 } from "../art/card-language.js";
 import { CAMPAIGN_FADE_COLOR_KEYS } from "./campaign-fade-color.js";
 import { FIRST_PLAYER_TOKEN_MOTION_KEYS } from "./first-player-token-motion.js";
+import type { GraphicsMode } from "../platform/graphics-mode.js";
 import { powerSavingRowNote } from "./power-saving-notice.js";
 import { EARNED_ITEMS, type EarnedItemId } from "../progression/earned-items.js";
 import { HERO_ART_KEYS, heroArtChoicesOf, heroArtInForce } from "./hero-art-choice.js";
@@ -1802,7 +1803,7 @@ export function nextSettingsAfterRenderScale(settings: Settings, value: RenderSc
   return RENDER_SCALE_VALUES.includes(value) ? { ...settings, renderScale: value } : settings;
 }
 
-const frameRateLabels = (): Readonly<Record<FrameRate, string>> => ({
+export const frameRateLabels = (): Readonly<Record<FrameRate, string>> => ({
   screen: t("settings.frameRate.screen"),
   "60": "60 fps",
   "30": "30 fps",
@@ -1838,6 +1839,48 @@ export function frameRateRowInfoOf(
 /** `settings` with the frame rate set; a value that is not one of the three changes nothing. */
 export function nextSettingsAfterFrameRate(settings: Settings, value: FrameRate): Settings {
   return FRAME_RATE_VALUES.includes(value) ? { ...settings, frameRate: value } : settings;
+}
+
+/**
+ * "Hardware acceleration". In the Linux app `shell` is what the shell answered (`platform/graphics-mode.ts`) and holds
+ * the choice; everywhere else the setting does.
+ */
+export function hardwareAccelerationRowInfoOf(
+  settings: Settings,
+  shell: GraphicsMode | null,
+  linuxApp = false,
+): { readonly title: string; readonly detail: string; readonly on: boolean; readonly unavailable?: string } {
+  const title = t("settings.hardwareAcceleration.title");
+  // The page's own setting does nothing there, so a press before the shell has answered must not change it.
+  if (linuxApp && shell === null)
+    return {
+      title,
+      detail: t("settings.hardwareAcceleration.detailLinux"),
+      on: false,
+      unavailable: t("settings.hardwareAcceleration.reading"),
+    };
+  if (shell === null)
+    return { title, detail: t("settings.hardwareAcceleration.detail"), on: settings.hardwareAcceleration };
+  const row = { title, detail: t("settings.hardwareAcceleration.detailLinux"), on: shell.on };
+  // Still a way to turn it off: for a player who set the variable to get out of a blank window.
+  if (shell.fromEnv) {
+    const detail = t("settings.hardwareAcceleration.fromEnv");
+    return shell.on ? { ...row, detail } : { ...row, unavailable: detail };
+  }
+  if (shell.fixed) return { ...row, unavailable: t("settings.hardwareAcceleration.unsaved") };
+  if (shell.unsaved) return { ...row, detail: t("settings.hardwareAcceleration.unsaved") };
+  if (shell.failed) return { ...row, detail: t("settings.hardwareAcceleration.failed") };
+  const unanswered = shell.on && (shell.ask || !shell.active);
+  return unanswered ? { ...row, detail: t("settings.hardwareAcceleration.unanswered") } : row;
+}
+
+/** The performance test measures the table, so it needs a game of the player's own on it. */
+export function performanceTestRowInfoOf(
+  gameOpen: boolean,
+  notLoaded = false,
+): { readonly title: string; readonly detail: string; readonly on: boolean; readonly unavailable?: string } {
+  const row = { title: t("perf.title"), detail: t(notLoaded ? "perf.notLoaded" : "perf.detail"), on: false };
+  return gameOpen ? row : { ...row, unavailable: t("perf.needsGame") };
 }
 
 export interface ResolutionRowInfo {

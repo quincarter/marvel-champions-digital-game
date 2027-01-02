@@ -17,30 +17,31 @@ export interface Layout {
 }
 
 /** A question answers no press for its first moment (`INLINE_ARM_MS`), and the hand takes its moment to come up. */
-const ready = async (page: Page) => {
+export const ready = async (page: Page) => {
   await settle(page);
   await page.waitForTimeout(600);
 };
-const pending = (page: Page) => gameFacts<string | null>(page, "(s) => s.game.pendingChoice?.prompt.kind ?? null");
-const handOf = (page: Page) => gameFacts<string[]>(page, "(s) => s.game.players[0].hand");
-const discardOf = (page: Page) => gameFacts<string[]>(page, "(s) => s.game.players[0].discard");
-const offeredOf = (page: Page) =>
+export const pending = (page: Page) =>
+  gameFacts<string | null>(page, "(s) => s.game.pendingChoice?.prompt.kind ?? null");
+export const handOf = (page: Page) => gameFacts<string[]>(page, "(s) => s.game.players[0].hand");
+export const discardOf = (page: Page) => gameFacts<string[]>(page, "(s) => s.game.players[0].discard");
+export const offeredOf = (page: Page) =>
   gameFacts<string[]>(page, "(s) => s.game.pendingChoice.options.map((option) => option.ref.instanceId)");
 
 /** A button or stop of the decision, by what a press on it does; null while it cannot be pressed. */
-const stop = (page: Page, key: string) =>
+export const stop = (page: Page, key: string) =>
   page.evaluate((name) => {
     const hook = window as unknown as { __mcChoiceDebug: { allRects(): [string, Rect | null][] } };
     return hook.__mcChoiceDebug.allRects().find(([each]) => each === name)?.[1] ?? null;
   }, key);
-const focusedOf = (page: Page) =>
+export const focusedOf = (page: Page) =>
   page.evaluate(() =>
     (window as unknown as { __mcChoiceDebug: { focusKey(): string | null } }).__mcChoiceDebug.focusKey(),
   );
-const picked = (page: Page) =>
+export const picked = (page: Page) =>
   page.evaluate(() => (window as unknown as { __mcChoiceDebug: { selected(): string[] } }).__mcChoiceDebug.selected());
 /** A press on the strip of a card that no neighbor covers. */
-const press = async (page: Page, id: string) => {
+export const press = async (page: Page, id: string) => {
   const at = await cardRect(page, id);
   await page.mouse.click(at.x + at.width / 2, at.y + at.height / 3);
   await ready(page);
@@ -62,7 +63,7 @@ async function open(page: Page, pick: keyof typeof PROMPTS): Promise<void> {
   await ready(page);
 }
 
-const shot = async (page: Page, layout: string, name: string) => {
+export const shot = async (page: Page, layout: string, name: string) => {
   const { width, height } = page.viewportSize()!;
   if (process.env.SHOT_DIR)
     await page.screenshot({ path: `${process.env.SHOT_DIR}/${layout}-${name}-${width}x${height}.png` });

@@ -20,18 +20,27 @@ export interface TableAnswerState {
   readonly version: number;
 }
 
+/** An option's id, or "the player must be asked", though one option is all there is; null where nothing is known. */
+export type KnownAnswer = string | { readonly ask: true } | null;
+
+export interface TableAnswerSituation extends Omit<SoleTargetSituation, "busy" | "remembered" | "knownAnswer"> {
+  /** A guided run is on, with no step showing: only an answer already known is given, none is picked for the player. */
+  readonly guidedRun?: boolean;
+}
+
 export class TableAnswerer extends SoleTargetAnswerer {
   /** Whether the open choice leaves out an enemy it can name a cause for, worked out once per choice and version. */
   #leftOut: { readonly key: string; readonly explains: boolean } | null = null;
 
   /**
-   * `known`: the answer the room knows for a choice, if any (`talkedAnswer` in `platform/room.ts`): The Merc with the
-   * Mouth's "yes" for a seat that talked in the chat this player phase (Q50). `local` is any seat this device plays,
+   * `known`: the answer already known for a choice, if any: the target an upgrade or support was dropped on
+   * (`BoardController.droppedAnswer`), or the room's (`talkedAnswer` in `platform/room.ts`), The Merc with the Mouth's
+   * "yes" for a seat that talked in the chat this player phase (Q50). `local` is any seat this device plays,
    * never another device's (#1320, A).
    */
   constructor(
     onRefused: () => void,
-    private readonly known: (choice: PendingChoice, local: boolean) => string | null,
+    private readonly known: (choice: PendingChoice, local: boolean) => KnownAnswer,
   ) {
     super(onRefused);
   }
@@ -39,7 +48,7 @@ export class TableAnswerer extends SoleTargetAnswerer {
   /** Answers the pending choice when there is nothing to decide; "manual" means the sheet asks. */
   answer(
     state: TableAnswerState,
-    situation: Omit<SoleTargetSituation, "busy" | "remembered" | "knownAnswer">,
+    situation: TableAnswerSituation,
     deps: EngineDeps,
     store: SoleTargetStore,
   ): SoleTargetOutcome {
@@ -48,9 +57,17 @@ export class TableAnswerer extends SoleTargetAnswerer {
     const { local } = situation;
     // An attack whose other enemies can't be attacked (Face the Past, guard) is asked on the sheet, which says why, so
     // the player sees the villain was left out rather than the game picking a minion for them (issue #1236).
-    if (soleMandatoryTargetOf(choice, local) !== null && this.#explainsLeftOut(state.game, choice, state.version, deps))
+    // Not one the player has just aimed themselves: they were told as they aimed it.
+    const knownAnswer = this.known(choice, local);
+    if (typeof knownAnswer === "object" && knownAnswer !== null) return "manual";
+    if (situation.guidedRun && knownAnswer === null) return "manual";
+    if (
+      knownAnswer === null &&
+      soleMandatoryTargetOf(choice, local) !== null &&
+      this.#explainsLeftOut(state.game, choice, state.version, deps)
+    )
       return "manual";
-    return this.sync(choice, state.version, { ...situation, knownAnswer: this.known(choice, local) }, store);
+    return this.sync(choice, state.version, { ...situation, knownAnswer }, store);
   }
 
   #explainsLeftOut(game: GameState, choice: PendingChoice, version: number, deps: EngineDeps): boolean {

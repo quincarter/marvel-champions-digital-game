@@ -341,6 +341,7 @@ export const BUTTON_ONLY_SELECTIONS: ReadonlySet<string> = new Set([
   "choosingCostHelp",
   "choosingSearched",
   "confirmingAllianceHelp",
+  "warned",
 ]);
 
 /**

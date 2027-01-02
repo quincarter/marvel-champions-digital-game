@@ -135,3 +135,26 @@ node scripts/bench-table.mjs --port 5173 --verify --only verify
   and compares the two display lists (kinds, positions, text, alpha, depth, press areas). Run it after changing what a
   draw reads of keyboard or pad focus (`view/focus-redraw.ts`).
 - It runs headless on the GPU with sound muted. Compare only runs from one machine under the same load.
+
+# The Linux app's web view (2027-01-01)
+
+A player's 4K60 TV stuttered on Bazzite with the Playmat and Face-off tables. The same crowded table drawn every frame
+for three seconds, `WebKitGTK` 2.52.6 in WSL, one window per run:
+
+| Table, window, Couch mode | `WEBKIT_DISABLE_DMABUF_RENDERER=1` (the app's default) | `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1` |
+| ------------------------- | ------------------------------------------------------ | ------------------------------------ |
+| Playmat, 1280x720, off    | 62 fps                                                 | 62 fps                               |
+| Playmat, 1920x1080, off   | 35 fps                                                 |                                      |
+| Playmat, 2560x1440, off   | 29 fps                                                 |                                      |
+| Playmat, 3840x2160, off   | 5 fps                                                  |                                      |
+| Playmat, 3840x2160, 250%  | 13 and 8 fps                                           | 20 and 20 fps                        |
+| Face-off, 3840x2160, 250% | 14 fps                                                 | 28 fps                               |
+| Classic, 3840x2160, 250%  | 9 fps                                                  |                                      |
+
+Chromium on the same PC held 60 fps at 3840x2160. So the number of pixels in the window is what costs, whichever table
+is drawn and with or without Couch mode. Classic hides it, because a table where nothing moves is hardly drawn at all
+(`ui/idle-render.ts`), and the newer tables move more.
+
+WSL has no DMA-BUF path, so Settings > Hardware acceleration in the Linux app, which turns that path on, can't be
+measured there, and these numbers are not those of a PC running Linux. Settings > Performance test
+(`scenes/performance-test.ts`) is for that: it runs in the app itself, with a controller too.

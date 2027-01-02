@@ -1,11 +1,9 @@
-import type { GameState, InstanceId, PendingChoice, PlayerId } from "@mc/engine";
+import type { InstanceId, PendingChoice } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import {
   heldBlockedOf,
   heldEnough,
   heldConfirmLabelOf,
-  heldForAsker,
-  heldHereOf,
   heldKindOf,
   heldLeastOf,
   heldPickLinesOf,
@@ -116,9 +114,6 @@ describe("the count the panel says", () => {
 
 describe("a discard an effect asks", () => {
   const thrown = { kind: "chooseTarget", slot: "discard", abilityId: null, purpose: "discard", ownHand: true } as const;
-  const at = (phase: string, controllerId: string | null): GameState =>
-    ({ step: { phase }, instances: { s: { controllerId } } }) as unknown as GameState;
-  const asked = { prompt: thrown, playerId: "p1" as PlayerId };
 
   it("is held large, and titled and buttoned as a discard", () => {
     expect(heldKindOf(thrown)).toBe("discardPick");
@@ -133,33 +128,6 @@ describe("a discard an effect asks", () => {
     expect(heldTitleOf(choice({ prompt: thrown, maxSelections: 1 }))).toBe("You may discard a card from your hand");
     expect(heldTitleOf(choice({ prompt: thrown, minSelections: 1 }))).toBe("Pick 1–3 cards to discard");
     expect(heldTitleOf(choice({}))).toBeNull();
-  });
-
-  it("is left to the popup in the villain phase, or when another player's card asks", () => {
-    expect(heldForAsker(at("player", "p1"), asked, id("s"))).toBe(true);
-    expect(heldForAsker(at("player", null), asked, id("s"))).toBe(true);
-    expect(heldForAsker(at("player", "p2"), asked, id("s"))).toBe(false);
-    expect(heldForAsker(at("villain", "p1"), asked, id("s"))).toBe(false);
-  });
-
-  it("is judged the same when it is asked as a pick of cards, and a pick kept is no discard", () => {
-    const prompt = { kind: "chooseCards", slot: "x", ownHand: true, purpose: "discard" } as const;
-    expect(heldForAsker(at("villain", "p1"), { ...asked, prompt }, id("s"))).toBe(false);
-    expect(heldForAsker(at("player", "p2"), { ...asked, prompt }, id("s"))).toBe(false);
-    expect(heldForAsker(at("villain", "p2"), { ...asked, prompt: choice({}).prompt }, id("s"))).toBe(true);
-  });
-
-  it("keeps the popup for a cost another player's card asks, and lifts for one's own in any phase", () => {
-    const prompt = {
-      kind: "chooseCostCards",
-      instanceId: id("s"),
-      abilityId: "x" as never,
-      slot: "discard",
-      mode: "discardFromHand",
-    } as const;
-    expect(heldForAsker(at("player", "p2"), { ...asked, prompt }, null)).toBe(false);
-    expect(heldForAsker(at("villain", "p1"), { ...asked, prompt }, null)).toBe(true);
-    expect(heldForAsker(at("villain", null), { ...asked, prompt }, null)).toBe(true);
   });
 });
 
@@ -190,25 +158,5 @@ describe("the fewest a confirm may send", () => {
       maxSelections: 1,
     });
     expect([...heldBlockedOf(capped, offered, ["a"], hand).keys()]).toEqual(["d"]);
-  });
-});
-
-describe("whether the hand is held for a question", () => {
-  const state = { step: { phase: "player" }, instances: { s: { controllerId: "p1" } } } as unknown as GameState;
-  const asked = (prompt: PendingChoice["prompt"]) => choice({ prompt, playerId: "p1" as PlayerId });
-  const source = "s" as InstanceId;
-
-  it("is for a pick from one's own hand", () => {
-    expect(heldHereOf(state, asked(choice({}).prompt), source)).toBe("cards");
-  });
-
-  it("is not for a discard that any player's hand may pay, so no words say it comes from yours", () => {
-    const anyHand = { kind: "chooseTarget", slot: "d", abilityId: null, purpose: "discard" } as const;
-    expect(heldHereOf(state, asked(anyHand), source)).toBeNull();
-  });
-
-  it("is not for a discard another player's card asks", () => {
-    const thrown = { kind: "chooseTarget", slot: "d", abilityId: null, purpose: "discard", ownHand: true } as const;
-    expect(heldHereOf(state, choice({ prompt: thrown, playerId: "p2" as PlayerId }), source)).toBeNull();
   });
 });

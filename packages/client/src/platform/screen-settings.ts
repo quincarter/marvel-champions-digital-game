@@ -23,6 +23,7 @@ import { pageAndBufferOf } from "./display-diagnostics.js";
 import { drawsAtScreenDensity, renderScaleFor, screenEnvironment, textResolutionFor } from "./screen-density.js";
 import { appSession } from "../session.js";
 import { knownHardware } from "./device-hardware.js";
+import { knownGraphicsMode } from "./graphics-mode.js";
 import { deviceTierOf, hardwareSummaryOf, tierLabelOf } from "./device-tier.js";
 
 /** The screen's refresh rates as the Android app reports them; null until read, or off Android. */
@@ -131,7 +132,7 @@ export function applyScreenSettings(game: Phaser.Game, settings: Settings): void
  * The issue report's "Display" line where the game draws past 1x: the buffer it draws, the choices in effect, and the
  * hardware check behind them. Empty elsewhere, so the report reads as it always did there.
  */
-export function displayLineOf(width: number, height: number): { readonly display?: string } {
+export function displayLineOf(width: number, height: number, webgl: boolean): { readonly display?: string } {
   const env = screenEnvironment();
   if (!drawsAtScreenDensity(env.search)) return {};
   const scale = currentRenderScale();
@@ -140,11 +141,14 @@ export function displayLineOf(width: number, height: number): { readonly display
   const tier = tierLabelOf(deviceTierOf(hardware));
   const summary = hardwareSummaryOf(hardware);
   const refresh = knownRefreshInfo();
+  const shell = knownGraphicsMode();
+  const accelerated = shell ? shell.active : webgl;
   return {
     display:
       `${Math.round(width * scale)}x${Math.round(height * scale)} at ${scale}x (devicePixelRatio ${env.devicePixelRatio}` +
       `${pageAndBufferOf(globalThis.visualViewport?.scale, realDrawingBufferSize())}), ` +
-      `resolution ${renderScale}, frame rate ${frameRate}${refresh ? ` (screen up to ${refresh.maxRefreshRate} Hz)` : ""} · ` +
+      `resolution ${renderScale}, frame rate ${frameRate}${refresh ? ` (screen up to ${refresh.maxRefreshRate} Hz)` : ""}, ` +
+      `hardware acceleration ${accelerated ? "on" : "off"}${shell?.fromEnv ? ` (${shell.fromEnv})` : ""} · ` +
       `${tier}${summary ? ` (${summary})` : ""}`,
   };
 }
