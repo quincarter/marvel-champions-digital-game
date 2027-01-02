@@ -13,6 +13,7 @@ import type { SessionConfig } from "../engine/host.js";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { handRefusalWords, wrongFormWords } from "./card-refusal.js";
+import { inspectModel } from "./inspect-model.js";
 import { loadCardText, resetCardTextForTest } from "./card-text.js";
 import { SessionStore } from "../store/session-store.js";
 import {
@@ -90,7 +91,11 @@ function refusedLine(from: GameState, seat: number, cardId: string, code: string
   if (legal.kind !== "turn") throw new Error(`expected a turn, got ${legal.kind}`);
   const refused = legal.illegal.find((e) => e.action.kind === "playCard" && e.action.instanceId === id)!;
   expect(refused.reason).toBe(code);
-  return handRefusalWords(game, playerId, id, { code: refused.reason, message: refused.message }, "a tag", null);
+  const line = handRefusalWords(game, playerId, id, { code: refused.reason, message: refused.message }, "a tag", null);
+  // Inspect's status (its "Right now" line and the disabled Play button's reason) says the same.
+  const status = inspectModel(game, id, legal, playerId, POOL_DEPS).status.message;
+  expect(line).toBe(code === "wrong_form" ? status : `${status}.`);
+  return line;
 }
 
 /** Flips every seat to hero form: a Team-Up names Gambit, not Remy LeBeau, and an identity counts as the face showing. */
@@ -774,5 +779,10 @@ describe("Team-Up in Spanish", () => {
     const flipped: GameState = { ...game, players: [game.players[0]!, anna] };
     expect(teamUpWhyNot(flipped, id, "Team-Up needs Rogue in play")).toBe("Equipo necesita a Pícara en juego");
     expect(teamUpRoleOf(flipped, id, PAIRS)).toMatchObject({ present: false });
+    // Player 1's own Rogue ally is the one who counts, not the hero in the other area.
+    const withAlly = withAllyInPlay(game, game.players[0]!.playerId, ROGUE_ALLY);
+    const notice = teamUpNoticeFor(withAlly, cardOf(withAlly, id)!, id, PAIRS)!;
+    expect(notice.kind).toBe("active");
+    expect(notice.lines[1]).toContain("aliado");
   });
 });

@@ -19,6 +19,7 @@ import { neutralNotes } from "./neutral-notes.js";
 import { forcedAbilitiesOf, owedForcedActions } from "./forced-actions.js";
 import { otherFaceVisible, reverseHiddenNote } from "./hidden-reverse.js";
 import { breakPointOf } from "./break-point.js";
+import { wrongFormWords } from "./card-refusal.js";
 import { formLockedSentence, neededForm } from "./form-locked-ability.js";
 import { perPlayerCostOf, type PerPlayerCost } from "./per-player-cost.js";
 import type { AbilityId, AnyCard, KeywordInstance, ResourceIconType } from "@mc/content";
@@ -1351,16 +1352,15 @@ function statusOf(
         ? attackBarTagOf(state, deps, perspectiveId, instanceId, { code: illegal.reason, message: illegal.message })
         : null;
     if (barredBy) return { playable: false, message: t("inspect.attackBarredBy", { card: barredBy }), targets: [] };
-    // An action the player's form rules out (The Grand Collection's Hero Action as an alter-ego, #1339): what to do,
-    // not the engine's log sentence with the ability's id in it.
-    if (illegal.action.kind === "useAbility" && illegal.reason === "wrong_form") {
+    // A card or an action the player's form rules out (The Grand Collection's Hero Action as an alter-ego, #1339): what
+    // to do, not the engine's log sentence with the ability's id in it.
+    if (illegal.reason === "wrong_form") {
       const needs = neededForm(state, perspectiveId);
-      if (needs)
-        return {
-          playable: false,
-          message: formLockedSentence(needs),
-          targets: [],
-        };
+      const words =
+        illegal.action.kind === "playCard"
+          ? wrongFormWords(state, perspectiveId, instanceId)
+          : needs && formLockedSentence(needs);
+      if (words) return { playable: false, message: words, targets: [] };
     }
     const message = missing ? `${illegal.message}: ${missing}` : teamUpWhyNot(state, instanceId, illegal.message);
     return { playable: false, message, targets: [] };

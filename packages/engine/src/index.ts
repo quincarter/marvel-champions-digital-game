@@ -436,6 +436,7 @@ export { tuckLimitOf, tuckRoom } from "./tuck-limit.js";
 export { printedResources } from "./resources.js";
 export { pairOfOptionId, pairOptionId, pairSelectionFault, resourceIconsMatch } from "./resolve/pair-cards.js";
 export { cardTitledAs, characterTitledAs, identityCardTitledAs } from "./titles.js";
+export { teamUpCharacters } from "./actions.js";
 export type { CostChoices, CostPartPayers, CostSelection, DelegableCostPart } from "./commands.js";
 export { DELEGABLE_COST_PARTS, isAuthorityCommand } from "./commands.js";
 export type { DeferredEffects, ReportTarget, Vars } from "./stack.js";
@@ -847,7 +848,6 @@ export {
   heroFacesOf,
   identityFace,
   areaOfCard,
-  areaOfPlayer,
   sameGameArea,
   isVillain,
   undefeatedVillains,
