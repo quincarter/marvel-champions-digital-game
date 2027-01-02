@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { EngineDeps, GameState, PendingChoice } from "@mc/engine";
+import { choiceFocusOrder } from "./choice-focus.js";
 import { choiceRowsOf, isPlainChooseOne } from "./choice-option-rows.js";
 
 const option = (optionId: string) => ({ optionId, label: optionId, ref: { kind: "none" as const } });
@@ -13,24 +14,26 @@ describe("choiceRowsOf (#412)", () => {
     ]);
   });
 
-  test("a barred option sits at its place on the card, disabled with why", () => {
-    expect(choiceRowsOf({ options: [option("0"), option("2")] }, [confuse])).toEqual([
+  test("barred options go after every offered one, each group in the card's order (#1827)", () => {
+    const stun = { index: 0, label: "Stun the villain", why: "Rhino is stalwart and cannot be stunned" };
+    expect(choiceRowsOf({ options: [option("2"), option("3")] }, [confuse, stun])).toEqual([
       { kind: "option", optionIndex: 0 },
-      { kind: "unavailable", label: confuse.label, why: confuse.why },
       { kind: "option", optionIndex: 1 },
-    ]);
-  });
-
-  test("repeatable options keep their order around a barred one", () => {
-    const rows = choiceRowsOf({ options: [option("0#1"), option("0#2"), option("2#1")] }, [confuse]);
-    expect(rows.map((row) => (row.kind === "option" ? row.optionIndex : row.label))).toEqual([0, 1, confuse.label, 2]);
-  });
-
-  test("options that are not indexes keep their order, with the barred ones after", () => {
-    expect(choiceRowsOf({ options: [option("card:a")] }, [confuse])).toEqual([
-      { kind: "option", optionIndex: 0 },
+      { kind: "unavailable", label: stun.label, why: stun.why },
       { kind: "unavailable", label: confuse.label, why: confuse.why },
     ]);
+  });
+
+  test("the offered rows are in the order the keyboard and the controller walk them", () => {
+    const options = [option("0#1"), option("0#2"), option("2#1")];
+    const drawn = choiceRowsOf({ options }, [confuse]).flatMap((row) =>
+      row.kind === "option" ? [options[row.optionIndex]!.optionId] : [],
+    );
+    const walked = choiceFocusOrder(
+      options.map(({ optionId }) => optionId),
+      false,
+    ).flatMap((stop) => (stop.kind === "option" ? [stop.optionId] : []));
+    expect(drawn).toEqual(walked);
   });
 });
 

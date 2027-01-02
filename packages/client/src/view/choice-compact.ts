@@ -90,6 +90,9 @@ export function tileGrid(area: Rect, heights: readonly number[], columns: number
   };
 }
 
+/** "Max 1 per deck": how many a deck may hold, which no question is about. */
+const DECK_LIMIT = /\bm[aá]x(?:imo)?\.? \d+ (?:per deck|por mazo)/gi;
+
 /**
  * The asking card's text for `maxLines`: all of it where it fits. Else, where the engine says what is being done, the
  * paragraph and whole sentences that say so (`actionStem`, "discard"), marked "…" for what went before; else as printed.
@@ -102,7 +105,7 @@ export function askingText(
 ): string {
   if (linesOf(rulesText) <= maxLines || actionStem === null) return rulesText;
   const stem = actionStem.toLocaleLowerCase();
-  const says = (text: string): boolean => text.toLocaleLowerCase().includes(stem);
+  const says = (text: string): boolean => text.replace(DECK_LIMIT, "").toLocaleLowerCase().includes(stem);
   const paragraph = rulesText.split(/\n+/).find(says);
   if (paragraph === undefined) return rulesText;
   if (linesOf(paragraph) <= maxLines) return paragraph;

@@ -144,7 +144,7 @@ function writes(effects: readonly EffectSpec[], kinds: ReadonlySet<string>): boo
     }
   });
 }
-const ATTACK_KINDS: ReadonlySet<string> = new Set(["attack", "dealDamage", "divide"]);
+const ATTACK_KINDS: ReadonlySet<string> = new Set(["attack", "dealDamage", "divide", "moveDamage"]);
 const THWART_KINDS: ReadonlySet<string> = new Set(["thwart", "removeThreat"]);
 
 /**

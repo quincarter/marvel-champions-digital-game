@@ -22,7 +22,7 @@ import { cardOf, getInstance, playerOrder } from "./query.js";
 import { contextOf } from "./resolve/effects-frame.js";
 import { defenseCostPayable, legalDefenders } from "./resolve/enemy-activation.js";
 import { defenseBarredCandidates } from "./resolve/triggers.js";
-import { barredSlotAttacker, slotTargetValid } from "./resolve/target-validity.js";
+import { barredSlotAttacker, flattenEffects, slotTargetValid } from "./resolve/target-validity.js";
 import { cannotDefend, mustDefendWithAlly } from "./rules.js";
 import {
   attackBarOf,
@@ -35,7 +35,7 @@ import {
   type EffectContext,
   type QueryExclusion,
 } from "./select.js";
-import type { TargetQuery } from "./spec.js";
+import type { TargetQuery, TargetRef } from "./spec.js";
 import type { GameState } from "./state.js";
 
 /**
@@ -75,6 +75,12 @@ export type ExclusionCode =
    * crisis icon, an engaged patrol minion or a `cannotThwart` rule.
    */
   | "cannotRemoveThreat"
+  /**
+   * A character the query matches that the move of damage it is chosen for cannot be made from or to (RRG 1.8 "Move",
+   * p. 30): it cannot be healed, it cannot take damage, or no other character could be the other end. One with no damage
+   * to move is `notDamaged`.
+   */
+  | "cannotMoveDamage"
   /**
    * The top card of the deciding player's deck, which a `playableTopOfDeck` permission lets them play "as if it was in
    * your hand", was left out because the permission's limit is used ("once per phase"; docs/phase7-wave8.md §3.49,
@@ -180,6 +186,14 @@ export function choiceExclusions(state: GameState, deps: EngineDeps = DEFAULT_DE
   const readies = rest.some(
     (next) => next.kind === "ready" && next.target.kind === "slot" && next.target.slot === effect.slot,
   );
+  const isChosen = (ref: TargetRef | undefined): boolean => ref?.kind === "slot" && ref.slot === effect.slot;
+  // An "(attack)" that moves its damage is not read for its enemy, which only an attack bar leaves out (below).
+  // Read in the branches, options and post-"then" text too, as `slotTargetValid` judges them.
+  const nested = flattenEffects(rest);
+  const leaves = nested.some(
+    (next) => (next.kind === "moveDamage" || next.kind === "attack") && isChosen(next.moveDamageFrom),
+  );
+  const movesDamage = leaves || nested.some((next) => next.kind === "moveDamage" && isChosen(next.target));
   const exclusions: ChoiceExclusion[] = [];
   for (const id of cardsInPlay(state)) {
     if (offered.has(id)) continue;
@@ -203,6 +217,9 @@ export function choiceExclusions(state: GameState, deps: EngineDeps = DEFAULT_DE
       !slotTargetValid(state, deps, rest, effect.slot, id, context)
     ) {
       exclusions.push({ instanceId: id, reason: "ready" });
+    } else if (movesDamage && !slotTargetValid(state, deps, rest, effect.slot, id, context)) {
+      const undamaged = leaves && getInstance(state, id)?.damage === 0;
+      exclusions.push({ instanceId: id, reason: undamaged ? "notDamaged" : "cannotMoveDamage" });
     }
     // An enemy an "(attack)" ability's choice would target that its attacker may not attack (guard), whatever the
     // ability then does to it (ruling 197; owner ruling Q49, `attackTargetAllowed`): the code an `attackableBy` query

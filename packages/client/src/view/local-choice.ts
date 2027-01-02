@@ -10,6 +10,8 @@ export interface LocalChoice {
   readonly choice: PendingChoice;
   /** The sheet's title, in place of the prompt's generic one ("Choose cards to exhaust (1 of 2)"). */
   readonly title: string;
+  /** The title begins with the asking card's name; where it does not, what quotes the title alone puts the name first. */
+  readonly namesCard: boolean;
   /** The line under the decision for these picks: a running total, a preview, why Confirm waits. Null for none. */
   note(ids: readonly string[]): string | null;
   /** What picking `id` alone would come to ("X = 2 threat"), or null when the pick changes no number. */

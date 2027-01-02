@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { settle, waitFor } from "../helpers.js";
 import { trackErrors } from "../wave6-helpers-a.js";
 import { findVisibleText, type Rect } from "../wave6-helpers-b.js";
-import { openChoice, picked, reach, swipeOnto, tap, tileRects } from "./collapsed-choice.js";
+import { openChoice, picked, reach, swipeOnto, tap, tileRects } from "./villain-pick.js";
 import { keepLayoutIn } from "./layout-helpers.js";
 
 /**

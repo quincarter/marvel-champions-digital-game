@@ -40,6 +40,12 @@ describe("the asking card's text in the compact sheet", () => {
     expect(askingText(text, 2, linesOf, null)).toBe(text);
     expect(askingText(text, 2, linesOf, "exhaust")).toBe(text);
   });
+
+  test("passes over how many a deck may hold", () => {
+    const asks = "Search your deck for a card and add it to your hand.";
+    for (const limit of ["Max 2 per deck.", "Máximo 1 por mazo."])
+      expect(askingText(`${limit} Uses (2 training counters).\n${asks}`, 2, linesOf, "deck")).toBe(asks);
+  });
 });
 
 describe("how a docked decision is drawn", () => {

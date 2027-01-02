@@ -3,6 +3,7 @@ import { t } from "../i18n/translate.js";
 import {
   displayModeRowInfoOf,
   frameRateRowInfoOf,
+  hardwareAccelerationRowInfoOf,
   nextSettingsAfterFrameRate,
   nextSettingsAfterRenderScale,
   nextSettingsAfterCouchMode,
@@ -172,6 +173,7 @@ const BASE: Settings = {
   renderScale: "native",
   couchMode: "off",
   frameRate: "screen",
+  hardwareAcceleration: true,
 };
 
 describe("settingsRowInfoOf", () => {
@@ -275,6 +277,7 @@ describe("settingsRowInfoOf", () => {
       renderScale: "1x",
       couchMode: "125%",
       frameRate: "30",
+      hardwareAcceleration: false,
     });
     expect(rows.find((r) => r.id === "reduced-motion")?.on).toBe(true);
     expect(rows.find((r) => r.id === "sharper-text")?.on).toBe(true);
@@ -1176,5 +1179,36 @@ describe("withChangesOf: a press answered later lays only its own changes over t
   test("a press that changes nothing leaves the settings now as they are", () => {
     const current = { ...BASE, darkMode: !BASE.darkMode };
     expect(withChangesOf(current, BASE, BASE)).toEqual(current);
+  });
+});
+
+describe("hardwareAccelerationRowInfoOf", () => {
+  const shell = { on: true, active: true, failed: false, fromEnv: null, ask: false };
+
+  test("follows the setting where the page decides, and the shell's answer in the Linux app", () => {
+    expect(hardwareAccelerationRowInfoOf({ ...BASE, hardwareAcceleration: false }, null).on).toBe(false);
+    expect(hardwareAccelerationRowInfoOf({ ...BASE, hardwareAcceleration: false }, shell).on).toBe(true);
+  });
+
+  test("can't be pressed in the Linux app before the shell has answered", () => {
+    const row = hardwareAccelerationRowInfoOf({ ...BASE, hardwareAcceleration: true }, null, true);
+    expect(row.on).toBe(false);
+    expect(row.unavailable).toBeTruthy();
+  });
+
+  test("says when a launch never drew with it, and when the player's own launch options decide", () => {
+    const fine = hardwareAccelerationRowInfoOf(BASE, { ...shell, on: false });
+    const failed = hardwareAccelerationRowInfoOf(BASE, { ...shell, on: false, active: false, failed: true });
+    expect(failed.on).toBe(false);
+    expect(failed.detail).not.toBe(fine.detail);
+    expect(fine.unavailable).toBeUndefined();
+    // Turned on a moment ago, or not answered yet: the row says what comes next.
+    const before = hardwareAccelerationRowInfoOf(BASE, { ...shell, active: false }).detail;
+    expect(before).not.toBe(hardwareAccelerationRowInfoOf(BASE, shell).detail);
+    expect(hardwareAccelerationRowInfoOf(BASE, { ...shell, ask: true }).detail).toBe(before);
+    const fromEnv = "WEBKIT_DISABLE_DMABUF_RENDERER";
+    expect(hardwareAccelerationRowInfoOf(BASE, { ...shell, on: false, fromEnv }).unavailable).toBeTruthy();
+    // Set to get out of a blank window: the switch must still turn off, or the window is blank again without it.
+    expect(hardwareAccelerationRowInfoOf(BASE, { ...shell, fromEnv }).unavailable).toBeUndefined();
   });
 });

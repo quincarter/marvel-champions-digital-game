@@ -116,6 +116,7 @@ export const SETTING_SYNC: Readonly<Record<keyof Settings, SettingSync>> = {
   renderScale: "device",
   couchMode: "device",
   frameRate: "device",
+  hardwareAcceleration: "device",
   displayMode: "device",
   resolution: "device",
   powerSavingAdjust: "device",

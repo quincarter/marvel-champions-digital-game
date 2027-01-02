@@ -444,6 +444,12 @@ export interface Settings {
    */
   readonly frameRate: FrameRate;
   /**
+   * Draw with the graphics card (WebGL). Off, the game starts with Phaser's Canvas renderer, for a device whose
+   * graphics driver draws it wrong. Read at boot, so a change takes effect the next time the game opens. The Linux app
+   * keeps its own choice instead (`platform/graphics-mode.ts`). Defaults to on.
+   */
+  readonly hardwareAcceleration: boolean;
+  /**
    * How long the "Achievement unlocked" popup stays up (`scenes/achievement-toast.ts`), or "off" for none. Defaults to
    * 5 s (the owner, 2026-10-20).
    */
@@ -813,6 +819,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     renderScale: device.screen?.renderScale ?? "native",
     couchMode: "off",
     frameRate: powerSaving ? "30" : (device.screen?.frameRate ?? "screen"),
+    hardwareAcceleration: true,
     achievementPopupTime: "5s",
     achievementPopupPlace: "titleBar",
     achievementPopupSize: "small",
