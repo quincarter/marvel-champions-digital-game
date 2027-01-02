@@ -12,7 +12,6 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import type { SessionConfig } from "../engine/host.js";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
-import { formLockedSentence } from "./form-locked-ability.js";
 import { handRefusalWords } from "./card-refusal.js";
 import { loadCardText, resetCardTextForTest } from "./card-text.js";
 import { SessionStore } from "../store/session-store.js";
@@ -56,6 +55,19 @@ async function startGame(...decks: string[]): Promise<GameState> {
 }
 
 /** Puts the card `cardId` from `player`'s own deck into their play area, as an ally they control. */
+/** Past setup's choices (the mulligans), each answered with its first option. */
+function withoutChoices(game: GameState): GameState {
+  let ready = game;
+  for (let i = 0; i < 20 && ready.pendingChoice; i++) {
+    const { playerId, choiceId, options } = ready.pendingChoice;
+    const command = { type: "resolveChoice", playerId, choiceId, selectedOptionIds: [options[0]!.optionId] } as const;
+    const result = applyCommand(ready, command, POOL_DEPS);
+    if (!result.ok) throw new Error(result.error.message);
+    ready = result.state;
+  }
+  return ready;
+}
+
 function withAllyInPlay(game: GameState, player: PlayerId, cardId: string): GameState {
   const owner = game.players.find((p) => p.playerId === player)!;
   const id = Object.values(game.instances).find((i) => i.cardId === cardId && i.ownerId === player)!
@@ -585,10 +597,6 @@ describe("which panels carry the yellow 'needs ... form' blurb", () => {
         null,
       ),
     ).toBe("Team-Up needs Gwen Stacy in alter-ego form.");
-    // Her own form bars an alter-ego card first: in words, not the engine's "requires alterEgo form".
-    expect(
-      handRefusalWords(game, game.players[0]!.playerId, card, { code: "wrong_form", message: "x" }, "wrong form", null),
-    ).toBe(formLockedSentence("alterEgo"));
     // One on the wrong side and one not in play at all: each is asked for what it lacks.
     const alone: GameState = { ...game, players: game.players.slice(0, 1) };
     expect(teamUpWhyNot(alone, card, "Team-Up needs Gwen Stacy and Miles Morales in play")).toBe(
@@ -621,6 +629,21 @@ describe("which panels carry the yellow 'needs ... form' blurb", () => {
     const mixed = teamUpDetail(archangel(start), pair, [], (seat) => seat);
     expect(mixed.status).toBe("Team-Up cards need the Angel hero form and Psylocke in hero form.");
     expect(mixed.providers[0]!.by).toContain("in hero form (Archangel)");
+  });
+
+  test("a card the player's own form bars first still names the side the pair needs, as Inspect does", async () => {
+    const start = withoutChoices(await startGame("angel-protection", "psylocke-justice"));
+    const said = (from: GameState, seat = 0) => {
+      const playerId = from.players[seat]!.playerId;
+      const { game, id } = withCardInHand(from, playerId, "42021");
+      const legal = legalActions(game, playerId, POOL_DEPS);
+      if (legal.kind !== "turn") throw new Error(`expected a turn, got ${legal.kind}`);
+      const refused = legal.illegal.find((e) => e.action.kind === "playCard" && e.action.instanceId === id)!;
+      expect(refused.reason).toBe("wrong_form");
+      return handRefusalWords(game, playerId, id, { code: refused.reason, message: refused.message }, null, null);
+    };
+    expect(said(flip(start, 1, "hero"))).toBe("Team-Up needs the Angel hero form.");
+    expect(said(start)).toBe("Team-Up needs the Angel hero form and Psylocke in hero form.");
   });
 
   test("a hero whose name an ally shows already is not asked to change form (Janet beside Nadia)", async () => {
@@ -701,14 +724,7 @@ describe("Team-Up in Spanish", () => {
 
   test("why it can't be played keeps the engine's missing character, in Spanish", () => {
     // The engine's own refusal, past setup's mulligans, so the wording this reads is the one the engine writes.
-    let ready = spider;
-    for (let i = 0; i < 20 && ready.pendingChoice; i++) {
-      const { playerId, choiceId, options } = ready.pendingChoice;
-      const command = { type: "resolveChoice", playerId, choiceId, selectedOptionIds: [options[0]!.optionId] } as const;
-      const result = applyCommand(ready, command, POOL_DEPS);
-      if (!result.ok) throw new Error(result.error.message);
-      ready = result.state;
-    }
+    const ready = withoutChoices(spider);
     const { game, id } = withCardInHand(ready, ready.players[0]!.playerId, BEAUTY);
     const legal = legalActions(game, game.players[0]!.playerId, POOL_DEPS);
     if (legal.kind !== "turn") throw new Error(`expected a turn, got ${legal.kind}`);

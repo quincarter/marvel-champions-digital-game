@@ -30,9 +30,8 @@ import {
   statusesHeld,
 } from "@mc/engine";
 import { languageNow, listAnd, t } from "../i18n/translate.js";
-import { refusalWords } from "./card-refusal.js";
+import { refusalWords, wrongFormWords } from "./card-refusal.js";
 import { traitLabelOf } from "./deck-builder-model.js";
-import { formLockedSentence, neededForm } from "./form-locked-ability.js";
 import { handTagWord, noTargetTag, unpayableTag, type HandTag } from "./hand-reason.js";
 import { legalEntriesOf } from "./highlights.js";
 import type { InspectModel } from "./inspect-model.js";
@@ -178,8 +177,8 @@ function refusedWords(input: FactsInput): string {
   );
   if (!refused) return message;
   // A card the player's form rules out is worded here: the engine's sentence is an English log line.
-  const needs = refused.reason === "wrong_form" ? neededForm(state, viewerId) : null;
-  if (needs) return formLockedSentence(needs);
+  const form = refused.reason === "wrong_form" ? wrongFormWords(state, viewerId, instanceId) : null;
+  if (form) return form;
   // A sentence the model already worded (a card that bars the attack) stands.
   if (!message.startsWith(refused.message)) return message;
   return refusalWords(message, handTagWord(tagOf(refused.reason, refused.message)), null);

@@ -2041,7 +2041,7 @@ const CONCEPT_RAW: Record<ConceptId, UntaggedEntry<ConceptId>> = {
     kind: "concept",
     displayName: "Team-Up pairs in this box",
     definition:
-      "Super Spies names Maria Hill and Nick Fury: each hero's deck holds the other as an ally, so the card plays once both are in play with the named side up. Heart of the Panther, Investigative Journalism, Super-Soldiers and Winter, Widow, Soldier, Spy are the same idea with other pairs. An ally counts if its title or subtitle matches. Team-Up cards with Max 1 per deck allow one copy in a deck.",
+      "Super Spies names Maria Hill and Nick Fury: each hero's deck holds the other as an ally, so the card plays once both are in play. Heart of the Panther, Investigative Journalism, Super-Soldiers and Winter, Widow, Soldier, Spy are the same idea with other pairs. An ally counts if its title or subtitle matches, an identity by its faceup side. Team-Up cards with Max 1 per deck allow one copy in a deck.",
     sources: [
       { kind: "rrg", page: 43 },
       { kind: "card", cards: "Super Spies 50024; Winter, Widow, Soldier, Spy 54023" },
