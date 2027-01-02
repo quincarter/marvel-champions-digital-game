@@ -58,7 +58,7 @@ async function run(id: MechanicTryItId, onComplete?: () => void, blocked?: () =>
   const controller = new GuideController(
     {
       lessons: [MECHANIC_TRYIT_LESSONS[id]],
-      runLabel: `${id} · Try it`,
+      runLabel: () => `${id} · Try it`,
       ...(onComplete ? { onComplete } : {}),
       ...(blocked ? { blocked } : {}),
     },
@@ -476,7 +476,11 @@ describe("Shadowcat: Solid and Phased", () => {
     expect(t.state().pendingChoice?.prompt.kind).toBe("declareDefender");
     const view = t.controller.view();
     expect(view.step?.id).toBe("declare-defender");
-    expect(view.anchor).toEqual({ kind: "choice", id: "defend" });
+    expect(view.anchor).toEqual({
+      kind: "choice",
+      id: "defend",
+      pick: { kind: "defender", code: "32030a" },
+    });
 
     const hp = t.state().instances[t.me().identity.instanceId]!.damage;
     t.settle(/Kitty|Shadowcat/);

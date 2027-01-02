@@ -65,6 +65,8 @@ export class TargetingScrollState {
   lastOptions: string | null = null;
   /** The focused tile the last draw saw, so a wheel scroll is not undone by the next redraw. */
   lastFocus: InstanceId | null = null;
+  /** The target the guide names, which a new question opens on: under "▾ more" the player would hit the wrong one. */
+  openOn: InstanceId | null = null;
 
   /** The tiles' text room while their outcomes were pending, so a shorter answer does not shrink them. */
   readonly #held = new HeldRoom();
@@ -434,16 +436,20 @@ function drawScrollingTiles(
   const viewport = layout.targets;
   const ids = panel.options.map((option) => option.instanceId);
   const key = ids.join(",");
+  const bringIntoView = (id: InstanceId | null): void => {
+    const at = id ? ids.indexOf(id) : -1;
+    if (at >= 0 && !fullyVisible(layout.tiles[at]!, state.scroll.offsetPx, viewport))
+      state.scroll.scrollIntoView(layout.lineOf[at]!, layout.lineHeights, viewport.height);
+  };
   if (state.lastOptions !== key) {
     state.lastOptions = key;
     state.lastFocus = null;
     state.scroll.reset();
+    bringIntoView(state.openOn);
   }
   if (state.lastFocus !== focused) {
     state.lastFocus = focused;
-    const at = focused ? ids.indexOf(focused) : -1;
-    if (at >= 0 && !fullyVisible(layout.tiles[at]!, state.scroll.offsetPx, viewport))
-      state.scroll.scrollIntoView(layout.lineOf[at]!, layout.lineHeights, viewport.height);
+    bringIntoView(focused);
   }
   state.scroll.clamp(layout.lineHeights, viewport.height);
 

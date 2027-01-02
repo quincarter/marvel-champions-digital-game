@@ -424,6 +424,17 @@ export const CREDITS: readonly CreditEntry[] = [
     folders: ["art/villains"],
   },
   {
+    id: "hero-powers",
+    group: "hero-villain-art",
+    title: "The heroes' powers",
+    shownIn: "The table, when a hero attacks",
+    // `art/powers/SOURCE.md`.
+    credit:
+      "Each figure is cut from the hero's own card scan (Fantasy Flight Games). The light, smoke, webs and cracks around them are made for this project.",
+    notice: MARVEL,
+    folders: ["art/powers"],
+  },
+  {
     id: "shadowland-comic",
     group: "story",
     title: "Shadowland (2010): comic pages",

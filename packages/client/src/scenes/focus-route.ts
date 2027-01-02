@@ -689,7 +689,7 @@ export class FocusRoute {
           intent === "down" && this.#focus?.startsWith("chrome:") && this.#notBelowChrome.size > 0
             ? route.filter((key) => !this.#notBelowChrome.has(key))
             : route,
-          (key) => this.#rectOf(key),
+          (key) => this.rectOf(key),
           this.#focus,
           intent,
           this.#reachAcross() || fromChrome,
@@ -781,13 +781,13 @@ export class FocusRoute {
 
   /** The top row's button nearest (across) the focused stop and wholly above it, or null. */
   #chromeAbove(): string | null {
-    const from = this.#focus === null ? null : this.#rectOf(this.#focus);
+    const from = this.#focus === null ? null : this.rectOf(this.#focus);
     if (!from || this.#focus === null || this.#focus.startsWith("chrome:")) return null;
     const centre = from.x + from.width / 2;
     let best: { key: string; distance: number } | null = null;
     for (const key of this.#order) {
       if (!key.startsWith("chrome:")) continue;
-      const rect = this.#rectOf(key);
+      const rect = this.rectOf(key);
       if (!rect || rect.y + rect.height > from.y) continue;
       const distance = Math.abs(rect.x + rect.width / 2 - centre);
       if (!best || distance < best.distance) best = { key, distance };
@@ -806,14 +806,15 @@ export class FocusRoute {
     this.#onFocusChange?.(this.#focus);
   }
 
-  #rectOf(key: string): Rect | null {
+  /** Where the stop `key` is on screen now, or null when this screen has none. */
+  rectOf(key: string): Rect | null {
     const rect = this.#stopOf(key)?.rect;
     if (!rect) return null;
     return typeof rect === "function" ? rect() : rect;
   }
 
   #pageStopOf(key: string, inPage: boolean): PageStop | null {
-    const rect = this.#rectOf(key);
+    const rect = this.rectOf(key);
     if (!rect) return null;
     const view = this.#stopOf(key)?.view;
     return { rect, inPage, view: (typeof view === "function" ? view() : view) ?? null };

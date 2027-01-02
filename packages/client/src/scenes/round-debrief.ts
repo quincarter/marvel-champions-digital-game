@@ -18,7 +18,7 @@ import Phaser from "phaser";
 import { addPressShield } from "../ui/press-shield.js";
 import { dotGrid, signal, surface, typeRole, type TypeSpec } from "../tokens.js";
 import { cssOf, textStyle } from "../ui/theme.js";
-import { McButton, paintDotGrid } from "../ui/widgets.js";
+import { fitWrapped, McButton, paintDotGrid } from "../ui/widgets.js";
 import { drawPicture, heroPicture } from "../ui/campaign-chrome.js";
 import { howToWinContent } from "../view/how-to-win-model.js";
 import {
@@ -32,6 +32,7 @@ import {
 import { guideLevelOptions } from "../view/settings-rows.js";
 import { withLevel, type GuideLevel } from "../guide/guide-prefs.js";
 import { guidePrefs, setGuidePrefs, setGuideRunLevelOverride } from "../guide/guide-store.js";
+import { t } from "../i18n/translate.js";
 import { GlyphHints } from "../ui/glyph-hints.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import type { Rect } from "../view/layout.js";
@@ -233,7 +234,7 @@ export class RoundDebriefScene extends Phaser.Scene {
       // The tag sits at the row's top-right corner, not vertically centered, so a two-line subline (a narrow
       // column wraps "Next round · …" more often than the wide desktop split) never runs under it.
       this.add
-        .text(rect.x + rect.width - 12, rect.y + 10, "UP NEXT", {
+        .text(rect.x + rect.width - 12, rect.y + 10, t("debrief.upNext"), {
           ...textStyle(CAPTION_TYPE, rowInk),
           fontSize: "9px",
         })
@@ -246,22 +247,29 @@ export class RoundDebriefScene extends Phaser.Scene {
     const g = this.add.graphics();
     g.fillStyle(surface.parchment.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
     g.lineStyle(2, surface.ink.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
-    this.add.text(rect.x + 12, rect.y + 10, "WORTH REMEMBERING", textStyle(CAPTION_TYPE, surface.ink.hex, 0.7));
-    this.add
-      .text(rect.x + 12, rect.y + 28, content.worthRemembering, textStyle(BODY_TYPE, surface.ink.hex))
-      .setWordWrapWidth(rect.width - 24);
+    this.add.text(rect.x + 12, rect.y + 10, t("debrief.worth"), textStyle(CAPTION_TYPE, surface.ink.hex, 0.7));
+    this.#drawBoxText(rect, content.worthRemembering);
   }
 
   #drawNewOnBoard(layout: RoundDebriefLayout, content: RoundDebriefContent): void {
-    if (content.newOnBoard.length === 0) return;
     const rect = layout.newOnBoard;
+    if (content.newOnBoard.length === 0 || rect.height === 0) return;
     const g = this.add.graphics();
     g.fillStyle(surface.parchment.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
     g.lineStyle(2, surface.ink.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
-    this.add.text(rect.x + 12, rect.y + 10, "NEW ON YOUR BOARD", textStyle(CAPTION_TYPE, surface.ink.hex, 0.7));
-    this.add
-      .text(rect.x + 12, rect.y + 28, content.newOnBoard.join(" "), textStyle(BODY_TYPE, surface.ink.hex))
-      .setWordWrapWidth(rect.width - 24);
+    this.add.text(rect.x + 12, rect.y + 10, t("debrief.new"), textStyle(CAPTION_TYPE, surface.ink.hex, 0.7));
+    this.#drawBoxText(rect, content.newOnBoard.join(" "));
+  }
+
+  /** The words under a box's heading, smaller where the box has too few lines for them. */
+  #drawBoxText(rect: Rect, words: string): void {
+    const text = this.add.text(rect.x + 12, rect.y + 28, words, textStyle(BODY_TYPE, surface.ink.hex));
+    fitWrapped(
+      text,
+      rect.width - 24,
+      Math.max(1, Math.floor((rect.height - 28) / Math.ceil(BODY_TYPE.size * 1.2))),
+      BODY_TYPE.size,
+    );
   }
 
   /** The three-cell "Guide level" segmented row, styled like `scenes/settings.ts`'s own but on paper, not ink. */
@@ -269,7 +277,7 @@ export class RoundDebriefScene extends Phaser.Scene {
     this.add.text(
       layout.guideLevelLabel.x,
       layout.guideLevelLabel.y,
-      "GUIDE LEVEL",
+      t("debrief.level"),
       textStyle(CAPTION_TYPE, surface.ink.hex, 0.6),
     );
 
@@ -319,7 +327,7 @@ export class RoundDebriefScene extends Phaser.Scene {
     this.#buttons.push(
       new McButton(this, {
         kind: "secondary",
-        label: "Replay a lesson",
+        label: t("debrief.replay"),
         type: BUTTON_TYPE,
         rect: layout.replayLesson,
         onClick: () => this.#replayLesson(),
@@ -328,7 +336,7 @@ export class RoundDebriefScene extends Phaser.Scene {
         kind: "primary",
         // The final debrief (the tutorial's own last lesson done) reads "Keep playing ▸" — there's no "Round N+1"
         // for a run that's already handed off to the ordinary game (`docs/guided-mode.md` §4 G8's own nit).
-        label: this.#data.isFinal ? "Keep playing ▸" : `Round ${this.#data.round + 1} ▸`,
+        label: this.#data.isFinal ? t("debrief.keepPlaying") : t("debrief.round", { round: this.#data.round + 1 }),
         type: PRIMARY_BUTTON_TYPE,
         rect: layout.nextRound,
         onClick: () => this.#nextRound(),

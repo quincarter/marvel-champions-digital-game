@@ -117,12 +117,10 @@ export default defineConfig({
     {
       name: "phone",
       use: { ...devices["Desktop Chrome"], viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
-      // tutorial.spec.ts and never-locked-in.spec.ts drive the long-table board layout directly (the payment bar,
-      // the desktop/tablet-landscape guide rail's own "Skip this step"/"Stop tutorial"); the phone board's tabbed
-      // layout routes the same actions through Inspect and a bottom tab rail instead (`docs/guided-mode.md` §4 G11
-      // phone QA findings), which is real, separately-shaped UI this suite doesn't drive yet. holdon.spec.ts and
-      // tips.spec.ts only click focus-rect actions that exist on the phone board's default tab, so those two run
-      // here unchanged.
+      // never-locked-in.spec.ts drives the long-table board layout directly (the payment bar, the desktop/tablet-landscape
+      // guide rail's own "Skip this step"/"Stop tutorial"), so it runs on the desktop alone. The tutorial has its own
+      // upright phone run in `table-layouts/`. holdon.spec.ts and tips.spec.ts only click focus-rect actions that
+      // exist on the phone board's default tab, so those two run here unchanged.
       testMatch: [
         // A table layout's own specs live in its folder and leave with it, so they are found by name, never listed.
         "table-layouts/*/*.phone.spec.ts",

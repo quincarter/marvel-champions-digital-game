@@ -1,6 +1,14 @@
 import type { InstanceId } from "@mc/engine";
 import { describe, expect, test } from "vitest";
-import { answersOnTable, focusKey, identityNotesIn, sharedEdge, tapAnswersFor, type Selection } from "./selection.js";
+import {
+  answersOnTable,
+  focusKey,
+  identityNotesIn,
+  sharedEdge,
+  tapAnswersFor,
+  targetingSourceOf,
+  type Selection,
+} from "./selection.js";
 
 const [stone, hero] = ["stone", "hero"] as InstanceId[] as [InstanceId, InstanceId];
 const targeting = (...targets: InstanceId[]): Selection =>
@@ -52,4 +60,10 @@ describe("identityNotesIn", () => {
     expect(identityNotesIn(stored)).toBe(instanceId);
     expect(identityNotesIn([focusKey({ kind: "handSort" })])).toBeNull();
   });
+});
+
+test("targetingSourceOf names the character aiming, and nobody while nothing is aimed", () => {
+  const attack = { kind: "targeting", action: { action: { kind: "basicAttack", instanceId: hero }, targets: [stone] } };
+  expect(targetingSourceOf(attack as unknown as Selection)).toBe(hero);
+  expect(targetingSourceOf({ kind: "idle" })).toBeNull();
 });

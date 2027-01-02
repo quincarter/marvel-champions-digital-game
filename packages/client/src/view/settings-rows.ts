@@ -6,6 +6,7 @@
  * still owns the actual toggle (it needs `appSession()`, which view modules never
  * import), keyed by `SettingsRowInfo.id`.
  */
+import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import { dragToTargetTables, recapViewsOffered } from "./table-view-model.js";
 import { FORM_PICKERS, type FormPicker } from "./form-picker.js";
 import { VILLAIN_LABELS, type VillainLabels } from "./villain-labels.js";
@@ -728,7 +729,7 @@ export function guideRowInfoOf(prefs: GuidePrefs): readonly GuideRowInfo[] {
       kind: "action",
       id: "play-tutorial",
       title: prefs.tutorial.finished ? t("settings.guide.replayTutorial") : t("settings.guide.playTutorial"),
-      detail: t("settings.guide.tutorialDetail"),
+      detail: t("settings.guide.tutorialDetail", { total: TUTORIAL_LESSONS.length }),
     },
     {
       kind: "action",

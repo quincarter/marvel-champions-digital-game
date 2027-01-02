@@ -4,7 +4,7 @@ import type { LessonRowModel } from "./mc-lesson-row.types.js";
 
 /**
  * # Lesson row
- * One of the tutorial's five lessons on the How to play hub: an index badge (a ✓ once it is done), the lesson's title,
+ * One of the tutorial's lessons on the How to play hub: an index badge (a ✓ once it is done), the lesson's title,
  * and at the right a ✓ DONE, a yellow NEXT stamp on the one the guide steers to (its outline heavy and yellow too), or a
  * quiet "▸". Every lesson is always pressable, whatever its own state (`docs/guided-mode.md` §4 G6c: "a recommended order
  * the player can ignore"). The row is a focus stop `lesson:<id>`; a press raises `{ type: "lesson", id }` for the owner's
