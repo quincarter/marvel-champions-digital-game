@@ -431,14 +431,15 @@ PY
 }
 
 if [ "$uninstall" = 1 ]; then
-  # Every folder the game's own record names, for the player to delete.
+  # Every folder the game's own record names, for the player to delete: nothing when it names none (they are in the default
+  # one), and in words when it can't be read.
   chosen_folders() {
     python3 - "$data/media-folder.json" << 'PY' 2> /dev/null || echo "the folder you chose for them"
 import json, sys
 
 record = json.load(open(sys.argv[1], encoding="utf-8"))
 roots = [record.get("folder"), *(left["root"] for left in record.get("leftovers", [])), *record.get("left", [])]
-print(", ".join(dict.fromkeys(root for root in roots if root)) or "the folder you chose for them")
+print(", ".join(dict.fromkeys(root for root in roots if root)))
 PY
   }
   # Add to Steam from the game (--keep-game) records an AppImage the player keeps somewhere else: its entry is the one
@@ -501,8 +502,10 @@ PY
         # Unpacked to run, as it may be the only way here (no libfuse2). 0: all gone, 3: all but what it printed.
         code=0
         left="$(APPIMAGE_EXTRACT_AND_RUN=1 "$INSTALLED" --remove-media 2> /dev/null)" || code=$?
-        [ "$code" = 0 ] || [ "$code" = 3 ] ||
-          die "the game could not be started to delete the pictures and music it downloaded to $(chosen_folders), so it stays for now. Run this again, or delete those files and $data/media-folder.json yourself first."
+        if [ "$code" != 0 ] && [ "$code" != 3 ]; then
+          folders="$(chosen_folders)"
+          die "the game could not be started to delete the pictures and music it downloaded to ${folders:-$media}, so it stays for now. Run this again, or delete those files and $data/media-folder.json yourself first."
+        fi
       else
         left="$(chosen_folders)"
       fi

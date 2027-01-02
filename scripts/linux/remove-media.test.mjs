@@ -192,6 +192,24 @@ describe("install-for-steam.sh --uninstall", { skip: windows }, () => {
     }
   });
 
+  it("names no folder when the record has none, and says it can't tell when that can't be read", () => {
+    const back = JSON.stringify({ folder: null, leftovers: [], left: [] });
+    const old = (text) => {
+      game(appimage);
+      record({ game: appimage, kept: false, version: "1.12.0" });
+      write(path.join(data, "media-folder.json"), text);
+      return uninstall();
+    };
+    assert.doesNotMatch(old(back).stdout, /not all of them/);
+    assert.match(old("not json").stdout, /not all of them: there may still be files in the folder you chose/);
+    // Where the game can't be run, the default folder is the one with the files.
+    fuseless("", 1);
+    record({ game: appimage, kept: false, version: "1.13.0" });
+    write(path.join(data, "media-folder.json"), back);
+    const kept = uninstall();
+    assert.ok((kept.stderr + kept.stdout).includes(`downloaded to ${path.join(data, "media")}, so it stays`));
+  });
+
   it("leaves a game the player keeps elsewhere, and its files, alone", () => {
     const theirs = path.join(home, "Games", "Mine.AppImage");
     game(theirs);
