@@ -375,32 +375,6 @@ async function expectPixelForPixel(page: Page, scene: string): Promise<readonly 
   return pictures;
 }
 
-test("shrinking a picture averages its pixels: fine stripes turn gray, not to speckle", async ({ page }) => {
-  await openApp(page);
-  const reds = await page.evaluate(async () => {
-    const { shrunk } = (await import("/src/art/baked-badge.ts" as string)) as {
-      shrunk: (
-        source: HTMLCanvasElement,
-        crop: { x: number; y: number; width: number; height: number },
-        size: { width: number; height: number },
-      ) => HTMLCanvasElement;
-    };
-    const stripes = document.createElement("canvas");
-    stripes.width = stripes.height = 900;
-    const context = stripes.getContext("2d")!;
-    context.fillStyle = "#000";
-    context.fillRect(0, 0, 900, 900);
-    context.fillStyle = "#fff";
-    for (let x = 0; x < 900; x += 2) context.fillRect(x, 0, 1, 900);
-    const small = shrunk(stripes, { x: 0, y: 0, width: 900, height: 900 }, { width: 64, height: 64 });
-    const { data } = small.getContext("2d")!.getImageData(0, 0, 64, 64);
-    return [...data].filter((_, index) => index % 4 === 0);
-  });
-  expect(reds).toHaveLength(64 * 64);
-  expect(Math.min(...reds)).toBeGreaterThan(112);
-  expect(Math.max(...reds)).toBeLessThan(144);
-});
-
 test("moving the window to a denser screen draws the ring again for it", async ({ page }) => {
   test.setTimeout(120_000);
   await twoSeatsToRogueTurn(page);

@@ -17,6 +17,16 @@ describe("mc-picture-tile with a PictureSource", () => {
     expect(tile.shadowRoot!.querySelector("img")!.getAttribute("style")).toContain("object-position:50% 30%");
   });
 
+  it("hangs the whole picture for a crop with a zoom, 1 included: object-fit draws a small one as grain", async () => {
+    const tile = document.createElement("mc-picture-tile");
+    tile.picture = { src: "/a.png", cover: { x: 0.5, y: 0.5, zoom: 1, centered: true } };
+    document.body.append(tile);
+    await tile.updateComplete;
+    const style = tile.shadowRoot!.querySelector("img")!.getAttribute("style")!;
+    expect(style).toContain("width:100%;height:auto");
+    expect(style).not.toContain("object-fit");
+  });
+
   it("says the picture missing word with no src, and asks once per retry key with the key in the detail", async () => {
     const tile = document.createElement("mc-picture-tile");
     tile.picture = { src: null, missing: "No scan" };

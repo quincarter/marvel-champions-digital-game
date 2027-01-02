@@ -10,7 +10,7 @@
  */
 import Phaser from "phaser";
 import { addWholePicture } from "../art/baked-badge.js";
-import { ensurePictureLoaded, type Picture } from "../art/pictures.js";
+import { ensurePictureLoaded, releasePicture, type Picture } from "../art/pictures.js";
 import { surface, typeRole } from "../tokens.js";
 import { textStyle } from "../ui/theme.js";
 import { destroyChildren } from "../ui/destroy-children.js";
@@ -54,6 +54,9 @@ export class TeamUpSplashOverlay extends Phaser.Scene {
   #cancelTimer: (() => void) | null = null;
   #cancelGiveUp: (() => void) | null = null;
 
+  /** The screen-sized copy on show. It is large, and a pair's splash shows once, so it goes with the splash. */
+  #copy: string | null = null;
+
   #logEntry: SplashLogEntry | null = null;
 
   constructor() {
@@ -70,6 +73,7 @@ export class TeamUpSplashOverlay extends Phaser.Scene {
     }
     this.#motion = new OverlayMotion();
     this.#cancelTimer = null;
+    this.#copy = null;
     // Shared leases (`overlay/silenced-input.ts`): another overlay holding the table too keeps it off after this goes.
     const leases = COVERED.flatMap((key) => {
       const scene = this.scene.get(key);
@@ -93,6 +97,7 @@ export class TeamUpSplashOverlay extends Phaser.Scene {
       this.#cancelTimer = null;
       this.#cancelGiveUp = null;
       releaseInput(leases);
+      if (this.#copy) releasePicture(this, this.#copy);
     });
     this.#cancelGiveUp = afterWallMs(LOAD_GIVE_UP_MS, dismiss);
     this.#draw();
@@ -146,6 +151,7 @@ export class TeamUpSplashOverlay extends Phaser.Scene {
       .lineStyle(4, surface.paper.hex, 1)
       .strokeRect(picture.x - 2, picture.y - 2, picture.width + 4, picture.height + 4);
     const image = addWholePicture(this, key, picture);
+    this.#copy = image.texture.key;
     this.#motion.enter(this, { scrim: [scrim], panels: [banner, title, frame, image] });
     if (this.#logEntry) this.#logEntry.drawn = true;
 

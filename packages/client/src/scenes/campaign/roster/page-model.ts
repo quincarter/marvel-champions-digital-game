@@ -82,7 +82,8 @@ function seatModelOf(
   };
 }
 
-function pairModelOf(pair: SeatedPair, phone: boolean, leases: PictureLeases): RosterPairModel {
+/** One seated pair, with its badge picture once that is loaded. */
+export function pairModelOf(pair: SeatedPair, phone: boolean, leases: PictureLeases): RosterPairModel {
   const art = teamUpArtFor(TEAM_UP_ART, pair.pair.names)?.badge ?? null;
   const held = art ? leases.image(art) : null;
   const picture: PictureSource | null =

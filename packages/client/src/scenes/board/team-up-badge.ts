@@ -37,8 +37,6 @@ export interface RingOptions {
   readonly onOpen: (pairKey: string) => void;
   /** Redraw once a closeup that was still loading arrives. */
   readonly onReady: () => void;
-  /** Mask shapes the board destroys before its next draw. */
-  readonly masks: Phaser.GameObjects.Graphics[];
   /** Reports where a ring's pair can be focused by keyboard (the first ring of each pair); the board draws its focus ring there. */
   readonly onFocusRect?: (pairKey: string, rect: Rect) => void;
 }
@@ -55,13 +53,13 @@ const RING_WIDTH = 3;
 const LABEL_DEPTH = 900;
 
 /**
- * The closeup alone, in a circle on an ink ground, with the accent ring: what a ring is made of. Nothing is interactive; `onReady` fires once a closeup still loading arrives.
+ * The closeup alone, in a circle on an ink ground, with the accent ring: what a ring is made of. Nothing is
+ * interactive; `onReady` fires once a closeup still loading arrives.
  */
-export function drawRingImage(
+function drawRingImage(
   scene: Phaser.Scene,
   slot: BadgeSlot,
   picture: Picture,
-  _masks: Phaser.GameObjects.Graphics[],
   onReady: () => void,
   quiet = false,
 ): void {
@@ -130,7 +128,7 @@ export function drawTeamUpBlurb(scene: Phaser.Scene, x: number, y: number, width
  */
 export function drawTeamUpRing(scene: Phaser.Scene, slot: BadgeSlot, badge: TeamUpBadge, options: RingOptions): void {
   const viewport = scene.scale.gameSize;
-  drawRingImage(scene, slot, badge.picture, options.masks, options.onReady, !badge.playable);
+  drawRingImage(scene, slot, badge.picture, options.onReady, !badge.playable);
   const text = scene.add
     .text(0, 0, ringLabel(badge), textStyle(typeRole.label, surface.paper.hex))
     .setPadding(8, 5, 8, 5)

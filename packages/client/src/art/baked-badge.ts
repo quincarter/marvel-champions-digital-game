@@ -6,7 +6,7 @@ import type Phaser from "phaser";
 import { badgeCropRect } from "../view/badge-crop.js";
 import type { Rect } from "../view/layout.js";
 import { currentRenderScale } from "../ui/render-scale.js";
-import { texturesDrawn } from "./pictures.js";
+import { releasePicture, texturesDrawn } from "./pictures.js";
 import { badgeFocusFor } from "./team-up-art.js";
 
 export interface RoundPicture {
@@ -34,7 +34,8 @@ export function addWholePicture(scene: Phaser.Scene, key: string, rect: Rect): P
 
 /**
  * Textures here have no mipmaps, so the GPU drops pixels from a copy drawn at under half its size and softens one
- * drawn larger. A copy of the size it covers, laid on whole screen pixels, is neither.
+ * drawn larger. A copy of the size it covers, laid on whole screen pixels, is neither. (Inside a container only its
+ * place in the container is whole: a moving token can still blend by up to half a pixel.)
  */
 function addCopy(scene: Phaser.Scene, key: string, crop: Rect, rect: Rect, disc: boolean): Phaser.GameObjects.Image {
   const scale = currentRenderScale();
@@ -65,7 +66,7 @@ function bakedCopy(scene: Phaser.Scene, key: string, crop: Rect, size: Size, dis
   const bakedKey = `${cut}${size.width}x${size.height}`;
   if (textures.exists(bakedKey)) return bakedKey;
   const drawn = texturesDrawn(scene.game.scene.scenes);
-  for (const old of textures.getTextureKeys()) if (old.startsWith(cut) && !drawn.has(old)) textures.remove(old);
+  for (const old of textures.getTextureKeys()) if (old.startsWith(cut) && !drawn.has(old)) releasePicture(scene, old);
   const copy = shrunk(textures.get(key).getSourceImage() as CanvasImageSource, crop, size);
   if (disc) cutRound(copy);
   textures.addImage(bakedKey, copy as unknown as HTMLImageElement);
