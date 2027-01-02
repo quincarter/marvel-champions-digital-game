@@ -58,6 +58,8 @@ const WORDS: Record<
   confused: { key: "motion.word.confused", tint: 0x7a1f8a },
   stunned: { key: "motion.word.stunned", tint: status.stunned.hex },
   tough: { key: "motion.word.tough", tint: 0x8a6a1c },
+  weakened: { key: "motion.word.weakened", tint: status.weakened.hex },
+  empowered: { key: "motion.word.empowered", tint: 0x6a6280 },
 };
 
 const centerOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });

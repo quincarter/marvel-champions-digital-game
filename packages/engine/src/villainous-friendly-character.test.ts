@@ -114,7 +114,21 @@ const VILLAIN_ONLY = watcher(
 const AFTER_TURNED = watcher("after-turned", { on: "boostCardTurnedFaceup" }, mark("afterTurned"), "response");
 /** "When a character attacks, it uses its THW instead of its ATK" (the Befuddle-style `useThw` swap). */
 const USE_THW = watcher("use-thw", { on: "attack" }, [{ kind: "modifyBasicPower", useStat: "thw" }]);
-const WATCHERS = [CANCEL_ICONS, CANCEL_ABILITY, DURING_ATTACK, VILLAIN_ONLY, AFTER_TURNED, USE_THW];
+/** Once: "After a character you control attacks, ready your allies. Make a basic attack." */
+const ENCORE_ABILITY = stubAbility("encore.ability", {
+  trigger: { kind: "response", forced: true, on: { on: "attack", playerIs: "controller" } },
+  limit: { count: 1, period: "round" },
+  effects: [
+    { kind: "exhaust", target: { kind: "identityOf", player: { kind: "controller" } } },
+    { kind: "ready", target: { kind: "each", query: { categories: ["ally"] } } },
+    { kind: "basicPowerBy", player: { kind: "controller" }, powers: ["attack"] },
+  ],
+});
+const ENCORE = {
+  ability: ENCORE_ABILITY,
+  card: stubSupport({ id: "encore", cost: 0, abilities: [ENCORE_ABILITY.ref] }),
+};
+const WATCHERS = [ENCORE, CANCEL_ICONS, CANCEL_ABILITY, DURING_ATTACK, VILLAIN_ONLY, AFTER_TURNED, USE_THW];
 
 const deps = depsOf(HURT_YOU, ADJUST, REPLACE, MASSACRE, ...WATCHERS.map((w) => w.ability));
 
@@ -227,6 +241,21 @@ describe("a villainous ally's basic powers (RRG 1.8 'Villainous', p. 47; MC60 p.
       stat: "atk",
     });
     expect(characterProfile(after.state, ally.id, deps)?.atk).toBe(1);
+  });
+
+  it("its icons are for this use only, not for another basic attack made in response to it (#1827)", () => {
+    const { state } = start(copiesOf(PLAIN.id, 10));
+    const ally = withAlly(playerCardIntoPlay(state, ENCORE.card.id, P1).state);
+    const villain = ally.state.villains[0]!.instanceId;
+    const attack = {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: ally.id,
+      targetInstanceId: villain,
+    } as const;
+    const after = run(ally.state, [attack]);
+    // ATK 1 + 2 icons, twice, each attack with its own boost card.
+    expect(mustInstance(after.state, villain).damage).toBe(6);
   });
 
   it("an ally without the keyword gets no boost card", () => {

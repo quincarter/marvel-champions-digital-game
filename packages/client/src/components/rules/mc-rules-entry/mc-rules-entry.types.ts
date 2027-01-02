@@ -1,6 +1,6 @@
 import type { RulesTile } from "../shared/rules-tile.js";
 
-export type RulesEntryStatus = "stunned" | "confused" | "tough";
+export type RulesEntryStatus = "stunned" | "confused" | "tough" | "weakened" | "empowered";
 
 /** One glossary term, as the scene words it. */
 export interface RulesEntryModel {

@@ -214,9 +214,24 @@ export const McTableLogStyles = css`
   .tag[data-status="tough"] {
     background: var(--mc-fill-tough);
   }
+  /* Weakened: black, white border and letters. Empowered: white, pale inside, black lines (#1827). */
+  .tag[data-status="weakened"] {
+    color: #fff;
+    background: var(--mc-fill-weakened);
+    box-shadow: inset 0 0 0 1.5px #fff;
+    outline: 1px solid var(--mc-fill-weakened);
+  }
+  .tag[data-status="empowered"] {
+    color: var(--mc-text-ink-on-hue);
+    background: var(--mc-fill-empowered);
+    box-shadow: inset 0 0 0 1.5px var(--mc-fill-weakened);
+    outline: 1px solid #fff;
+  }
   .tag[data-spent] {
     color: var(--mc-text-ink);
     background: transparent;
+    box-shadow: none;
+    outline: none;
     text-decoration: line-through;
   }
   .amount {

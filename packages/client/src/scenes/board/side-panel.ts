@@ -29,6 +29,7 @@ import { countTween } from "../../ui/bound-tween.js";
 import { villainPicture } from "../../ui/campaign-chrome.js";
 import { badgeOverhang } from "../../ui/stat-badge-geometry.js";
 import { cssOf, skin } from "../../ui/theme.js";
+import { statusTrimOf } from "../../ui/status-paint.js";
 import { McStatBadge, fitText, fitWrapped, hatchRect, label } from "../../ui/widgets.js";
 import { CHIP_THUMB_HEIGHTS, turnedRect } from "../../view/attachment-thumbs.js";
 import {
@@ -39,6 +40,7 @@ import {
   tuckedLine,
   type BoardModel,
   type CharacterPanel,
+  type PipStatus,
 } from "../../view/board-model.js";
 import type { VillainSides } from "../../view/shared-side.js";
 import { retaliateBadge } from "../../view/combat-badges.js";
@@ -186,6 +188,8 @@ interface Pill {
   readonly words: string;
   readonly fill: number;
   readonly color: number;
+  /** The status the pill is, for a two-color card's own line (`statusTrimOf`). */
+  readonly status?: PipStatus;
   /** Drawn at full strength on a side that is otherwise dimmed. */
   readonly full?: boolean;
   /** Runs once the pill is drawn, with the index of its first object. */
@@ -445,6 +449,7 @@ export function drawSide(
       height: size.height,
     };
     const plate = slanted(scene, at, pill.fill, pill.full ? 1 : dim);
+    if (pill.status) trimSlanted(plate, at, pill.status, pill.full ? 1 : dim);
     const caption = captions[index]!;
     scene.children.bringToTop(caption);
     caption.setPosition(at.x + (at.width - caption.width) / 2, at.y + (at.height - caption.height) / 2);
@@ -739,13 +744,20 @@ function paintShade(
   g.fillStyle(surface.void.hex, 0.9).fillPoints(vectors(sideBand(side, solid, foot)), true);
 }
 
+const slantedPoints = (at: Rect) => [
+  { x: at.x + SKEW, y: at.y },
+  { x: at.x + at.width, y: at.y },
+  { x: at.x + at.width - SKEW, y: at.y + at.height },
+  { x: at.x, y: at.y + at.height },
+];
+
+function trimSlanted(g: Phaser.GameObjects.Graphics, at: Rect, status: PipStatus, dim: number): void {
+  const trim = statusTrimOf(status, at, 2);
+  if (trim) g.lineStyle(1.5, trim.color, dim).strokePoints(vectors(slantedPoints(trim.rect)), true, true);
+}
+
 function slanted(scene: Phaser.Scene, at: Rect, fill: number, dim: number): Phaser.GameObjects.Graphics {
-  const points = [
-    { x: at.x + SKEW, y: at.y },
-    { x: at.x + at.width, y: at.y },
-    { x: at.x + at.width - SKEW, y: at.y + at.height },
-    { x: at.x, y: at.y + at.height },
-  ];
+  const points = slantedPoints(at);
   const g = scene.add.graphics();
   g.fillStyle(fill, dim).fillPoints(vectors(points), true);
   g.lineStyle(2, surface.ink.hex, dim).strokePoints(vectors(points), true, true);
@@ -831,6 +843,7 @@ function pillsOf(ctx: BoardDrawContext, panel: CharacterPanel, leadChips: readon
       words: count > 1 ? `${word} ×${count}` : word,
       fill: statusHue[status].hex,
       color: statusInk[status],
+      status,
       settle: (firstDrawn, at) => {
         if (ghost) return stampFade(scene, firstDrawn, at, ghost, "out");
         const stamp = status === "exposed" ? null : motion.statusStamp(id, status);

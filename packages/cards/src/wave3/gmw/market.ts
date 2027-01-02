@@ -38,6 +38,7 @@ import {
   ifThen,
   moveCards,
   option,
+  previewStatusOptions,
   partOf,
   perHero,
   placeOnTopOrBottom,
@@ -212,6 +213,15 @@ export const MARKET = defineAbilities({
         removeStatus(chosen("char"), "confused"),
         chooseTarget("identity", query("identity")),
         heal(3, chosen("identity")),
+      ),
+      // Any other type does nothing more.
+      ...previewStatusOptions(
+        (status) => `Remove ${status === "empowered" ? "an" : "a"} ${status} status card`,
+        (status) => exists(query("character", { hasStatus: status })),
+        (status) => [
+          chooseTarget("char", query("character", { hasStatus: status })),
+          removeStatus(chosen("char"), status),
+        ],
       ),
     ),
   ),

@@ -33,6 +33,13 @@ describe("mc-keyword-card", () => {
     expect(root.querySelector(".tail")!.textContent).toBe("On Rhino.");
   });
 
+  it("dims the tail of every status tone alike", async () => {
+    for (const tone of ["stunned", "confused", "tough", "weakened", "empowered"] as const) {
+      const el = await card(keyword({ tone }));
+      expect(getComputedStyle(el.shadowRoot!.querySelector(".tail")!).opacity, tone).toBe("0.9");
+    }
+  });
+
   it("draws a card icon's glyph before the term, hidden from screen readers", async () => {
     const root = (await card(keyword({ id: "hazardIcon", term: "Hazard icon", tone: "plain", glyph: "h" })))
       .shadowRoot!;

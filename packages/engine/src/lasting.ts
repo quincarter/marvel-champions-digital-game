@@ -1,7 +1,7 @@
 import type { CardId, KeywordInstance, Trait } from "@mc/content";
 import type { EventPattern, RuleSpec } from "./abilities.js";
 import type { FrameId, InstanceId, PlayerId, TeamId } from "./ids.js";
-import type { EffectSpec, StatName, TargetQuery, ValueSpec } from "./spec.js";
+import type { BasicPowerName, EffectSpec, StatName, TargetQuery, ValueSpec } from "./spec.js";
 import type { Bindings, Vars } from "./stack.js";
 import type { GameState } from "./state.js";
 
@@ -218,6 +218,18 @@ export type LastingEffectBody =
       readonly stat: StatName | "hp" | "handSize";
       readonly amount: ValueSpec;
       readonly scope: LastingScope;
+      /**
+       * What a weakened or empowered card gave this use of the basic power (`resolve/activation-statuses.ts`): it is
+       * for the activation, so it moves to the stat that comes to power the use (`setBasicPowerStat`).
+       */
+      readonly activationStatus?: BasicPowerName;
+      /**
+       * "For this use" of a basic power (`modifyBasicPower`, a villainous character's boost icons, a `nextBasicPower`
+       * bonus once its power begins, a weakened or empowered card): it counts only while the use its `endOfEvent`
+       * duration names is the innermost one resolving (`useIsInnermost`, `stack.ts`), never for another attack, thwart,
+       * defense or recovery made before that use ends. Absent on a save from before it.
+       */
+      readonly thisUseOnly?: true;
     })
   /**
    * "Gain the [trait] trait until the end of the phase" (`trait`), or "you gain each of the attached character's TRAITS

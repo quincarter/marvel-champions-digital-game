@@ -5,6 +5,7 @@ import {
   characterProfile,
   isPermanent,
   keywordTotal,
+  NO_STATUSES,
   type GameState,
   type GameEvent,
   type InstanceId,
@@ -733,6 +734,13 @@ describe("Self-Repair (32097)", () => {
     const after = phaseWith(["01186", "32097"], marked);
     expect(inst(after, villain(after)).statuses).toEqual({ stunned: 0, confused: 0, tough: 1 });
     expect(inst(after, villain(after)).damage).toBe(5);
+  });
+
+  it("32097.when-revealed: 'each status card' takes a pack's Weakened or Empowered card too (#1827)", () => {
+    for (const status of ["weakened", "empowered"] as const) {
+      const after = phaseWith(["01186", "32097"], { ...NO_STATUSES, [status]: 1 });
+      expect(inst(after, villain(after)).statuses, status).toMatchObject({ [status]: 0, tough: 1 });
+    }
   });
 
   it("32097.when-revealed: a villain that already has a tough status card still ends with exactly one", () => {

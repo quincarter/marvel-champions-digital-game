@@ -196,14 +196,14 @@ describe("setBasicPowerStat", () => {
     const before = statsOf(ctx.state);
 
     // "Uses their THW instead of their ATK": both of the striker's attack announcements, nothing else.
-    setBasicPowerStat(ctx, t.striker, "attack", "thw");
+    setBasicPowerStat(ctx, t.striker, "attack", "thw", null);
     expect(statsOf(ctx.state)).toEqual(
       before.map((line) => (line.endsWith(`${t.striker}:attack:atk`) ? line.replace(/atk$/, "thw") : line)),
     );
     expect(statsOf(ctx.state).filter((line) => line.endsWith(":thw") && line.includes(":attack:"))).toHaveLength(2);
 
     // No character named: whoever is using that power, the nearest announcement of each kind.
-    setBasicPowerStat(ctx, null, "thwart", "atk");
+    setBasicPowerStat(ctx, null, "thwart", "atk", null);
     expect(statsOf(ctx.state).filter((line) => line.includes(":thwart:"))).toEqual([
       `basicPowerUsing:${t.striker}:thwart:atk`,
     ]);
@@ -214,7 +214,7 @@ describe("setBasicPowerStat", () => {
   it("does nothing when no such announcement is on the stack, or the stat is already that one", () => {
     const t = table();
     const ctx = createCtx(t.state, deps);
-    setBasicPowerStat(ctx, t.striker, "attack", "thw");
+    setBasicPowerStat(ctx, t.striker, "attack", "thw", null);
     expect(ctx.state).toBe(t.state);
     pushEvent(ctx, {
       kind: "basicPowerUsing",
@@ -224,7 +224,7 @@ describe("setBasicPowerStat", () => {
       playerId: P1,
     });
     const staged = ctx.state;
-    setBasicPowerStat(ctx, t.striker, "attack", "atk");
+    setBasicPowerStat(ctx, t.striker, "attack", "atk", null);
     expect(ctx.state).toBe(staged);
   });
 });

@@ -27,6 +27,7 @@ import {
   type PlayerId,
   type PlayPayment,
   type PlayTargets,
+  statusesHeld,
 } from "@mc/engine";
 import { languageNow, listAnd, t } from "../i18n/translate.js";
 import { refusalWords } from "./card-refusal.js";
@@ -37,7 +38,7 @@ import { legalEntriesOf } from "./highlights.js";
 import type { InspectModel } from "./inspect-model.js";
 import { cardName } from "./names-shown.js";
 import { askPlayPayment, askPreview, type PaymentReadAsk, type PreviewAsk } from "./previews.js";
-import { glossaryWordsOf } from "./rules-reference.js";
+import { glossaryWordsOf, previewEntries } from "./rules-reference.js";
 import { localizedTraitOf } from "./trait-names.js";
 
 export type NowTone = "yes" | "no" | "plain";
@@ -227,6 +228,8 @@ function wordsOf(model: InspectModel, labels: ReadonlySet<string>, mentioned: Re
   const glossed = (id: GlossaryId, label?: string): void => {
     const known = glossaryEntry(id);
     if (known) add(id, label ?? glossaryWordsOf(known).name);
+    // A preview status (#1827) has its entry in the client, not in `@mc/content`.
+    else for (const entry of previewEntries(new Set([id]))) add(id, label ?? entry.displayName);
   };
   // Every label opens the same entry, so they are one chip: "(attack) (thwart)".
   const printed = (["attack", "thwart", "defense"] as const).filter((label) => labels.has(label));
@@ -367,7 +370,8 @@ export function inspectFactsOf(input: FactsInput): InspectFacts {
   if (model.traits.length > 0) lines.push({ lead: t("inspect.facts.traits"), text: traitWords(model.traits) });
 
   const statuses = getInstance(state, instanceId)?.statuses;
-  for (const status of ["tough", "stunned", "confused"] as const) if (statuses?.[status]) mentioned.add(status);
+  for (const status of ["tough", "stunned", "confused", "weakened", "empowered"] as const)
+    if (statusesHeld(statuses, status) > 0) mentioned.add(status as GlossaryId);
   for (const status of replacedBy) mentioned.add(status);
 
   return {

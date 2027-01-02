@@ -40,11 +40,23 @@ const HAZE = stubAlly({ id: "haze", cost: 0, atk: 2, thw: 1, hp: 5, abilities: [
 /** "Takes 1 less consequential damage after attacking an enemy with a Tag attached." */
 const SLEET_RULE = rule("sleet.constant", afterAttacking({ categories: ["enemy"], hasAttachment: { name: "tag" } }));
 const SLEET = stubAlly({ id: "sleet", cost: 0, atk: 2, thw: 1, hp: 5, abilities: [SLEET_RULE.ref] });
+/** "… after attacking an enemy with a Debuff", Exposed being a pack's own Debuff (#1827 §5.5). */
+const RIME_RULE = stubAbility("rime.constant", {
+  trigger: {
+    kind: "constant",
+    rules: [
+      afterAttacking({ categories: ["enemy"], hasStatusTrait: "debuff" }),
+      { kind: "statusCounter", counterType: "exposed", trait: "debuff" },
+    ],
+  },
+  effects: [],
+});
+const RIME = stubAlly({ id: "rime", cost: 0, atk: 2, thw: 1, hp: 5, abilities: [RIME_RULE.ref] });
 const TAG = stubUpgrade({ id: "tag", cost: 0 });
 const STURDY = stubMinion({ id: "sturdy", atk: 0, sch: 0, hp: 9 });
 const FRAIL = stubMinion({ id: "frail", atk: 0, sch: 0, hp: 2 });
 
-const deps = depsOf(HAZE_RULE, SLEET_RULE);
+const deps = depsOf(HAZE_RULE, SLEET_RULE, RIME_RULE);
 const patch = (state: GameState, id: InstanceId, change: Partial<GameState["instances"][InstanceId]>): GameState => ({
   ...state,
   instances: { ...state.instances, [id]: { ...mustInstance(state, id), ...change } },
@@ -60,11 +72,11 @@ function tagged(state: GameState, host: InstanceId): GameState {
     attachments: [...mustInstance(off, host).attachments, placed.id],
   });
 }
-function table(ally: typeof HAZE, minion: typeof STURDY, how: "confused" | "tagged" | "bare") {
+function table(ally: typeof HAZE, minion: typeof STURDY, how: "confused" | "tagged" | "exposed" | "bare") {
   const base = gameAtFirstTurn({
-    cards: [HAZE, SLEET, TAG, STURDY, FRAIL],
+    cards: [HAZE, SLEET, RIME, TAG, STURDY, FRAIL],
     deps,
-    deck: [HAZE.id, SLEET.id, TAG.id],
+    deck: [HAZE.id, SLEET.id, RIME.id, TAG.id],
     encounter: [STURDY.id, FRAIL.id],
   });
   const attacker = playerCardIntoPlay(base, ally.id);
@@ -73,6 +85,7 @@ function table(ally: typeof HAZE, minion: typeof STURDY, how: "confused" | "tagg
   if (how === "confused") {
     state = patch(state, enemy.id, { statuses: { ...mustInstance(state, enemy.id).statuses, confused: 1 } });
   }
+  if (how === "exposed") state = patch(state, enemy.id, { counters: { exposed: 1, other: 1 } });
   if (how === "tagged") state = tagged(state, enemy.id);
   return { state, ally: attacker.id, enemy: enemy.id };
 }
@@ -108,6 +121,11 @@ describe("consequential damage reads the attacked enemy as it was when the attac
   });
   it("an enemy with the upgrade attached that the attack defeats: still 1 less, though the upgrade is no longer attached", () => {
     expect(attack(table(SLEET, FRAIL, "tagged"))).toEqual({ consequential: 0, defeated: true });
+  });
+  it("an enemy with a pack's own status, kept as counters: 1 less, defeated or not", () => {
+    expect(attack(table(RIME, STURDY, "exposed"))).toEqual({ consequential: 0, defeated: false });
+    expect(attack(table(RIME, FRAIL, "exposed"))).toEqual({ consequential: 0, defeated: true });
+    expect(attack(table(RIME, FRAIL, "bare"))).toEqual({ consequential: 1, defeated: true });
   });
   it("another kind of last known state is not confused with it: a tagged enemy is not a confused one", () => {
     expect(attack(table(HAZE, FRAIL, "tagged"))).toEqual({ consequential: 1, defeated: true });

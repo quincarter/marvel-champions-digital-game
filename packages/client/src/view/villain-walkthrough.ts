@@ -1411,7 +1411,7 @@ const cancelledByStatus = (event: GameEvent, activation: ActivationBeat): "stunn
   event.type === "statusRemoved" &&
   (event.reason === "cancelledAttack" || event.reason === "cancelledSchemeOrThwart") &&
   event.instanceId === activation.enemyInstanceId &&
-  event.status !== "tough"
+  (event.status === "stunned" || event.status === "confused")
     ? event.status
     : null;
 

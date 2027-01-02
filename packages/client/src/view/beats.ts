@@ -17,6 +17,7 @@
 
 import { shownCounterName } from "./grid-space-name.js";
 import { t } from "../i18n/translate.js";
+import { signedBonus } from "./log-lines.js";
 import type { GameEvent, InstanceId } from "@mc/engine";
 
 /** Which of the design's signal colors a beat speaks in. */
@@ -101,6 +102,25 @@ export function beatsByEvent(events: readonly GameEvent[]): ReadonlyMap<number, 
         // damage already floats "TOUGH" from its `damagePrevented`, so it does not say it twice. Keyed by card: one
         // that loses a tough to damage and another to an effect in the same batch shows only "TOUGH" (rare, acceptable).
         if (event.status === "tough" && toughSpent.has(event.instanceId)) break;
+        // A weakened or empowered card says what it did as it goes, or what it went instead of (#1827).
+        if (event.reason === "activated" && event.activation) {
+          const { bonus, power } = event.activation;
+          const words = {
+            status: t(`log.status.${event.status}`).toUpperCase(),
+            amount: signedBonus(bonus),
+            power: t(`beat.power.${power}`),
+          };
+          push(event.instanceId, t("beat.statusActivated", words), "status");
+          break;
+        }
+        if (event.reason === "opposed" && event.insteadOf) {
+          const words = {
+            status: t(`log.status.${event.status}`).toUpperCase(),
+            other: t(`log.status.${event.insteadOf}`).toUpperCase(),
+          };
+          push(event.instanceId, t("beat.statusOpposed", words), "status");
+          break;
+        }
         push(event.instanceId, `−${t(`log.status.${event.status}`).toUpperCase()}`, "status");
         break;
       case "characterDefeated":

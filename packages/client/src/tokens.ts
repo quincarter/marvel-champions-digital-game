@@ -112,14 +112,34 @@ export const status = {
    * text in ink as the card prints it. Carried as `exposed` counters, shown as a status (`statusPips`).
    */
   exposed: token(0xe8343a),
+  /**
+   * Weakened and Empowered (preview Core 2 statuses, issue #1827 §5.4), as their printed cards: black with a white
+   * border and white letters, and white with a pale gray-lilac inside and black lines. Neither value is one a color
+   * scheme swaps (`view/color-scheme.ts`), and each carries its second color in `statusTrim`, so both read on a light
+   * and on a dark table.
+   */
+  weakened: token(0x0a090c),
+  empowered: token(0xe6e2f0),
 } as const;
 
-/** Lettering on each status hue, as the design's token cards set it: ink on the light ones, paper on violet. */
+/**
+ * The line a status card draws inside its own edge, for the two whose card is more than a hue (`ui/status-paint.ts`).
+ * `minHeight`: a box lower than this leaves the line out. Empowered's black edge is already its black line on a pip;
+ * Weakened's white border is what tells it from the ink around it, so it is always drawn.
+ */
+export const statusTrim: Readonly<Partial<Record<keyof typeof status, { color: number; minHeight: number }>>> = {
+  weakened: { color: 0xffffff, minHeight: 0 },
+  empowered: { color: 0x0a090c, minHeight: 20 },
+};
+
+/** Lettering on each status hue, as the design's token cards set it: ink on the light ones, paper on the dark. */
 export const statusInk = {
   stunned: surface.inkOnHue.hex,
   confused: surface.paper.hex,
   tough: surface.inkOnHue.hex,
   exposed: surface.ink.hex,
+  weakened: 0xffffff,
+  empowered: 0x0a090c,
 } as const satisfies Record<keyof typeof status, number>;
 
 /** The control each status disables (section 06, "status owns a button"). */
@@ -128,6 +148,8 @@ export const STATUS_DISABLES = {
   confused: "thwart",
   tough: null,
   exposed: null,
+  weakened: null,
+  empowered: null,
 } as const satisfies Record<keyof typeof status, "attack" | "thwart" | null>;
 
 /**

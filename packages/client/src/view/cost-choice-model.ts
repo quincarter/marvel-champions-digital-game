@@ -27,6 +27,7 @@ import {
   type InstanceId,
   type LegalAction,
   type PlayerId,
+  type StatusName,
   type TargetQuery,
 } from "@mc/engine";
 import type { AbilityId } from "@mc/content";
@@ -177,10 +178,12 @@ const RESOURCE_WORD = {
   wild: "board.bar.resource.wild",
 } as const satisfies Readonly<Record<string, MessageKey>>;
 
-const STATUS_WORD: Readonly<Record<string, MessageKey>> = {
+const STATUS_WORD: Readonly<Record<StatusName, MessageKey>> = {
   stunned: "costChoice.cost.status.stunned",
   confused: "costChoice.cost.status.confused",
   tough: "costChoice.cost.status.tough",
+  weakened: "costChoice.cost.status.weakened",
+  empowered: "costChoice.cost.status.empowered",
 };
 
 /** A printed resource type as the player reads it ("energy", "Energía"); an unknown one as the data names it. */
@@ -332,7 +335,7 @@ function discardFromHandPhrase(pick: NonNullable<AbilityCost["discardFromHand"]>
  * names, and naming it too cut both labels short on a phone, alike again.
  */
 const discardStatusPhrase = ({ status }: NonNullable<AbilityCost["discardStatus"]>): string =>
-  t("costChoice.cost.removeStatus", { status: STATUS_WORD[status] ? t(STATUS_WORD[status]) : status });
+  t("costChoice.cost.removeStatus", { status: t(STATUS_WORD[status]) });
 
 /**
  * A short phrase for one cost, in the player's language, naming each part the payer gives up: the either/or cost
