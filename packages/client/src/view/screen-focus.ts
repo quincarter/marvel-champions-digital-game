@@ -361,15 +361,29 @@ export function villainDefendFocusOrder(optionIds: readonly string[]): readonly 
   return [...optionIds.map((id) => `option:${id}`), "confirm", "tuck", "expand"];
 }
 
+interface PauseFocusShared {
+  /**
+   * The menu's own buttons as drawn (`PauseMenuItem.id`): wide's left column, phone's footer. They are the route, so a
+   * button added to the menu can never be one that the keyboard and a controller step over.
+   */
+  readonly menuIds: readonly string[];
+  /** The log moments that can be rewound to, by log line id, in draw order (newest first); phone's stand in for Table/Guide while the log is open. */
+  readonly momentIds?: readonly string[];
+  readonly confirmingConcede: boolean;
+  /** The Room section's stops (#884: co-hosts, hand over), in draw order, in place of what it covers while it is open. */
+  readonly roomStops?: readonly string[];
+  /** With something typed in the search: the results' stops, in draw order, in place of everything they cover. */
+  readonly searchResultIds?: readonly string[];
+}
+
 /**
  * Pause (docs/phase4-screen-gaps.md §3 "W4"; owner decision 2026-09-18 — see
  * `view/pause-layout.ts`'s own header). Two shapes, matching the layout's own
  * `kind`:
  *
- * - **Wide** (desktop and tablet, D13): the left menu top to bottom — Resume,
- *   Full game log, Rules reference, Settings, Save & quit, Music and Report a problem, then Concede pinned at the
- *   panel's own foot (or, while the concede confirm is open, its own Yes/
- *   Cancel pair in Concede's place) — then the keyword/status cards in the
+ * - **Wide** (desktop and tablet, D13): the left menu as drawn, top to bottom (while
+ *   the concede confirm is open, its own Yes / Cancel pair stands in Concede's
+ *   place) — then the keyword/status cards in the
  *   right panel's own grid order. There is no ✕ on this shape (D13 has none;
  *   Escape and Resume both close it) and no search field (search lives in the
  *   full Rules Reference overlay this screen's own "Rules reference" button
@@ -382,74 +396,35 @@ export function villainDefendFocusOrder(optionIds: readonly string[]): readonly 
  *   by accident mid-confirm).
  */
 export type PauseFocusInput =
-  | {
+  | (PauseFocusShared & {
       readonly kind: "wide";
+      /** The buttons at the menu's foot, whose place the concede confirm takes. */
+      readonly footIds: readonly string[];
       /** The keyword/status cards actually shown (`PauseKeywordGrid.shown`'s own count), in grid order. */
       readonly keywordIds: readonly string[];
-      /** The log moments "Jump to a moment" can rewind to, by log line id, in draw order (newest first). */
-      readonly momentIds?: readonly string[];
-      readonly confirmingConcede: boolean;
-      /** §3.10, G5c part 3: true while a guided run is active, adding "Stop tutorial"/"Turn guide off" to the menu. */
-      readonly guidedRunActive?: boolean;
-      /** A live room is open (#876): "Copy watch link" follows the menu rows. */
-      readonly watchLink?: boolean;
-      readonly showHand?: boolean;
-      /** "Move to another device" (#886) follows Show my hand. */
-      readonly seatMove?: boolean;
-      /** A room server waits for its password: the button to enter it follows Resume. */
-      readonly serverPassword?: boolean;
-      /** The host's Room button (#884) follows Full game log. */
-      readonly roomButton?: boolean;
-      /** The Room section's stops (co-hosts, hand over), in draw order, in place of the cards and the log while it is open. */
-      readonly roomStops?: readonly string[];
-      /** With something typed in the search: the results' stops, in draw order, in place of the cards and the log. */
-      readonly searchResultIds?: readonly string[];
-    }
-  | {
+    })
+  | (PauseFocusShared & {
       readonly kind: "phone";
       readonly quickReferenceIds: readonly string[];
-      /** As wide's: the log moments shown in place of Table/Guide while the Game log row is open. */
-      readonly momentIds?: readonly string[];
       readonly tableRowIds: readonly string[];
       /** The Guide group's own stop ids after "Table" (docs/guided-mode.md §4 G2b): `"guide-level:<value>"` for each segment, then each action/toggle row's own id, in draw order. */
       readonly guideRowIds?: readonly string[];
-      readonly confirmingConcede: boolean;
       /** §3.10, G5c part 3: true while a guided run is active, adding "Stop tutorial"/"Turn guide off" ahead of "Table". */
       readonly guidedRunActive?: boolean;
-      /** As wide's. */
-      readonly serverPassword?: boolean;
-      /** The host's Room button (#884) follows Resume in the footer. */
-      readonly roomButton?: boolean;
-      /** The Room section's stops, in draw order, in place of the log moments and the Table and Guide rows while it is open. */
-      readonly roomStops?: readonly string[];
-      /**
-       * With something typed in the search: the results' stops, in draw order, which take the place of everything
-       * between the field and the footer.
-       */
-      readonly searchResultIds?: readonly string[];
-    };
+    });
 
 /** "Stop tutorial" / "Turn guide off" (§3.10, G5c part 3) — both entries, only while a guided run is active. */
 const GUIDE_RUN_IDS = ["guide-stop-tutorial", "guide-turn-guide-off"];
 
+const CONCEDE_CONFIRM_IDS = ["concede-confirm-yes", "concede-confirm-cancel"];
+
 export function pauseFocusOrder(input: PauseFocusInput): readonly string[] {
+  const { menuIds, confirmingConcede } = input;
   if (input.kind === "wide") {
     return [
-      "resume",
-      ...(input.serverPassword ? ["server-password"] : []),
-      "full-game-log",
-      ...(input.roomButton ? ["room"] : []),
-      "rules-reference",
-      "settings",
-      "stats",
-      "save-quit",
-      "music",
-      "report",
-      ...(input.guidedRunActive ? GUIDE_RUN_IDS : []),
-      ...(input.watchLink ? ["watch-link"] : []),
-      ...(input.showHand ? ["show-hand"] : []),
-      ...(input.seatMove ? ["seat-move"] : []),
-      ...(input.confirmingConcede ? ["concede-confirm-yes", "concede-confirm-cancel"] : ["manual-adjust", "concede"]),
+      ...(confirmingConcede
+        ? [...menuIds.filter((id) => !input.footIds.includes(id)), ...CONCEDE_CONFIRM_IDS]
+        : menuIds),
       "search",
       ...(input.searchResultIds ??
         input.roomStops ?? [
@@ -458,15 +433,7 @@ export function pauseFocusOrder(input: PauseFocusInput): readonly string[] {
         ]),
     ];
   }
-  const footer = input.confirmingConcede
-    ? ["concede-confirm-yes", "concede-confirm-cancel"]
-    : [
-        "resume",
-        ...(input.serverPassword ? ["server-password"] : []),
-        ...(input.roomButton ? ["room"] : []),
-        "save-quit",
-        "concede",
-      ];
+  const footer = confirmingConcede ? CONCEDE_CONFIRM_IDS : menuIds;
   if (input.searchResultIds) return ["close", "search", ...input.searchResultIds, ...footer];
   return [
     "close",
