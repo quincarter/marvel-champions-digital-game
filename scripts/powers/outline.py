@@ -1,6 +1,7 @@
 """Draws the outline of a figure in a card scan from a few rough points: between each two it follows the strongest
 edges of the painting. The same points always give the same outline. Needs Pillow and the scans (`pnpm assets:fetch`).
 
+  python scripts/powers/outline.py --cards "<name>"                # every painting of someone, side by side
   python scripts/powers/outline.py <card id>                       # the scan under a grid, to read points from
   python scripts/powers/outline.py <card id> "x y x y …" [reach]   # the outline through them and a picture
 
@@ -11,17 +12,61 @@ another figure's edge is stronger.
 import glob
 import heapq
 import os
+import re
 import sys
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 OUT = ".media/powers/outline"
 
 
+def scans(pattern):
+    found = sorted(glob.glob(f"assets/card-art/**/{pattern}.*", recursive=True))
+    return [f for f in found if "cards-v2" not in f and f.lower().endswith(("webp", "jpg", "png"))]
+
+
 def scan(card):
-    for f in sorted(glob.glob(f"assets/card-art/**/{card}.*", recursive=True)):
-        if "cards-v2" not in f and f.lower().endswith(("webp", "jpg", "png")):
-            return Image.open(f).convert("RGB")
+    for f in scans(card):
+        return Image.open(f).convert("RGB")
     sys.exit(f"no scan of {card}: run `pnpm assets:fetch`")
+
+
+def cards(name):
+    """Every card with `name` in its own name, heroes, allies, villains and minions alike, and the whole set of a hero
+    called that."""
+    data = "packages/content/src/data"
+    read = lambda file: "".join(open(f, encoding="utf8").read() for f in glob.glob(f"{data}/*/{file}"))
+    named, heroes = set(), set()
+    for card, kind, title in re.findall(r'id: cardId\("(\w+)"\),\s*type: "(\w+)",\s*name: "([^"]*)"', read("cards.ts")):
+        if name.lower() in title.lower():
+            named.add(card)
+        if kind == "hero_identity" and name.lower() in title.lower():
+            heroes.add(card)
+    made = re.findall(
+        r'cardId: cardId\("(\w+)"\),\s*cardSetCode: "(\w+)",\s*marvelcdbCodes: \[([^\]]*)\]', read("provenance.ts")
+    )
+    sets = {code for card, code, _ in made if card in heroes}
+    return sorted({c for card, code, codes in made if card in named or code in sets for c in re.findall(r"\w+", codes)})
+
+
+def side_by_side(name):
+    files = {}
+    for card in cards(name):
+        for f in scans(card)[:1]:
+            files[card] = f
+    if not files:
+        sys.exit(f"no scan of a card called {name}")
+    W, H, across = 260, 364, 7
+    sheet = Image.new("RGB", (W * across, (H + 22) * (-(-len(files) // across))), (20, 20, 24))
+    d = ImageDraw.Draw(sheet)
+    for i, (card, f) in enumerate(files.items()):
+        x, y = i % across * W, i // across * (H + 22)
+        a = Image.open(f).convert("RGB")
+        a.thumbnail((W - 6, H))
+        sheet.paste(a, (x, y + 22))
+        d.text((x + 4, y + 4), card, fill="yellow", font_size=16)
+    file = f"{OUT}/{re.sub(r'[^a-z0-9]+', '-', name.lower())}-cards.jpg"
+    sheet.save(file, quality=88)
+    print(file)
 
 
 def grid(a, zoom=2):
@@ -110,9 +155,11 @@ def outline(a, points, straight, reach):
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
+    os.makedirs(OUT, exist_ok=True)
+    if sys.argv[1] == "--cards":
+        sys.exit(side_by_side(" ".join(sys.argv[2:])))
     card = sys.argv[1]
     a = scan(card)
-    os.makedirs(OUT, exist_ok=True)
     if len(sys.argv) < 3:
         grid(a).save(f"{OUT}/{card}-grid.jpg", quality=88)
         sys.exit(f"{OUT}/{card}-grid.jpg")

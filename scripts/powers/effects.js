@@ -1,7 +1,8 @@
 /**
  * The powers as they are painted: a figure cut from a card (`cut.py`) with its light, smoke, sparks and marks, drawn by
- * shaders on a 1100 x 730 canvas. `render.mjs` opens this in a browser and saves each as a sheet of frames. `over` draws
- * the power, `card` what it leaves on the card it hits and `mat` what it leaves on the table, at `t` ms from the hit.
+ * shaders on a 1100 x 730 canvas. `render.mjs` opens this in a browser and saves each as a sheet of frames. `over`
+ * draws the power, `card` what it leaves on the card it hits and `mat` what it leaves on the table, at `t` ms from the
+ * hit.
  */
 import { blades } from "./blades.js";
 import { parts, samples } from "./moves.js";

@@ -89,7 +89,8 @@ export function parts(kit) {
 /**
  * The ready-made moves. Each gives a whole power, to go in `effects.js`'s list under its clip's name; `name` only has
  * to be different from every other power's. What a hero has of their own goes in `behind` (drawn under the figure),
- * `front` (over it) and `marks` (on the card): shader code, with `p` the pixel, `t` the time and `b` the color so far.
+ * `front` (over it) and `marks` (on the card), and `figure` draws them another way, as a ghost say: shader code, with
+ * `p` the pixel, `t` the time and `b` the color so far.
  */
 export function moves(kit) {
   const { G, G2, SHK, BOOM, FLASH, FIG, frame, pin, pt, stand, cl } = kit;
@@ -116,6 +117,7 @@ export function moves(kit) {
     col = STEEL,
     spark = SPARK,
     behind = "",
+    figure,
     front = "",
     marks = "",
     shake = [22, 400],
@@ -147,7 +149,7 @@ export function moves(kit) {
             SPARKS(hit.q, i + 1, spark, 250, middle(hit)),
           ].join(""),
         );
-        G2(name + "o", SHK(...shake) + behind + lit(col, hits) + air.join("") + front + FLASH(spark), t, {
+        G2(name + "o", SHK(...shake) + behind + (figure ?? lit(col, hits)) + air.join("") + front + FLASH(spark), t, {
           art,
           pin: pin(art, ...px),
           at,
@@ -178,6 +180,7 @@ export function moves(kit) {
     kick = 14,
     out,
     behind = "",
+    figure,
     front = "",
     marks = "",
     shake = [20, 420],
@@ -242,14 +245,16 @@ export function moves(kit) {
           name + "o",
           SHK(...shake) +
             behind +
-            FIG(
-              col,
-              `.14+.7*P(${fx(first - 300)},${fx(first - 90)})*(1.-P(${fx(last + 60)},${fx(last + 300)}))`,
-            ).replace(",G,", ",uQ.xy,") +
+            (figure ??
+              FIG(
+                col,
+                `.14+.7*P(${fx(first - 300)},${fx(first - 90)})*(1.-P(${fx(last + 60)},${fx(last + 300)}))`,
+              ).replace(",G,", ",uQ.xy,")) +
             (beam
               ? `b+=gather(p,uQ.xy,P(${fx(first - 420)},${fx(first - 90)}),${col});
                  b+=flare(p,uQ.xy,${fx(w * 2)},${col},
-                   P(${fx(first - 400)},${fx(first - 80)})*(1.-P(${fx(last + hold - 10)},${fx(last + hold + 100)}))*uAl);`
+                   P(${fx(first - 400)},${fx(first - 80)})
+                     *(1.-P(${fx(last + hold - 10)},${fx(last + hold + 100)}))*uAl);`
               : "") +
             shots.map(ray).join("") +
             (beam ? BOOM(Math.round(w * 5.5), col, "false", 0.8) : "") +
@@ -293,6 +298,7 @@ export function moves(kit) {
     spark = SPARK,
     R = 48,
     behind = "",
+    figure,
     front = "",
     marks = "",
     shake = [34, 500],
@@ -319,7 +325,7 @@ export function moves(kit) {
         };
         const A = at(t),
           B = at(t - 40);
-        G2(name + "o", SHK(...shake) + behind + FIG(col, ".16"), t, {
+        G2(name + "o", SHK(...shake) + behind + (figure ?? FIG(col, ".16")), t, {
           art,
           pin: pn,
           at: S.at,
@@ -371,6 +377,7 @@ export function moves(kit) {
     R = 390,
     hole = 60,
     behind = "",
+    figure,
     front = "",
     marks = "",
     shake = [44, 540],
@@ -397,7 +404,7 @@ export function moves(kit) {
             BOOM(130, col, "false", 0.55) +
             behind +
             `rocks(b,p,G+vec2(0.,70.),s,1.,12.,vec3(.45,.43,.42),vec3(.3,.29,.3),1.-P(850.,1060.));` +
-            lit(col, [{ q: 0 }]) +
+            (figure ?? lit(col, [{ q: 0 }])) +
             SPARKS(0, 1, col, 290, [0, 40]) +
             front +
             FLASH("vec3(1.4,1.2,1.)"),

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Films powers in the real game: each hero's basic attack on Rhino, on every table and the screens it has to work on.
- * The page's clock is stopped and moved a sixtieth of a second for each picture, so a film is true however slow the
- * machine.
+ * Films powers in the real game: each hero's basic attack on Rhino, on every table that plays powers and the screens it
+ * has to work on. The page's clock is stopped and moved a sixtieth of a second for each picture, so a film is true
+ * however slow the machine.
  *
  *   node scripts/powers/film.mjs <clips, thor,storm> [--url http://localhost:5173] [--layouts all|a,b]
  *     [--screens desktop,phone | all] [--minion] [--jobs 3]
@@ -14,11 +14,11 @@
  * sheets as it starts. Film no more than about a dozen at once; nothing else may use the graphics card meanwhile.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { CHARACTERS, CLIPS } from "../../packages/client/src/view/power-clips.ts";
-import { launch, layoutIds, openPage } from "../lib/table-shots.mjs";
+import { LAYOUTS, launch, layoutIds, openPage } from "../lib/table-shots.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const SCREENS = {
@@ -52,8 +52,14 @@ const pick = (given, all, what) => {
   return wanted;
 };
 if (positionals.length !== 1) throw new Error("which powers? node scripts/powers/film.mjs thor,storm");
+/** Powers play where a hero lies as a loose card (`BoardLayout.looseCards`). */
+const tables = layoutIds().filter((id) =>
+  readdirSync(path.join(LAYOUTS, id))
+    .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+    .some((file) => readFileSync(path.join(LAYOUTS, id, file), "utf8").includes("looseCards: true")),
+);
 const clips = pick(positionals[0], Object.keys(CLIPS), "power");
-const layouts = pick(values.layouts, layoutIds(), "layout");
+const layouts = pick(values.layouts, tables, "table with loose cards");
 const screens = pick(values.screens, Object.keys(SCREENS), "screen");
 
 /** In the page: a game against Rhino with this hero in hero form, on the player's turn; null, or why there is none. */
@@ -91,6 +97,19 @@ async function setUp({ identity, minion }) {
   const scenes = globalThis.__mcGame.scene;
   for (const scene of scenes.getScenes(true)) scenes.stop(scene.sys.settings.key);
   if (!(await ready())) return `never a hero's turn: ${store.state.error}`;
+  const legal = () => store.state.legal?.actions?.legal ?? [];
+  const mayAttack = () =>
+    legal().some(({ action }) => action.kind === "basicAttack" && action.instanceId === hero().identity.instanceId);
+  // Some have to do something first: Vision starts as a ghost, who cannot attack
+  if (!mayAttack()) {
+    const own = legal().find(
+      ({ action }) => action.kind === "useAbility" && action.instanceId === hero().identity.instanceId,
+    );
+    if (own) await store.dispatch(own.example);
+    await ready();
+    if (!mayAttack())
+      return `may not attack; could: ${[...new Set(legal().map(({ action }) => action.kind))].join(", ")}`;
+  }
   // A minion with a wound, so that the blow beats it
   for (let round = 0; minion && round < 5; round++) {
     const game = store.state.game;

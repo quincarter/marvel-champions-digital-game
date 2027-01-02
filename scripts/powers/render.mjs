@@ -111,7 +111,8 @@ async function renderLayer({ name, layer, times, after, sheet, share, turned }) 
   const pen = canvas.getContext("2d");
   pen.imageSmoothingQuality = "high";
   let empty = true;
-  let cut = 0;
+  /** How many solid pixels run into each side of the frame, and in which frames. */
+  const cut = {};
   for (const [frame, t] of times.entries()) {
     now.gap = t - (times[frame - 1] ?? t - 18);
     const black = shot("#000", t);
@@ -126,7 +127,12 @@ async function renderLayer({ name, layer, times, after, sheet, share, turned }) 
       const py = Math.floor(i / 4 / W);
       const edge = Math.min(px, W - 1 - px, py, H - 1 - py);
       // Nothing solid may run out of the frame: it would be cut off over the open table.
-      if (layer !== "sky" && edge < 8 && through < 25) cut += 1;
+      if (layer !== "sky" && edge < 8 && through < 25) {
+        const side = edge === px ? "left" : edge === py ? "top" : edge === H - 1 - py ? "bottom" : "right";
+        const found = (cut[side] ??= { pixels: 0, from: frame, to: frame });
+        found.pixels += 1;
+        found.to = frame;
+      }
       const shown = Math.min(1, edge / fade) * Math.min(1, (after + 8 - t) / 210);
       for (let k = 0; k < 3; k += 1) image.data[i + k] = (black[i + k] * 255) / alpha;
       image.data[i + 3] = alpha * shown * (2 - shown);
@@ -231,9 +237,10 @@ try {
         const file = `${sheetName}.webp`;
         const bytes = withoutProfile(Buffer.from(made.data, "base64"));
         await fs.writeFile(path.join(out, file), bytes);
-        console.log(
-          `${file} ${Math.round(bytes.length / 1024)} KB${made.cut > 0 ? `, ${made.cut} solid pixels cut off` : ""}`,
+        const cut = Object.entries(made.cut).map(
+          ([side, { pixels, from, to }]) => `, ${pixels} solid pixels cut off at the ${side} in frames ${from}-${to}`,
         );
+        console.log(`${file} ${Math.round(bytes.length / 1024)} KB${cut.join("")}`);
       }
     }
   };

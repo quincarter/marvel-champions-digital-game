@@ -14,7 +14,7 @@ They are saved and not drawn live because of what they cost: each pixel of an ef
 ```bash
 pnpm assets:fetch
 python scripts/powers/outline.py 06012 "…"      # a figure's outline, for cut.py
-python scripts/powers/cut.py                    # every figure, cut out
+python scripts/powers/cut.py                    # every figure, cut out (or only those named)
 node scripts/powers/render.mjs --look thor      # a few moments of a power, quickly
 node scripts/powers/render.mjs --put thor       # its sheets, into the game and incoming/art/powers/
 python scripts/powers/check.py thor             # what has gone wrong before
