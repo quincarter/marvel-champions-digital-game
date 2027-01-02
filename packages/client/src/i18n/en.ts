@@ -3992,6 +3992,7 @@ export const en = {
   "teamUp.notice.needsBoth": "Team-Up: needs {pair} both in play.",
   "teamUp.notice.needsForm": "Team-Up: needs {form}.",
   "teamUp.notice.missing": "Team-Up: needs {pair} both in play. Missing: {names}.",
+  "teamUp.notice.alsoForm": "It also needs {form}.",
   "teamUp.notice.active": "Team-Up active: {pair} are both in play, so this card can be played.",
   "teamUp.notice.waiting": "Team-Up with {partner}: needs both in play.",
   "teamUp.notice.completes": "Team-Up: playing {name} brings {pair} together.",
