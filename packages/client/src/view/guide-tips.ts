@@ -1,6 +1,6 @@
 /**
  * Guided mode's opportunistic tips (G10e part 1, `docs/guided-mode.md` §5.3): a short note the first time
- * something outside the five scripted lessons happens on the table, at the Full guide level only. Each tip is a
+ * something outside the scripted lessons happens on the table, at the Full guide level only. Each tip is a
  * named, tested trigger over a `LessonObservation` (`view/lesson-model.ts` — the same `{ game, lastEvents,
  * perspectiveId }` shape the scripted lessons watch) and `GuidePrefs.seenTips`, so a controller can call this
  * alongside the lesson model with no extra state to thread through.

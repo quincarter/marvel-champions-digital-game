@@ -4,6 +4,7 @@ import "../mc-decks-page/mc-decks-page.js";
 import type { McDecksPage } from "../mc-decks-page/McDecksPage.js";
 import type { DecksEvent } from "../../../components/decks/decks.types.js";
 import { currentStarterDecks } from "../../../content/pool.js";
+import { liveDecksOf } from "../../../view/live-decks.js";
 import { poolSourceOf, poolSpecOf } from "../../../content/pool-spec.js";
 import { artLanguageNow } from "../../../art/art-source.js";
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
@@ -28,6 +29,8 @@ import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { appSession, deckStorage } from "../../../session.js";
+import { onSyncApplied } from "../../../sync/sync-events.js";
+import { latestOnly } from "../../../view/latest-only.js";
 import { DecksStore } from "../../../shared/stores/decks.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
 import { CardPoolSearch } from "../../../view/card-pool-search.js";
@@ -35,6 +38,7 @@ import { freshDeckVisit, keepDecksView, readLastDeckList, takeDecksView } from "
 import { DeckSearchClient, POOL_WORKER_IDLE_MS } from "../../../view/deck-search-client.js";
 import { PoolClient } from "../../../view/pool-client.js";
 import { loadDeckInsights } from "../../../view/player-stats-client.js";
+import { readDeckAssignments, resolveDeckAssignments } from "../../../platform/deck-assignments.js";
 import { resultsHistoryOf } from "../../../view/results-history.js";
 import { installFocusHooks, revealStopIn } from "../../../services/focus/focus-hooks.js";
 import { decksFocusHandlers, decksStopsOf, type DecksStops } from "./decks-route-focus.js";
@@ -247,13 +251,64 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     const foldHistory = (): void => {
       if (!saves) return;
       const precons = new Set(currentStarterDecks().map((deck) => deck.id as string));
-      st.history = resultsHistoryOf(saves, (id) => precons.has(id));
+      const isLive = liveDecksOf(st.savedDecks ?? [], [...precons]);
+      const assigned = resolveDeckAssignments(readDeckAssignments(), isLive);
+      st.history = resultsHistoryOf(saves, (id) => precons.has(id), assigned);
     };
-    visit.add(
-      onLoadedPacksChange(() => {
-        if (!alive()) return;
+    // Each read is numbered: one asked for again makes an older one still running stale.
+    const folds = latestOnly();
+    const deckReads = latestOnly();
+    const saveReads = latestOnly();
+    const readInsights = (listed: readonly SaveMeta[]): void => {
+      const isLatest = folds.next();
+      visit.then(
+        loadDeckInsights(listed),
+        (insights) => {
+          if (!alive() || !isLatest()) return;
+          st.insights = insights;
+          queueRebuild();
+        },
+        () => undefined,
+      );
+    };
+    const readDecks = (): void => {
+      const isLatest = deckReads.next();
+      visit.then(deckStorage().list(), (decks) => {
+        if (!alive() || !isLatest()) return;
+        st.savedDecks = decks;
+        // The saves may have been read first: games moved to a deck are counted once the decks are known (#1827).
         foldHistory();
-        rebuild();
+        queueRebuild();
+      });
+    };
+    const readSaves = (): void => {
+      const isLatest = saveReads.next();
+      visit.then(
+        appSession().store.listSaves(),
+        (listed) => {
+          if (!alive() || !isLatest()) return;
+          saves = listed;
+          foldHistory();
+          queueRebuild();
+          readInsights(listed);
+        },
+        () => undefined,
+      );
+    };
+    // A pack loaded or removed can change which deck moved games count in (#1827).
+    const recount = (): void => {
+      if (!alive()) return;
+      foldHistory();
+      if (saves) readInsights(saves);
+      rebuild();
+    };
+    visit.add(onLoadedPacksChange(recount));
+    // A sync brings in games and decks too: both are read again before they are counted.
+    visit.add(
+      onSyncApplied(() => {
+        if (!alive()) return;
+        readDecks();
+        readSaves();
       }),
     );
     visit.add(onArtChange(() => alive() && rebuild()));
@@ -267,34 +322,12 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
       host.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "hero" } } });
     });
     rebuild();
-    visit.then(deckStorage().list(), (decks) => {
-      if (!alive()) return;
-      st.savedDecks = decks;
-      queueRebuild();
-    });
+    readDecks();
     // A community deck is offered only when its hero and cards are open; the wins that decide that load here.
     visit.then(refreshUnlocks(), (changed) => {
       if (changed && alive()) queueRebuild();
     });
-    visit.then(
-      appSession().store.listSaves(),
-      (listed) => {
-        if (!alive()) return;
-        saves = listed;
-        foldHistory();
-        queueRebuild();
-        visit.then(
-          loadDeckInsights(listed),
-          (insights) => {
-            if (!alive()) return;
-            st.insights = insights;
-            queueRebuild();
-          },
-          () => undefined,
-        );
-      },
-      () => undefined,
-    );
+    readSaves();
     // The screen shows at once on the void's fade (a Phaser screen fades in the same way).
     this.ready = true;
     this.#fade?.in();

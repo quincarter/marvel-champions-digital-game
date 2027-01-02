@@ -111,6 +111,52 @@ describe("GuideController blocked", () => {
     expect(title(controller)).toBe("Step A");
   });
 
+  test("a held step that was waiting for the player says to watch, since what it asked for is done", async () => {
+    let blocked = false;
+    let defended = false;
+    const waits: Lesson = {
+      ...lesson,
+      steps: [
+        {
+          id: "defend",
+          copy: { title: "Who takes the hit?", body: "B", short: "Pick Black Cat", doThis: "Pick who takes the hit" },
+          mode: "await",
+          overWalkthrough: true,
+          completes: () => defended,
+        },
+        lesson.steps[1]!,
+      ],
+    };
+    const controller = new GuideController(
+      { lessons: [waits], blocked: () => blocked, onComplete: () => undefined },
+      await observation(),
+    );
+    expect(controller.view().panel?.continueHint).toBe("Pick who takes the hit");
+    expect(controller.view().stripText).toBe("Pick Black Cat");
+
+    blocked = true;
+    defended = true;
+    controller.onObservation(await observation());
+    const held = controller.view();
+    expect(held.panel?.title).toBe("Who takes the hit?");
+    expect(held.panel?.continueHint).toBe("Done! Now watch the rest of the villain's turn");
+    expect(held.stripText).toBe("Done! Now watch the rest of the villain's turn");
+  });
+
+  test("stopping during a hold takes the guide down at once", async () => {
+    let blocked = false;
+    const controller = new GuideController(
+      { lessons: [lesson], blocked: () => blocked, onComplete: () => undefined },
+      await observation(),
+    );
+    controller.view();
+    blocked = true;
+    controller.primary();
+    expect(controller.view().active).toBe(true);
+    controller.stop();
+    expect(controller.view().active).toBe(false);
+  });
+
   test("the finished panel is held too, and shows after the walkthrough ends", async () => {
     let blocked = false;
     const controller = new GuideController(

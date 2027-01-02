@@ -261,3 +261,21 @@ test("a room game counts for the decks on this device's own seats only (issue #1
   expect(history.decks.map((deck) => deckKeyToString(deck.key))).toEqual(["custom:mine"]);
   expect(history.unattributedSeatCount).toBe(0);
 });
+
+describe("resultsHistoryOf: games moved to a deck (#1827)", () => {
+  const seats = (deckId?: string) =>
+    config({
+      players: [{ identityCardId: "01001a", deck: [], aspects: ["justice"], ...(deckId ? { deckId } : {}) }],
+    });
+
+  test("count in that deck's record, from a seat with no deck and from a deleted deck's", () => {
+    const saves = [meta({ config: seats() }), meta({ config: seats("gone"), status: "lost" })];
+    expect(resultsHistoryOf(saves).decks.map((d) => deckKeyToString(d.key))).toEqual(["custom:gone"]);
+    const moved = resultsHistoryOf(saves, () => false, {
+      "loose:01001a:justice": "custom:d1",
+      "custom:gone": "custom:d1",
+    });
+    expect(moved.decks.map((d) => [deckKeyToString(d.key), d.wins, d.losses])).toEqual([["custom:d1", 1, 1]]);
+    expect(moved.unattributedGameCount).toBe(0);
+  });
+});

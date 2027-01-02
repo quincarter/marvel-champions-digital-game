@@ -5,6 +5,7 @@
  * own label) rather than drawing a cap there. Before any input, both are named, as the line always did.
  */
 
+import { t } from "../i18n/translate.js";
 import { glyphsForShortcut } from "./input-glyph-model.js";
 import { shortcutCaps } from "./input-shortcuts.js";
 import type { InputModeState } from "./input-mode.js";
@@ -12,7 +13,7 @@ import type { GlyphSettings } from "./input-glyph-model.js";
 
 /** Before any input, both are named: the guide key of the keyboard hand in use (G left, H right) and the pad's X. */
 const fallbackFor = (settings: GlyphSettings): string =>
-  `Press ${shortcutCaps("guide", settings.keyboardHand ?? "left").join(" + ")} (or X on a gamepad) to use these buttons.`;
+  t("lesson.keysEither", { key: shortcutCaps("guide", settings.keyboardHand ?? "left").join(" + ") });
 
 /** The same line for a phone's table, which names a key or button only once one is in use: null for a finger. */
 export const phoneGuideHintText = (state: InputModeState, settings: GlyphSettings): string | null =>
@@ -30,5 +31,5 @@ export function guideHintText(state: InputModeState, settings: GlyphSettings): s
   // The setting only hides drawn glyphs; the sentence still has to name the key.
   const specs = glyphsForShortcut("guide", state, { ...settings, inputGlyphs: true });
   const label = specs?.map((spec) => spec.label).join(" + ");
-  return label ? `Press ${label} to use these buttons.` : fallbackFor(settings);
+  return label ? t("lesson.keys", { key: label }) : fallbackFor(settings);
 }

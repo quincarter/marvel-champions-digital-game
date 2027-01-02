@@ -3,6 +3,7 @@
  * captions and bar colours, stat rows with their pictures and loss bars, the Aspects donut's shares, strips of card
  * pictures. Pure: pictures come in through `StatsBlockDeps` (the scene leases them), every word is `t()`'s.
  */
+import type { StatsRowAction } from "../components/player-stats/mc-stats-list/mc-stats-list.types.js";
 import type { PictureSource, SegmentBarPart } from "@mc/ui";
 import type { StatsBlock } from "../components/player-stats/mc-stats-list/mc-stats-list.types.js";
 import type { StatsTileModel } from "../components/player-stats/mc-stats-overview/mc-stats-overview.types.js";
@@ -26,8 +27,8 @@ export interface StatsBlockDeps {
   readonly cardName?: (cardId: string, face?: OtherIdentityFace) => string;
   /** Whether a record's "View game" link shows (it names a game, and the screen is a screen, not an overlay). */
   readonly linkGames: boolean;
-  /** Whether a deck's Showcase can be opened from here (the deck is still known, and the screen is a screen). */
-  readonly hasShowcase?: (deckKey: string) => boolean;
+  /** A deck row's buttons (`scenes/player-stats/deck-actions.ts`). */
+  readonly deckActions?: (deckKey: string) => readonly StatsRowAction[];
 }
 
 const css = (hex: number): string => `#${hex.toString(16).padStart(6, "0")}`;
@@ -144,14 +145,7 @@ export function blockOf(block: DashBlock, deps: StatsBlockDeps, moreId: string |
           lossSummary:
             losses.length > 0 ? t("stats.lossBarSummary", { parts: losses.map((part) => part.label).join(", ") }) : "",
         },
-        showcase:
-          block.deckKey !== undefined && deps.hasShowcase?.(block.deckKey)
-            ? {
-                deckKey: block.deckKey,
-                label: t("deckCheck.showcase"),
-                accessibleLabel: t("stats.showcaseOf", { name: row.label }),
-              }
-            : null,
+        actions: block.deckKey === undefined ? [] : (deps.deckActions?.(block.deckKey) ?? []),
       };
     }
     case "donut": {

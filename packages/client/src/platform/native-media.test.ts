@@ -29,6 +29,8 @@ import {
 } from "../art/card-language.js";
 import { CARDS_BY_ID } from "../content/pool.js";
 import { PART_GROUPS } from "../shared/stores/media-download.store.js";
+import { bundlesWithoutChecksum } from "../media-build-checks.js";
+import manifest from "../../../../assets/manifest.json" with { type: "json" };
 import { partOf } from "../view/media-download-model.js";
 import { MUSIC_CATALOG, mergeMusicFiles } from "../audio/music-catalog.js";
 
@@ -117,6 +119,13 @@ describe("media packs to install", () => {
       ["card-art-v2", "v2Art"],
       ["card-art-es-v2", null],
     ]);
+  });
+
+  it("offers just the bundles whose checksums a build checks", () => {
+    const all = manifest.bundles as unknown as MediaManifest["bundles"];
+    const packed = all.map((bundle) => ({ ...bundle, sha256: "0".repeat(64) }));
+    const offered = mediaPacksFor(PART_GROUPS, { ...MANIFEST, bundles: packed }).map(({ name }) => name);
+    expect(bundlesWithoutChecksum(all.map(({ name, dir, group }) => ({ name, dir, group })))).toEqual(offered);
   });
 
   it("names each language's card picture group", () => {

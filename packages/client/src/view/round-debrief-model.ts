@@ -15,7 +15,11 @@ import type { AnyCard } from "@mc/content";
 import { settledPlayPayment, withoutAbandonedPlays, type GameEvent } from "@mc/engine";
 import { CARDS_BY_ID } from "../content/pool.js";
 import type { GuideLevel } from "../guide/guide-prefs.js";
-import type { Lesson, LessonListEntry } from "./lesson-model.js";
+import { cardNameOf } from "./card-win-name.js";
+import { t } from "../i18n/translate.js";
+import { logLessonOf } from "./log-gate-model.js";
+import type { LessonListEntry } from "./lesson-model.js";
+import { LESSON_WINDOW, lessonWindowStart } from "./lesson-window.js";
 import { formFactorFor, type FormFactor, type Rect } from "./layout.js";
 
 // ---------------------------------------------------------------------------
@@ -28,7 +32,7 @@ export interface RoundDebriefLessonRow {
   readonly id: string;
   readonly title: string;
   readonly status: RoundDebriefLessonStatus;
-  /** "Next round" — only on the `upNext` row. */
+  /** "Next round · Lesson 7 of 11" — only on the `upNext` row. */
   readonly subline?: string;
 }
 
@@ -69,62 +73,48 @@ function cardOf(cardId: string, pool: CardPoolLookup | undefined): AnyCard | und
   return pool?.[cardId] ?? CARDS_BY_ID.get(cardId);
 }
 
-const HEADLINES: readonly string[] = [
-  "Nice work, recruit.",
-  "Solid round.",
-  "You're getting the hang of this.",
-  "Good instincts out there.",
-];
+const HEADLINES = [
+  "debrief.headline.recruit",
+  "debrief.headline.solid",
+  "debrief.headline.hang",
+  "debrief.headline.instincts",
+] as const;
 
 /** Varied but deterministic per round, so the same round always reads the same in a test or a replay. */
 export function headlineFor(round: number): string {
   const index = (((round - 1) % HEADLINES.length) + HEADLINES.length) % HEADLINES.length;
-  return HEADLINES[index] ?? HEADLINES[0]!;
+  return t(HEADLINES[index] ?? HEADLINES[0]);
 }
 
 /**
- * Short and plain, per the design-polish nit in `docs/guided-mode.md` §4 G8: "the Up next subline is wordy". The
- * lesson's own `waitingCopy` still exists for the callout/rail's "Next: …" line elsewhere — this row only ever
- * says "Next round" (no lesson never says "round" twice), never a full sentence.
- */
-function sublineFor(_lesson: Lesson): string {
-  return "Next round";
-}
-
-/**
- * The checklist rows, in `lessonList`'s own order: every `"done"` entry stays `"done"`; the first not-done entry
- * — the next lesson the run will pick up — becomes `"upNext"` and gets a "Next round · …" subline built from that
- * lesson's own `waitingCopy`; anything further out stays a plain `"upcoming"` row with no tag, since only one
- * lesson is ever "next" at a time.
+ * The checklist rows, in the run's own order: a done lesson stays `"done"`, the first one that isn't becomes `"upNext"`
+ * with where it stands in the run under it, and the rest are plain `"upcoming"`. A run with more lessons than the
+ * screen has room for shows the few around the next one (`view/lesson-window.ts`), or its last few once all are done.
  */
 export function lessonRowsOf(lessons: readonly LessonListEntry[]): readonly RoundDebriefLessonRow[] {
   const upNextIndex = lessons.findIndex((entry) => entry.status !== "done");
-  return lessons.map((entry, index) => {
-    if (entry.status === "done") return { id: entry.lesson.id, title: entry.lesson.title, status: "done" as const };
-    if (index === upNextIndex) {
-      return {
-        id: entry.lesson.id,
-        title: entry.lesson.title,
-        status: "upNext" as const,
-        subline: sublineFor(entry.lesson),
-      };
-    }
-    return { id: entry.lesson.id, title: entry.lesson.title, status: "upcoming" as const };
+  const start = lessonWindowStart(lessons.length, upNextIndex < 0 ? lessons.length : upNextIndex);
+  return lessons.slice(start, start + LESSON_WINDOW).map((entry, offset) => {
+    const index = start + offset;
+    const row = { id: entry.lesson.id, title: entry.lesson.title };
+    if (entry.status === "done") return { ...row, status: "done" as const };
+    if (index !== upNextIndex) return { ...row, status: "upcoming" as const };
+    return {
+      ...row,
+      status: "upNext" as const,
+      subline: t("debrief.nextRound", { n: index + 1, total: lessons.length }),
+    };
   });
 }
 
 /**
- * The Log tab's own unlock note (`docs/guided-mode.md` §3.11: "The Log tab and the Log chip unlock after lesson
- * 5... Flip is taught in lesson 2, so it's live from the start" — which is why Flip never gets a line here).
- * `lessons.length` stands in for "lesson 5" generically, so this still reads right if the run's lesson count ever
- * changes: pending until the run's last lesson is done, then a one-line "just unlocked" note.
+ * The Log tab's own unlock note (`docs/guided-mode.md` §3.11): which lesson unlocks it, then that it is open. Flip is
+ * taught before the first debrief, so it never gets a line here.
  */
 export function newOnBoardLines(lessons: readonly LessonListEntry[]): readonly string[] {
   if (lessons.length === 0) return [];
-  const last = lessons[lessons.length - 1]!;
-  return last.status === "done"
-    ? ["The Log tab just unlocked."]
-    : [`The Log tab unlocks after lesson ${lessons.length}.`];
+  const { lesson, done } = logLessonOf(lessons);
+  return [done ? t("debrief.logUnlocked") : t("debrief.logLocked", { n: lesson })];
 }
 
 // ---------------------------------------------------------------------------
@@ -140,7 +130,7 @@ function alliesPlayedThisRound(events: readonly GameEvent[], pool?: CardPoolLook
   for (const event of withoutAbandonedPlays(events)) {
     if (event.type !== "cardPlayed") continue;
     const card = cardOf(event.cardId as string, pool);
-    if (card?.type === "ally") allies.set(event.instanceId as string, card.name);
+    if (card?.type === "ally") allies.set(event.instanceId as string, cardNameOf(card));
   }
   return allies;
 }
@@ -151,15 +141,29 @@ export function blockedWithAllyLine(events: readonly GameEvent[], pool?: CardPoo
   for (const event of events) {
     if (event.type !== "defenderDeclared") continue;
     const name = allies.get(event.defenderInstanceId as string);
-    if (name) return `You blocked with ${name} — good call. That's what allies are for.`;
+    if (name) return t("debrief.line.blocked", { name });
   }
   return null;
 }
 
-/** The hero took an attack undefended (`defenseDeclined`) at least once this round. */
-export function tookDamageWithoutDefendingLine(events: readonly GameEvent[]): string | null {
-  if (!events.some((event) => event.type === "defenseDeclined")) return null;
-  return "You took a hit without defending. An ally or exhausting yourself can soak it next time.";
+/** Attacks nobody defended this round: one landed, or a card prevented all of it every time (Backflip). */
+export function undefendedAttackLine(events: readonly GameEvent[]): string | null {
+  const declined = events.flatMap((event, index) => (event.type === "defenseDeclined" ? [index] : []));
+  if (declined.length === 0) return null;
+  const prevented = declined.every((from, n) => allPrevented(events.slice(from, declined[n + 1])));
+  return t(prevented ? "debrief.line.prevented" : "debrief.line.undefended");
+}
+
+/** Whether the first attack resolved in `events` had all its damage prevented. */
+function allPrevented(events: readonly GameEvent[]): boolean {
+  const attack = events.find((event) => event.type === "attackResolved");
+  // What became of its damage is the next word about the character it hit: dealt, or (Backflip) all prevented.
+  const outcome = events.find(
+    (event) =>
+      (event.type === "damageDealt" || event.type === "damagePrevented") &&
+      event.targetInstanceId === attack?.targetInstanceId,
+  );
+  return attack !== undefined && outcome?.type === "damagePrevented" && outcome.amount >= attack.damageDealt;
 }
 
 /** The main scheme gained threat this round (`threatPlaced`) with no thwart landing (`threatRemoved`) to answer it. */
@@ -167,7 +171,7 @@ export function schemeGrewUnthwartedLine(events: readonly GameEvent[]): string |
   const grew = events.some((event) => event.type === "threatPlaced" && event.amount > 0);
   const thwarted = events.some((event) => event.type === "threatRemoved" && event.amount > 0);
   if (!grew || thwarted) return null;
-  return "The scheme gained threat and you didn't thwart. Worth clearing once it's past halfway.";
+  return t("debrief.line.scheme");
 }
 
 /**
@@ -183,36 +187,29 @@ export function paidExactlyLine(events: readonly GameEvent[], pool?: CardPoolLoo
     const card = cardOf(event.cardId as string, pool);
     const cost = card && "cost" in card ? card.cost : undefined;
     if (typeof cost === "number" && cost > 0 && settledPlayPayment(events, at)?.resourcesPaid === cost) {
-      return `You paid exactly ${cost} for ${card!.name} — no resources wasted.`;
+      return t("debrief.line.paidExactly", { cost, name: cardNameOf(card!) });
     }
   }
   return null;
 }
 
-const NO_NOTABLE_EVENTS_LINE = "A clean round — nothing to flag.";
-
 /** Priority order matches `docs/guided-mode.md` §4 G8's own list. First match wins; empty round events fall back. */
 const WORTH_REMEMBERING_HEURISTICS: readonly ((
   events: readonly GameEvent[],
   pool?: CardPoolLookup,
-) => string | null)[] = [
-  blockedWithAllyLine,
-  tookDamageWithoutDefendingLine,
-  schemeGrewUnthwartedLine,
-  paidExactlyLine,
-];
+) => string | null)[] = [blockedWithAllyLine, undefendedAttackLine, schemeGrewUnthwartedLine, paidExactlyLine];
 
 export function worthRemembering(events: readonly GameEvent[], pool?: CardPoolLookup): string {
   for (const heuristic of WORTH_REMEMBERING_HEURISTICS) {
     const line = heuristic(events, pool);
     if (line) return line;
   }
-  return NO_NOTABLE_EVENTS_LINE;
+  return t("debrief.line.clean");
 }
 
 export function roundDebriefContentOf(input: RoundDebriefInput): RoundDebriefContent {
   return {
-    title: `End of round ${input.round}`,
+    title: t("debrief.title", { round: input.round }),
     headline: headlineFor(input.round),
     lessons: lessonRowsOf(input.lessons),
     worthRemembering: worthRemembering(input.events, input.cardPool),
@@ -239,6 +236,7 @@ export interface RoundDebriefLayout {
   /** One rect per `RoundDebriefContent.lessons` entry, in order — the `upNext` row is taller (room for its subline). */
   readonly lessonRows: readonly Rect[];
   readonly worthRemembering: Rect;
+  /** Zero-area where a short phone has no room for it. */
   readonly newOnBoard: Rect;
   readonly guideLevelLabel: Rect;
   /** The three-cell segmented row; the scene divides it into `guideLevelOptions().length` equal cells. */
@@ -252,7 +250,10 @@ const NARROW_PAD = 16;
 const GAP = 12;
 const HEADER_HEIGHT = 80;
 const ROW_HEIGHT = 40;
-const UP_NEXT_ROW_HEIGHT = 70;
+/** Room for the next lesson's second line. */
+const UP_NEXT_EXTRA = 30;
+const MIN_ROW_HEIGHT = 28;
+const NO_RECT: Rect = { x: 0, y: 0, width: 0, height: 0 };
 const WORTH_REMEMBERING_HEIGHT = 80;
 const NEW_ON_BOARD_HEIGHT = 64;
 const GUIDE_LABEL_HEIGHT = 18;
@@ -261,25 +262,39 @@ const ACTION_HEIGHT = 52;
 const WIDE_ART_WIDTH_RATIO = 0.4;
 const CONTENT_MAX_WIDTH = 1200;
 
-function rowHeightOf(index: number, upNextIndex: number): number {
-  return index === upNextIndex ? UP_NEXT_ROW_HEIGHT : ROW_HEIGHT;
+const extraOf = (row: RoundDebriefLessonRow): number => (row.status === "upNext" ? UP_NEXT_EXTRA : 0);
+
+const lessonsHeight = (lessons: readonly RoundDebriefLessonRow[], rowHeight = ROW_HEIGHT): number =>
+  lessons.reduce((sum, row) => sum + rowHeight + extraOf(row), 0);
+
+/** The rows' height where the whole list has `room`: the usual one, or as much shorter as it takes. */
+function rowHeightFor(lessons: readonly RoundDebriefLessonRow[], room: number): number {
+  const each = Math.floor((room - lessonsHeight(lessons, 0)) / Math.max(1, lessons.length));
+  return Math.max(MIN_ROW_HEIGHT, Math.min(ROW_HEIGHT, each));
 }
 
-function lessonRowRects(x: number, y: number, width: number, lessons: readonly RoundDebriefLessonRow[]): Rect[] {
-  const upNextIndex = lessons.findIndex((row) => row.status === "upNext");
-  const rows: Rect[] = [];
+function lessonRowRects(
+  x: number,
+  y: number,
+  width: number,
+  lessons: readonly RoundDebriefLessonRow[],
+  rowHeight = ROW_HEIGHT,
+): Rect[] {
   let cy = y;
-  lessons.forEach((_row, index) => {
-    const height = rowHeightOf(index, upNextIndex);
-    rows.push({ x, y: cy, width, height });
-    cy += height;
+  return lessons.map((row) => {
+    const rect: Rect = { x, y: cy, width, height: rowHeight + extraOf(row) };
+    cy += rect.height;
+    return rect;
   });
-  return rows;
 }
 
-function lessonsHeight(lessons: readonly RoundDebriefLessonRow[]): number {
-  const upNextIndex = lessons.findIndex((row) => row.status === "upNext");
-  return lessons.reduce((sum, _row, index) => sum + rowHeightOf(index, upNextIndex), 0);
+/** The two buttons side by side: Replay a lesson, and the wider Round N+1. */
+function actionRow(x: number, y: number, width: number, height = ACTION_HEIGHT) {
+  const replay = Math.round(width * 0.42);
+  return {
+    replayLesson: { x, y, width: replay, height },
+    nextRound: { x: x + replay + GAP, y, width: width - replay - GAP, height },
+  };
 }
 
 function narrowLayout(
@@ -293,24 +308,38 @@ function narrowLayout(
   const header: Rect = { x: 0, y: 0, width, height: HEADER_HEIGHT };
   const banner: Rect = { x: 0, y: 0, width: 0, height: 0 };
 
+  // A browser's toolbar can leave too little even for the shortest rows: what's new goes, which the next table shows.
+  const withoutNew = WORTH_REMEMBERING_HEIGHT + GUIDE_LABEL_HEIGHT + 6 + GUIDE_LEVEL_HEIGHT + GAP * 3;
+  const withNew = withoutNew + NEW_ON_BOARD_HEIGHT + GAP;
+  const mostBelow = height - pad - ACTION_HEIGHT - HEADER_HEIGHT - GAP - lessonsHeight(lessons, MIN_ROW_HEIGHT);
+  const showsNew = withNew <= mostBelow;
+  const belowRows = showsNew ? withNew : withoutNew;
+  // One button over the other where there is room; side by side on a short phone, with shorter rows if it takes that too.
+  const stackedTop = height - pad - ACTION_HEIGHT * 2 - GAP;
+  const stacked = HEADER_HEIGHT + GAP + lessonsHeight(lessons) + belowRows <= stackedTop;
+  const actionsTop = stacked ? stackedTop : height - pad - ACTION_HEIGHT;
+  const rowHeight = rowHeightFor(lessons, actionsTop - belowRows - HEADER_HEIGHT - GAP);
+
   let y = HEADER_HEIGHT + GAP;
-  const lessonRows = lessonRowRects(pad, y, column, lessons);
-  y += lessonsHeight(lessons) + GAP;
+  const lessonRows = lessonRowRects(pad, y, column, lessons, rowHeight);
+  y += lessonsHeight(lessons, rowHeight) + GAP;
 
   const worthRemembering: Rect = { x: pad, y, width: column, height: WORTH_REMEMBERING_HEIGHT };
   y += WORTH_REMEMBERING_HEIGHT + GAP;
 
-  const newOnBoard: Rect = { x: pad, y, width: column, height: NEW_ON_BOARD_HEIGHT };
-  y += NEW_ON_BOARD_HEIGHT + GAP;
+  const newOnBoard: Rect = showsNew ? { x: pad, y, width: column, height: NEW_ON_BOARD_HEIGHT } : NO_RECT;
+  if (showsNew) y += NEW_ON_BOARD_HEIGHT + GAP;
 
   const guideLevelLabel: Rect = { x: pad, y, width: column, height: GUIDE_LABEL_HEIGHT };
   y += GUIDE_LABEL_HEIGHT + 6;
   const guideLevel: Rect = { x: pad, y, width: column, height: GUIDE_LEVEL_HEIGHT };
 
-  const nextRoundY = height - pad - ACTION_HEIGHT;
-  const replayY = nextRoundY - GAP - ACTION_HEIGHT;
-  const replayLesson: Rect = { x: pad, y: replayY, width: column, height: ACTION_HEIGHT };
-  const nextRound: Rect = { x: pad, y: nextRoundY, width: column, height: ACTION_HEIGHT };
+  const { replayLesson, nextRound } = stacked
+    ? {
+        replayLesson: { x: pad, y: actionsTop, width: column, height: ACTION_HEIGHT },
+        nextRound: { x: pad, y: actionsTop + ACTION_HEIGHT + GAP, width: column, height: ACTION_HEIGHT },
+      }
+    : actionRow(pad, actionsTop, column);
 
   return {
     formFactor,
@@ -325,6 +354,40 @@ function narrowLayout(
     guideLevel,
     replayLesson,
     nextRound,
+  };
+}
+
+/** A phone held sideways: the lessons on the left, and everything else beside them. */
+function sidewaysLayout(
+  width: number,
+  height: number,
+  formFactor: FormFactor,
+  lessons: readonly RoundDebriefLessonRow[],
+): RoundDebriefLayout {
+  const gap = 6;
+  const top = HEADER_HEIGHT + gap;
+  const bottom = height - gap;
+  const column = Math.floor((width - NARROW_PAD * 2 - GAP) / 2);
+  const right = NARROW_PAD + column + GAP;
+  const levelHeight = 46;
+  const actionsTop = bottom - 44;
+  const levelTop = actionsTop - gap - levelHeight;
+  const labelTop = levelTop - GUIDE_LABEL_HEIGHT;
+  // What is worth remembering runs to more lines than what is new.
+  const roomForNew = labelTop - gap - 56 - gap - top >= 76;
+  const newTop = roomForNew ? labelTop - gap - 56 : labelTop;
+  return {
+    formFactor,
+    wide: false,
+    art: { x: 0, y: 0, width: 0, height: 0 },
+    banner: { x: 0, y: 0, width: 0, height: 0 },
+    header: { x: 0, y: 0, width, height: HEADER_HEIGHT },
+    lessonRows: lessonRowRects(NARROW_PAD, top, column, lessons, rowHeightFor(lessons, bottom - top)),
+    worthRemembering: { x: right, y: top, width: column, height: newTop - gap - top },
+    newOnBoard: roomForNew ? { x: right, y: newTop, width: column, height: 56 } : NO_RECT,
+    guideLevelLabel: { x: right, y: labelTop, width: column, height: GUIDE_LABEL_HEIGHT },
+    guideLevel: { x: right, y: levelTop, width: column, height: levelHeight },
+    ...actionRow(right, actionsTop, column, 44),
   };
 }
 
@@ -391,6 +454,9 @@ export function roundDebriefLayout(
   lessons: readonly RoundDebriefLessonRow[],
 ): RoundDebriefLayout {
   const formFactor = formFactorFor(width, height);
+  // The smallest phones are narrower than a tablet even sideways, so they count as "phone" here.
+  if (formFactor === "phoneLandscape" || (formFactor === "phone" && width > height))
+    return sidewaysLayout(width, height, formFactor, lessons);
   const wide = formFactor === "desktop" || formFactor === "tabletLandscape";
   return wide ? wideLayout(width, height, formFactor, lessons) : narrowLayout(width, height, formFactor, lessons);
 }

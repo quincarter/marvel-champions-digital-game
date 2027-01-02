@@ -81,3 +81,6 @@ packages/client/dist-e2e/
 # e2e run logs
 packages/client/*.log
 dist-bench/
+
+# Working files of scripts such as scripts/powers/
+.media/

@@ -669,7 +669,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   def({
     id: "feat-how-to-play",
     name: "Studying Like Doctor Strange",
-    description: "Finish all of How to Play: the five basics lessons and every aspect's Try it.",
+    description: "Finish all of How to Play: every basics lesson and every aspect's Try it.",
     family: "feats",
     points: 50,
     showProgress: true,

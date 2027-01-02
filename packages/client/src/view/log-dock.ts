@@ -5,6 +5,7 @@
  * small screens it takes the table's place, between the title bar and the hand. Pure: the scenes draw into what this
  * says.
  */
+import { t } from "../i18n/translate.js";
 import type { BoardLayout, FormFactor, Rect } from "./layout.js";
 import { plainLogLine, type LogEntry, type LogState } from "./log-lines.js";
 import { linksByName, msg, shownLine, wordingKey, wordingNow } from "./log-words.js";
@@ -72,7 +73,12 @@ export function logTickerOf(
   log: LogState,
   gate: { readonly locked: boolean; readonly reason: string | null },
 ): LogTicker {
-  if (gate.locked) return { text: `Unlocks after ${gate.reason ?? "this lesson"}`, enabled: false };
+  if (gate.locked) {
+    return {
+      text: gate.reason ? t("lesson.logLocked", { reason: gate.reason }) : t("lesson.logLockedHere"),
+      enabled: false,
+    };
+  }
   const newest = log.lines.at(-1);
   return { text: newest ? shownLine(newest).text : "What happens at the table is written here.", enabled: true };
 }

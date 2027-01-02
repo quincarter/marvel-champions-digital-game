@@ -18,12 +18,13 @@ import {
 } from "../engine/campaign-storage.js";
 import { isNewerVersion } from "../engine/app-version.js";
 import { isCampaignRows, stampedWrite, withoutLocalToken } from "../engine/campaign-token.js";
-import { GUIDE_PREFS_VERSION } from "../guide/guide-prefs.js";
+import { GUIDE_PREFS_VERSION, parseGuidePrefs } from "../guide/guide-prefs.js";
 import { ACHIEVEMENTS_SEEN_KEY } from "../platform/achievements-seen.js";
 import { isNativeShell } from "../platform/platform.js";
 import { DOSSIER_SEEN_KEY } from "../platform/dossier-seen.js";
 import { STORY_PAGES_SEEN_KEY } from "../platform/story-pages-seen.js";
 import { RANK_SEEN_KEY } from "../platform/rank-seen.js";
+import { DECK_ASSIGNMENTS_KEY } from "../platform/deck-assignments.js";
 import { UNLOCK_SPLASH_SEEN_KEY } from "../platform/unlock-splash-seen.js";
 import { WATCH_HISTORY_KEY } from "../platform/watch-history.js";
 import { RETAINED_PROGRESS_PREFIX } from "../progression/retained-progress.js";
@@ -106,6 +107,8 @@ const PROGRESS_KEYS: ReadonlySet<string> = new Set([
   DOSSIER_SEEN_KEY,
   STORY_PAGES_SEEN_KEY,
   WATCH_HISTORY_KEY,
+  // The history these point into is taken from the file, so its choices are too (#1827).
+  DECK_ASSIGNMENTS_KEY,
 ]);
 
 const isProgressKey = (key: string): boolean =>
@@ -199,13 +202,15 @@ function replacedLessons(mine: string | null, theirs: string | null): string | n
   const file = jsonObject(theirs);
   const done = strings((file?.tutorial as Json | undefined)?.lessonsDone);
   const aspects = strings(file?.aspectLessonsDone);
-  if (mine === null && done.length + aspects.length === 0) return null;
+  const { finishedFirst, run } = parseGuidePrefs(theirs).tutorial;
+  if (mine === null && done.length + aspects.length === 0 && !run) return null;
   const own = jsonObject(mine) ?? { version: GUIDE_PREFS_VERSION };
   const tutorial = (jsonObject(JSON.stringify(own.tutorial ?? {})) ?? {}) as Json;
   const next = JSON.stringify({
     ...own,
     aspectLessonsDone: aspects,
-    tutorial: { ...tutorial, lessonsDone: done },
+    // Said outright: this device's own record may be from either side of the change that `finishedFirst` marks.
+    tutorial: { ...tutorial, lessonsDone: done, finishedFirst, run },
   });
   return meaningOf(next) === meaningOf(mine) ? mine : next;
 }
