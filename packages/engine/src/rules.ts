@@ -1216,6 +1216,18 @@ export const cannotBeHealed = (
   );
 
 /**
+ * Whether damage can be moved off this character by an effect of `sourceInstanceId`: it has damage, and can be healed.
+ * RRG 1.8 "Move" (p. 30): with no valid source the move cannot be made, and damage moved off a character heals it, so
+ * one that cannot be healed is none (ruling Dec 8, 2023, Ruling 125).
+ */
+export const canMoveDamageFrom = (
+  state: GameState,
+  deps: EngineDeps,
+  id: InstanceId,
+  sourceInstanceId: InstanceId | null,
+): boolean => (getInstance(state, id)?.damage ?? 0) > 0 && !cannotBeHealed(state, deps, id, sourceInstanceId);
+
+/**
  * The resources `readierId` must spend to ready this card (`RuleSpec readyCost`, docs/phase7-wave4.md §3.19), every
  * applicable rule added together, or null when none applies.
  */

@@ -651,6 +651,7 @@ describe("engine-only DSL primitives", () => {
       "engine-only.lose-keyword",
       "engine-only.lose-trait",
       "engine-only.min-damage-taken",
+      "engine-only.move-damage",
       "engine-only.only-ability-removes-threat",
       "engine-only.overdefeated",
       "engine-only.paid-amount-of",

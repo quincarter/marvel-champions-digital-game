@@ -4493,6 +4493,31 @@ export const moveThreat = (
   ...withBind(opts.bind),
 });
 
+/**
+ * "Move 1 damage from one character to another" (RRG 1.8 "Move", p. 30), not an attack: what leaves `from` counts as
+ * healed there and what reaches `to` counts as dealt there. `amount` absent moves all of it. Nothing moves, neither
+ * half, when `from` has no damage or cannot be healed, when `to` cannot take damage, or when they are the same
+ * character; a `chooseTarget` for either end offers only characters it can move from or to, and an ability (or a
+ * `chooseOne` option) that could only make such a move is not offered. Responses to both halves share one window after
+ * both, and an `andThen` is skipped when the move is not made in full ("'Then'", p. 44).
+ *
+ * For an "(attack)" that moves its damage (Vibranium Suit) use `attack(n, enemy, { moveDamageFrom })`.
+ *
+ * `bind`: `<bind>.amount` is the damage moved ("if you moved damage this way"), `<bind>.dealt.amount` the damage `to`
+ * then took, which a tough status card or a bonus can make different.
+ */
+export const moveDamage = (
+  from: TargetRef,
+  to: TargetRef,
+  opts: { readonly amount?: Amount; readonly bind?: string } = {},
+): EffectSpec => ({
+  kind: "moveDamage",
+  moveDamageFrom: from,
+  target: to,
+  ...(opts.amount !== undefined ? { amount: amount(opts.amount) } : {}),
+  ...withBind(opts.bind),
+});
+
 // ---------------------------------------------------------------------------
 // Campaign mode (docs/campaign-mode-design.md §6.1, §6.2)
 // ---------------------------------------------------------------------------

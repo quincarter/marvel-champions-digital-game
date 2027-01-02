@@ -1675,10 +1675,38 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     if (!gameRunning(appSession().store)) await startPlayerPickDevGame(pick, intParam(params.get("seats"), 2));
     return { key: SCENES.board, data: {} };
   }
-  // `&fixture=hand-pick&pick=cards|cost|cost-two|research|meditate|bunker` (#659): a question about the hand alone (`store/dev-hand-pick-game.ts`).
+  // `&fixture=hand-pick&pick=cards|cost|cost-two|research|meditate|bunker` (#659): a question about the hand
+  // alone (`store/dev-hand-pick-game.ts`).
   if (screen === "board" && params.get("fixture") === "hand-pick") {
     const { HAND_PICKS, startHandPickDevGame } = await import("../store/dev-hand-pick-game.js");
     await startHandPickDevGame(HAND_PICKS.find((pick) => pick === params.get("pick")) ?? "cards");
+    return { key: SCENES.board, data: {} };
+  }
+  // `&fixture=deck-pick&pick=few|covered|covered-many|many|look|discard|order` (#1829): a question about cards
+  // found in a deck (`store/dev-deck-pick-game.ts`).
+  if (screen === "board" && params.get("fixture") === "deck-pick") {
+    const { DECK_PICKS, startDeckPickDevGame } = await import("../store/dev-deck-pick-game.js");
+    await startDeckPickDevGame(DECK_PICKS.find((pick) => pick === params.get("pick")) ?? "few");
+    return { key: SCENES.board, data: {} };
+  }
+  // `&fixture=villain-pay|villain-search` (#1829): a payment or a search in the villain phase
+  // (`store/dev-villain-pay-game.ts`).
+  const villainAsks = params.get("fixture");
+  if (screen === "board" && (villainAsks === "villain-pay" || villainAsks === "villain-search")) {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const games = await import("../store/dev-villain-pay-game.js");
+      const start = villainAsks === "villain-pay" ? games.startVillainPayGame : games.startVillainSearchGame;
+      // The walkthrough only collects beats while Board is mounted.
+      onceBoardIsUp(await start(store));
+    }
+    return { key: SCENES.board, data: {} };
+  }
+  // `&fixture=flyout&pick=patrol|target|target-many|target-discard|apartment|mixed` (#1829): cards that come out over
+  // the table to be picked (`store/dev-flyout-game.ts`).
+  if (screen === "board" && params.get("fixture") === "flyout") {
+    const { FLYOUTS, startFlyoutDevGame } = await import("../store/dev-flyout-game.js");
+    await startFlyoutDevGame(FLYOUTS.find((pick) => pick === params.get("pick")) ?? "patrol");
     return { key: SCENES.board, data: {} };
   }
   // `&fixture=asked-box&pick=effects|response|abilities|number|scheme[&seats=2]` (#659): a question asked beside its card

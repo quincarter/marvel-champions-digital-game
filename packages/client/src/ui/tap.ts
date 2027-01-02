@@ -278,12 +278,24 @@ export function setTapOccluders(
   taps.occluders = rects.map((rect) => ({ rect, after: taps.entries.length }));
 }
 
+/** Presses that stopped a gliding row, by the pointer's `downTime`: their release is no press, however still. */
+const caughtRows = new WeakMap<Phaser.Input.Pointer, number>();
+
 /**
- * A release that is no press: the system cancelled the touch (Phaser reports that as a release too), or the finger
- * swiped away and back. Every control's own release handler asks this.
+ * The press just begun on `pointer` stopped a gliding row (`bindDragSurface`), so its release presses nothing: a tap
+ * meant to stop the facedown cards must not turn them over.
+ */
+export function noteRowCaught(pointer: Phaser.Input.Pointer): void {
+  caughtRows.set(pointer, pointer.downTime);
+}
+
+/**
+ * A release that is no press: the system cancelled the touch (Phaser reports that as a release too), the finger
+ * swiped away and back, or the press only stopped a gliding row. Every control's own release handler asks this.
  */
 export function releaseIsVoid(scene: Phaser.Scene, pointer: Phaser.Input.Pointer): boolean {
-  return pointer.wasCanceled || (ROUTERS.get(scene)?.tracker.strayed(pointer.id, pointer.downTime) ?? false);
+  if (pointer.wasCanceled || caughtRows.get(pointer) === pointer.downTime) return true;
+  return ROUTERS.get(scene)?.tracker.strayed(pointer.id, pointer.downTime) ?? false;
 }
 
 /** An object handler pressed its control for this pointer's gesture: the router must not press it again. */

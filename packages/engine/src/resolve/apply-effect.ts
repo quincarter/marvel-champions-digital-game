@@ -44,7 +44,6 @@ import {
   drawUpTo,
   drawEncounterCard,
   encounterDealAwaitingInterrupt,
-  healDamage,
   removeAccelerationToken,
   removeCounters,
   moveCounters,
@@ -216,6 +215,7 @@ import {
   revealCannotBeCanceled,
   sustainedDamageAllowance,
   schemeActivationDestination,
+  canMoveDamageFrom,
 } from "../rules.js";
 import {
   addMainSchemeStageToVictoryDisplay,
@@ -271,8 +271,10 @@ import {
 import { keywordFramesFor } from "./initiated-activation.js";
 import { abilityRootFrameId, addSessionExtraThreat } from "./thwart-session.js";
 import { namesYou } from "./you-perform.js";
-import { readsDeck, replacesStatusOn } from "./target-validity.js";
+import { sentenceHoldsResponses } from "./sentence-hold.js";
+import { canMoveDamageTo, readsDeck, replacesStatusOn } from "./target-validity.js";
 import { isUnpreventableDamage } from "./unpreventable.js";
+import { awaitingMovedThreat, placeLessMovedThreat } from "./moved-threat.js";
 import { markPreThenUnresolved, UNRESOLVED_VAR } from "./then.js";
 import { heldRefKind } from "./targeted.js";
 import { heard } from "./triggers.js";
@@ -657,14 +659,7 @@ export const abilityIdOf = (made: { readonly abilityId?: AbilityId | undefined }
 function redirectMovedThreat(ctx: Ctx, frame: Frame<"effects">, placed: number): void {
   const removal = frame.event;
   if (removal?.kind !== "removeThreat" || !removal.movePlacementFrameId || placed <= 0) return;
-  const placement = findFrame(ctx.state, removal.movePlacementFrameId);
-  if (placement?.kind !== "event" || placement.event.kind !== "placeThreat" || placement.cancelled) return;
-  const left = Math.max(0, placement.event.amount - placed);
-  setFrame(ctx, {
-    ...placement,
-    event: { ...placement.event, amount: left },
-    ...(left === 0 ? { cancelled: true } : {}),
-  });
+  placeLessMovedThreat(ctx, removal.movePlacementFrameId, placed);
 }
 
 /**
@@ -696,6 +691,31 @@ function activationToQueueBehind(state: GameState, afterCurrent: boolean): Frame
   // resolves in place; the quickstrike attack resolves after the whole ability (ruling 194, May 23, 2024). Inside an
   // outer activation both queue behind it.
   return resolvingEnemyActivation(state.stack);
+}
+/**
+ * What a `moveDamage` waiting for its heal keeps on its frame: its heal's results, and the character to be dealt them.
+ */
+const MOVING_DAMAGE = "$moveDamage";
+
+/** Resolves `effects` as one printed sentence of `frame`'s ability (spec.ts `sentence`, `sentence-hold.ts`). */
+function pushSentence(ctx: Ctx, frame: Frame<"effects">, effects: readonly EffectSpec[]): void {
+  pushEffects(ctx, {
+    effects,
+    selfInstanceId: frame.selfInstanceId,
+    abilityId: frame.abilityId,
+    instruction: frame.instruction,
+    controllerId: frame.controllerId,
+    event: frame.event,
+    eventFrameId: frame.eventFrameId,
+    bindings: frame.bindings,
+    vars: frame.vars,
+    scopedPlayerId: frame.scopedPlayerId,
+    returnBindingsTo: frame.frameId,
+    byPlayer: frame.byPlayer === true,
+    ...(frame.defeatedLeaving !== undefined ? { defeatedLeaving: frame.defeatedLeaving } : {}),
+    ...(frame.defeatedLeavingSource !== undefined ? { defeatedLeavingSource: frame.defeatedLeavingSource } : {}),
+    sentence: true,
+  });
 }
 /** How many of its players a paused `drawUpTo` effect has finished refilling; absent when it is not paused. */
 const REFILL_PLAYERS_DONE_VAR = "$refillPlayersDone";
@@ -963,6 +983,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           amount: base + bonus,
           sourceInstanceId: replaced ? replaced.sourceInstanceId : frame.selfInstanceId,
           ...(replaced?.parentFrameId ? { parentFrameId: replaced.parentFrameId } : {}),
+          // …and for the same move (`moveThreat`), whose placement then places what this takes.
+          ...(replaced?.movePlacementFrameId ? { movePlacementFrameId: replaced.movePlacementFrameId } : {}),
           playerId: by === undefined ? threatRemoverOf(ctx, frame) : by,
           ...(effect.ignoreCrisis ? { ignoreCrisis: true } : {}),
           ...(by === null ? { noPlayer: true } : {}),
@@ -975,13 +997,19 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
     case "attack": {
       const controller = frame.controllerId;
       const [attacker] = targets(effect.attacker ?? { kind: "identityOf", player: { kind: "controller" } });
-      if (!controller || !attacker) return;
+      // An attack that moves its damage and is not made is a move not made, so a later "then" is skipped (p. 44).
+      const attackNotMade = (about?: InstanceId): void => {
+        if (effect.moveDamageFrom) markPreThenUnresolved(ctx, frame.frameId, "attackNotMade", about);
+      };
+      if (!controller || !attacker) return attackNotMade();
       let amount = value(effect.amount);
       // RRG "Move": moved damage is healed from the source and dealt to the destination; no source, no move. Only read
-      // here: the damage is healed off the source below, once it is known that an attack is made to deal it.
+      // here: the damage is healed off the source as the attack deals it (`attack.movesDamage`, `applyPlayerAttack`).
       const [moveFrom] = effect.moveDamageFrom ? targets(effect.moveDamageFrom) : [];
       if (effect.moveDamageFrom) {
+        const asked = amount;
         amount = Math.min(amount, moveFrom ? mustInstance(ctx.state, moveFrom).damage : 0);
+        if (amount < asked || !moveFrom) markPreThenUnresolved(ctx, frame.frameId, "moveNotCompleted", moveFrom);
         if (!moveFrom || amount <= 0) return;
       }
       // RRG 1.8 "Stun" (p. 41): "If a stunned identity or ally attempts to attack or use an attack ability, discard
@@ -999,7 +1027,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // `attack-ability.ts`): this instruction only deals the damage of an attack already under way.
       if (!hasBegunAttack(ctx.state, attackOf, attacker) && statusActive(ctx.state, attacker, "stunned", ctx.deps)) {
         announceStatusDiscarded(ctx, discardStatusCards(ctx, attacker, "stunned", "cancelledAttack"));
-        return;
+        return attackNotMade(attacker);
       }
       // RRG "Attack (Player Ability Type)": attacks can target any enemy unless guard prevents it.
       // An attack the ability began with, moved in its window onto another enemy, is an attack on that enemy
@@ -1045,15 +1073,33 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       if (cancelled) {
         skipForCancelledAttack(ctx, { attackerId: attacker, frameId: frame.frameId }, frame.selfInstanceId, attackable);
       }
-      const attacked = cancelled ? [] : attackable;
+      // A move is one: an attack that moves its damage is made against the first enemy it may attack.
+      const attacked = cancelled ? [] : moveFrom ? attackable.slice(0, 1) : attackable;
+      let moving: Extract<TriggerEvent, { kind: "attack" }>["movesDamage"];
       if (moveFrom) {
         // No attack is made (it was cancelled, or every enemy named is guarded), so nothing is moved: the damage stays
-        // on the source. Before 2026-10-09 it was healed first and then dealt to nobody.
-        if (attacked.length === 0) return;
+        // on the source. Whether the enemy can take the damage is read as the attack deals it, after its window
+        // (`moveAttackDamage`): the attack is made either way, as one that deals its own damage is.
+        // Each says so itself ("'Then'", p. 44), but for one that named nobody.
+        if (attacked.length === 0) return named.length === 0 ? attackNotMade() : undefined;
         // RRG 1.8 "Heal" (p. 22): moving damage off a character heals it, so one that cannot be healed is no valid
-        // source and the move is not made (`RuleSpec cannotBeHealed`, docs/phase7-wave6.md §3.12).
-        amount = healDamage(ctx, moveFrom, amount, frame.selfInstanceId);
-        if (amount <= 0) return;
+        // source and the move is not made (`RuleSpec cannotBeHealed`, docs/phase7-wave6.md §3.12). With a source that
+        // holds no damage (above), this is `canMoveDamageFrom`, which the attack's beginning reads (`attackAhead`).
+        if (!canMoveDamageFrom(ctx.state, ctx.deps, moveFrom, frame.selfInstanceId)) {
+          emit(ctx, {
+            type: "healBlocked",
+            targetInstanceId: moveFrom,
+            sourceInstanceId: frame.selfInstanceId,
+            amount,
+          });
+          markPreThenUnresolved(ctx, frame.frameId, "moveNotCompleted", moveFrom);
+          return;
+        }
+        moving = {
+          fromInstanceId: moveFrom,
+          amount,
+          playerId: effectPerformerOf(ctx, frame, { ref: effect.moveDamageFrom!, context }),
+        };
       }
       // "Increase the amount of damage that event deals by 2" (Embiggen!): an "(attack)" event's damage is an instance
       // too, like `dealDamage` above (RRG 1.8 "Event", p. 19; FAQ "Embiggen (#10)", p. 59). Added after a move is capped,
@@ -1064,12 +1110,17 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // Any other enemy the instruction names gets its own event, as it always has, resolved after it. Its damage goes
       // to the target its window left it with (`begun.target`: a retarget made there is kept).
       const begun = attackOf === undefined ? undefined : begunAttackTarget(ctx.state, attackOf, attacker, attacked);
+      // An attack cancelled in its window leaves the move unmade and a later "then" unresolved ("'Then'", p. 44).
+      const report: ReportTarget | null = moving
+        ? { frameId: frame.frameId, prefix: effect.bind ?? null, gatesThen: true }
+        : reportTo(effect.bind);
       const pushed = pushEvents(
         ctx,
         attacked
           .filter((id) => id !== begun?.instead)
           .map((id) => ({
             kind: "attack",
+            ...(moving ? { movesDamage: moving } : {}),
             attackerInstanceId: attacker,
             targetInstanceId: id,
             playerId: controller,
@@ -1082,7 +1133,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
             sourceInstanceId: frame.selfInstanceId,
             ...(frame.abilityId !== undefined ? { sourceAbilityId: frame.abilityId } : {}),
           })),
-        reportTo(effect.bind),
+        report,
       );
       if (attackOf !== undefined) {
         if (effect.noConsequentialDamage) exemptAllyAbilityConsequential(ctx, attackOf, attacker);
@@ -1094,8 +1145,9 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
             keywords: effect.keywords ?? [],
             usesAtk: effect.usesAtk === true,
             ignoresGuard,
+            ...(moving ? { movesDamage: moving } : {}),
           };
-          resumeBegunAttack(ctx, attackOf, attacker, begun.target, made, reportTo(effect.bind));
+          resumeBegunAttack(ctx, attackOf, attacker, begun.target, made, report);
         }
       }
       return;
@@ -1668,7 +1720,9 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       const original = attack.event;
       const inPlay = cardsInPlay(ctx.state);
       if (!inPlay.includes(original.attackerInstanceId)) return;
-      const { results: _results, ...body } = original;
+      // Damage the attack moved was moved once: another resolution only deals it, the amount the attack was declared
+      // with even where less than that could be moved off the source. No official card combines the two (engine reading).
+      const { results: _results, movesDamage: _moved, ...body } = original;
       // Guard is read live here on purpose, not against an ability's `guardsAtInitiation`: Thor (25013) and Dust (33012)
       // add minions only, and Two-Gun Kid (56010) resolves in a basic attack's window, just as it is initiated.
       const pushed = pushEvents(
@@ -3602,7 +3656,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       const focused = destinations.length > 1 ? focusedMainSchemeId(ctx.state, ctx.deps) : null;
       const to = focused && destinations.includes(focused) ? focused : destinations[0];
       const available = from ? mustInstance(ctx.state, from).threat : 0;
-      const amount = Math.min(available, effect.amount ? Math.max(0, value(effect.amount)) : available);
+      const asked = effect.amount ? Math.max(0, value(effect.amount)) : available;
+      const amount = Math.min(available, asked);
       // RRG 1.8 "Move" (p. 30): no move to the current placement, and none without a valid source and destination.
       const remover = threatRemoverOf(ctx, frame);
       const blocked = from
@@ -3624,8 +3679,11 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         : null;
       if (!from || !to || from === to || amount <= 0 || blocked) {
         if (effect.bind) addFrameVars(ctx, frame.frameId, { [`${effect.bind}.made`]: 0 });
+        // RRG 1.8 "'Then'" (p. 44): a move that cannot be made did not resolve.
+        markPreThenUnresolved(ctx, frame.frameId, "moveNotCompleted", from);
         return;
       }
+      if (amount < asked) markPreThenUnresolved(ctx, frame.frameId, "moveNotCompleted", from);
       // Removed from the source, then placed on the destination; only the placement reports to `bind`. The removal
       // names the placement, so an interrupt that sends "that threat" elsewhere takes it out of the move (ruling Nov
       // 21, 2025; `placeThreat.ofRemovedThreat`).
@@ -3633,19 +3691,139 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         ctx,
         { kind: "placeThreat", schemeInstanceId: to, amount, sourceInstanceId: frame.selfInstanceId },
         reportTo(effect.bind),
+        awaitingMovedThreat(amount),
       );
       pushFrames(ctx, [
-        eventFrame(ctx, {
-          kind: "removeThreat",
-          schemeInstanceId: from,
-          amount,
-          sourceInstanceId: frame.selfInstanceId,
-          playerId: remover,
-          movePlacementFrameId: placement.frameId,
-          ...abilityIdOf(frame),
-        }),
+        eventFrame(
+          ctx,
+          {
+            kind: "removeThreat",
+            schemeInstanceId: from,
+            amount,
+            sourceInstanceId: frame.selfInstanceId,
+            playerId: remover,
+            movePlacementFrameId: placement.frameId,
+            ...abilityIdOf(frame),
+          },
+          // What it does not take is not placed, and a later "then" is skipped (`settleMovedThreat`).
+          { frameId: frame.frameId, prefix: null, gatesThen: true },
+        ),
         placement,
       ]);
+      return;
+    }
+    case "moveDamage": {
+      // RRG 1.8 "Triggering Condition" (p. 45) and "Response" (p. 38): one move is one occurrence that both heals and
+      // deals damage, so the responses to both halves share one window after both have happened (rulings Dec 8, 2023,
+      // Ruling 126, and Jan 11, 2024, Ruling 137: a sentence resolves in full before responses to it). So the move is
+      // resolved as a sentence of its own (`sentence-hold.ts`), unless one already holds its responses.
+      // During a reveal the reveal holds them instead (`reveal-hold.ts`, which `pushWindow` asks first): at its end,
+      // each half opens a window of its own, as every occurrence of a reveal does.
+      // Engine reading: p. 45 gives the occurrence a single interrupt window too; here each half keeps its own, so the
+      // damage's interrupts open after the heal, when the amount that moves is known.
+      if (!sentenceHoldsResponses(ctx, null)) {
+        // An end its "when … is targeted" window changed is read from a slot bound in `context` only (`heldTargets`),
+        // which the new frame would not have: it gets the characters held, under slots of its own.
+        const held: Record<string, readonly InstanceId[]> = {};
+        const keep = (ref: TargetRef, end: string): TargetRef => {
+          if (heldRefKind(ref) === undefined) return ref;
+          const slot = `${MOVING_DAMAGE}.${end}`;
+          held[slot] = targets(ref);
+          return { kind: "slot", slot };
+        };
+        const move = {
+          ...effect,
+          moveDamageFrom: keep(effect.moveDamageFrom, "from"),
+          target: keep(effect.target, "to"),
+        };
+        pushSentence(ctx, { ...frame, bindings: { ...frame.bindings, ...held } }, [move]);
+        return;
+      }
+      // What the move reports, and clears: nothing of its own wait is left on the frame, and nothing an earlier move
+      // with the same `bind` reported.
+      const report = (moved: number): void =>
+        updateFrame(ctx, frame.frameId, (f) => {
+          if (f.kind !== "effects") return f;
+          const without = <T>(record: Readonly<Record<string, T>>, none: T): Record<string, T> =>
+            Object.fromEntries(
+              Object.entries(record)
+                .filter(([key]) => !key.startsWith(MOVING_DAMAGE))
+                .map(([key, kept]) => [key, effect.bind && key.startsWith(`${effect.bind}.dealt.`) ? none : kept]),
+            );
+          const moves = effect.bind
+            ? { [`${effect.bind}.made`]: moved > 0 ? 1 : 0, [`${effect.bind}.amount`]: moved }
+            : {};
+          return { ...f, bindings: without(f.bindings, []), vars: { ...without(f.vars, 0), ...moves } };
+        });
+      const waiting = frame.bindings[MOVING_DAMAGE];
+      if (waiting) {
+        // Second half: the heal has resolved. What it healed is dealt, if the character is still there: no more than
+        // the move was for, so what an interrupt added to the heal is only healed (engine reading). Damage redirected
+        // or prevented from here on leaves the heal as it is (engine reading for the redirect; FAQ "Vibranium Suit
+        // (#49)", p. 58, for a tough status card).
+        const most = frame.vars[`${MOVING_DAMAGE}.asked`] ?? 0;
+        const moved = Math.min(frame.vars[`${MOVING_DAMAGE}.amount`] ?? 0, most);
+        report(moved);
+        const inPlay = cardsInPlay(ctx.state);
+        // RRG 1.8 "'Then'" (p. 44): a heal blocked, cancelled or short, or a destination gone, is a move not fully made.
+        const gone = !waiting.some((id) => inPlay.includes(id));
+        if (moved < most || gone) markPreThenUnresolved(ctx, frame.frameId, "moveNotCompleted", waiting[0]);
+        if (moved <= 0 || gone) return;
+        applyEffect(
+          ctx,
+          {
+            kind: "dealDamage",
+            target: { kind: "slot", slot: MOVING_DAMAGE },
+            amount: { kind: "const", value: moved },
+            ...(effect.bind !== undefined ? { bind: `${effect.bind}.dealt` } : {}),
+          },
+          context,
+          frame,
+        );
+        return;
+      }
+      const inPlay = cardsInPlay(ctx.state);
+      const [from] = targets(effect.moveDamageFrom).filter((id) => inPlay.includes(id));
+      const [to] = targets(effect.target).filter((id) => inPlay.includes(id));
+      const held = from ? mustInstance(ctx.state, from).damage : 0;
+      const asked = effect.amount ? Math.max(0, value(effect.amount)) : held;
+      const amount = Math.min(held, asked);
+      // RRG 1.8 "Move" (p. 30): no move to the current placement, and none without a valid source and destination. A
+      // source that cannot be healed is left to the heal itself, which says so and heals nothing (`healDamage`).
+      const noMove = !from || !to || from === to || amount <= 0;
+      const blocked = !noMove && !canMoveDamageTo(ctx.state, ctx.deps, to, context);
+      if (noMove || blocked) {
+        if (blocked) emit(ctx, { type: "damagePrevented", targetInstanceId: to, amount, reason: "cannotTakeDamage" });
+        report(0);
+        markPreThenUnresolved(ctx, frame.frameId, "moveNotCompleted", from);
+        return;
+      }
+      if (amount < asked) markPreThenUnresolved(ctx, frame.frameId, "moveNotCompleted", from);
+      // The frame keeps its cursor here while the heal resolves, then deals what it healed (above).
+      updateFrame(ctx, frame.frameId, (f) =>
+        f.kind === "effects"
+          ? {
+              ...f,
+              cursor: frame.cursor,
+              answer: frame.answer,
+              bindings: { ...f.bindings, [MOVING_DAMAGE]: [to] },
+              vars: { ...f.vars, [`${MOVING_DAMAGE}.asked`]: amount },
+            }
+          : f,
+      );
+      pushEvents(
+        ctx,
+        [
+          {
+            kind: "healDamage",
+            targetInstanceId: from,
+            amount,
+            sourceInstanceId: frame.selfInstanceId,
+            playerId: effectPerformerOf(ctx, frame, { ref: effect.moveDamageFrom, context }),
+          },
+        ],
+        reportTo(MOVING_DAMAGE),
+      );
       return;
     }
     case "if": {
@@ -3695,23 +3873,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
     case "sentence": {
       // One printed sentence: its effects in order, its responses held until all of them resolve (spec.ts `sentence`,
       // `resolve/sentence-hold.ts`). Bindings and vars go back to this list, so a later "then" reads its outcome.
-      pushEffects(ctx, {
-        effects: effect.effects,
-        selfInstanceId: frame.selfInstanceId,
-        abilityId: frame.abilityId,
-        instruction: frame.instruction,
-        controllerId: frame.controllerId,
-        event: frame.event,
-        eventFrameId: frame.eventFrameId,
-        bindings: frame.bindings,
-        vars: frame.vars,
-        scopedPlayerId: frame.scopedPlayerId,
-        returnBindingsTo: frame.frameId,
-        byPlayer: frame.byPlayer === true,
-        ...(frame.defeatedLeaving !== undefined ? { defeatedLeaving: frame.defeatedLeaving } : {}),
-        ...(frame.defeatedLeavingSource !== undefined ? { defeatedLeavingSource: frame.defeatedLeavingSource } : {}),
-        sentence: true,
-      });
+      pushSentence(ctx, frame, effect.effects);
       return;
     }
     case "afterResolving": {
