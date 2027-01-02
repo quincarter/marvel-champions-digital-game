@@ -246,13 +246,15 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     visit.add(() => camera.off("camerafadeoutstart", fadeOut));
     // The saves, kept so that a pack or a deck that comes after them can change whose record they count in.
     let saves: readonly SaveMeta[] | null = null;
+    /** The saves are being read, and are counted once they are in. */
+    let reading = false;
     // Each read is numbered: one asked for again makes an older one still running stale.
     const counts = latestOnly();
     const deckReads = latestOnly();
     const saveReads = latestOnly();
     // Every deck's record and what its games say, counted in the stats worker, which reads the decks there are itself.
     const recount = (): void => {
-      if (!alive() || !saves) return;
+      if (!alive() || !saves || reading) return;
       const isLatest = counts.next();
       st.counting = true;
       const counted = (answer: DeckCounts | null): void => {
@@ -277,16 +279,22 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     };
     const readSaves = (): void => {
       const isLatest = saveReads.next();
+      reading = true;
+      // A count still running is of the older saves.
+      counts.next();
       st.counting = true;
       visit.then(
         appSession().store.listSaves(),
         (listed) => {
           if (!alive() || !isLatest()) return;
+          reading = false;
           saves = listed;
           recount();
         },
         () => {
           if (!alive() || !isLatest()) return;
+          reading = false;
+          if (saves) return recount();
           st.counting = false;
           queueRebuild();
         },

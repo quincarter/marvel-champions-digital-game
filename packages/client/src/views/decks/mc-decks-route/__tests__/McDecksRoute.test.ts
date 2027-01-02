@@ -381,6 +381,23 @@ describe("McDecksRoute", () => {
     h.holdFolds = false;
   });
 
+  it("is still counting when a count of the saves before a sync ends first (#1827)", async () => {
+    const { emitSyncApplied } = await import("../../../../sync/sync-events.js");
+    Object.assign(h, { holdFolds: true, held: [] });
+    h.saves = [];
+    await mount(new FocusService(), fakeScene().phaser);
+    await vi.waitFor(() => expect(h.held).toHaveLength(1));
+    // The sync's saves are slow to read: neither the count running nor one asked for meanwhile is theirs.
+    h.saves = null;
+    emitSyncApplied();
+    for (const loaded of h.packs) loaded();
+    h.held[0]!("older");
+    await flush();
+    expect(h.state).toMatchObject({ counting: true });
+    expect(h.held).toHaveLength(1);
+    h.holdFolds = false;
+  });
+
   it("allocates nothing when the hand-off resolves and the page goes before its continuation runs", async () => {
     const { phaser } = fakeScene();
     const route = new McDecksRoute();

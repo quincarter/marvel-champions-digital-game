@@ -429,6 +429,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
   /** What the builder's actions ask of this visit's page: once the visit ends, a redraw or a focus move does nothing. */
   #makeHost(store: DeckBuilderStore, screen: ScreenHost, visit: RouteVisit): BuilderHost {
     const state = store.st;
+    const factReads = latestOnly();
     const compose = (): void => {
       if (visit.alive) this.#compose();
     };
@@ -470,9 +471,10 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       readRecordFacts: () => {
         const copy = state.deck;
         if (state.campaign || !copy || !lineageOf(copy)) return;
+        const isLatest = factReads.next();
         state.recordFactsRead = readDeckHistory(historyKeyOf(copy), copy).then(
           ({ history, parentName }) => {
-            if (!visit.alive || state.deck?.id !== copy.id) return;
+            if (!visit.alive || !isLatest() || state.deck?.id !== copy.id) return;
             state.recordFacts = {
               started: history.started,
               carried: history.carried.games,

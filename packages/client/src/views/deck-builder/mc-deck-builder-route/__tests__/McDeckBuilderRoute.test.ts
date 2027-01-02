@@ -20,6 +20,8 @@ const h = vi.hoisted(() => ({
   /** Whether folds wait to be answered, and their answers. */
   holdFolds: false,
   held: [] as ((insights: unknown) => void)[],
+  /** The answers of the copy's history reads, in the order they were asked. */
+  histories: [] as ((answer: unknown) => void)[],
   /** Picture lease holders made: one per started visit. */
   pictures: 0,
   /** Building the editor throws (its actions fail to construct). */
@@ -68,6 +70,10 @@ vi.mock("../../../../view/player-stats-client.js", () => ({
     h.folds++;
     return h.holdFolds ? new Promise((resolve) => h.held.push(resolve)) : Promise.resolve(null);
   },
+}));
+vi.mock("../../../../view/deck-history-now.js", async (original) => ({
+  ...(await original<object>()),
+  readDeckHistory: () => new Promise((resolve) => h.histories.push(resolve)),
 }));
 vi.mock("../../../../packs/pack-registry.js", () => ({ onLoadedPacksChange: () => () => undefined }));
 vi.mock("../../../../content/campaign-pool.js", () => ({ campaignPool: () => [] }));
@@ -315,6 +321,24 @@ describe("McDeckBuilderRoute", () => {
     await flush();
     expect(h.hosts.at(-1)!.state.insights).toBe("newer");
     h.holdFolds = false;
+  });
+
+  it("keeps the newer count of a copy's games when an older one answers late (#1827)", async () => {
+    await mount(new FocusService(new FocusRingView()), fakeScene().phaser);
+    const host = h.hosts.at(-1)!;
+    const from = [{ key: "custom:p", name: "P", at: 1, identityCardId: "hero", aspects: [], cards: [] }];
+    host.state.deck = { ...saved, lineage: { keep: true, from } } as never;
+    host.readRecordFacts();
+    host.readRecordFacts();
+    const answer = (started: boolean) => ({
+      history: { started, carried: { games: 1 }, parentNewestStart: null },
+      parentName: "P",
+    });
+    h.histories[1]!(answer(true));
+    await flush();
+    h.histories[0]!(answer(false));
+    await flush();
+    expect(host.state.recordFacts?.started).toBe(true);
   });
 
   it("allocates nothing when the hand-off resolves and the page goes before its continuation runs", async () => {

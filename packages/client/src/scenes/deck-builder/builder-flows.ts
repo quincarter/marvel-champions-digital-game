@@ -40,6 +40,8 @@ function leaveToReturn(host: BuilderHost, withSaved = true): void {
 /** Unsaved changes: the first Back says so, the second leaves without saving. */
 export function goBack(host: BuilderHost): void {
   const { state, screen } = host;
+  // A Save may still be waiting for the games to be counted, and where Back goes has to find the deck stored.
+  if (state.busy) return;
   // Back on the Load a deck step goes back to the deck, unchanged (issue #1150).
   if (state.loadOpen) {
     state.loadOpen = false;
@@ -193,6 +195,15 @@ function settledCopy({ recordFacts, savedDeck, savedFirstHere }: BuilderHost["st
   return savedDeck ? settled : redated(settled, recordFacts?.parentNewestStart ?? null);
 }
 
+/** Waits for the copy's facts, and for a newer read of them that began meanwhile (an older one's answer is dropped). */
+async function latestRecordFacts(state: BuilderHost["state"]): Promise<void> {
+  let read: typeof state.recordFactsRead;
+  do {
+    read = state.recordFactsRead;
+    await read;
+  } while (read !== state.recordFactsRead);
+}
+
 export async function saveDeck(host: BuilderHost): Promise<void> {
   const { state } = host;
   if (state.busy || !state.deck) return;
@@ -204,7 +215,7 @@ export async function saveDeck(host: BuilderHost): Promise<void> {
     return;
   }
   const copied = lineageOf(state.deck) !== null;
-  if (copied) await state.recordFactsRead;
+  if (copied) await latestRecordFacts(state);
   const saved = touch(copied ? settledCopy(state, state.deck) : state.deck, new Date().toISOString());
   // A deck already in your decks saved again is a change to it; a new one is a deck built (achievements).
   const resaved = state.savedDeck !== null;
