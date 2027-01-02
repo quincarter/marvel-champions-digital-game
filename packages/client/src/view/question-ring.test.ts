@@ -40,8 +40,16 @@ describe("the ring around a question of the table's own", () => {
     expect(ring.swallows(card("attack"), 1000 + INLINE_ARM_MS - 1)).toBe(true);
     expect(ring.swallows(card("attack"), 1000 + INLINE_ARM_MS)).toBe(false);
     expect(ring.swallows(card("enemy"), 1000)).toBe(false);
+    expect(ring.swallows(card("attack"), 1001, true), "nor is a doubled Enter").toBe(true);
     ring.stepped();
     expect(ring.swallows(card("attack"), 1000)).toBe(false);
+  });
+
+  test("a key is free to answer a question at once", () => {
+    const ring = new QuestionRing();
+    ring.moved(card("answer"), 0);
+    expect(ring.swallows(card("answer"), 1)).toBe(true);
+    expect(ring.swallows(card("answer"), 1, true)).toBe(false);
   });
 
   test("a ring that never moved takes the next press at once", () => {

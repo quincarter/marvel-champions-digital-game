@@ -1,0 +1,79 @@
+/**
+ * What the decision scene remembers of its ring, as `question-ring.ts` does for the table's own questions: whether the
+ * question placed it or the player did, where the player had it when the question stepped aside for a look at the table,
+ * and which press came too soon to be meant for what the ring is on now.
+ */
+
+import type { ChoiceFocusTarget } from "./choice-focus.js";
+import { INLINE_ARM_MS } from "./villain-walkthrough.js";
+
+/** What a press of A or Enter is for: the ring's stop, nothing at all, or what it means with no stop in focus. */
+export type AskedPress = "stop" | "none" | "unfocused";
+
+export class AskedRing {
+  /** When the question itself put the ring where it is; null once the player has moved it or pressed. */
+  #placedAt: number | null = null;
+  /** That ring came with the press that picked the controller up, which may be still to be read. */
+  #pickedUp = false;
+  #peeking = false;
+  #before: ChoiceFocusTarget | null = null;
+  /** When a controller came back from the banner: a doubled A on Back is not for the question. */
+  #backAt: number | null = null;
+
+  /** A new question. */
+  reset(): void {
+    this.stepped();
+    this.#peeking = false;
+    this.#before = null;
+  }
+
+  /** True while the ring is where the question put it: nothing for B to let go of. */
+  get placed(): boolean {
+    return this.#placedAt !== null;
+  }
+
+  /** The question puts the ring on a stop, or takes it away with `null`. */
+  place(now: number | null): void {
+    this.#placedAt = now;
+    this.#pickedUp = false;
+  }
+
+  /** The ring just placed is there because a controller was picked up. */
+  pickedUp(): void {
+    this.#pickedUp = this.placed;
+  }
+
+  /** What covered the question went, perhaps by a press of A. */
+  uncovered(now: number): void {
+    if (this.placed) this.#placedAt = now;
+  }
+
+  /** The question stepped aside to its banner, with the ring on `focus`, one of its own stops or nothing. */
+  peeked(focus: ChoiceFocusTarget | null): void {
+    this.#peeking = true;
+    if (focus) this.#before = this.placed ? null : focus;
+  }
+
+  /** The question is drawn again: the stop the player had been on. `pad`: a controller is in use. */
+  back(pad: boolean, now: number): ChoiceFocusTarget | null {
+    const before = this.#before;
+    if (this.#peeking && pad) this.#backAt = now;
+    this.#peeking = false;
+    this.#before = null;
+    return before;
+  }
+
+  /** The player moved the ring. */
+  stepped(): void {
+    this.place(null);
+    this.#backAt = null;
+  }
+
+  /** A press of A or Enter at `now`. */
+  press(now: number): AskedPress {
+    const soon = now - (this.#placedAt ?? this.#backAt ?? -Infinity) < INLINE_ARM_MS;
+    if (soon && !this.#pickedUp) return "none";
+    this.stepped();
+    return soon ? "unfocused" : "stop";
+  }
+}

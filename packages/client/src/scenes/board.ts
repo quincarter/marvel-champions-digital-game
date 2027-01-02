@@ -5475,10 +5475,10 @@ export class BoardScene extends Phaser.Scene {
         // A replay's discard pile opens to read, as its click does; the read-only controller holds every other stop back.
         else if (this.#replay && this.#focus?.kind === "discard" && !this.#logFocused) this.#openMyDiscard();
         else if (this.#focus && !this.#logFocused) {
-          // A doubled A is not for a stop the ring has moved to by itself. A pad's alone: a turn by keys runs faster.
+          // A doubled A is not for a stop the ring has moved to by itself.
           if (
             !this.#news.swallows(this.#focus, this.time.now) &&
-            !(source !== "key" && this.#questionRing.swallows(this.#focus, Date.now()))
+            !this.#questionRing.swallows(this.#focus, Date.now(), source === "key")
           )
             this.#controller.activate(this.#focus);
         } else if (this.#focus === null && !this.#logFocused) this.#focusPrimary();
@@ -5584,6 +5584,8 @@ export class BoardScene extends Phaser.Scene {
   #focusPrimary(): void {
     const index = this.#frame.barStops.findIndex((stop) => stop.primary && stop.enabled);
     if (index >= 0) this.#setFocus({ kind: "bar", index });
+    // Nothing is ready to press: a controller picked up with a question open gets its ring (`#focusInstead`).
+    else this.#drawFocusRing();
   }
 
   /**
@@ -7850,7 +7852,11 @@ export class BoardScene extends Phaser.Scene {
       // Scrolled off its row by the right stick, which goes on scrolling that row: the card is still there.
       if (from.kind === "card" && this.#scrollRowOf(from.instanceId)) return null;
     }
+    // Of these the one card on the route is what the question is about, and a press of it calls the question off.
+    const { kind } = this.#controller.selection;
+    const inButtons = kind === "choosingHandUse" || kind === "choosingAbility" || kind === "choosingDestination";
     const target = questionStartFocus(this.#controller.focusOrder(), this.#frame.barStops, (stop) => {
+      if (inButtons && stop.kind === "card") return false;
       const rect = this.#frame.focusRects.get(focusKey(stop));
       if (!rect || this.#scrolledOutOfHand(stop, rect)) return false;
       return stop.kind !== "card" || !this.#hiddenByScroll(stop.instanceId, rect);
@@ -7884,6 +7890,7 @@ export class BoardScene extends Phaser.Scene {
     if (choicePeeking()) return null;
     if (this.#dockHasFocus()) return null;
     // A new cost prompt (the next answer a compound cost owes) starts on the bar's first stop, not the last one's.
+    const was = this.#focus;
     const promptSerial = this.#controller.costPromptSerial();
     if (promptSerial !== this.#costPromptSerial) {
       this.#costPromptSerial = promptSerial;
@@ -7893,7 +7900,7 @@ export class BoardScene extends Phaser.Scene {
     else if (this.#tableViewCovered && this.#frame.focusRects.has(focusKey({ kind: "tableView" })))
       this.#focus = { kind: "tableView" };
     const instead = this.#questionRing.otherwise;
-    this.#focus ??= this.#focusInstead(null);
+    this.#focus ??= this.#focusInstead(was);
     const focus = this.#focus;
     if (!focus) return null;
     if (!isPassingStop(focus)) this.#focusBeforeStory = focus;

@@ -18,7 +18,7 @@ export class QuestionRing {
   /** Where the ring was as the question came up; undefined while nothing is asked. */
   #before: RingPlace | undefined = undefined;
   #otherwise: FocusTarget | null = null;
-  #moved: { readonly target: FocusTarget; readonly at: number } | null = null;
+  #moved: { readonly target: FocusTarget; readonly at: number; readonly back?: boolean } | null = null;
   #returned = false;
 
   /** A new board or a new turn: nothing is owed a ring. */
@@ -40,7 +40,7 @@ export class QuestionRing {
     this.#before = undefined;
     if (!before?.focus) return null;
     if (!sameTarget(before.focus, at.focus)) {
-      this.moved(before.focus, now);
+      this.#moved = { target: before.focus, at: now, back: true };
       this.#otherwise = at.focus;
       this.#returned = true;
     }
@@ -74,9 +74,13 @@ export class QuestionRing {
     this.#otherwise = null;
   }
 
-  /** True for a press too soon after the ring moved to `focus` by itself: it was meant for what was there before. */
-  swallows(focus: FocusTarget, now: number): boolean {
+  /**
+   * True for a press too soon after the ring moved to `focus` by itself: it was meant for what was there before. A turn
+   * played by keys runs faster than that, so a key is held off only from the stop a question gave the ring back to.
+   */
+  swallows(focus: FocusTarget, now: number, byKey = false): boolean {
     const moved = this.#moved;
+    if (byKey && !moved?.back) return false;
     return moved !== null && sameTarget(focus, moved.target) && now - moved.at < INLINE_ARM_MS;
   }
 }

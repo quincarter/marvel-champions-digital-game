@@ -312,6 +312,23 @@ test("a held View opens the log over a decision, and a tap of it is still Peek a
   await settle(page);
   await sheetUp();
 
+  // Back by a doubled A, the clock held so that the second comes at once: it is not the answer.
+  await padTap(page, PAD.view);
+  await settle(page);
+  await page.evaluate(() => {
+    const clock = Date.now;
+    const now = clock();
+    Date.now = () => now;
+    (window as unknown as { __clock: () => number }).__clock = clock;
+  });
+  await padTap(page, PAD.a);
+  await padTap(page, PAD.a);
+  await page.evaluate(() => {
+    Date.now = (window as unknown as { __clock: () => number }).__clock;
+  });
+  await settle(page);
+  await sheetUp();
+
   // A hold: the log, beside the table.
   await padHold(page, PAD.view);
   await page.waitForTimeout(700);
