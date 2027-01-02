@@ -29,8 +29,8 @@ export interface SeatDeckSource {
   /** The cards replaced in the run's copy as it was signed: the deck itself still has the ones they took the place of. */
   readonly replaced?: readonly ReplacedCard[];
   /**
-   * The deck's own identity printing, null for the main one: a pack's option can leave it out of the run, and a deck loaded
-   * later plays the one its seat was signed with. Absent where it is not known, or is a precon's (`listOf`).
+   * The deck's own identity printing, null for the main one: a pack's option can leave it out of the run, and a deck
+   * loaded later plays the one its seat was signed with. Absent where it is not known, or is a precon's (`listOf`).
    */
   readonly printing?: string | null;
 }

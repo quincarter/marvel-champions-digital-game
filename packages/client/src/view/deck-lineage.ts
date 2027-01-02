@@ -130,7 +130,7 @@ const sameHeroAndAspects = (deck: Deck, from: DeckAncestor): boolean =>
   deck.identityCardId === from.identityCardId &&
   [...deck.aspects].sort().join() === [...(from.aspects as readonly string[])].sort().join();
 
-/** How many cards `deck` changed from the deck it was copied from, and whether its printing did; null when it is no copy. */
+/** How many cards `deck` changed from the one it was copied from, and whether its printing did; null for no copy. */
 export function changesFromParent(deck: Deck): { readonly cards: number; readonly printing: boolean } | null {
   const parent = lineageOf(deck)?.from[0];
   if (!parent) return null;

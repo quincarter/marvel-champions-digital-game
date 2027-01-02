@@ -133,8 +133,8 @@ export function deleteSavedDeck(w: DecksWriter, id: DeckId): Promise<void> {
 }
 
 /**
- * Saves the copy `make` gives of `deck`, selects it and brings it into view, as an import does, on a list that holds it.
- * It is dated after every game `deck` has here, so a count of them on its way comes first (#1827).
+ * Saves the copy `make` gives of `deck`, selects it and brings it into view, as an import does, on a list that holds
+ * it. It is dated after every game `deck` has here, so a count of them on its way comes first (#1827).
  */
 async function saveCopy(
   w: DecksWriter,
