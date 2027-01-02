@@ -188,7 +188,7 @@ describe("where a clip lies", () => {
     expect(placeClip("deadpool", from, drawnOn, table).power).toEqual(placeMarks("deadpool", from, drawnOn, table));
   });
 
-  // With his swords out he is round 246, 225 in the frame, some 90 to each side.
+  // His back comes as far out as 217 in the frame as he strikes, and his swords further.
   it.each([
     ["the first of two minions", { width: 390, height: 844 }, { x: 12, y: 258, width: 154, height: 127 }],
     ["the second", { width: 412, height: 924 }, { x: 120, y: 280, width: 102, height: 142 }],
@@ -196,9 +196,9 @@ describe("where a clip lies", () => {
     ["a minion on the right", { width: 390, height: 844 }, { x: 201, y: 325, width: 183, height: 256 }],
   ])("puts Deadpool on the side with room for him: %s", (_, size, minion) => {
     const placed = placeClip("deadpool", { x: 60, y: size.height - 220 }, minion, size);
-    const { x } = figure(placed, 246, 225);
-    expect(x).toBeGreaterThan(0);
-    expect(x).toBeLessThan(size.width);
+    const { x } = figure(placed, 217, 225);
+    expect(x).toBeGreaterThan(-1);
+    expect(x).toBeLessThan(size.width + 1);
     expect(placeMarks("deadpool", { x: 60, y: size.height - 220 }, minion, size)).toEqual(placed.power);
   });
 

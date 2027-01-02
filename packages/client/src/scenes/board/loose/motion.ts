@@ -683,16 +683,18 @@ export class LooseMotion {
   }
 
   /** A press still down keeps the draw, and what waits, for after its release: it finds the control it went down on. */
-  #pay(): void {
-    if (this.#scene.input.activePointer.isDown) return;
-    if (this.#owed) {
+  #pay(): boolean {
+    if (this.#scene.input.activePointer.isDown) return false;
+    const owed = this.#owed;
+    if (owed) {
       this.#owed = false;
       this.redraw();
     }
     const then = this.#then;
-    if (!then || this.#plan) return;
+    if (!then || this.#plan) return owed;
     this.#then = null;
     then();
+    return true;
   }
 
   reset(): void {
@@ -759,9 +761,10 @@ export class LooseMotion {
    * Once a frame: moves what is drawn, fires what is due and meets the plan's moments. `still`: nothing else on screen
    * moves either. `free`: no finger is down, and no other motion plays on the table.
    */
-  tick(still = true, free = true): void {
-    this.#pay();
-    this.#landOne(still, free && !this.#plan);
+  tick(still: boolean, free: boolean): void {
+    const paid = this.#pay();
+    // A frame that builds the table has enough to do.
+    this.#landOne(still, free && !paid && !this.#plan);
     const plan = this.#plan;
     if (!plan) return;
     const shown = this.#clock.at;
@@ -776,7 +779,8 @@ export class LooseMotion {
       const owed = this.#stage !== "showing" || this.#deferred;
       this.#drop();
       this.#owed ||= owed;
-      return this.#pay();
+      this.#pay();
+      return;
     }
     let draw = false;
     while (this.#moments.length > 0 && this.#moments[0]! <= at) {

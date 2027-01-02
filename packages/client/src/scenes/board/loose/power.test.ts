@@ -35,7 +35,11 @@ vi.mock("../../../art/power-art.js", () => ({
 
 const { setInstalledArt } = await import("../../../art/art-url.js");
 const { cardArtGives } = await import("../../../art/memory-budget.js");
-const { playPower, powerReady, readyPowers, releasePowers } = await import("./power.js");
+const { playPower, powerReady, readyPowers: ready, releasePowers } = await import("./power.js");
+type Ready = Parameters<typeof ready>;
+const atOnce: Ready[4] = (go) => (go(), () => undefined);
+const readyPowers = (scene: Ready[0], game: Ready[1], seat: Ready[2], playing: Ready[3] = [], whenStill = atOnce) =>
+  ready(scene, game, seat, playing, whenStill);
 
 const file = (name: string): [string, string] => [`powers/${name}.webp`, `asset://${name}.webp`];
 const install = (...names: string[]): void => setInstalledArt(Object.fromEntries(names.map(file)));

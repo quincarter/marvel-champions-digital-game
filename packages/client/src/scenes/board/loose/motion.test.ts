@@ -94,13 +94,13 @@ vi.mock("../../../view/board-model.js", () => ({
 
 /** Frames up to `ms` of the scene's time: one long step would only move the motion's clock by its cap. */
 function play(clock: { now: number }, motion: LooseMotion, ms: number): void {
-  if (motion.debug().at === 0) motion.tick();
+  if (motion.debug().at === 0) motion.tick(true, true);
   while (clock.now + 16 < ms) {
     clock.now += 16;
-    motion.tick();
+    motion.tick(true, true);
   }
   clock.now = ms;
-  motion.tick();
+  motion.tick(true, true);
 }
 
 afterEach(() => {
@@ -146,16 +146,16 @@ describe("loose card motion on the scene's clock", () => {
   it("starts its clock on the first frame after the command, however long landing it took", () => {
     land();
     clock.now = 900;
-    motion.tick();
+    motion.tick(true, true);
     expect(motion.debug().at).toBe(0);
     expect(motion.holding).toBe(true);
   });
 
   it("moves on by no more than a step in a long frame, so nothing is skipped", () => {
     land();
-    motion.tick();
+    motion.tick(true, true);
     clock.now = 600;
-    motion.tick();
+    motion.tick(true, true);
     expect(motion.debug().at).toBe(50);
     expect(motion.holding).toBe(true);
   });
@@ -166,7 +166,7 @@ describe("loose card motion on the scene's clock", () => {
     const plan = land()!;
     for (let now = 0; now <= 40_000; now += 400) {
       clock.now = now;
-      motion.tick();
+      motion.tick(true, true);
     }
     expect(cues).toEqual(plan.cues.map((cue) => cue.at));
     expect(motion.running).toBe(false);
@@ -284,6 +284,8 @@ describe("loose card motion on the scene's clock", () => {
 
   it("keeps the draw and the waiting sheet for the release of the press that ended it", () => {
     const sheet = vi.fn<() => void>();
+    const picture = vi.fn<() => void>();
+    motion.preload({ ...game, players: [] }, "p1" as never);
     land();
     motion.wait(sheet);
     pointer.isDown = true;
@@ -291,10 +293,15 @@ describe("loose card motion on the scene's clock", () => {
     at(10);
     expect(redraw).not.toHaveBeenCalled();
     expect(sheet).not.toHaveBeenCalled();
+    (powers.readyPowers.mock.lastCall![4] as WhenStill)(picture);
     pointer.isDown = false;
     at(20);
     expect(redraw).toHaveBeenCalledTimes(1);
     expect(sheet).toHaveBeenCalledTimes(1);
+    // That frame built the whole table: a power's picture leaves it alone, and comes in on the next.
+    expect(picture).not.toHaveBeenCalled();
+    at(30);
+    expect(picture).toHaveBeenCalledTimes(1);
   });
 
   it("has nothing wait for a fade under reduced motion", () => {
@@ -799,8 +806,8 @@ describe("a second deck's card in flight", () => {
         for (let i = 0; i < 5; i++) await Promise.resolve();
       };
       const land = (): unknown => motion.land(events, hawkeye, { frame, model: before, game: hawkeye });
-      const tick = async (still?: boolean): Promise<void> => {
-        motion.tick(still);
+      const tick = async (still = true): Promise<void> => {
+        motion.tick(still, true);
         await ticks();
       };
       land();

@@ -324,7 +324,11 @@ export interface ClipPlace {
 const MOST_TURN = Math.PI / 3;
 const MOST_HIT = 0.36;
 const REACH = Math.hypot(HIT.x - FIGURE.x, HIT.y - FIGURE.y);
-/** How far to the side of the hit who draws by hand reaches, in a frame's own pixels: their body, and their sword. */
+/**
+ * How far to the side of the hit who draws by hand reaches, in a frame's own pixels: their body, and their sword. With
+ * room for neither, they are made smaller only until the body fits: a blade may run off a phone, and what they draw
+ * stays as large as it can.
+ */
 const BODY_BESIDE = 240;
 const SWORD_BESIDE = 302;
 const DRAWN_TURN = Math.atan2(HIT.y - FIGURE.y, HIT.x - FIGURE.x);

@@ -87,8 +87,8 @@ export function readyPowers(
   scene: Phaser.Scene,
   game: GameState,
   perspectiveId: PlayerId | null,
-  playing: readonly PowerClip[] = [],
-  whenStill: WhenStill = atOnce,
+  playing: readonly PowerClip[],
+  whenStill: WhenStill,
 ): void {
   // The plain canvas renderer has no shaders to draw them with.
   if (!("gl" in scene.renderer)) return;
@@ -137,11 +137,6 @@ export function readyPowers(
   for (const sheet of sheets) sheet.load(scene, whenStill);
   warmWhenStill(scene, whenStill);
 }
-
-const atOnce: WhenStill = (go) => {
-  go();
-  return () => undefined;
-};
 
 const warmed = new WeakSet<Phaser.Renderer.WebGL.WebGLRenderer>();
 /** What gives up the warm-up each scene waits for. */
