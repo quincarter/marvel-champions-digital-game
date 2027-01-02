@@ -1007,7 +1007,7 @@ Owner: `card-data-pipeline` + `ability-scripting-engineer`, tracked by `content-
             rulings February 8, 2026 (2) and January 26, 2026 (3), which kept excess dealt and excess taken apart, so it
             supersedes them. In FFG's Feb 8 example (Hercules' 6 with Golden Mace's overkill into Thumbelina, 3 HP, takes
             1 less) overkill spills 2 and Prince of Power, counting excess damage dealt, now heals 2 (the ruling said 3).
-            An attack without overkill (Into the Fray, "Murdered You!", Radioactive Buildup) counts what overkill would
+            An attack without overkill (Into the Fray, Radioactive Buildup) counts what overkill would
             have spilled: damage taken beyond remaining hit points, after constant reductions. **Intended consequence:**
             Radioactive Buildup places no threat when Thunderball's damage hits a tough status card, is prevented, or
             meets "cannot take damage". Pinned by `engine/src/excess-equals-overkill.test.ts` (the Thumbelina numbers,

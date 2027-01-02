@@ -42,7 +42,7 @@ describe("on.damage: damage dealt or damage taken", () => {
     expect(validateDefinition(forcedInterrupt(on.damage("self"), preventDamage(1)))).toEqual([]);
   });
 
-  it("every scripted response to damage reads one of the two, and the three 'deals' cards read dealt", () => {
+  it("every scripted response to damage reads one of the two, and the 'deals' cards read dealt", () => {
     // An `on.either` pattern is read through its damage alternative (Mary Walker 60113b: "takes damage or the round ends").
     const reading = (pattern: EventPattern): "dealt" | "taken" | "none" =>
       pattern.anyOf !== undefined
@@ -62,6 +62,8 @@ describe("on.damage: damage dealt or damage taken", () => {
     }
     expect(byReading.none).toEqual([]);
     expect(byReading.dealt!.sort()).toEqual([
+      // "After you deal excess damage to an enemy" (`on.youDealDamage`'s `excess`, issue #1889).
+      "16029a.murdered-you",
       "16149.power-stone-forced-response",
       "19028.challenge-accepted-forced-response",
       // Wave 9: Runaway Nuclear Reaction ("after Radioactive Man is dealt any amount of damage").
@@ -75,7 +77,7 @@ describe("on.damage: damage dealt or damage taken", () => {
     expect(byReading.taken).toHaveLength(24);
     expect(byReading.taken).toContain("60113b.mary-walker-forced-response");
     expect(byReading.taken).toContain("45001a.energy-absorption");
-    // Schadenfreude's lasting "each time you deal any amount of damage" is the third dealt reader.
+    // Schadenfreude's lasting "each time you deal any amount of damage" reads dealt too.
     expect(JSON.stringify(PLAYABLE_ABILITIES["16032.schadenfreude-action"]?.effects)).toContain(
       '"eventAtLeast":{"dealt":1}',
     );

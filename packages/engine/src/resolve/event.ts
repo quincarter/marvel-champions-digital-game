@@ -2077,11 +2077,11 @@ function announceDamageTotalPrevented(
  * on that [character] beyond its hit points". So excess is measured on the damage *taken*, after constant reductions,
  * and a tough status, "cannot take damage" or a prevention leaves none. This supersedes rulings Jan 26, 2026 (3) and
  * Feb 8, 2026 (2), which measured it on the damage dealt (user decision 2026-09-25; PLAN.md's Overkill note): Hercules's
- * 6 against Thumbelina (3 HP, takes 1 less) spills 2, and an ability counting excess damage counts 2. The one exception
- * is a card the owner has ruled counts the damage dealt (Prince of Power heals 3 there, owner answer 31B, 2026-10-12),
- * which reads the separate value `excessAsDealtOf` and leaves this one as it is.
+ * 6 against Thumbelina (3 HP, takes 1 less) spills 2, and an ability counting excess damage counts 2. An ability that
+ * asks only whether excess damage was dealt ("Murdered You!", FFG ruling August 3, 2026 (6)) reads the separate value
+ * `excessAsDealtOf`, which leaves this one as it is.
  *
- * The same number with or without overkill: an attack without it (Into the Fray, "Murdered You!", Radioactive Buildup's
+ * The same number with or without overkill: an attack without it (Into the Fray, Radioactive Buildup's
  * "excess damage dealt by Thunderball") counts what overkill would have spilled. It is measured when the damage lands,
  * whether or not the defeat that follows happens, since the counting abilities read the damage, not the defeat.
  */
@@ -2104,8 +2104,8 @@ export function excessDamageOf(
  * amount dealt (`dealDamage.dealt`) beyond the target's remaining hit points. A second value beside `excessDealt`,
  * never a replacement for it: overkill, excess placed as threat, a defeat's `excessDamage` and every ability that
  * counts "excess damage" read the damage taken (RRG 1.8 "Overkill", p. 31; owner decision 2026-09-25). This one is read
- * only by an ability the owner has ruled counts the damage dealt (owner answer 31B, 2026-10-12, docs/phase7-wave10.md
- * §4.0: "heal 1 damage … for each point of excess damage dealt to that enemy by that attack").
+ * by an ability that asks whether excess damage was dealt, and counts none: "Murdered You!" (FFG ruling August 3, 2026
+ * (6), issue #1889) and "exactly defeated".
  *
  * February 8, 2026 - Ruling 2: 6 dealt to a minion with 3 hit points that takes 1 less from each attack is "excess
  * dealt: 6 - 3 = 3" and "excess taken: 5 - 3 = 2". RRG 1.8 "Excess Damage" (p. 19): "any amount of damage that is

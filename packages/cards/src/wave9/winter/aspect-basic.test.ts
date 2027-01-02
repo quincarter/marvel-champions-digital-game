@@ -1540,6 +1540,21 @@ describe("54020.shield-sidearm-interrupt: attached character's basic attack; exh
     expect(discard(out.state)).toContain(side);
     expect(inst(out.state, identityOf(out.state)).attachments).not.toContain(side);
   });
+  it("another player's Sidearm on your identity, its last ammo spent: the minion it defeats is defeated by you (RRG 1.8 'Upgrade', p. 46)", () => {
+    const ROOM = "01063"; // Interrogation Room: after you defeat a minion, exhaust it to remove 1 threat
+    const room = placed(hero({ second: true, swap: { [WALL]: ROOM } }), ROOM);
+    const shocker = patchInstance(engaged(room.state, SHOCKER, "m-shocker"), SHOCK, { damage: 2 });
+    const side = placed(shocker, SIDEARM, { attach: true, counters: { ammo: 1 } });
+    const borrowed = patchInstance(side.state, side.id, { ownerId: P2 });
+    const scheme = borrowed.mainScheme.instanceId;
+    const state = patchInstance(borrowed, scheme, { threat: 3 });
+    const take = [INT, "01063.interrogation-room-response"];
+    const out = drive(state, { take, targets: [SHOCK] }, basicAttack(state, villainOf(state)));
+    expect(discard(out.state, P2)).toContain(side.id);
+    expect(ofType(out.events, "characterDefeated")).toMatchObject([{ instanceId: SHOCK }]);
+    expect(inst(out.state, room.id).exhausted).toBe(true);
+    expect(inst(out.state, scheme).threat).toBe(2);
+  });
   it("with no ammo counters left it is not offered", () => {
     const { state } = stage({ ammo: 0 });
     const seen: string[][] = [];

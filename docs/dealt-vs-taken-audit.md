@@ -31,13 +31,14 @@ A resolved `dealDamage` event carries both amounts (`packages/engine/src/trigger
 Tests: `packages/engine/src/dealt-vs-taken.test.ts`, `packages/engine/src/zero-damage-no-window.test.ts`, and with
 real cards `packages/cards/src/wave7/rulings-2026-10-06-part2.qa.test.ts` section 4b.
 
-## Responses (22 abilities on 21 cards)
+## Responses (23 abilities on 22 cards)
 
 "Changed" is whether the script's reading or behavior moved with this ruling.
 
 | Card   | Name                     | Printed phrase                                                                            | Reading | Changed                                                                                                      |
 | ------ | ------------------------ | ----------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
 | 16032  | Schadenfreude            | each time you deal any amount of damage to an enemy                                       | dealt   | Yes: now also heals when a prevention interrupt stopped all of it (it already did after tough)               |
+| 16029a | Rocket Raccoon           | After you deal excess damage to an enemy                                                  | dealt   | Later (2027-01-02, issue #1889): read the attack's excess taken; now any damage he deals, its excess dealt   |
 | 16149  | Power Stone              | After a hero or villain deals 3 or more damage to attached character with a single attack | dealt   | Yes: read `amount` (after prevention); now moves after a full or partial prevention when 3 or more was dealt |
 | 19028  | Challenge Accepted       | After Drax deals 4 or more damage to attached enemy with a single attack                  | dealt   | Yes: as Power Stone, at 4                                                                                    |
 | 01152  | Vibranium Armor          | After the villain takes damage                                                            | taken   | No                                                                                                           |
@@ -60,7 +61,8 @@ real cards `packages/cards/src/wave7/rulings-2026-10-06-part2.qa.test.ts` sectio
 | 43036  | Front Line Specialist    | After your identity takes damage from an enemy attack                                     | taken   | No                                                                                                           |
 | 44034  | Involuntary Procedures   | After Deadpool takes any amount of damage                                                 | taken   | No                                                                                                           |
 
-Counts: 3 dealt, 19 taken (18 cards, Avengers Tower on both sides), 3 changed.
+Counts: 4 dealt, 19 taken (18 cards, Avengers Tower on both sides). Three changed with this ruling; "Murdered You!"
+joined the list later (issue #1889).
 
 Not changed, and worth a look by whoever owns the cards: three "takes" responses read the event's `amount` inside
 their effect, which is the damage left after the interrupts and not reduced by a constant or a cap. Counterattack 08030
