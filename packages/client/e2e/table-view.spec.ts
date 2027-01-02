@@ -92,6 +92,35 @@ test("picks a layout from the table, which stays live, shows it at once and keep
   expect(errors).toEqual([]);
 });
 
+test("a controller reaches Table view in Pause and opens it", async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors = trackPageErrors(page);
+  await installPad(page);
+  await openTable(page, "shipped");
+  const focus = () =>
+    page.evaluate(
+      () =>
+        (
+          window as unknown as { __mcFocusState: Record<string, (() => { focus: string | null }) | undefined> }
+        ).__mcFocusState["PauseOverlay"]?.().focus ?? null,
+    );
+  await padTap(page, PAD.start);
+  await scene(page, "PauseOverlay", true);
+  const seen: (string | null)[] = [];
+  // Down the page, one stop at a time: a phone's menu is at its foot.
+  for (let i = 0; i < 40 && (await focus()) !== "table-view"; i++) {
+    await padTap(page, PAD.down);
+    seen.push(await focus());
+  }
+  expect(await focus(), seen.join(" ")).toBe("table-view");
+  await expect(stop(page, "table-view")).toBeInViewport();
+  if (process.env.SHOT_DIR)
+    await page.screenshot({ path: `${process.env.SHOT_DIR}/pause-table-view-${page.viewportSize()!.width}.png` });
+  await padTap(page, PAD.a);
+  await expect(panel(page)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("opens from Pause and goes back to it, and leads on to the same choice in Settings", async ({ page }) => {
   test.setTimeout(150_000);
   const errors = trackPageErrors(page);

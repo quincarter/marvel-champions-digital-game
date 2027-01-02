@@ -21,6 +21,8 @@ export type ChoiceFocusTarget =
   | { readonly kind: "decline" }
   /** "Show the choices" on a collapsed decision: it opens the full sheet and answers nothing. */
   | { readonly kind: "reopen" }
+  /** A control of the banner a decision steps aside to while the table is looked over: back, move, or one seat's side. */
+  | { readonly kind: "peek"; readonly control: string }
   /** The privacy cover over a look-at's cards in a hot-seat game (`view/look-at-choice.ts`, Q74). */
   | { readonly kind: "reveal" }
   /** One control of a whole-number report's stepper (`view/report-fact-entry.ts`): "minus", "plus" or "set:<n>". */
@@ -69,6 +71,23 @@ export function firstPickTarget(
 ): ChoiceFocusTarget | null {
   const options = route.filter((target) => target.kind === "option");
   return options.find((target) => !selected.includes(target.optionId)) ?? options[0] ?? null;
+}
+
+/**
+ * Where the ring stands as a question opens on the table for a controller, so it is never without one: on Confirm once
+ * that can be pressed, which is what A means there, else on the first answer not picked yet, else the first stop.
+ * `answers` are the options that answer it: a stop that only reads a card (the asking card's) is passed over, even when
+ * the one answer there is starts picked.
+ */
+export function openingFocus(
+  route: readonly ChoiceFocusTarget[],
+  selected: readonly string[],
+  ready: boolean,
+  answers: readonly string[],
+): ChoiceFocusTarget | null {
+  const confirm = ready ? route.find((target) => target.kind === "confirm") : undefined;
+  const own = route.filter((target) => target.kind === "option" && answers.includes(target.optionId));
+  return confirm ?? firstPickTarget(own, selected) ?? route[0] ?? null;
 }
 
 /**
@@ -165,7 +184,9 @@ export const choiceFocusKey = (target: ChoiceFocusTarget): string =>
     ? `option:${target.optionId}`
     : target.kind === "report"
       ? `report:${target.control}`
-      : target.kind;
+      : target.kind === "peek"
+        ? target.control
+        : target.kind;
 
 /** True when two targets name the same thing, so focus survives a rebuild — and a card moving between rows. */
 export const sameChoiceTarget = (a: ChoiceFocusTarget | null, b: ChoiceFocusTarget | null): boolean =>

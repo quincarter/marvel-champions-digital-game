@@ -354,12 +354,15 @@ export function composePause(c: PauseContext): ComposedPause {
 
   const searchResultIds = results ? { searchResultIds: results.stops } : {};
   const roomStops = c.roomOpen && c.roomHost ? { roomStops: pauseRoomStops(c.roomHost) } : {};
-  const roomButton = { roomButton: c.roomHost !== null, serverPassword: c.passwordLabel !== null };
+  const shared = {
+    ...searchResultIds,
+    ...roomStops,
+    menuIds: model.menu.map((item) => item.id),
+    confirmingConcede: c.confirmingConcede,
+  };
   const order = phone
     ? pauseFocusOrder({
-        ...searchResultIds,
-        ...roomStops,
-        ...roomButton,
+        ...shared,
         kind: "phone",
         quickReferenceIds: compactFirst.map((row) => row.id),
         momentIds: c.logExpanded && !c.roomOpen ? momentIds : [],
@@ -376,27 +379,14 @@ export function composePause(c: PauseContext): ComposedPause {
                   : []),
                 ...afterLevel.map((row) => row.id),
               ],
-        confirmingConcede: c.confirmingConcede,
         guidedRunActive: c.guidedRunActive && !c.logExpanded && !c.roomOpen,
       })
     : pauseFocusOrder({
-        ...searchResultIds,
-        ...roomStops,
-        ...roomButton,
+        ...shared,
         kind: "wide",
+        footIds: model.menu.filter((item) => item.foot).map((item) => item.id),
         keywordIds: c.logExpanded || c.roomOpen ? [] : c.entries.map((entry) => entry.id),
         momentIds,
-        confirmingConcede: c.confirmingConcede,
-        guidedRunActive: c.guidedRunActive,
-        watchLink: c.watchLinkLabel !== null,
-        showHand: c.showHandLabel !== null,
-        seatMove: c.seatMoveLabel !== null,
       });
-  // The wide menu's Mission guide sits under Rules reference in the route as on screen (the phone's is a Reference row).
-  const after = order.indexOf("rules-reference");
-  const routed =
-    !phone && c.missionGuide && after >= 0
-      ? [...order.slice(0, after + 1), "mission-guide", ...order.slice(after + 1)]
-      : order;
-  return { model, order: routed };
+  return { model, order };
 }
