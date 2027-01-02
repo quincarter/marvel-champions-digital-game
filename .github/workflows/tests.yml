@@ -29,7 +29,7 @@ jobs:
       - run: pnpm typecheck
       # The scripts' own tests (node:test; the media bundle tooling, #495). Seconds, so they ride along here. Pillow is
       # for the script that cuts figures out of card scans.
-      - run: python3 -m pip install --quiet --break-system-packages pillow
+      - run: python3 -m pip install --quiet --break-system-packages pillow==12.3.0
       - run: pnpm test:scripts
 
   plan:

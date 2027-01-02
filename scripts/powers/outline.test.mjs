@@ -35,12 +35,14 @@ print(json.dumps([outline(a, rough, set(), 12) for _ in range(2)]))`);
   });
 
   it("finds a character's cards in the card data: their own set, under either name, and quotation marks in one", () => {
-    const [hero, other, quoted] = run(`
+    const [hero, other, quoted, dotted] = run(`
 from outline import cards
-print(json.dumps([cards("Iceman"), cards("Miles Morales"), cards('The "Immortal"')]))`);
+print(json.dumps([cards("Iceman"), cards("Miles Morales"), cards('The "Immortal"'), cards("Sarah Garza")]))`);
     // His identity, his ally in another hero's pack, and Ice Slide, which has his name nowhere
     for (const card of ["46001a", "38010", "46006"]) assert.ok(hero.includes(card), card);
     assert.ok(other.includes("27030a"));
     assert.ok(quoted.length > 0);
+    // In a set with dots in its name
+    assert.ok(dotted.length > 0);
   });
 });

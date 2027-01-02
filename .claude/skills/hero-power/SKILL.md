@@ -60,6 +60,9 @@ python scripts/powers/outline.py 06012 "115 165 185 160 …" # the outline throu
 | `toss`   | throws a thing that bounces and may come back          | `{ marks: true, prints: "figure" }`                                              |
 | `slam`   | comes down on it, and the table cracks                 | `{ marks: true, upright: true, stands: { x: 250, y: 175 }, dash: LEAP }`         |
 
+The game shows marks from just before the hit. When something touches the card sooner, such as the first of several
+shots, say when in `SPECS`: `marksFrom: -160`, as Wasp's has.
+
 A working call of each move, with everything it needs, is in `samples` at the end of `moves.js`. Put the power in the file
 of its kind: `strength.js`, `blades.js`, or a new one such as `webs.js` or `energy.js`.
 
@@ -154,7 +157,8 @@ once, and the mark lies where the blow landed. Film about a dozen at a time, and
 1. `node scripts/powers/render.mjs --stale`, `pnpm test:scripts`, `pnpm typecheck`, `pnpm lint`, `pnpm fmt:check`, and
    `pnpm --filter @mc/client exec vitest run src/view/power-clips.test.ts src/scenes/board/loose`.
 2. The browser tests of `packages/client/e2e/table-layouts/`: `power` and `motion`, with their `.phone` versions.
-3. A changelog fragment (`changie new -k Added`).
+3. A changelog fragment (`changie new -k Added`). Commit it with the sheets in `incoming/art/powers/` (git ignores those in
+   `art/`), all of `scripts/powers/`, `rendered.json` too, and `power-clips.ts`.
 4. The pull request shows it moving, on a computer and a phone:
 
    ```bash

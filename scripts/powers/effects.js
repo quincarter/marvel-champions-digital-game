@@ -254,6 +254,7 @@ const VS = `#version 300 es
 in vec2 a;void main(){gl_Position=vec4(a,0,1);}`;
 const PR = {},
   TX = {};
+const MAIN = ["void main(){vec2 p=vec2(gl_FragCoord.x,730.-gl_FragCoord.y);vec3 b;", "O=vec4(fin(b),1.);}"];
 function prog(k, body) {
   if (PR[k]) return PR[k];
   const mk = (ty, s) => {
@@ -265,13 +266,7 @@ function prog(k, body) {
   };
   const g = gl.createProgram();
   gl.attachShader(g, mk(gl.VERTEX_SHADER, VS));
-  gl.attachShader(
-    g,
-    mk(
-      gl.FRAGMENT_SHADER,
-      LIB + "void main(){vec2 p=vec2(gl_FragCoord.x,730.-gl_FragCoord.y);vec3 b;" + body + "O=vec4(fin(b),1.);}",
-    ),
-  );
+  gl.attachShader(g, mk(gl.FRAGMENT_SHADER, LIB + MAIN.join(body)));
   gl.linkProgram(g);
   if (!gl.getProgramParameter(g, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(g));
   return (PR[k] = g);
@@ -818,12 +813,22 @@ float tube(vec2 p,vec2 a,vec2 e,float amp,float ph,float tip,float w,out float q
   return smoothstep(1.,1.-1.6/W,abs(q));
 }
 `;
-/** Every shader function a power may use. */
-export const LIBRARY = LIB + LIB2;
-const LIBX = LIB.replace(
+const MAIN2 = [
+  "void main(){vec2 p=vec2(gl_FragCoord.x,730.-gl_FragCoord.y);vec3 b=base(p);" +
+    "float s=t/1000.;float sm,sd;vec3 li;",
+  "O=vec4(fin(b),1.);}",
+];
+const WAVE = [
   "vec4 a=textureLod(uA,uv,lod)",
   "uv+=uWv*vec2(sin(uv.y*7.-t*.011),cos(uv.x*8.-t*.013))*length(uv-uP);vec4 a=textureLod(uA,clamp(uv,0.,1.),lod)",
-).replace("uniform float uAl,uK1,uK2;", "uniform float uAl,uK1,uK2;uniform vec4 uQ;uniform float uWv;");
+];
+/** Every shader function a power may use, and what is round each power's own code. */
+export const LIBRARY = LIB + LIB2;
+export const AROUND = [VS, ...MAIN, ...MAIN2, ...WAVE].join(" ");
+const LIBX = LIB.replace(WAVE[0], WAVE[1]).replace(
+  "uniform float uAl,uK1,uK2;",
+  "uniform float uAl,uK1,uK2;uniform vec4 uQ;uniform float uWv;",
+);
 function prog2(k, body) {
   if (PR[k] && PR[k].body !== body) throw new Error(`two shaders are called ${k}: give one of the powers another name`);
   if (PR[k]) return PR[k];
@@ -838,15 +843,7 @@ function prog2(k, body) {
   gl.attachShader(g, mk(gl.VERTEX_SHADER, VS));
   gl.attachShader(
     g,
-    mk(
-      gl.FRAGMENT_SHADER,
-      LIBX +
-        LIB2.replace("uniform vec4 uQ;uniform float uWv;", "") +
-        "void main(){vec2 p=vec2(gl_FragCoord.x,730.-gl_FragCoord.y);vec3 b=base(p);" +
-        "float s=t/1000.;float sm,sd;vec3 li;" +
-        body +
-        "O=vec4(fin(b),1.);}",
-    ),
+    mk(gl.FRAGMENT_SHADER, LIBX + LIB2.replace("uniform vec4 uQ;uniform float uWv;", "") + MAIN2.join(body)),
   );
   gl.bindAttribLocation(g, 0, "a");
   gl.linkProgram(g);

@@ -203,7 +203,7 @@ async function film({ clip, screen, layout }) {
     const problem = await page.evaluate(setUp, { identity: character.identity, minion: values.minion });
     if (problem) throw new Error(problem);
     await page.waitForTimeout(6000);
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 200));
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 2000));
     for (let i = 0; i < 40; i++) {
       await page.clock.runFor(4);
       await page.waitForTimeout(60);

@@ -122,8 +122,8 @@ unknown = [n for n in names if n not in C]
 if unknown:
     sys.exit(f"no cut called {', '.join(unknown)}")
 meta = {}
-if len(sys.argv) > 1 and os.path.exists(f"{OUT}/meta.json"):
-    meta = json.load(open(f"{OUT}/meta.json"))
+if os.path.exists(f"{OUT}/meta.json"):
+    meta = {n: cut for n, cut in json.load(open(f"{OUT}/meta.json")).items() if n in C}
 for n in names:
     c = C[n]
     a = Image.open(files[c["id"]]).convert("RGB")

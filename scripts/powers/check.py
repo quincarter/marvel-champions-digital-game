@@ -8,14 +8,18 @@ table stop round the card. The picture, in
 `.media/powers/check/`, has each frame mixed half and half with the next, as the table shows them: a figure seen twice
 there is seen twice in the game.
 """
+import json
 import os
 import sys
 from PIL import Image, ImageChops, ImageFilter
 
 FROM, OUT = ".media/powers", ".media/powers/check"
-FRAMES, COLUMNS = 54, 6
-# The middle of what is hit and half a card, as shares of a frame (`G` in `effects.js`, over 1100 x 730)
-HIT, HALF = (761 / 1100, 218 / 730), (104 / 1100, 145 / 730)
+if not os.path.exists(f"{FROM}/layout.json"):
+    sys.exit("no sheets yet: node scripts/powers/render.mjs <names>")
+LAYOUT = json.load(open(f"{FROM}/layout.json"))
+FRAMES, COLUMNS = LAYOUT["frames"], LAYOUT["columns"]
+# The middle of what is hit and half a card, as shares of a frame
+HIT, HALF = LAYOUT["hit"], (LAYOUT["card"]["width"] / 2, LAYOUT["card"]["height"] / 2)
 TABLE = (59, 67, 86)
 
 

@@ -42,7 +42,7 @@ def cards(name):
         if any(name.lower() in title.replace("\\", "").lower() for title in titles):
             (heroes if kind == "hero_identity" else named).add(card)
     made = re.findall(
-        r'cardId: cardId\("(\w+)"\),\s*cardSetCode: "(\w+)",\s*marvelcdbCodes: \[([^\]]*)\]', read("provenance.ts")
+        r'cardId: cardId\("(\w+)"\),\s*cardSetCode: "([^"]*)",\s*marvelcdbCodes: \[([^\]]*)\]', read("provenance.ts")
     )
     sets = {code for card, code, _ in made if card in heroes}
     theirs = [codes for card, code, codes in made if card in named | heroes or code in sets]

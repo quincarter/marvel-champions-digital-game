@@ -26,7 +26,15 @@ import fs from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { CLIPS, frameTimes, HIT, powerAfterMs, sheetsOf, SHEET } from "../../packages/client/src/view/power-clips.ts";
+import {
+  CLIPS,
+  FRAMES,
+  frameTimes,
+  HIT,
+  powerAfterMs,
+  sheetsOf,
+  SHEET,
+} from "../../packages/client/src/view/power-clips.ts";
 import { launch } from "../lib/table-shots.mjs";
 import { layoutOf, mark, reached, RENDERED } from "./rendered.mjs";
 
@@ -203,7 +211,7 @@ async function look({ names, turned }) {
  * uses (not their files, which another version of Pillow packs differently).
  */
 async function trace({ name, times }) {
-  const { FX3, LIBRARY, drawn, frame, loadArt } = await import("/effects.js");
+  const { FX3, LIBRARY, AROUND, drawn, frame, loadArt } = await import("/effects.js");
   window.meta ??= await fetch("/cut/meta.json").then((reply) => reply.json());
   await loadArt("", []);
   drawn.to = [];
@@ -228,7 +236,7 @@ async function trace({ name, times }) {
     const { data } = pen.getImageData(0, 0, picture.width, picture.height);
     window.pixels[art] = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data))).join();
   }
-  return { text, library: LIBRARY, pixels: arts.map((art) => window.pixels[art]) };
+  return { text: text + AROUND, library: LIBRARY, pixels: arts.map((art) => window.pixels[art]) };
 }
 
 /** What a power is drawn from now, as `rendered.json` has it. */
@@ -236,7 +244,8 @@ async function drawingOf(page, name) {
   const { text, library, pixels } = await page.evaluate(trace, { name, times: frameTimes(name) });
   const code = text.replaceAll("\\n", " ");
   // Without its spaces: lines broken elsewhere draw the same
-  return mark(...[code, ...reached(library, code)].map((part) => part.replace(/\s/g, "")), ...pixels);
+  const parts = [code, ...reached(library, code), renderLayer.toString().replace(/\/\/.*$/gm, "")];
+  return mark(...parts.map((part) => part.replace(/\s/g, "")), ...pixels);
 }
 
 const { values: flags, positionals } = parseArgs({
@@ -255,12 +264,12 @@ const browser = await launch();
 try {
   const first = await browser.newPage();
   await first.goto(origin);
-  const { names, hit } = await first.evaluate(async () => {
-    const { FX3, G, W } = await import("/effects.js");
-    return { names: Object.keys(FX3), hit: { x: G.x / W, y: G.y / W } };
+  const { names, hit, ratio } = await first.evaluate(async () => {
+    const { FX3, G, W, H } = await import("/effects.js");
+    return { names: Object.keys(FX3), hit: { x: G.x / W, y: G.y / H }, ratio: H / W };
   });
   // The sheets' layout says where the hit is: the effects have to agree.
-  if (Math.hypot(hit.x - HIT.x / SHEET.frameWidth, hit.y - HIT.y / SHEET.frameWidth) > 0.001)
+  if (Math.hypot(hit.x - HIT.x / SHEET.frameWidth, hit.y * ratio - HIT.y / SHEET.frameWidth) > 0.001)
     throw new Error("effects.js and power-clips.ts put the hit in different places");
   const wanted = named?.split(",") ?? (flags.look ? [] : names);
   const unknown = wanted.filter((name) => !names.includes(name));
@@ -280,7 +289,9 @@ try {
     const page = await browser.newPage();
     await page.goto(origin);
     const stale = [];
-    for (const name of wanted) if (rendered[name]?.drawing !== (await drawingOf(page, name))) stale.push(name);
+    // One that is still being made has no clip yet
+    for (const name of wanted.filter((each) => each in CLIPS))
+      if (rendered[name]?.drawing !== (await drawingOf(page, name))) stale.push(name);
     console.log(stale.length > 0 ? `to render again: ${stale.join(",")}` : "every sheet is as it is drawn now");
     process.exitCode = stale.length > 0 ? 1 : 0;
     wanted.length = 0;
@@ -316,6 +327,12 @@ try {
     }
   };
   await Promise.all(Array.from({ length: 4 }, worker));
+  if (wanted.length > 0) {
+    // For `check.py`: where the frames are, and what is hit in each, as shares of one
+    const card = { width: 208 / 1100, height: 290 / 730 };
+    const layout = { frames: FRAMES, columns: SHEET.columns, hit: [hit.x, hit.y], card };
+    await fs.writeFile(path.join(out, "layout.json"), JSON.stringify(layout));
+  }
   if (flags.put && wanted.length > 0) {
     const rendered = JSON.parse(await fs.readFile(RENDERED, "utf8"));
     for (const name of wanted) {
