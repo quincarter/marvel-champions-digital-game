@@ -1219,7 +1219,8 @@ export class SetupTable {
       first === model.perspectiveId
         ? model.me.instanceId
         : model.team.find((row) => row.playerId === first)?.identityInstanceId;
-    const anchor = identity ? drawn.frame.hitRects.get(identity) : undefined;
+    const { hitRects, tokenSpots } = drawn.frame;
+    const anchor = identity ? (tokenSpots.get(identity) ?? hitRects.get(identity)) : undefined;
     if (!anchor) return null;
     ensureFirstPlayerTokenTexture(this.#host.scene);
     const size = boardTokenSize(anchor);

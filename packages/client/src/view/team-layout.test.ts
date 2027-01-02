@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   SEAT_CHIPS_RISE,
   TEAM_ROW_BLURB,
+  TEAM_ROW_LENDS,
   TEAM_ROW_MAX,
   TEAM_ROW_MIN,
   TEAM_ROW_NOTES,
@@ -11,7 +12,6 @@ import {
   teamLayout,
   type RowAsk,
 } from "./team-layout.js";
-import { boardTokenSize, boardTokenSpot } from "./token-spot.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { rectsOverlap, type Rect } from "./layout.js";
 
@@ -80,10 +80,10 @@ describe("teamLayout chip strips", () => {
 
 describe("a seat waiting on its hero form (the yellow Team-Up blurb)", () => {
   const tall = TEAM_ROW_MAX + TEAM_ROW_BLURB;
-  const waits = { grows: TEAM_ROW_BLURB, lends: true };
-  const waitsWithNotes = { grows: TEAM_ROW_BLURB + TEAM_ROW_NOTES, lends: true };
-  const other = { grows: 0, lends: true };
-  const pictured = { grows: 0, lends: false };
+  const waits = { grows: TEAM_ROW_BLURB, least: TEAM_ROW_LENDS };
+  const waitsWithNotes = { grows: TEAM_ROW_BLURB + TEAM_ROW_NOTES, least: 73 };
+  const other = { grows: 0, least: TEAM_ROW_LENDS };
+  const pictured = { grows: 0, least: TEAM_ROW_MAX };
   const heights = (height: number, asks: readonly RowAsk[]): readonly number[] => {
     const rect = panel(height);
     const { rows } = teamLayout(rect, asks.length, [], asks);
@@ -108,8 +108,17 @@ describe("a seat waiting on its hero form (the yellow Team-Up blurb)", () => {
     expect(heights(200, [waits, other, other])).toEqual(heights(200, [other, other, other]));
   });
 
-  it("meets the ask that fits when two rows wait and only one can grow", () => {
-    expect(heights(190, [waitsWithNotes, waits])[1]).toBe(tall);
+  it("grows one of two waiting rows only while the other keeps the height its own blurb needs", () => {
+    const [first, second] = heights(195, [waitsWithNotes, waits]);
+    expect(first).toBeGreaterThanOrEqual(73);
+    expect(second).toBe(tall);
+    expect(heights(190, [waitsWithNotes, waitsWithNotes])).toEqual(heights(190, [other, other]));
+  });
+
+  it("holds a blurb beside View on the real panel at 1366x768 with three others", () => {
+    const { zones } = boardLayout({ x: 0, y: 0, width: 1366, height: 768 }, { playerCount: 4 });
+    const { rows } = teamLayout(zones.team!, 3, [], [waits, other, other]);
+    expect(seatBlurb(rows[0]!, rows[0]!.x + 6, rows[0]!.y + 37, 70, { all: 100, chips: 70 })).not.toBeNull();
   });
 
   const row = (width: number, height: number): Rect => ({ x: 0, y: 0, width, height });
@@ -131,12 +140,5 @@ describe("a seat waiting on its hero form (the yellow Team-Up blurb)", () => {
 
   it("leaves it out of a row too short to hold it", () => {
     expect(seatBlurb(row(260, 52), 6, 37, 70, reserve)).toBeNull();
-  });
-
-  it("keeps the first player token at the right of the name line in a grown row", () => {
-    for (const height of [TEAM_ROW_MAX, tall, TEAM_ROW_TALLEST]) {
-      const anchor = row(164, height);
-      expect(boardTokenSpot(anchor, boardTokenSize(anchor)).x).toBeGreaterThan(120);
-    }
   });
 });
