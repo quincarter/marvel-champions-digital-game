@@ -168,8 +168,12 @@ describe("where a clip lies", () => {
     expect(clipTime({ start: 260, hit: 820 }, 540)).toBe(-280);
   });
 
-  it("leaves its marks upright on the target", () => {
-    expect(placeMarks({ x: 790, y: 320 }, target, 900)).toEqual({ ...middle, rotation: 0, scale: 1, flip: true });
+  it("leaves its marks upright on the target, and a boot's print as the boot came down", () => {
+    const from = { x: 790, y: 320 };
+    expect(placeMarks("iron-man", from, target, 900)).toEqual({ ...middle, rotation: 0, scale: 1, flip: true });
+    const { rotation } = placeClip("ant-man", from, target, 900).power;
+    expect(rotation).not.toBe(0);
+    expect(placeMarks("ant-man", from, target, 900)).toEqual({ ...middle, rotation, scale: 1, flip: true });
   });
 
   it("breaks a storm over what it hits, however far away she is", () => {
@@ -186,6 +190,6 @@ describe("where a clip lies", () => {
     const from = { x: 100, y: 800 };
     const { power } = placeClip("iron-man", from, side, 900);
     expect(power.scale * SHEET.frameHeight).toBeLessThan(1250);
-    expect(placeMarks(from, side, 900).scale * SHEET.frameHeight).toBeLessThan(1040);
+    expect(placeMarks("iron-man", from, side, 900).scale * SHEET.frameHeight).toBeLessThan(1040);
   });
 });

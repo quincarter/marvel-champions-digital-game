@@ -46,13 +46,18 @@ interface ClipSpec {
   readonly stands?: Point;
   /** From when to when the figure is on its way from the card to there, in ms from the hit. */
   readonly dash?: readonly [number, number];
+  /** When its marks can first be seen, if it touches the card before the blow, in ms from the hit. */
+  readonly marksFrom?: number;
+  /** Its mark is a print of the figure, so it is turned as that is. */
+  readonly prints?: true;
 }
 
 /** Every power there is, by the name of its sheet in `art/powers/`. */
 const SPECS = {
-  "ant-man": { marks: true },
+  "ant-man": { marks: true, prints: true },
   "captain-marvel": { marks: true },
-  colossus: { marks: true },
+  // The plates close over his card before anything leaves it.
+  colossus: { marks: true, dash: [-290, -40] },
   cyclops: { marks: true },
   deadpool: { marks: true },
   drs: {},
@@ -66,7 +71,8 @@ const SPECS = {
   hulkling: { marks: true },
   "iron-fist": { marks: true },
   "iron-man": { marks: true },
-  "jessica-jones": { marks: true },
+  // She has hold of the card from here on.
+  "jessica-jones": { marks: true, dash: [-POWER_LEAD_MS, -340], marksFrom: -310 },
   "luke-cage": { marks: true },
   magneto: {},
   msm: {},
@@ -82,7 +88,8 @@ const SPECS = {
   // His hammer is raised over his card, and only then crosses the table.
   thor: { marks: true, upright: true, stands: { x: 207, y: 185 }, dash: [-260, -40] },
   venom: {},
-  wasp: { marks: true },
+  // Her first sting lands well before the hit.
+  wasp: { marks: true, dash: [-POWER_LEAD_MS, -300], marksFrom: -300 },
   "winter-soldier": { marks: true },
   wolverine: { marks: true },
 } satisfies Record<string, ClipSpec>;
@@ -220,6 +227,9 @@ export function powerClip({ role, cardId, identityId, signature }: PowerSource):
 export const usualClip = (clip: PowerClip): PowerClip =>
   CHARACTERS.find(({ cards }) => Object.values(cards ?? {}).includes(clip))?.clip ?? clip;
 
+/** Whether a card has a power of its own, unlike its hero's usual one. */
+export const hasOwnClip = (cardId: string): boolean => OF_ONE_CARD.has(cardId);
+
 /**
  * Every clip these identities, allies and cards in hand may need, in their order, then those of single cards that are
  * not among them.
@@ -308,10 +318,16 @@ export function placeClip(
   };
 }
 
-/** Lays what a clip leaves upright on `target`, one of those it hit. */
-export function placeMarks(from: Point, target: Rect, tableHeight: number): ClipPlace {
-  const x = target.x + target.width / 2;
-  return { x, y: target.y + target.height / 2, flip: from.x > x, scale: fullScale(target, tableHeight), rotation: 0 };
+/** Lays what a clip leaves on `target`, one of those it hit: upright, or as the figure that printed it. */
+export function placeMarks(clip: PowerClip, from: Point, target: Rect, tableHeight: number): ClipPlace {
+  const { power } = placeClip(clip, from, target, tableHeight);
+  return {
+    x: target.x + target.width / 2,
+    y: target.y + target.height / 2,
+    flip: power.flip,
+    scale: fullScale(target, tableHeight),
+    rotation: CLIPS[clip].prints ? power.rotation : 0,
+  };
 }
 
 /** How much of its `dash` the figure still has to go, `t` ms from the hit: it is in place before it strikes. */

@@ -1,5 +1,5 @@
 /** Plays a power from the card that used it to what it hits, out of sheets of ready-made frames. */
-import { getInstance, type GameState, type PlayerId } from "@mc/engine";
+import { getInstance, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import type Phaser from "phaser";
 import { shownPicture } from "../../../art/art-url.js";
 import { holdPowerBytes, powerBudget } from "../../../art/memory-budget.js";
@@ -20,6 +20,7 @@ import {
   dashLeft,
   FRAME_TIMES,
   framesAt,
+  hasOwnClip,
   HIT,
   placeClip,
   placeMarks,
@@ -76,8 +77,8 @@ function keptSheet({ name, share }: ClipSheet): Kept | null {
 /**
  * Has ready everyone's powers and their allies', as far as this device's budget goes, and lets go of any other. What is
  * `playing` comes first, whatever became of who uses it, then what whoever is looked at and whose turn it is can do next
- * (themselves, a card being played, one of theirs in hand, their allies), then the rest. One still on its way when it
- * is wanted is simply not played. Each lands once `quiet` resolves, when nothing on the table moves.
+ * (themselves, a card being played, one in hand with a power of its own, their allies in play), then the others, then
+ * allies still in hand. One still on its way when it is wanted is simply not played. Each lands once `quiet` resolves, when nothing on the table moves.
  */
 export function readyPowers(
   scene: Phaser.Scene,
@@ -93,14 +94,17 @@ export function readyPowers(
     (id) => game.players.find(({ playerId }) => playerId === id) ?? [],
   );
   const others = game.players.filter((player) => !near.includes(player));
+  const cardOf = (id: InstanceId): string | undefined => getInstance(game, id)?.cardId;
+  const hands = near.flatMap((player) => player.hand);
   const ids = [
     ...near.map((player) => player.identity.instanceId),
     ...game.players.flatMap((player) => player.resolving),
-    ...near.flatMap((player) => player.hand),
+    ...hands.filter((id) => hasOwnClip(cardOf(id) ?? "")),
     ...near.flatMap((player) => player.playArea),
     ...others.map((player) => player.identity.instanceId),
     ...others.flatMap((player) => player.playArea),
-  ].flatMap((id) => getInstance(game, id)?.cardId ?? []);
+    ...hands,
+  ].flatMap((id) => cardOf(id) ?? []);
   let left = powerBudget().bytes;
   const sheets = [...new Set([...playing, ...clipsOf(ids)])].flatMap((clip) => {
     const all: Kept[] = [];
@@ -122,7 +126,7 @@ export function readyPowers(
   if (!listening.has(scene)) {
     const missed = new Set<string>();
     failed.set(scene, missed);
-    landed.set(scene, () => warm(scene));
+    landed.set(scene, () => void quiet().then(() => warm(scene)));
     listening.set(
       scene,
       onPictureLoadFailed((key) => void missed.add(key)),
@@ -189,7 +193,7 @@ export function playPower(
   const layers = sheetsOf(clip).flatMap((sheet) => {
     const places =
       sheet.layer === "marks"
-        ? marked.map(({ rect, until }) => ({ at: placeMarks(from, rect, height), until }))
+        ? marked.map(({ rect, until }) => ({ at: placeMarks(clip, from, rect, height), until }))
         : [{ at: sheet.layer === "sky" ? sky : power, until: null }];
     return places.flatMap(({ at, until }) => {
       const shown: Shown = { frames: null, alpha: 1 };
@@ -208,7 +212,8 @@ export function playPower(
         const gone = Math.min(until ?? POWER_AFTER_MS, POWER_AFTER_MS);
         shown.alpha = Math.max(0, Math.min(1, (gone - t) / FADE_MS));
         // There are no marks before the blow that leaves them.
-        shown.frames = shown.alpha > 0 && (layer !== "marks" || t >= MARKS_FROM_MS) ? frames : null;
+        shown.frames =
+          shown.alpha > 0 && (layer !== "marks" || t >= (CLIPS[clip].marksFrom ?? MARKS_FROM_MS)) ? frames : null;
         quad.setVisible(shown.frames !== null);
         if (layer !== "over") continue;
         const left = dashLeft(clip, t);

@@ -365,6 +365,36 @@ test("a picture that waits for a quiet moment is uploaded then, and not before",
   expect(ready).toBe(1);
 });
 
+test("one let go while it waits is forgotten at once, and holds no other picture's news back", async () => {
+  const textures = new FakeTextures();
+  const scene = new FakeScene(textures).asScene;
+  const other = { ...PIC, key: "other", url: "other.webp" };
+  let over = (): void => undefined;
+  const quiet = (): Promise<void> => new Promise((resolve) => (over = resolve));
+  const told: string[] = [];
+  const ask = (): void => void ensurePictureLoaded(scene, PIC, () => told.push("waited"), quiet);
+  ask();
+  FakeImage.all[0]!.onload?.();
+  await settled();
+  ensurePictureLoaded(scene, other, () => told.push("other"));
+  FakeImage.all[1]!.onload?.();
+  await settled();
+  expect(told).toEqual(["other"]);
+  const first = over;
+  releasePicture(scene, PIC.key);
+  // Asked for again, it is loaded again: the first one's quiet moment brings nothing in.
+  ask();
+  expect(FakeImage.all).toHaveLength(3);
+  first();
+  await settled();
+  expect(textures.added).toEqual(["other"]);
+  FakeImage.all[2]!.onload?.();
+  await settled();
+  over();
+  await settled();
+  expect(textures.added).toEqual(["other", PIC.key]);
+});
+
 describe("releasePicture", () => {
   /** A scene that knows the others on its manager, each with the objects it draws. */
   function table(textures: FakeTextures, ...drawn: string[][]): FakeScene[] {

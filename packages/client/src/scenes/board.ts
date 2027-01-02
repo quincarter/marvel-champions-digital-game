@@ -132,6 +132,7 @@ import {
 } from "../replay/replay-inspect.js";
 import type { ReplayHost } from "../replay/replay-host.js";
 import { accent, dotGrid, hit, signal, surface, typeRole } from "../tokens.js";
+import { frameStill } from "../ui/idle-render.js";
 import { addPressShield } from "../ui/press-shield.js";
 import { cssOf, textStyle } from "../ui/theme.js";
 import { McButton, McSelectionRing, McTabs, fitTight, paintDotGrid } from "../ui/widgets.js";
@@ -1245,9 +1246,8 @@ export class BoardScene extends Phaser.Scene {
     // A decision stepped aside for the open log, or came back: the log makes room for its banner, or has the screen.
     if (this.#model && this.#logOpen && choicePeeking() !== this.#drawnPeeking) this.#draw();
     this.#swap.update();
-    this.#motion.loose.tick(
-      this.#swap.playing || this.#motion.moving || this.#dragging || this.#villainMotion?.running,
-    );
+    // A finger that rests on a card it holds moves nothing, and is about to.
+    this.#motion.loose.tick(frameStill() && !this.input.activePointer.isDown);
     this.#aim?.tick();
     this.#pull?.tick();
     // A layout picked anywhere (Table view, Settings, another device) plays the same switch here.

@@ -276,28 +276,25 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
     shake: [40, 560],
     behind: DUST(1),
     between: LIT("vec3(.75,.7,1.1)"),
-    after:
-      ROCKS(14, "vec3(.42,.42,.5)", "vec3(.36,.33,.5)") +
-      SPARKS("vec3(.8,.75,1.)") +
-      `
-        {
-          vec2 m=abs(p-G)-vec2(104.,145.);
-          float d=length(max(m,0.))+min(max(m.x,m.y),0.),e=P(0.,420.);
-          b+=vec3(.95,.92,1.2)*exp(-sq((d-eo(e)*120.)/7.))*(1.-e)*step(0.,t)*1.2;
-        }`,
+    after: ROCKS(14, "vec3(.42,.42,.5)", "vec3(.36,.33,.5)") + SPARKS("vec3(.8,.75,1.)"),
     more: {
       mat(t) {
         G2(
           "jesm",
           `
+            if(t>0.)b=slabs(p,G+vec2(0.,60.),eo(P(0.,200.))*420.,22.*eo(P(0.,110.)),vec3(.6,.55,.9),exp(-t/260.)*.4,
+              1.-smoothstep(1000.,1500.,t));
             {
               float up=sin(1.5708*P(-300.,-100.))*(1.-sq(P(-80.,0.)));
               vec2 m=abs(p-G-vec2(16.,34.)*up)-vec2(98.,139.);
               float d=length(max(m,0.))+min(max(m.x,m.y),0.);
               ov(b,vec3(0),smoothstep(10.+30.*up,-10.,d)*.55*up);
             }
-            if(t>0.)b=slabs(p,G+vec2(0.,60.),eo(P(0.,200.))*420.,22.*eo(P(0.,110.)),vec3(.6,.55,.9),exp(-t/260.)*.4,
-              1.-smoothstep(1000.,1500.,t));`,
+            {
+              vec2 m=abs(p-G)-vec2(104.,145.);
+              float d=length(max(m,0.))+min(max(m.x,m.y),0.),e=P(0.,420.);
+              b+=vec3(.95,.92,1.2)*exp(-sq((d-eo(e)*48.)/7.))*(1.-e)*step(0.,t)*1.2;
+            }`,
           t,
         );
       },
@@ -610,10 +607,10 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
             );
         STINGS.forEach(([q, x, y], i) => {
           const z = t - q;
-          if (z < -40 || z > 700) return;
+          if (z < 0 || z > 700) return;
           const from = STOPS.find(([when]) => when === q);
           G2(
-            "wasz",
+            `wasz${i}`,
             `
               vec2 g=G+uK1*vec2(1.,0.)+uK2*vec2(0.,1.),h=uQ.xy;
               float z=uQ.z;

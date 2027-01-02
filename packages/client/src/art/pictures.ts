@@ -77,7 +77,12 @@ interface Waiter {
   readonly scene: Phaser.Scene;
   readonly onReady: () => void;
 }
-const inFlight = new WeakMap<Phaser.Textures.TextureManager, Map<string, Waiter[]>>();
+interface Load {
+  readonly waiters: Waiter[];
+  /** Frees the picture, once it is decoded and only waits for `quiet` to be uploaded. */
+  drop: (() => void) | null;
+}
+const inFlight = new WeakMap<Phaser.Textures.TextureManager, Map<string, Load>>();
 
 const failureListeners = new Set<(key: string) => void>();
 
@@ -172,7 +177,7 @@ function ensureTextureLoaded(
     loads = new Map();
     inFlight.set(textures, loads);
   }
-  const waiting = loads.get(key);
+  const waiting = loads.get(key)?.waiters;
   if (waiting) {
     // A scene that redraws while the picture loads asks again with the same callback: wait once, not once per redraw.
     if (!waiting.some((waiter) => waiter.scene === scene && waiter.onReady === onReady))
@@ -180,8 +185,11 @@ function ensureTextureLoaded(
     return null;
   }
   const waiters: Waiter[] = [{ scene, onReady }];
-  loads.set(key, waiters);
+  const load: Load = { waiters, drop: null };
+  loads.set(key, load);
   const settle = (source: HTMLImageElement | HTMLCanvasElement | null): void => {
+    // Let go while it waited, and perhaps asked for again since.
+    if (loads.get(key) !== load) return;
     loads.delete(key);
     // Every scene that asked has let it go (`releasePicture`): nothing is uploaded.
     if (source && waiters.length > 0 && !textures.exists(key)) textures.addImage(key, source as HTMLImageElement);
@@ -189,7 +197,11 @@ function ensureTextureLoaded(
     notify(textures, loads, source ? waiters : []);
     if (!source) for (const listener of [...failureListeners]) listener(key);
   };
-  const decoded = quiet ? decode().then((source) => quiet().then(() => source)) : decode();
+  const decoded = decode().then((source) => {
+    if (!quiet || !source || waiters.length === 0) return source;
+    load.drop = () => settle(source);
+    return quiet().then(() => source);
+  });
   decoded.then(settle, () => settle(null));
   return null;
 }
@@ -199,9 +211,11 @@ function ensureTextureLoaded(
  * unless another scene waits too), and a loaded texture is removed unless another scene has an object drawing it.
  */
 export function releasePicture(scene: Phaser.Scene, key: string): void {
-  const waiting = inFlight.get(scene.textures)?.get(key);
-  if (waiting) {
-    for (let i = waiting.length - 1; i >= 0; i -= 1) if (waiting[i]!.scene === scene) waiting.splice(i, 1);
+  const load = inFlight.get(scene.textures)?.get(key);
+  if (load) {
+    const { waiters } = load;
+    for (let i = waiters.length - 1; i >= 0; i -= 1) if (waiters[i]!.scene === scene) waiters.splice(i, 1);
+    if (waiters.length === 0) load.drop?.();
     return;
   }
   if (!scene.textures.exists(key)) return;
@@ -247,7 +261,7 @@ const notices = new WeakMap<Phaser.Textures.TextureManager, Notices>();
  */
 function notify(
   textures: Phaser.Textures.TextureManager,
-  loads: ReadonlyMap<string, Waiter[]>,
+  loads: ReadonlyMap<string, Load>,
   arrived: readonly Waiter[],
 ): void {
   let pending = notices.get(textures);
@@ -260,7 +274,8 @@ function notify(
       pending.waiters.push(waiter);
   }
   const batch = pending;
-  if (loads.size === 0) flushNotices(batch);
+  // One that only waits to be uploaded may wait long.
+  if ([...loads.values()].every((load) => load.drop)) flushNotices(batch);
   else if (batch.waiters.length > 0 && batch.timer === null)
     batch.timer = setTimeout(() => flushNotices(batch), PICTURE_BATCH_MS);
 }

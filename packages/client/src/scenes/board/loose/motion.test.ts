@@ -777,8 +777,8 @@ describe("a second deck's card in flight", () => {
         for (let i = 0; i < 5; i++) await Promise.resolve();
       };
       const land = (): unknown => motion.land(events, hawkeye, { frame, model: before, game: hawkeye });
-      const tick = async (elsewhere?: boolean): Promise<void> => {
-        motion.tick(elsewhere);
+      const tick = async (still?: boolean): Promise<void> => {
+        motion.tick(still);
         await ticks();
       };
       land();
@@ -789,7 +789,7 @@ describe("a second deck's card in flight", () => {
       land();
       await tick();
       motion.finish();
-      await tick(true);
+      await tick(false);
       expect(landed).toEqual([]);
       await tick();
       expect(landed).toEqual(["first"]);

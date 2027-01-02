@@ -12,6 +12,7 @@ vi.mock("../../../art/pictures.js", () => pictures);
 vi.mock("../../../art/power-art.js", () => ({
   POWER_ART: new Map(
     [
+      "captain-marvel",
       "thor",
       "thor-marks",
       "wolverine",
@@ -104,7 +105,7 @@ describe("the sheets of the powers", () => {
 
   it("has the power of a card in hand, or being played, before the other heroes' on a phone", () => {
     vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 10)", maxTouchPoints: 5 });
-    install("spider-man", "spider-man-marks", "spider-man-kick", "msm", "drs", "wolverine");
+    install("spider-man", "spider-man-marks", "spider-man-kick", "msm", "drs", "wolverine", "captain-marvel");
     const baked = (): string[] => pictures.ensureBakedPictureLoaded.mock.calls.map(([, { key }]) => key.slice(11));
     const spiderMan = { hand: [] as string[], resolving: [] as string[], playArea: [] as string[], turn: "p1" };
     const draw = (seat = p1): void => {
@@ -117,7 +118,7 @@ describe("the sheets of the powers", () => {
         resolving: [],
       });
       const players = [{ ...player("p1"), ...spiderMan }, player("p2"), player("p3")];
-      const cards = { p1: "01001a", p2: "05001a", p3: "09001a", kick: "01005", ally: "32041" };
+      const cards = { p1: "01001a", p2: "05001a", p3: "09001a", kick: "01005", ally: "32041", inHand: "01066" };
       const instances = Object.fromEntries(Object.entries(cards).map(([id, cardId]) => [id, { cardId }]));
       readyPowers(scene, { ...game(spiderMan.turn), players, instances } as unknown as GameState, seat);
     };
@@ -129,6 +130,10 @@ describe("the sheets of the powers", () => {
     spiderMan.playArea = ["ally"];
     draw();
     expect(baked()).toEqual(["spider-man", "spider-man-marks", "spider-man-kick", "wolverine"]);
+    // An ally still in hand may never be played: theirs is the last, after one who can strike now.
+    spiderMan.hand = ["inHand"];
+    draw();
+    expect(baked()).toEqual(["spider-man", "spider-man-marks", "wolverine", "msm"]);
     // Played by someone else than the hero looked at and the one whose turn it is.
     Object.assign(spiderMan, { hand: [], resolving: ["kick"], turn: "p3" });
     draw("p2" as PlayerId);
@@ -321,7 +326,7 @@ describe("the sheets of the powers", () => {
     expect(her!.at[0]! + 336.6).toBeCloseTo(900);
   });
 
-  it("draws one where nothing shows as soon as a sheet is in, and only once", () => {
+  it("draws one where nothing shows once a sheet is in and the table still, and only once", async () => {
     install("thor");
     const { drawn, table } = drawing();
     const onRender: (() => void)[] = [];
@@ -337,6 +342,7 @@ describe("the sheets of the powers", () => {
     // The table need not be drawn again for it.
     loaded.mockRestore();
     (pictures.ensurePictureLoaded.mock.lastCall as unknown as [unknown, unknown, () => void])[2]();
+    await Promise.resolve();
     expect(drawn).toHaveLength(1);
     expect(drawn[0]!.scene).not.toBeNull();
     const rendered = (): void => onRender.splice(0).forEach((listener) => listener());

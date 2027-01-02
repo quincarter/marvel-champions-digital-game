@@ -289,7 +289,7 @@ export class LooseMotion {
   /** With the table closed no frame comes to wait for. */
   #closed = false;
   /**
-   * Resolves on a frame when no card is on the move (`tick`), one caller a frame so two large pictures never share
+   * Resolves on a frame when nothing moves (`tick`), one caller a frame so two large pictures never share
    * one, or once the table is closed. Actions that cut each other short leave no such frame: a picture that comes in
    * meanwhile waits for the last.
    */
@@ -732,12 +732,12 @@ export class LooseMotion {
   }
 
   /**
-   * Once a frame: moves what is drawn, fires what is due and meets the plan's moments. `elsewhere`: something else on
-   * the table moves, such as a drawn card, one being dragged or the villain's.
+   * Once a frame: moves what is drawn, fires what is due and meets the plan's moments. `still`: nothing else on screen
+   * moves either.
    */
-  tick(elsewhere = false): void {
+  tick(still = true): void {
     this.#pay();
-    if (!elsewhere && !this.#plan) this.#untilQuiet.shift()?.();
+    if (still && !this.#plan) this.#untilQuiet.shift()?.();
     const plan = this.#plan;
     if (!plan) return;
     const shown = this.#clock.at;
