@@ -15,6 +15,7 @@
  * (docs/phase3-encounter-ai.md).
  */
 
+import { keywordWaitsAfter, type KeywordWait } from "./keyword-waits.js";
 import { languageNow, t, tPlural } from "../i18n/translate.js";
 import type { AbilityId, CardId } from "@mc/content";
 import {
@@ -50,8 +51,10 @@ import {
   logLine,
   nameAsOf,
   shownPrintedName,
+  waitLinesBefore,
   type DealtBefore,
 } from "./log-lines.js";
+import { renderWords, wordingNow } from "./log-words.js";
 import { faceAtLine, faceChangesAfter } from "./log-face-then.js";
 import { faceOf } from "./board-model.js";
 import type { CardFace } from "../art/art-source.js";
@@ -315,6 +318,8 @@ export interface WalkthroughBeat {
   readonly text: string;
   /** Set when this beat is where auto-advance stopped. */
   readonly pause: Pause | null;
+  /** Says nothing that happened (a keyword waiting, `LogEntry.aside`): nothing floats with it, and the recap drops it. */
+  readonly aside?: true;
   /** The activation this beat belongs to, as far as events have described it so far; null outside one. */
   readonly activation: ActivationBeat | null;
   /**
@@ -609,6 +614,8 @@ export interface Walkthrough {
   readonly pausedAt: Pause | null;
   readonly complete: boolean;
   readonly nextBeatId: number;
+  /** Keywords waiting for a reveal to finish, as `LogState.waits` keeps them. */
+  readonly waits?: readonly KeywordWait[];
   /**
    * Cards a surge dealt that have not been revealed since, folded in event order over every event this saw, in or
    * out of the villain phase: the log's rule (`LogState.surgeDealt`), so a reveal line reads the same in both.
@@ -784,6 +791,7 @@ export function appendWalkthrough(
   let surgedAt = [...(working.encounter.surgedAt ?? [])];
   let surgeRevealedIds = [...(working.encounter.surgeRevealed ?? [])];
   let carriedIn = [...(working.encounter.dealtBefore ?? [])];
+  let waits = working.waits ?? [];
   const surgeDealt = [...(working.surgeDealt ?? [])];
   const dealtBefore = [...(working.dealtBefore ?? [])];
   const unmark = (id: InstanceId): void => {
@@ -877,15 +885,15 @@ export function appendWalkthrough(
     event?: GameEvent,
     cards: readonly LogCardMention[] = [],
     friendlyHurt = false,
-    read: Pick<WalkthroughBeat, "ownHit" | "schemeName" | "schemeFace" | "deal" | "cancelled" | "share"> = {},
+    read: Pick<WalkthroughBeat, "ownHit" | "schemeName" | "schemeFace" | "deal" | "cancelled" | "share" | "aside"> = {},
   ): void => {
     if (!inPhase()) return;
     const revealing = activeIndex === VILLAIN_STEPS.indexOf("revealEncounterCards") ? revealed.at(-1) : undefined;
     const leftPlay = event && leftPlayOf(event);
     const change = event && changeOf(event);
     const subject = event && subjectOf(event, change);
-    const floated = floats;
-    floats = [];
+    const floated = read.aside ? [] : floats;
+    if (!read.aside) floats = [];
     const innermost = opening() ? undefined : nested()[0]?.of;
     beats[activeIndex]!.push({
       ...(floated.length > 0 ? { floats: floated } : {}),
@@ -917,6 +925,7 @@ export function appendWalkthrough(
   };
 
   for (const [at, event] of events.entries()) {
+    waits = keywordWaitsAfter(waits, event);
     // The log's event-order rule, before any phase check: a card a surge dealt outside the villain phase waits
     // facedown until its reveal, and that reveal line says so here as it does in the log.
     if (event.type === "encounterCardDealt") {
@@ -993,6 +1002,26 @@ export function appendWalkthrough(
       // None of this command's beats was drawn while the hit was open.
       if (took !== null)
         beats = beats.map((step) => step.map((b) => (b.id === beatId ? { ...b, took, closedFrom: beatsAtStart } : b)));
+    }
+    // Everything but a decision reuses the log's wording, so the walkthrough and the log never describe the same beat two
+    // different ways.
+    const described =
+      event.type === "choiceRequested" || event.type === "choiceResolved"
+        ? null
+        : logLine(event, state, viewer, deps, false, undefined, {
+            events,
+            at,
+            surgeDealt: surgeRevealed && event.type === "encounterCardRevealed" ? [event.instanceId] : surgeDealt,
+          });
+    if (described) {
+      // The log's line for a keyword still waiting goes in front of the rail's next beat too (#1827): before this event
+      // is taken in, so its table, floats, activation and card all wait for its own beat.
+      const told = waitLinesBefore(waits, state, events, at);
+      waits = told.waits;
+      for (const { words, context } of told.lines) {
+        const waiting = renderWords(words, wordingNow()).text;
+        push(waiting, null, undefined, cardMentionsOf(waiting, state, context, 0), false, { aside: true });
+      }
     }
     noteTable(at);
     floats.push(...(floating.get(at) ?? []));
@@ -1279,13 +1308,6 @@ export function appendWalkthrough(
 
     if (activation && inHand !== null) held.set(inHand, { kind: "activation", activation });
 
-    // Everything else reuses the log's wording, so the walkthrough and the log
-    // never describe the same beat two different ways.
-    const described = logLine(event, state, viewer, deps, false, undefined, {
-      events,
-      at,
-      surgeDealt: surgeRevealed && event.type === "encounterCardRevealed" ? [event.instanceId] : surgeDealt,
-    });
     if (described) {
       const text = beatTextWithStatus(described);
       const cards = inPhase() ? cardMentionsOf(text, state, events, at) : [];
@@ -1356,6 +1378,7 @@ export function appendWalkthrough(
     nextBeatId,
     hit,
     surgeDealt: surgeDealt.slice(-40),
+    waits,
     dealtBefore: dealtBefore.slice(-40),
     activation,
     nesting: { frames, held, inHand, begun },

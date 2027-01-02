@@ -213,10 +213,10 @@ const isResponse = (beat: WalkthroughBeat): boolean =>
 type RecapBeat = WalkthroughBeat & { readonly allyGone?: true; readonly revealedType?: string };
 
 /**
- * A step's beats for the recap. Those that only narrate the screen's own stop ("Auto-advance paused…") are left out, as
- * nothing happened in them. An ally is told by what the card was as the phase began (as `allyTiles` does),
- * so a minion controlled as an ally counts; one that came into play since goes by its printed type. A defeat is
- * followed by the log's "left play" for the same card, which the recap does not repeat.
+ * A step's beats for the recap. Those that only narrate the screen's own stop ("Auto-advance paused…") or say that a
+ * keyword waits are left out, as nothing happened in them. An ally is told by what the card was as the phase began (as
+ * `allyTiles` does), so a minion controlled as an ally counts; one that came into play since goes by its printed type.
+ * A defeat is followed by the log's "left play" for the same card, which the recap does not repeat.
  */
 function recapBeats(beats: readonly WalkthroughBeat[], before: GameState | null, after: GameState): RecapBeat[] {
   const inPlayBefore = new Set(before ? cardsInPlay(before) : []);
@@ -226,7 +226,7 @@ function recapBeats(beats: readonly WalkthroughBeat[], before: GameState | null,
       : getCard(after, cardId)?.type === "ally";
   const defeated = new Set<InstanceId>();
   return beats.flatMap((beat): RecapBeat[] => {
-    if (beat.pause) return [];
+    if (beat.pause || beat.aside) return [];
     if (beat.eventType === "encounterCardRevealed" && beat.subject) {
       const type = cardOf(after, beat.subject)?.type;
       return [type ? { ...beat, revealedType: recapTypeWordOf(type) } : beat];

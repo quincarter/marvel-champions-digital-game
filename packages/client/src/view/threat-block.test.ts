@@ -19,12 +19,23 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { beforeAll, describe, expect, test } from "vitest";
+import { BoardController } from "../scenes/board/controller.js";
+import { appSession } from "../session.js";
 import { targetRefusalReason } from "./ability-refusal.js";
 import { characterPanel } from "./board-model.js";
 import { highlights } from "./highlights.js";
 import { logLine } from "./log-lines.js";
 import { withThwartBarWording } from "./thwart-bar.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
+
+/** The app session starts an engine worker, which Node has none of. */
+class NoopWorker {
+  addEventListener(): void {}
+  removeEventListener(): void {}
+  postMessage(): void {}
+  terminate(): void {}
+}
+(globalThis as unknown as { Worker: unknown }).Worker = NoopWorker;
 
 const deps = PLAYABLE_DEPS;
 const LIGHT = "27102a";
@@ -182,6 +193,17 @@ describe("why no scheme can lose threat (#1298)", () => {
     expect(marks.blocked.get(hero.mainScheme.instanceId)).toBe(
       `threat cannot be removed from ${main} (crisis icon: Team Leader on ${name(leaderHost)})`,
     );
+  });
+
+  test("an ally's block gives the same cause as the hero's button (#1827)", async () => {
+    const hero = heroForm(game);
+    const actions = legalActions(hero, me, deps);
+    const session = appSession() as unknown as { store: unknown };
+    // (`republish`: a change of language tells the store to.)
+    session.store = { state: { game: hero, legal: { actions }, peekSeat: null }, republish() {} };
+    const controller = new BoardController({} as never);
+    expect(controller.basicRefusalFor("thwart", identity)).toBe(bothBlocked());
+    expect(controller.basicRefusalFor("thwart", agent13)).toBe(bothBlocked());
   });
 
   test("the Thwart button names the cards in Spanish too", () => {
