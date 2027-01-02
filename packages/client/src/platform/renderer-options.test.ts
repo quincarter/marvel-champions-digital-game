@@ -93,3 +93,12 @@ describe("a browser with no WebGL plays on Canvas (Firefox with WebGL off, Disco
     expect(fellBackToCanvas(rendererOptionsOf("?renderer=canvas"), true)).toBe(false);
   });
 });
+
+describe("hardware acceleration switched off", () => {
+  test("starts on Canvas without the no-WebGL notice, and a test link still wins", () => {
+    const off = rendererOptionsOf("", null, 1, false);
+    expect(rendererTypeOf(off)).toBe("canvas");
+    expect(fellBackToCanvas(off, true)).toBe(false);
+    expect(rendererTypeOf(rendererOptionsOf("?renderer=webgl", null, 1, false))).toBe("webgl");
+  });
+});

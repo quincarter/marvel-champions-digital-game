@@ -115,7 +115,7 @@ export class ReportIssueOverlay extends OverlayScene<"mc-report-issue"> {
       userAgent: navigator.userAgent,
       viewport: { width, height },
       formFactor: formFactorFor(width, height),
-      ...displayLineOf(width, height),
+      ...displayLineOf(width, height, "gl" in this.game.renderer),
       layout: layoutLinesOf(this.game),
       play: playLineOf(roomState(), this.#viewing()),
       playAreaOrder: playAreaOrderLineOf(appSession().settings.playAreaOrder),

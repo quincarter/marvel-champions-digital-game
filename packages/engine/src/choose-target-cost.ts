@@ -11,6 +11,7 @@ import type { CostChoices } from "./commands.js";
 import type { EngineErrorCode } from "./errors.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { cardsInPlay, type EffectContext, matchesQuery } from "./select.js";
+import { pickedToMoveDamage } from "./resolve/target-validity.js";
 import type { Bindings } from "./stack.js";
 import type { GameState } from "./state.js";
 
@@ -34,7 +35,8 @@ export function chooseTargetCostChoices(
   bindings: Bindings = {},
 ): readonly InstanceId[] {
   const context: EffectContext = { selfInstanceId: sourceId, controllerId: playerId, event: null, bindings, deps };
-  return cardsInPlay(state).filter((id) => matchesQuery(state, id, cost.query, context));
+  const matching = cardsInPlay(state).filter((id) => matchesQuery(state, id, cost.query, context));
+  return pickedToMoveDamage(state, deps, sourceId, playerId, cost, matching);
 }
 
 /**

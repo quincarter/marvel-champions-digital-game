@@ -86,6 +86,28 @@ describe("optionNoticesOf (#412)", () => {
     expect(optionNoticesOf([none, none], game, [me], POOL_DEPS)).toHaveLength(1);
   }, 120_000);
 
+  test("the option taken comes first, wherever the card prints it, then the others in card order", async () => {
+    const store = new SessionStore(new LocalEngineHost());
+    const events = (await playWorkLifeWithAlly(store))!;
+    const game = store.state.game!;
+    const me = game.players[0]!.playerId;
+    const option = (index: number, label: string) =>
+      ({ index, label, reason: "noTarget", missing: { target: { categories: ["minion"] } } }) as const;
+    const played = events.find((e) => e.type === "optionChosen");
+    if (played?.type !== "optionChosen" || !played.unavailable) throw new Error("no option taken");
+    const second: GameEvent = {
+      ...played,
+      index: 1,
+      label: "Draw 1 card",
+      unavailable: { ...played.unavailable, options: [option(0, "Stun a minion"), option(2, "Confuse a minion")] },
+    };
+    expect(optionNoticesOf([second], game, [me], POOL_DEPS)[0]!.rows.map((row) => row.label)).toEqual([
+      "Draw 1 card",
+      "Stun a minion",
+      "Confuse a minion",
+    ]);
+  }, 120_000);
+
   test("a choice that asked, or took its only printed option, makes no notice", () => {
     const asked = { type: "optionChosen", label: "Draw 3 cards", index: 1 } as const;
     expect(optionNoticesOf([asked], {} as never, [], POOL_DEPS)).toEqual([]);

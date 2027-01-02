@@ -162,4 +162,14 @@ describe("how a scroll reaches the screen", () => {
     hand.tick(16);
     expect(hand.scrollX).toBe(end);
   });
+
+  test("a row of other cards starts at its beginning, though the last one was let go of scrolled", () => {
+    const hand = new HandScroll(vi.fn());
+    measureHand(hand, 12, PHONE_HAND_RECT);
+    hand.scrollBy(400);
+    hand.release();
+    hand.reset();
+    measureHand(hand, 12, PHONE_HAND_RECT);
+    expect(hand.scrollX).toBe(0);
+  });
 });
