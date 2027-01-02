@@ -4285,7 +4285,7 @@ export const en = {
   "settings.inspectCard.sideBySide": "Side by side",
   "settings.longPressCard.title": "Long press on a card",
   "settings.longPressCard.detail":
-    "What holding your finger on a card on the table does. Inspect opens the card's details. Peek while held shows the card larger above your finger, and lifting your finger puts it away. On a table of loose cards a press opens the details, so Inspect shows the card larger too: it stays until your next press, with an Inspect button under it.",
+    "What holding your finger on a card on the table does. Inspect opens the card's details. Peek while held shows the card larger above your finger, and lifting your finger puts it away. Keep your finger down on a hand card and slide left or right to read the cards next to it. On a table of loose cards a press opens the details, so Inspect shows the card larger too: it stays until your next press, with an Inspect button under it.",
   "settings.longPressCard.inspect": "Inspect",
   "settings.longPressCard.peek": "Peek while held",
   "settings.cardLanguage.title": "Card art language",

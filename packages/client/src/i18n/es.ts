@@ -4347,7 +4347,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.inspectCard.sideBySide": "Lado a lado",
   "settings.longPressCard.title": "Pulsación larga en una carta",
   "settings.longPressCard.detail":
-    "Qué hace mantener el dedo sobre una carta de la mesa. Examinar abre los detalles de la carta. Vistazo al mantener muestra la carta más grande encima del dedo, y al levantarlo desaparece. En una mesa de cartas sueltas, un toque abre los detalles, así que Examinar también muestra la carta más grande: se queda hasta el siguiente toque, con un botón Examinar debajo.",
+    "Qué hace mantener el dedo sobre una carta de la mesa. Examinar abre los detalles de la carta. Vistazo al mantener muestra la carta más grande encima del dedo, y al levantarlo desaparece. Sin levantar el dedo de una carta de tu mano, deslízalo a izquierda o derecha para leer las cartas de al lado. En una mesa de cartas sueltas, un toque abre los detalles, así que Examinar también muestra la carta más grande: se queda hasta el siguiente toque, con un botón Examinar debajo.",
   "settings.longPressCard.inspect": "Examinar",
   "settings.longPressCard.peek": "Vistazo al mantener",
   "settings.cardLanguage.title": "Idioma del arte de las cartas",
