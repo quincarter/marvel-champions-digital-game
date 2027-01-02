@@ -8112,6 +8112,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.downloading": "Descargando…",
   "media.settings.remove": "Quitar",
   "media.settings.removeFailed": "No se ha podido quitar todo. Vuelve a intentarlo dentro de un momento.",
+  "media.settings.removeLeft":
+    "Puede que queden archivos en {paths}. Si es una unidad desconectada, conéctala y vuelve a pulsar Quitar todo, o borra tú la carpeta.",
   "media.settings.cancel": "Cancelar",
   "media.settings.inUse": "Son las imágenes del idioma de tus cartas, así que se quedan mientras lo uses.",
   "media.settings.noRoom": "No hay espacio libre suficiente para esto.",
@@ -8190,6 +8192,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "¿Vas a eliminar el juego? Quita antes todo lo que descargó. Tus partidas guardadas y tus opciones se quedan.",
   "media.settings.clear.ask":
     "¿Quitar todas las imágenes y la música? El juego te ofrecerá descargarlas otra vez la próxima vez que empiece.",
+  "media.settings.clear.askElsewhere":
+    "¿Quitar todas las imágenes y la música, también de las otras carpetas donde las guardó el juego? El juego te ofrecerá descargarlas otra vez la próxima vez que empiece.",
   "media.settings.clear.yes": "Sí, quitar todo",
   "media.settings.clear.no": "Conservar",
   "media.settings.restart": "Repetir el primer inicio",

@@ -198,7 +198,10 @@ export async function installMediaShell(page: Page, installed: readonly string[]
           }
           if (command === "media_packs_cancel") cancelled = running;
           if (command === "media_packs_remove") delete shell.installed[args.name as string];
-          if (command === "media_packs_clear") shell.installed = {};
+          if (command === "media_packs_clear") {
+            shell.installed = {};
+            return [];
+          }
           return null;
         },
       };

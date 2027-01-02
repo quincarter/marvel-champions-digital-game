@@ -66,7 +66,7 @@ function stateKey(s: MediaState | null): string {
   if (!s) return "";
   const installed = s.installed.map((p) => `${p.name}:${p.sha256}`).join(",");
   const partial = Object.values(s.partials ?? {}).reduce((sum, bytes) => sum + bytes, 0);
-  return `${s.root}|${partial}|${s.mobileData ?? ""}|${s.running}|${s.checking}|${s.freeBytes}|${s.metered}|${s.files}|${s.stays}|${s.chosen}|${s.missing}|${s.moving}|${installed}`;
+  return `${s.root}|${partial}|${s.mobileData ?? ""}|${s.running}|${s.checking}|${s.freeBytes}|${s.metered}|${s.files}|${s.elsewhere}|${s.stays}|${s.chosen}|${s.missing}|${s.moving}|${installed}`;
 }
 
 interface NetworkInfo extends EventTarget {
@@ -158,7 +158,7 @@ export class MediaDownloadStore {
   /** Packs the player removed while a start was waiting for Wi-Fi: the auto-resume must not fetch them again. */
   readonly #dropped = new Set<string>();
   readonly #removing = state(false);
-  readonly #removeFailed = state(false);
+  readonly #removeFailed = state<readonly string[] | null>(null);
   readonly #checking = state(false);
   readonly #deciding = state(true);
   #decisions = 0;
@@ -236,9 +236,15 @@ export class MediaDownloadStore {
   );
   readonly secondsLeft = computed(() => secondsLeft(this.summary.get(), this.#speed.get()));
   /** A download is under way (started here and not finished). */
-  /** Packs are being removed, or moved to another folder: the shells report `running` for it too, but it is no download, so Settings holds its buttons. */
+  /**
+   * Packs are being removed, or moved to another folder: the shells report `running` for it too, but it is no download, so
+   * Settings holds its buttons.
+   */
   readonly removing = computed(() => this.#removing.get());
-  /** The last removal left some of its packs on disk (the shell refused or a file would not go): Settings says so. */
+  /**
+   * The last removal left files on disk, and Settings says so: the folders it could not clear, none when the shell refused
+   * or a file would not go. Null when all of it went.
+   */
   readonly removeFailed = computed(() => this.#removeFailed.get());
   /** A repair is reading the installed files: nothing can be downloaded or removed meanwhile. */
   readonly checking = computed(() => this.#checking.get());
@@ -551,6 +557,7 @@ export class MediaDownloadStore {
     // The player's folder is not there (an unplugged drive): nothing is fetched to another one in its place.
     if (this.#state.get()?.missing) {
       this.#forgetAsked();
+      this.#endRepair();
       // Nothing is being added, and the folder's own notice says why.
       if (options.fromFile) this.#file.set(null);
       return 0;
@@ -815,22 +822,23 @@ export class MediaDownloadStore {
   /**
    * Deletes everything downloaded, unfinished downloads too (#1621), for a player about to delete the game. "refused" (a
    * download or another removal is under way) means nothing went; "partly", that nothing is installed any more but some
-   * files would not go.
+   * files would not go, or are in a folder that is away (`removeFailed`).
    */
   async removeAll(): Promise<"removed" | "partly" | "refused"> {
     const bridge = this.#bridge;
     if (!bridge?.clear) return "refused";
     if (this.#isBusy()) {
-      this.#removeFailed.set(true);
+      this.#removeFailed.set([]);
       return "refused";
     }
     this.#queued = [];
     this.cancelWait();
     // From the shell's own answer (`clear_root`), not from what is listed after: that look can fail too.
     let partly = false;
+    let left: readonly string[] = [];
     const run = async () => {
       try {
-        await bridge.clear!();
+        left = await bridge.clear!();
       } catch (error) {
         partly = String(error).includes("partly:");
         throw error;
@@ -838,8 +846,9 @@ export class MediaDownloadStore {
     };
     const removed = await this.#runRemoval([{ name: "all", run }]);
     if (removed || partly) this.#forgetAsked();
-    if (removed) return "removed";
-    return partly ? "partly" : "refused";
+    if (left.length > 0) this.#removeFailed.set(left);
+    else if (removed) return "removed";
+    return partly || removed ? "partly" : "refused";
   }
 
   async #runRemoval(steps: readonly { readonly name: string; run(): Promise<void> }[]): Promise<boolean> {
@@ -856,7 +865,7 @@ export class MediaDownloadStore {
         }
       }
       if (failed.length > 0) this.#error.set(failed.join("; "));
-      this.#removeFailed.set(failed.length > 0);
+      this.#removeFailed.set(failed.length > 0 ? [] : null);
       return failed.length === 0;
     });
   }
@@ -871,7 +880,7 @@ export class MediaDownloadStore {
     if (this.#isBusy()) throw new Error("busy");
     this.#repaired.set(null);
     this.#file.set(null);
-    this.#removeFailed.set(false);
+    this.#removeFailed.set(null);
     return this.#hold(work);
   }
 
@@ -913,7 +922,7 @@ export class MediaDownloadStore {
     this.#file.set(null);
     if (this.#isBusy()) return this.#repairEnds("failed");
     this.#checking.set(true);
-    this.#removeFailed.set(false);
+    this.#removeFailed.set(null);
     this.folder?.forget();
     const check = (async (): Promise<boolean> => {
       try {

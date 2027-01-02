@@ -233,7 +233,10 @@ export function mediaRow(
   }
 
   // Everything at once, for a player about to delete a game that has no uninstaller to do it (#1621): asked first.
-  const clearOpen = store.canRemoveAll && !missing && (store.presentNames.get().size > 0 || state?.files === true);
+  // Also with the folder in use away, for what is still in one used before (#1827).
+  const here = !missing && (store.presentNames.get().size > 0 || state?.files === true);
+  const elsewhere = state?.elsewhere === true;
+  const clearOpen = store.canRemoveAll && (here || elsewhere);
   const asking = clearOpen && !busy && clearAsked.has(host.doors);
   if (clearOpen) {
     press["media:clear"] = () => {
@@ -273,21 +276,24 @@ export function mediaRow(
   // Said beside the Repair button, which on a phone is far below the notice. A repair whose download stopped says why.
   const repairStatus = !repaired ? "" : (repaired === "repairing" && stopped) || t(REPAIR_NOTICE[repaired]);
   const fileAdded = store.fileAdded.get();
-  const notice = missing
-    ? t("media.settings.folder.missing")
-    : store.removeFailed.get()
-      ? t("media.settings.removeFailed")
-      : // A file that could not be read says so beside its own button: nothing is wrong with the connection.
-        failed && !(store.runFromFile && fileAdded === "failed")
-        ? // A wait says so under its bar, beside its Cancel: on a phone this notice is far above them.
-          waiting
-          ? ""
-          : stopped
-        : metered && canDownload
-          ? t("media.parts.metered")
-          : cardsMissing && !running
-            ? t("media.settings.cardsMissing")
-            : "";
+  const notRemoved = store.removeFailed.get();
+  const notice = notRemoved?.length
+    ? t("media.settings.removeLeft", { paths: notRemoved.join(", ") })
+    : missing
+      ? t("media.settings.folder.missing")
+      : notRemoved
+        ? t("media.settings.removeFailed")
+        : // A file that could not be read says so beside its own button: nothing is wrong with the connection.
+          failed && !(store.runFromFile && fileAdded === "failed")
+          ? // A wait says so under its bar, beside its Cancel: on a phone this notice is far above them.
+            waiting
+            ? ""
+            : stopped
+          : metered && canDownload
+            ? t("media.parts.metered")
+            : cardsMissing && !running
+              ? t("media.settings.cardsMissing")
+              : "";
   const busyReason = t(
     moving
       ? "media.settings.folder.wait"
@@ -365,7 +371,13 @@ export function mediaRow(
     clear: clearOpen
       ? {
           label: t(asking ? "media.settings.clear.yes" : "media.settings.clear"),
-          detail: t(asking ? "media.settings.clear.ask" : "media.settings.clear.detail"),
+          detail: t(
+            !asking
+              ? "media.settings.clear.detail"
+              : elsewhere
+                ? "media.settings.clear.askElsewhere"
+                : "media.settings.clear.ask",
+          ),
           disabled: busy,
           reason: busy ? busyReason : "",
           ...(asking ? { link: t("media.settings.clear.no") } : {}),

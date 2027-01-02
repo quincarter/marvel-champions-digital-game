@@ -27,7 +27,7 @@ function fakeStore(over: {
   running?: boolean;
   metered?: boolean;
   removeFails?: boolean;
-  removeFailed?: boolean;
+  removeFailed?: string[];
   shellRunning?: boolean;
   installed?: string[];
   checking?: boolean;
@@ -36,6 +36,7 @@ function fakeStore(over: {
   clears?: boolean;
   clearFails?: "partly" | "refused";
   files?: boolean;
+  elsewhere?: boolean;
   stays?: boolean;
   resumes?: boolean;
   waiting?: boolean;
@@ -80,6 +81,7 @@ function fakeStore(over: {
         running: over.shellRunning === true,
         installed: [],
         files: over.files,
+        elsewhere: over.elsewhere,
         root: "D:/Games/Marvel Champions Media",
         chosen: over.chosen === true,
         missing: over.missing === true,
@@ -110,7 +112,7 @@ function fakeStore(over: {
     repair: async (lang: unknown) => void calls.repair.push(lang),
     waitingForWifi: { get: () => over.waiting === true },
     arrived: { get: () => ({ ...IDLE, ...over.summary, ...over.arrived }) },
-    removeFailed: { get: () => over.removeFailed === true },
+    removeFailed: { get: () => over.removeFailed ?? null },
     plan: { get: () => [] },
     installedNames: { get: () => installed },
     presentNames: { get: () => installed },
@@ -226,6 +228,28 @@ describe("Remove all (#1621)", () => {
     expect(rowOf({ clears: true, files: true }).media.clear?.label).toBe("Remove all");
     expect(rowOf({ installed: ["music-title"] }).media.clear).toBeNull();
     expect(rowOf({ clears: true, installed: ["music-title"], running: true }).media.clear?.disabled).toBe(true);
+  });
+
+  it("is offered while a folder used before has files, also with the one in use away, and says it clears those", () => {
+    for (const missing of [false, true]) {
+      const { item } = rowOf({ clears: true, elsewhere: true, missing }, { ...NO_DOOR });
+      expect(item.press["media:clear"]).toBeDefined();
+    }
+    expect(rowOf({ clears: true, files: true, missing: true }).media.clear).toBeNull();
+    const doors = { ...NO_DOOR };
+    rowOf({ clears: true, elsewhere: true }, doors).item.press["media:clear"]!();
+    expect(rowOf({ clears: true, elsewhere: true }, doors).media.clear?.detail).toBe(
+      t("media.settings.clear.askElsewhere"),
+    );
+  });
+
+  it("names the folders it could not clear, before the one that is missing", () => {
+    const left = ["E:/Marvel Champions Media", "F:/Marvel Champions Media"];
+    for (const missing of [false, true]) {
+      const { notice } = rowOf({ removeFailed: left, missing }).media;
+      expect(notice).toContain(left.join(", "));
+    }
+    expect(rowOf({ removeFailed: [], missing: true }).media.notice).toBe(t("media.settings.folder.missing"));
   });
 
   it("keeps the parts forgotten when the removal began and a file would not go", async () => {
@@ -410,9 +434,7 @@ describe("the Settings media row", () => {
   });
 
   it("says when a removal left some files, and holds Download and Remove while the shell runs a download of its own", () => {
-    expect(rowOf({ installed: ["music-title"], removeFailed: true }).media.notice).toBe(
-      t("media.settings.removeFailed"),
-    );
+    expect(rowOf({ installed: ["music-title"], removeFailed: [] }).media.notice).toBe(t("media.settings.removeFailed"));
     const { media } = rowOf({ installed: ["music-title"], shellRunning: true });
     const music = media.parts.find((p) => p.id === "music")!;
     expect(music.remove?.disabled).toBe(true);

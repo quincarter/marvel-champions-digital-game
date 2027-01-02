@@ -7982,6 +7982,8 @@ export const en = {
   "media.settings.downloading": "Downloading…",
   "media.settings.remove": "Remove",
   "media.settings.removeFailed": "Some of it could not be removed. Try again in a moment.",
+  "media.settings.removeLeft":
+    "There may still be files in {paths}. If that is on a drive that is unplugged, plug it in and press Remove all again, or delete the folder yourself.",
   "media.settings.cancel": "Cancel",
   "media.settings.inUse": "These are your card language's pictures, so they stay while you use it.",
   "media.settings.noRoom": "Not enough free space for this.",
@@ -8061,6 +8063,8 @@ export const en = {
     "Deleting the game? Remove everything it downloaded first. Your saved games and settings stay.",
   "media.settings.clear.ask":
     "Remove all the pictures and music? The game offers to download them again the next time it starts.",
+  "media.settings.clear.askElsewhere":
+    "Remove all the pictures and music, also from the other folders the game kept them in? The game offers to download them again the next time it starts.",
   "media.settings.clear.yes": "Yes, remove all",
   "media.settings.clear.no": "Keep them",
   "media.settings.restart": "Run first launch again",

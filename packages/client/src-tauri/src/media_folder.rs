@@ -150,7 +150,12 @@ impl Place {
   pub fn holds_media(&self) -> bool {
     !packs::read_installed(&self.root).is_empty()
       || self.root.join(LOOSE_FILE).is_file()
-      || !partial_files(&self.root, "zip").is_empty()
+      || !partial_files(&self.root).is_empty()
+  }
+
+  /// Whether there is anything of the game's to delete in it. The default folder is the game's, whatever is in it.
+  pub fn has_files(&self) -> bool {
+    self.is_there() && if self.is_chosen() { self.holds_media() } else { packs::holds_files(&self.root) }
   }
 
   /// Makes the folder, and signs a chosen one. Never the folder around it: that one is the player's.
@@ -174,7 +179,7 @@ fn place_of(id: &str, root: &Path, default: &Path) -> Place {
   Place { root: root.to_path_buf(), owner: (root != default).then(|| id.to_string()) }
 }
 
-fn data_folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub fn data_folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
   app.path().app_local_data_dir().map_err(|e| e.to_string())
 }
 
@@ -184,15 +189,22 @@ fn default_root(data: &Path) -> PathBuf {
 
 /// The media folder in use, there or not.
 pub fn place(app: &tauri::AppHandle) -> Result<Place, String> {
+  places(app).map(|(place, _)| place)
+}
+
+/// The media folder in use, and the others the game used before and may still have files in.
+pub fn places(app: &tauri::AppHandle) -> Result<(Place, Vec<Place>), String> {
   let data = data_folder(app)?;
-  Ok(Memory::in_data(&data).read()?.place(&default_root(&data)))
+  let (record, default) = (Memory::in_data(&data).read()?, default_root(&data));
+  let others = others_in(&data, &record).iter().map(|root| record.at(root, &default)).collect();
+  Ok((record.place(&default), others))
 }
 
 // ---- What is in a folder ----
 
-/// The files of `PARTIAL_DIR` named `<sha256>.<ending>`: only names the downloader (`zip`) and a move give.
-fn partial_files(root: &Path, ending: &str) -> Vec<PathBuf> {
-  let named = |name: &str| name.split_once('.').is_some_and(|(sha, rest)| packs::valid_sha256(sha) && rest == ending);
+/// The files of `PARTIAL_DIR` named `<sha256>.zip`: only names the downloader gives.
+fn partial_files(root: &Path) -> Vec<PathBuf> {
+  let named = |name: &str| name.strip_suffix(".zip").is_some_and(packs::valid_sha256);
   let dir = root.join(PARTIAL_DIR);
   if is_link(&dir) {
     return Vec::new();
@@ -219,8 +231,19 @@ fn only_strays(dir: &Path) -> Option<Vec<PathBuf>> {
   entries.iter().all(|e| is_stray(&e.file_name())).then(|| entries.iter().map(|e| e.path()).collect())
 }
 
-/// Deletes a folder unless something of the player's is in it.
-fn remove_if_empty(dir: &Path) {
+/// Whether nothing is in a folder but strays, and folders of which that is true too.
+fn holds_nothing(dir: &Path) -> bool {
+  let is_nothing = |entry: fs::DirEntry| {
+    is_stray(&entry.file_name()) || (entry.file_type().is_ok_and(|kind| kind.is_dir()) && holds_nothing(&entry.path()))
+  };
+  fs::read_dir(dir).is_ok_and(|mut entries| entries.all(|entry| entry.is_ok_and(is_nothing)))
+}
+
+/// Deletes a folder unless something of the player's is in it. A link is the player's.
+pub fn remove_if_empty(dir: &Path) {
+  if is_link(dir) {
+    return;
+  }
   for stray in only_strays(dir).unwrap_or_default() {
     let _ = fs::remove_file(stray);
   }
@@ -255,7 +278,7 @@ fn load_for(from: &Path, to: &Path) -> Load {
     })
   });
   let mut files: Vec<PathBuf> = packs::files_of(from, &packs).into_iter().collect();
-  let partials = partial_files(from, "zip");
+  let partials = partial_files(from);
   files.extend(partials.into_iter().filter(|p| !to.join(PARTIAL_DIR).join(p.file_name().unwrap_or_default()).exists()));
   let bytes = files.iter().map(|file| fs::metadata(file).map(|m| m.len()).unwrap_or(0)).sum();
   Load { packs, files, bytes }
@@ -349,7 +372,7 @@ fn problem_with(target: &Place, current: &Place, game_folders: &[PathBuf], free:
       }
       // A folder of that name that is not the game's: whatever is in it is the player's. One with a list of packs is the
       // game's, its marker lost.
-      let free_to_use = again || only_strays(&target.root).is_some() || !packs::read_installed(&target.root).is_empty();
+      let free_to_use = again || holds_nothing(&target.root) || !packs::read_installed(&target.root).is_empty();
       if target.root.exists() && !free_to_use {
         return Some("taken");
       }
@@ -512,9 +535,9 @@ fn is_usable(place: &Place) -> bool {
   place.is_there() && place.root.is_dir()
 }
 
-/// The files the packs installed in `root` hold.
+/// The files the packs installed in `root` hold, and the unfinished downloads there.
 fn held(root: &Path) -> BTreeSet<PathBuf> {
-  packs::files_of(root, &packs::read_installed(root))
+  packs::files_of(root, &packs::read_installed(root)).into_iter().chain(partial_files(root)).collect()
 }
 
 /// Copies every file of the game's that `to` lacks, reading each copy back, and then lists both folders' packs there.
@@ -531,6 +554,11 @@ fn copy_all(from: &Place, to: &Place, report: &mut dyn FnMut(u64, u64) -> bool) 
       add_beside(&mut loose, old);
     }
   }
+  let partial_dir = from.root.join(PARTIAL_DIR);
+  let partial = |file: &PathBuf| Some(file.strip_prefix(&partial_dir).ok()?.to_str()?.to_string());
+  let files = load.files.iter().filter_map(partial).collect();
+  let name = "unfinished downloads".to_string();
+  add_beside(&mut loose, InstalledPack { name, sha256: String::new(), dir: PARTIAL_DIR.into(), bytes: 0, files });
   packs::write_record(&to.root, LOOSE_FILE, &loose)?;
   if joined.len() != before.len() {
     packs::write_record(&to.root, INSTALLED_FILE, &joined)?;
@@ -673,21 +701,22 @@ pub fn start(app: &tauri::AppHandle) {
   });
 }
 
-/// Deletes what an unfinished move copied to `place`. Packs that were there before it stay, and a folder made for it goes.
+/// Deletes what an unfinished move copied to `place`. What was there before it stays, and a folder made for it goes.
 fn undo_copy(place: &Place) -> Result<(), String> {
   let root = &place.root;
   let copied: BTreeMap<_, _> = packs::read_record(root, LOOSE_FILE);
   let mut stays = packs::read_installed(root);
   let before = stays.len();
   stays.retain(|name, pack| !copied.get(name).is_some_and(|copy| copy.sha256 == pack.sha256));
-  if stays.is_empty() {
-    // A link there was the player's before the move.
-    return remove_own(place, is_link(root));
-  }
   if stays.len() != before {
     packs::write_record(root, INSTALLED_FILE, &stays)?;
   }
-  drop_listed(root, &packs::files_of(root, &stays)).and(drop_all(partial_files(root, "zip.moving.mcpart")))
+  drop_listed(root, &packs::files_of(root, &stays))?;
+  if stays.is_empty() && partial_files(root).is_empty() {
+    // A link there was the player's before the move.
+    return remove_own(place, is_link(root));
+  }
+  Ok(())
 }
 
 /// Deletes the files the game put in `place`, each by name, and the folders that leaves empty. Nothing else there is
@@ -718,8 +747,7 @@ pub fn remove_own(place: &Place, keep: bool) -> Result<(), String> {
   }
   let partly = |e: String| format!("partly: {e}");
   let result = drop_listed(root, &BTreeSet::new())
-    .and(drop_all(partial_files(root, "zip")))
-    .and(drop_all(partial_files(root, "zip.moving.mcpart")))
+    .and(drop_all(partial_files(root)))
     .and(gone(fs::remove_file(root.join(format!("{INSTALLED_FILE}.tmp")))));
   remove_if_empty(&root.join(PARTIAL_DIR));
   result.map_err(partly)?;
@@ -878,20 +906,47 @@ fn folders_in(data: &Path, record: &Record) -> Vec<PathBuf> {
   out
 }
 
+/// Those but the one in use.
+fn others_in(data: &Path, record: &Record) -> Vec<PathBuf> {
+  let now = record.place(&default_root(data)).root;
+  folders_in(data, record).into_iter().filter(|root| !is_same(root, &now)).collect()
+}
+
+/// Deletes the game's files in `root`, one of the folders on record. False when some may still be there.
+fn remove_at(id: &str, root: &Path, default: &Path) -> bool {
+  if root == default && !is_link(root) {
+    // The game's own, whole.
+    return drop_whole(root).is_ok();
+  }
+  let place = place_of(id, root, default);
+  if place.is_there() { remove_own(&place, false).is_ok() } else { is_deleted(root) }
+}
+
+/// Settings > Downloaded media > Remove all, for the folders not in use: on macOS and with an AppImage nothing else ever
+/// deletes those. Answers the ones that may still have files, which stay on record.
+pub fn clear_others(data: &Path) -> Result<Vec<PathBuf>, String> {
+  let (memory, default) = (Memory::in_data(data), default_root(data));
+  let before = memory.read()?;
+  let mut left = others_in(data, &before);
+  left.retain(|root| !remove_at(&before.id, root, &default));
+  let stays = |root: &Path| left.iter().any(|other| is_same(other, root));
+  let mut record = before.clone();
+  record.leftovers.retain(|leftover| stays(&leftover.root));
+  record.left.retain(|root| stays(root));
+  // Nothing is written for a player who never chose a folder. One that can't be written only names too many folders.
+  if record != before {
+    let _ = memory.write(&record);
+  }
+  Ok(left)
+}
+
 /// Deletes the downloaded files everywhere, and answers the folders that may still have some. Only those stay on record.
 fn remove_everywhere(data: &Path) -> Vec<PathBuf> {
   let (memory, default) = (Memory::in_data(data), default_root(data));
   let record = memory.read();
   let mut left = Vec::new();
   for root in folders_in(data, record.as_ref().unwrap_or(&Record::new())) {
-    let removed = if root == default && !is_link(&root) {
-      // The game's own, whole.
-      drop_whole(&root).is_ok()
-    } else {
-      let place = place_of(record.as_ref().map_or("", |r| &r.id), &root, &default);
-      if place.is_there() { remove_own(&place, false).is_ok() } else { is_deleted(&root) }
-    };
-    if !removed {
+    if !remove_at(record.as_ref().map_or("", |r| &r.id), &root, &default) {
       left.push(root);
     }
   }
@@ -1133,7 +1188,7 @@ mod tests {
     assert!(desk.change(&desk.there(), true).unwrap());
     assert_eq!(desk.now(), desk.there());
     assert!(is_whole(&desk.there().root));
-    assert_eq!(partial_files(&desk.there().root, "zip").len(), 1);
+    assert_eq!(partial_files(&desk.there().root).len(), 1);
     assert!(!desk.there().root.join(LOOSE_FILE).exists());
     assert!(!desk.default().exists());
     assert_eq!(desk.leftovers(), []);
@@ -1177,6 +1232,40 @@ mod tests {
     assert!(there.root.join("music/extra/x.mp3").exists());
     assert!(!there.root.join("art").exists() && !there.root.join("music/title").exists());
     assert_eq!(desk.leftovers(), []);
+  }
+
+  #[test]
+  fn a_stopped_move_takes_back_the_unfinished_downloads_it_copied_and_no_others() {
+    for packs_there in [true, false] {
+      let desk = Desk::new("partials-stopped");
+      desk.download();
+      let there = desk.there();
+      there.make().unwrap();
+      if packs_there {
+        install(&there.root, "music/extra", "ee", &["x.mp3"]);
+      }
+      let theirs = there.root.join(PARTIAL_DIR).join(format!("{}.zip", "b".repeat(64)));
+      fs::create_dir_all(theirs.parent().unwrap()).unwrap();
+      fs::write(&theirs, b"before").unwrap();
+      // Stopped with everything copied, as by a crash before the switch.
+      desk.note(None, &[(&there.root, true)]);
+      copy_all(&desk.here(), &there, &mut |_, _| false).unwrap();
+      assert_eq!(partial_files(&there.root).len(), 2);
+      assert!(desk.settle());
+      assert_eq!(partial_files(&there.root), [theirs]);
+      assert!(is_whole(&desk.default()) && partial_files(&desk.default()).len() == 1);
+    }
+  }
+
+  #[test]
+  fn a_folder_is_gone_after_a_part_was_removed_and_the_rest_moved_away() {
+    let desk = Desk::new("part-removed");
+    desk.change(&desk.there(), false).unwrap();
+    fill(&desk.there().root);
+    packs::remove_from(&desk.there().root, "music/title").unwrap();
+    assert!(!desk.there().root.join("music").exists());
+    desk.change(&desk.here(), true).unwrap();
+    assert!(!desk.there().root.exists());
   }
 
   #[test]
@@ -1569,7 +1658,9 @@ mod tests {
     assert_eq!(problem(&chosen(desk.dir.join("nowhere")), &here, &[]), Some("readOnly"));
     fs::create_dir(&there.root).unwrap();
     assert_eq!(problem(&there, &here, &[]), None);
-    fs::write(there.root.join("holiday.png"), b"x").unwrap();
+    fs::create_dir_all(there.root.join("music/title")).unwrap();
+    assert_eq!(problem(&there, &here, &[]), None, "empty folders are nobody's files");
+    fs::write(there.root.join("music/holiday.png"), b"x").unwrap();
     assert_eq!(problem(&there, &here, &[]), Some("taken"));
   }
 
@@ -1669,6 +1760,60 @@ mod tests {
     assert!(remove_everywhere(&desk.dir.join("data")).is_empty());
     assert!(fs::symlink_metadata(desk.default()).is_err());
     assert!(is_whole(&theirs.root) && theirs.is_there());
+  }
+
+  // ---- Remove all ----
+
+  #[test]
+  fn remove_all_clears_the_folders_used_before_and_names_those_it_cannot_reach() {
+    let desk = Desk::new("clear-others");
+    let data = desk.dir.join("data");
+    let others = || others_in(&data, &desk.memory.read().unwrap());
+    let any = || others().iter().any(|root| desk.at(root).has_files());
+    desk.download();
+    for place in [desk.there(), desk.elsewhere()] {
+      desk.change(&place, false).unwrap();
+      fill(&place.root);
+    }
+    // In use: a third one, with nothing in it yet.
+    fs::create_dir(desk.dir.join("third")).unwrap();
+    let third = desk.at(&desk.dir.join("third").join(SUBFOLDER));
+    desk.change(&third, false).unwrap();
+    assert!(any());
+    desk.unplug();
+    assert_eq!(packs::clear_all(&third, &data).unwrap(), [desk.there().root]);
+    assert!(!desk.default().exists() && !desk.dir.join("other drive").join(SUBFOLDER).exists());
+    assert!(third.is_there() && desk.now() == third);
+    assert!(!any());
+    // The drive is back: still known, and now it goes.
+    desk.plug_in();
+    assert!(any());
+    assert!(packs::clear_all(&third, &data).unwrap().is_empty());
+    assert!(!desk.there().root.exists());
+    assert_eq!(others(), [desk.default()]);
+  }
+
+  #[test]
+  fn remove_all_with_the_folder_in_use_away_clears_the_others_and_keeps_the_choice() {
+    let desk = Desk::new("clear-away");
+    let data = desk.dir.join("data");
+    desk.download();
+    desk.change(&desk.there(), false).unwrap();
+    fill(&desk.there().root);
+    desk.unplug();
+    assert_eq!(packs::clear_all(&desk.now(), &data).unwrap(), [desk.there().root]);
+    assert!(!desk.default().exists());
+    desk.plug_in();
+    assert!(desk.now() == desk.there() && is_whole(&desk.there().root));
+  }
+
+  #[test]
+  fn remove_all_writes_nothing_for_a_player_who_never_chose() {
+    let desk = Desk::new("clear-none");
+    fs::remove_file(&desk.memory.file).unwrap();
+    desk.download();
+    assert!(clear_others(&desk.dir.join("data")).unwrap().is_empty());
+    assert!(is_whole(&desk.default()) && !desk.memory.file.exists());
   }
 
   // ---- Uninstalling ----

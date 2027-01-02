@@ -64,6 +64,8 @@ export interface MediaState {
   readonly metered: boolean;
   /** Desktop: the folder holds a downloaded file, an unfinished download or what a failed removal left included. */
   readonly files?: boolean;
+  /** Desktop: so does another folder, one the player used before, and it can be reached. */
+  readonly elsewhere?: boolean;
   /** Desktop: a download carries on when the player closes the game (not one started from Steam). */
   readonly stays?: boolean;
   /**
@@ -149,8 +151,11 @@ export interface NativeMediaBridge {
   /** Stops every download; what arrived is kept for the next install. */
   cancel(): Promise<void>;
   remove(name: string): Promise<void>;
-  /** Deletes everything downloaded, unfinished downloads too. Desktop only: a phone deletes it with the app. */
-  clear?(): Promise<void>;
+  /**
+   * Deletes everything downloaded, unfinished downloads too, in every folder the game used. Answers the folders that may
+   * still have some (a drive that is away). Desktop only: a phone deletes it with the app.
+   */
+  clear?(): Promise<readonly string[]>;
   /** Desktop only: a phone keeps its media in the app. */
   readonly folder?: MediaFolderBridge;
   /**
@@ -181,7 +186,7 @@ function tauriBridge(): NativeMediaBridge {
       (await core()).invoke("media_packs_install", { packs, fromFile: options?.fromFile ?? false }),
     cancel: async () => (await core()).invoke("media_packs_cancel"),
     remove: async (name) => (await core()).invoke("media_packs_remove", { name }),
-    clear: async () => (await core()).invoke("media_packs_clear"),
+    clear: async () => (await core()).invoke<string[]>("media_packs_clear"),
     folder: {
       pick: async (title) => (await core()).invoke<MediaFolderChoice | null>("media_folder_pick", { title }),
       toDefault: async () => (await core()).invoke<MediaFolderChoice>("media_folder_default"),

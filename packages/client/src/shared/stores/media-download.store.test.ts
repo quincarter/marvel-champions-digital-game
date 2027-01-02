@@ -721,7 +721,7 @@ describe("media download store", () => {
   it("removes everything at once where the shell can, never over a download", async () => {
     const { bridge, emit } = fakeBridge();
     expect(new MediaDownloadStore(bridge, PACKS).canRemoveAll).toBe(false);
-    const clear = vi.fn(async () => {});
+    const clear = vi.fn(async (): Promise<string[]> => []);
     bridge.clear = clear;
     const store = new MediaDownloadStore(bridge, PACKS);
     expect(store.canRemoveAll).toBe(true);
@@ -735,7 +735,12 @@ describe("media download store", () => {
     expect(await store.removeAll()).toBe("refused");
     clear.mockRejectedValueOnce("partly: Access is denied. (os error 5)");
     expect(await store.removeAll()).toBe("partly");
-    expect(store.removeFailed.get()).toBe(true);
+    expect(store.removeFailed.get()).toEqual([]);
+    clear.mockResolvedValueOnce(["E:/Marvel Champions Media"]);
+    expect(await store.removeAll()).toBe("partly");
+    expect(store.removeFailed.get()).toEqual(["E:/Marvel Champions Media"]);
+    expect(await store.removeAll()).toBe("removed");
+    expect(store.removeFailed.get()).toBeNull();
   });
 
   it("removes every pack it can when one removal fails, and says the removal did not all go", async () => {
@@ -780,7 +785,7 @@ describe("media download store", () => {
       throw new Error("state failed");
     };
     expect(await store.remove(["music-title"])).toBe(true);
-    expect(store.removeFailed.get()).toBe(false);
+    expect(store.removeFailed.get()).toBeNull();
   });
 
   it("takes a part removed while waiting out of the waiting parts, so a Spanish resume plans the English fill-in", async () => {

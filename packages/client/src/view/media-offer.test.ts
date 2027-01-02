@@ -232,7 +232,7 @@ describe("a download started from the banner (#1721)", () => {
       },
       // The shells say `finished` at the end of these too.
       check: async () => (finished(), []),
-      clear: async () => finished(),
+      clear: async () => (finished(), []),
       pick: async () => null,
       urlBase: () => "/",
       onProgress: async (l) => ((progress = l), () => {}),
