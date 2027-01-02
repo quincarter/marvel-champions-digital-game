@@ -360,7 +360,7 @@ describe("§3.11 canTakeStatus: room for a status card", () => {
         ["ronan", t.ronan],
         ["titan", t.titan],
       ];
-      const held = (state: GameState, id: InstanceId): number => mustInstance(state, id).statuses[status];
+      const held = (state: GameState, id: InstanceId): number => mustInstance(state, id).statuses[status] ?? 0;
       const totals: number[] = [];
       let state = t.state;
       // Three rounds, so every character is asked while holding none, one and (where it may) two.
@@ -373,7 +373,7 @@ describe("§3.11 canTakeStatus: room for a status card", () => {
         state = after;
       }
       // Exact cards in play after each round, so agreement cannot be two wrongs.
-      const expected: Record<StatusName, readonly number[]> = {
+      const expected: Partial<Record<StatusName, readonly number[]>> = {
         // Round 1: all but stalwart Rock and "cannot be stunned" Ronan. Round 2: steady Anchor's second.
         stunned: [8, 9, 9],
         // Round 1: all but Rock. Round 2: Anchor's second.

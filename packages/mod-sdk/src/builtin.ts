@@ -5,7 +5,7 @@
  * `validatePack` checks about a store pack's `x.` codes, ids, files and pictures does not apply; `builtinPackProblems`
  * checks the product's own shape instead.
  */
-import { builtinPackProblems, validateDefinition, type BuiltinPack } from "@mc/cards";
+import { builtinPackProblems, lastingAmountProblems, validateDefinition, type BuiltinPack } from "@mc/cards";
 import {
   validateCard,
   validateEncounterSet,
@@ -119,7 +119,8 @@ export function validateBuiltinPack(pack: BuiltinPack, options: BuiltinValidateO
   }
   for (const [id, definition] of Object.entries(pack.abilities)) {
     try {
-      for (const problem of validateDefinition(definition)) add(`abilities/${id}`, problem);
+      for (const problem of [...validateDefinition(definition), ...lastingAmountProblems(definition)])
+        add(`abilities/${id}`, problem);
     } catch (error) {
       add(`abilities/${id}`, `could not be checked: ${errorText(error)}`);
     }

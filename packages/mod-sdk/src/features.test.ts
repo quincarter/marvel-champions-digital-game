@@ -547,6 +547,55 @@ describe("dslFeatures", () => {
     expect(SUPPORTED_DSL_FEATURES).toContain("effect:shuffleInSetAsideModularSet.boundToSelf");
   });
 
+  it("records weakened and empowered wherever a status is named, and nothing for the printed three (#1827)", () => {
+    const on = { kind: "identityOf", player: { kind: "controller" } };
+    const query = { categories: ["enemy"] };
+    const statuses = (definition: object) =>
+      dslFeatures(raw({ trigger: { kind: "action" }, effects: [], ...definition })).filter((f) =>
+        f.startsWith("status:"),
+      );
+    const named: readonly object[] = [
+      { effects: [{ kind: "giveStatus", target: on, status: "weakened" }] },
+      { effects: [{ kind: "giveStatus", target: on, status: "tough", replacing: "weakened" }] },
+      { effects: [{ kind: "divide", what: "weakened", amount: 2, query }] },
+      { effects: [{ kind: "chooseTarget", slot: "t", query: { ...query, hasStatus: "weakened" } }] },
+      { effects: [{ kind: "chooseTarget", slot: "t", query: { ...query, canTakeStatus: "weakened" } }] },
+      { cost: { giveStatuses: [{ status: "weakened", to: on }] } },
+      { cost: { either: [{ discardStatus: { status: "weakened", from: on } }] } },
+      { trigger: { kind: "constant", rules: [{ kind: "cannotHaveStatus", target: query, statuses: ["weakened"] }] } },
+      { trigger: { kind: "response", on: { on: "statusPlaced", eventIs: { status: "weakened" } } } },
+      { trigger: { kind: "interrupt", on: { on: "statusBeingGiven", eventIs: { status: ["tough", "weakened"] } } } },
+      { trigger: { kind: "action", while: { kind: "hasStatus", of: on, status: "weakened" } } },
+    ];
+    for (const definition of named)
+      expect(statuses(definition), JSON.stringify(definition)).toEqual(["status:weakened"]);
+    expect(statuses({ effects: [{ kind: "giveStatus", target: on, status: "stunned" }] })).toEqual([]);
+    expect(statuses({ effects: [{ kind: "addCounters", target: on, counterType: "weakened" }] })).toEqual([]);
+  });
+
+  it("SUPPORTED_DSL_FEATURES lists the preview statuses and everything that reads their traits (#1827)", () => {
+    for (const key of [
+      "status:weakened",
+      "status:empowered",
+      "query:hasStatusTrait",
+      "rule:statusCounter",
+      "rule:statusCounter.counterType",
+      "rule:statusCounter.name",
+      "rule:statusCounter.trait",
+      "expr:statusTraitCount",
+      "expr:statusTraitCount.cards",
+      "expr:statusTraitCount.of",
+      "expr:statusTraitCount.trait",
+      "effect:removeStatusWithTrait",
+      "effect:removeStatusWithTrait.bind",
+      "effect:removeStatusWithTrait.chooser",
+      "effect:removeStatusWithTrait.each",
+      "effect:removeStatusWithTrait.target",
+      "effect:removeStatusWithTrait.trait",
+    ])
+      expect(SUPPORTED_DSL_FEATURES, key).toContain(key);
+  });
+
   it("records a stat cap, and SUPPORTED_DSL_FEATURES lists it (#1229)", () => {
     const features = dslFeatures(
       raw({

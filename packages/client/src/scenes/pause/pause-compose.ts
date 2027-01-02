@@ -8,7 +8,9 @@ import type {
   PauseResultsInput,
   PauseSwitchInput,
 } from "../../components/pause/pause.types.js";
+import { STATUS_NAMES, type StatusName } from "@mc/engine";
 import { t } from "../../i18n/translate.js";
+import { listWord, renderWords, wordingNow } from "../../view/log-words.js";
 import { logLineWords } from "../../view/pause-log-window.js";
 import { groupPauseResults } from "../../view/pause-search.js";
 import { pauseRoomStops } from "./pause-room.js";
@@ -25,7 +27,11 @@ export const pauseModeOf = (width: number): "wide" | "phone" => (width < PAUSE_P
 /** The retained log's newest lines shown: a long game keeps hundreds, and the box scrolls through them. */
 const LOG_LINES_SHOWN = 400;
 
-const STATUS_TONES: ReadonlySet<string> = new Set(["stunned", "confused", "tough"]);
+const STATUS_TONES: ReadonlySet<string> = new Set(STATUS_NAMES);
+
+/** "Iron Man and Shocker", listed as the language of the moment lists them. */
+const listNow = (names: readonly string[]): string =>
+  renderWords(listWord(names, "andOrComma"), wordingNow(), false).text;
 
 type NonLevelGuideRow = Exclude<GuideRowInfo, { kind: "segmented" }>;
 
@@ -268,13 +274,16 @@ export function composePause(c: PauseContext): ComposedPause {
       empty: c.hasGame ? t("pause.keywordsNone") : t("pause.keywordsNoGame"),
       entries: c.entries.map((entry) => {
         const card = entry.cardRefs[0];
+        const status = STATUS_TONES.has(entry.id);
+        // A status is on characters the player looks for, so every holder is named; a keyword names one card of many.
+        const named = status ? listNow(entry.cardRefs.map((ref) => ref.name)) : card?.name;
         return {
           id: entry.id,
           term: entry.displayName,
           definition: entry.definition,
           ...(entry.glyph ? { glyph: entry.glyph } : {}),
-          tone: STATUS_TONES.has(entry.id) ? (entry.id as "stunned" | "confused" | "tough") : "plain",
-          tail: card ? { text: t("pause.onCard", { card: card.name }), cardId: card.cardId } : null,
+          tone: status ? (entry.id as StatusName) : "plain",
+          tail: card && named ? { text: t("pause.onCard", { card: named }), cardId: card.cardId } : null,
         };
       }),
     },

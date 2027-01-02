@@ -46,7 +46,7 @@ export interface MissingTarget {
   readonly target?: TargetQuery;
   readonly blocked?: {
     readonly instanceId: InstanceId;
-    readonly status: "stunned" | "confused" | "tough";
+    readonly status: StatusName;
     readonly cause: NoStatusRoomCause;
   };
 }

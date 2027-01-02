@@ -378,6 +378,7 @@ function attackEndings(
         boostIcons,
         defenderInstanceId: option.defenderInstanceId,
         basicDefense: true,
+        undeclared: true,
       }),
     );
     // The attack as it stands, with none of those interrupts used.

@@ -140,6 +140,23 @@ describe("composePause", () => {
     expect(order.indexOf("keyword:stunned")).toBeLessThan(order.indexOf("moment:b"));
   });
 
+  it("names every character holding a status, and one card for a keyword", () => {
+    const [stunned, guard] = context().entries;
+    const refs = [
+      { cardId: "rhino", name: "Rhino" },
+      { cardId: "shocker", name: "Shocker" },
+    ] as unknown as NonNullable<typeof stunned>["cardRefs"];
+    const { model } = composePause(
+      context({
+        entries: [
+          { ...stunned!, cardRefs: refs },
+          { ...guard!, cardRefs: refs },
+        ],
+      }),
+    );
+    expect(model.rules.entries.map((entry) => entry.tail?.text)).toEqual(["On Rhino and Shocker.", "On Rhino."]);
+  });
+
   it("shows only the compact Reference cells until the toggle opens the rest, and the phone's footer and close", () => {
     const shut = composePause(context({ mode: "phone" }));
     expect(shut.model.quick.rows.map((row) => row.stop)).toEqual(["quick:music"]);

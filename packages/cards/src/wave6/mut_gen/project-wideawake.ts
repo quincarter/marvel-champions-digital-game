@@ -233,6 +233,8 @@ export const PROJECT_WIDEAWAKE_ABILITIES = defineAbilities({
     removeStatus(theVillain, "stunned"),
     removeStatus(theVillain, "confused"),
     removeStatus(theVillain, "tough"),
+    removeStatus(theVillain, "weakened"),
+    removeStatus(theVillain, "empowered"),
     giveTough(theVillain),
     heal(5, theVillain),
   ),

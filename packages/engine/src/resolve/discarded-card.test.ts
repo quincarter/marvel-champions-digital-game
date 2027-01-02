@@ -45,6 +45,11 @@ describe("needsDiscardedCard", () => {
       amount: { kind: "totalPrintedResources", cards: that, types: ["mental"] },
     };
     expect(needsDiscardedCard(ability([forEachIcon]))).toBe(false);
+    for (const amount of [
+      { kind: "statusCount", of: that, status: "stunned" },
+      { kind: "statusTraitCount", of: that, trait: "debuff" },
+    ] as const)
+      expect(needsDiscardedCard(ability([{ kind: "draw", player: you, amount }])), amount.kind).toBe(false);
   });
 
   it("a union of card selectors needs it only when every alternative does", () => {

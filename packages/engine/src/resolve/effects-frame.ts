@@ -259,7 +259,15 @@ import {
 import { giveStatusOrAnnounce } from "./status-being-given.js";
 import { splitWouldDiscard } from "./would-discard.js";
 import { listensForEncounterWouldDiscard, stepEncounterTopDiscard } from "./encounter-would-discard.js";
-import { hasKeyword, keywordTotal, noStatusRoomCause, statusCapacity, wouldDiscardAsVulnerable } from "../keywords.js";
+import {
+  hasKeyword,
+  isVulnerableStatus,
+  keywordTotal,
+  noStatusRoomCause,
+  statusCapacity,
+  wouldDiscardAsVulnerable,
+} from "../keywords.js";
+import { executeRemoveStatusWithTrait } from "./remove-status-with-trait.js";
 import { fewestBoostIcons } from "../boost-pick.js";
 import { cardEffectBonus } from "../modifiers.js";
 import { candidateOption } from "./window.js";
@@ -476,6 +484,7 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
   if (effect.kind === "findCard" && effect.choose) return executeFindWithChoice(ctx, frame, effect, context);
   if (effect.kind === "lookAt") return executeLookAt(ctx, frame, effect, context);
   if (effect.kind === "chooseOne") return executeChooseOne(ctx, frame, effect, context);
+  if (effect.kind === "removeStatusWithTrait") return executeRemoveStatusWithTrait(ctx, frame, effect, context);
   if (effect.kind === "forEachCard" || effect.kind === "forEachCardPass")
     return executeForEachCard(ctx, frame, effect, context);
   if (effect.kind === "choosePlayer") return executeChoosePlayer(ctx, frame, effect, context);
@@ -715,7 +724,7 @@ function statusAheadOfDamage(ctx: Ctx, frame: Frame<"effects">, effect: EffectSp
   for (let at = frame.cursor + 1; at < frame.effects.length; at++) {
     const later = frame.effects[at];
     if (!later || later.kind === "then") return false;
-    if (later.kind !== "giveStatus" || later.status === "tough") continue;
+    if (later.kind !== "giveStatus" || !isVulnerableStatus(later.status)) continue;
     damaged ??= resolveRef(ctx.state, effect.target, context);
     const aimedAt = damaged;
     const status = later.status;
@@ -3738,7 +3747,7 @@ function executeChooseOne(
   const available = judged.filter(({ reason }) => reason === null);
   // The options on the card that are not offered and why, so the player is told (#412). Absent when none is barred.
   const barred = judged.flatMap(({ option, index, reason }) => {
-    if (reason === null) return [];
+    if (reason === null || (reason === "condition" && option.unlisted)) return [];
     const missing = reason === "noTarget" ? missingTargetOf(ctx, optionEffectsAfterCost(option), context) : null;
     return [{ index, label: option.label, reason, ...(missing ? { missing } : {}) }];
   });

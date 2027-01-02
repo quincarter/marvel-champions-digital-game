@@ -9,8 +9,10 @@ import type { EngineDeps } from "../abilities.js";
 import type { InstanceId, PlayerId } from "../ids.js";
 import { statusActive } from "../keywords.js";
 import {
+  activationStatTotal,
   activeVillainIdFor,
   areaOfPlayer,
+  getInstance,
   getPlayer,
   isMinion,
   nextVillainInActivationOrder,
@@ -21,6 +23,7 @@ import { cannotActivate } from "../rules.js";
 import { activeAbilityRefs, cardsInPlay } from "../select.js";
 import type { EffectSpec } from "../spec.js";
 import type { GameState, PlayerState } from "../state.js";
+import { activationBonusOf } from "../statuses.js";
 import { phasePlayerOrder, replacementsWaiting, skipsWaiting } from "../team-phases.js";
 import type { TriggerEvent } from "../trigger-events.js";
 
@@ -48,6 +51,20 @@ function activatingVillain(state: GameState, playerId: PlayerId): InstanceId | n
 
 const activationAgainst = (player: PlayerState): "attack" | "scheme" =>
   player.identity.form === "hero" ? "attack" : "scheme";
+
+/** What the villain does, in player order, against the players before this one; nothing for any other enemy. */
+function activationsBefore(
+  state: GameState,
+  villainId: InstanceId,
+  playerId: PlayerId,
+): readonly ("attack" | "scheme")[] {
+  const order = phasePlayerOrder(state).filter((other) => !other.eliminated);
+  const place = order.findIndex((other) => other.playerId === playerId);
+  return order
+    .slice(0, Math.max(0, place))
+    .filter((other) => activatingVillain(state, other.playerId) === villainId)
+    .map(activationAgainst);
+}
 
 /** What an ability does that changes how many activations a player faces, what kind they are, or whom they reach. */
 const CHANGES_WHO_COMES: readonly EffectSpec["kind"][] = [
@@ -132,27 +149,58 @@ export function comingActivations(state: GameState, deps: EngineDeps, playerId: 
   const activation = activationAgainst(player);
   const villainId = activatingVillain(state, playerId);
   if (!villainId) return null;
-  // The villain activates against each player in player order, and spends its stun or confuse on the first of them it
-  // would attack or scheme against (RRG 1.8 "Stunned", p. 41; "Confused", p. 14).
-  const order = phasePlayerOrder(state).filter((other) => !other.eliminated);
-  const earlier = order
-    .slice(
-      0,
-      Math.max(
-        0,
-        order.findIndex((other) => other.playerId === playerId),
-      ),
-    )
-    .filter((other) => activatingVillain(state, other.playerId) === villainId)
-    .map(activationAgainst);
+  const earlier = activationsBefore(state, villainId, playerId);
   const enemies = [villainId, ...player.playArea.filter((id) => isMinion(state, id))];
   if (answeredInPlay(state, deps, new Set([activation, ...earlier]), enemies)) return null;
   const enemyIds = enemies.filter(
     (id) =>
       !cannotActivate(state, deps, id) &&
-      ((id === villainId && earlier.includes(activation)) ||
-        !statusActive(state, id, activation === "attack" ? "stunned" : "confused", deps)) &&
+      !statusCancelsComing(state, deps, id, playerId, activation) &&
       !dashedStatSkipsActivation(state, deps, id, activation),
   );
   return { activation, enemyIds };
+}
+
+/**
+ * Whether `enemyId` would spend a stun or confuse in place of its attack or scheme against this player in the next
+ * villain phase. The villain spends it on the first player it would attack or scheme against, so one against an earlier
+ * player takes it (RRG 1.8 "Stunned", p. 41; "Confused", p. 14).
+ */
+export const statusCancelsComing = (
+  state: GameState,
+  deps: EngineDeps,
+  enemyId: InstanceId,
+  playerId: PlayerId,
+  activation: "attack" | "scheme",
+): boolean =>
+  statusActive(state, enemyId, activation === "attack" ? "stunned" : "confused", deps) &&
+  !activationsBefore(state, enemyId, playerId).includes(activation);
+
+/**
+ * The ATK or SCH of `enemyId`'s attack or scheme against this player in the next villain phase, as the table stands:
+ * its stat with the change of the weakened or empowered card it would spend on it (`activationBonusOf`), never its
+ * boost cards. The villain spends that card on the first activation it makes, so one against an earlier player takes
+ * it. 0 with a dash for the stat. Whether the activation comes at all is `comingActivations`'.
+ */
+export function comingActivationStat(
+  state: GameState,
+  deps: EngineDeps,
+  enemyId: InstanceId,
+  playerId: PlayerId,
+  activation: "attack" | "scheme",
+): number {
+  if (dashedStatSkipsActivation(state, deps, enemyId, activation)) return 0;
+  // A stun or confuse is spent in place of the first attack or scheme, which then is no activation.
+  const cancels = new Set(
+    (["attack", "scheme"] as const).filter((kind) =>
+      statusActive(state, enemyId, kind === "attack" ? "stunned" : "confused", deps),
+    ),
+  );
+  const spent =
+    !cannotActivate(state, deps, enemyId) &&
+    activationsBefore(state, enemyId, playerId).some(
+      (kind) => !cancels.delete(kind) && !dashedStatSkipsActivation(state, deps, enemyId, kind),
+    );
+  const bonus = spent ? 0 : activationBonusOf(getInstance(state, enemyId)?.statuses);
+  return activationStatTotal(state, deps, enemyId, activation === "attack" ? "atk" : "sch", bonus) ?? 0;
 }

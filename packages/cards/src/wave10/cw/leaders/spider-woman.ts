@@ -201,6 +201,8 @@ export const LEADERS_SPIDER_WOMAN: AbilityRegistry = defineAbilities({
         statusCount("stunned", yourIdentity),
         statusCount("confused", yourIdentity),
         statusCount("tough", yourIdentity),
+        statusCount("weakened", yourIdentity),
+        statusCount("empowered", yourIdentity),
       ),
     ),
   ),

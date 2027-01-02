@@ -8,7 +8,7 @@
  */
 
 import type { GameEvent, InstanceId } from "@mc/engine";
-import type { StatusName } from "./log-lines.js";
+import { isDrawnStatus, type StatusName } from "./log-lines.js";
 
 export type { StatusName };
 
@@ -21,7 +21,8 @@ export interface StatusMotion {
 export function statusStampsFrom(events: readonly GameEvent[]): readonly StatusMotion[] {
   const out: StatusMotion[] = [];
   for (const event of events) {
-    if (event.type === "statusGiven") out.push({ instanceId: event.instanceId, status: event.status });
+    if (event.type === "statusGiven" && isDrawnStatus(event.status))
+      out.push({ instanceId: event.instanceId, status: event.status });
   }
   return out;
 }
@@ -30,7 +31,8 @@ export function statusStampsFrom(events: readonly GameEvent[]): readonly StatusM
 export function statusGhostsFrom(events: readonly GameEvent[]): readonly StatusMotion[] {
   const out: StatusMotion[] = [];
   for (const event of events) {
-    if (event.type === "statusRemoved") out.push({ instanceId: event.instanceId, status: event.status });
+    if (event.type === "statusRemoved" && isDrawnStatus(event.status))
+      out.push({ instanceId: event.instanceId, status: event.status });
   }
   return out;
 }

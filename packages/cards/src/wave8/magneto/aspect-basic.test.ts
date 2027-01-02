@@ -15,6 +15,7 @@ import {
   cardsInPlay,
   characterProfile,
   createGame,
+  NO_STATUSES,
   paymentFor,
   traitsOf,
   validateDeck,
@@ -1297,6 +1298,26 @@ describe("White Queen (49021): play only with an X-FORCE or X-MEN identity; disc
     const probe = spy(picker(accept(QUEEN_RESPONSE), take(identityOf(staged.state))));
     playStaged(staged.state, QUEEN, 3, { except: staged.ids, pick: probe.pick });
     expect(probe.seen.some((p) => p.kind === "chooseOption")).toBe(false);
+  });
+  it("a pack's Weakened or Empowered card is 'a status card' too (#1827); with neither, neither is named", () => {
+    const { staged, rhino } = queen();
+    for (const status of ["weakened", "empowered"] as const) {
+      const held = patchInstance(staged.state, rhino, { statuses: { ...NO_STATUSES, [status]: 1 } });
+      const pick = picker(accept(QUEEN_RESPONSE), take(rhino));
+      const { state } = playStaged(held, QUEEN, 3, { except: staged.ids, pick });
+      expect(inst(state, rhino).statuses[status], status).toBe(0);
+    }
+    const unavailable: (readonly string[])[] = [];
+    const pick = picker(accept(QUEEN_RESPONSE), take(rhino));
+    playStaged(staged.state, QUEEN, 3, {
+      except: staged.ids,
+      pick: (s) => {
+        const prompt = s.pendingChoice!.prompt;
+        if (prompt.kind === "chooseOption") unavailable.push((prompt.unavailable?.options ?? []).map((o) => o.label));
+        return pick(s);
+      },
+    });
+    expect(unavailable).toEqual([["Discard the confused status"]]);
   });
   it("only characters with a status card are offered: the hero and Rhino, not White Queen herself", () => {
     const { staged, rhino } = queen();

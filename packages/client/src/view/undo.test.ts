@@ -108,6 +108,12 @@ describe("undoOf", () => {
   });
 });
 
+test("a status card given, spent by an activation or discarded by its opposite does not stop undo (#1827)", () => {
+  expect(eventStopsUndo(event("statusGiven", { status: "empowered" }), P1)).toBe(false);
+  expect(eventStopsUndo(event("statusRemoved", { status: "empowered", reason: "activated" }), P1)).toBe(false);
+  expect(eventStopsUndo(event("statusRemoved", { status: "empowered", reason: "opposed" }), P1)).toBe(false);
+});
+
 describe("undoTargetsOf", () => {
   test("lists every point repeated Undo reaches, newest first, and stops where Undo stops", () => {
     const trail = [

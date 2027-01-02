@@ -38,6 +38,7 @@ import {
   lookAt,
   moveCards,
   option,
+  previewStatusOptions,
   partOf,
   payPrintedCostOf,
   query,
@@ -284,6 +285,18 @@ export const DRS_KIT = defineAbilities({
             option("Give it the stunned status", replaceStatus(chosen("target"), "tough", "stunned")),
             option("Give it the confused status", replaceStatus(chosen("target"), "tough", "confused")),
           ),
+        ),
+        // Weakened and empowered, in a game that has them, can be replaced; they are not offered as the replacement.
+        ...previewStatusOptions(
+          (status) => `It has the ${status} status`,
+          (status) => hasStatus(chosen("target"), status),
+          (status) => [
+            chooseOne(
+              option("Give it the stunned status", replaceStatus(chosen("target"), status, "stunned")),
+              option("Give it the confused status", replaceStatus(chosen("target"), status, "confused")),
+              option("Give it the tough status", replaceStatus(chosen("target"), status, "tough")),
+            ),
+          ],
         ),
       ),
       moveCards(cards(self), "separateDiscard"),

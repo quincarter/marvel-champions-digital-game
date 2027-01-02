@@ -14,7 +14,7 @@ import {
   type GameState,
   type InstanceId,
   type PlayerId,
-  type StatusCounts,
+  statusesHeld,
 } from "@mc/engine";
 import {
   FACE_WORDS,
@@ -26,6 +26,7 @@ import {
   WHEEL_TRAIT,
   type CampaignWord,
 } from "./loose-campaign-table.js";
+import { isDrawnStatus } from "./log-lines.js";
 import { COUNTDOWN_COUNTERS, REPLACING_PLACES } from "./loose-kind-table.js";
 import { campaignCardsOf } from "./loose-marks.js";
 
@@ -224,8 +225,9 @@ export function campaignChanges(
       const had = getInstance(before, hero)?.statuses;
       const has = getInstance(after, hero)?.statuses;
       if (off.length === 0 || !had || !has) return [];
-      return (Object.keys(has) as (keyof StatusCounts)[])
-        .filter((status) => has[status] > had[status])
+      return Object.keys(has)
+        .filter(isDrawnStatus)
+        .filter((status) => statusesHeld(has, status) > statusesHeld(had, status))
         .map((word) => ({ on: hero, word }));
     });
     changes.push({ kind: "countdown", ticked, off, stamps });

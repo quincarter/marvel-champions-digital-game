@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { shownLine } from "./log-words.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { CHROME_HEIGHT, CHROME_TICKER_ROW, formFactorFor, REFERENCE_VIEWPORTS, type Rect } from "./layout.js";
@@ -11,6 +11,7 @@ import {
   openLogRect,
   shownBeatsOf,
 } from "./log-dock.js";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { emptyLog, type LogEntry, type LogState } from "./log-lines.js";
 import { villainBandLayout, villainRailLayout, villainTabLayout } from "./villain-rail-layout.js";
 
@@ -166,5 +167,25 @@ describe("logWithShownBeats", () => {
     expect(lines.map((one) => one.text)).toEqual(["Before the phase", "Threat placed.", "Rhino attacks."]);
     expect(new Set(lines.map((one) => one.id)).size).toBe(3);
     expect(lines[2]).toMatchObject({ ref: "R2 · step 2", voice: "villain", round: 2 });
+  });
+});
+
+describe("the title bar's line", () => {
+  afterEach(() => useEnglish());
+
+  const tagged = (words: string): LogEntry => ({
+    ...line("s", words),
+    tags: [{ status: "weakened", spent: false }],
+  });
+
+  it("says the status a character gained or lost, having no chip to draw", () => {
+    useEnglish();
+    expect(logTickerOf(logOf(tagged("Rhino is")), open).text).toBe("Rhino is weakened.");
+    expect(logTickerOf(logOf(tagged("Rhino lost")), open).text).toBe("Rhino lost weakened.");
+  });
+
+  it("says it in Spanish", () => {
+    useSpanish();
+    expect(logTickerOf(logOf(tagged("Rhino recibe")), open).text).toBe("Rhino recibe el estado Debilitado.");
   });
 });

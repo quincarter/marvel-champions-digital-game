@@ -78,11 +78,12 @@ import {
   type ResolvedRequirement,
   type ResourcePool,
 } from "./resources.js";
-import type { AttackKeyword, CardDestination, PairLimit, TargetQuery, ValueSpec } from "./spec.js";
+import type { AttackKeyword, CardDestination, PairLimit, StatusName, TargetQuery, ValueSpec } from "./spec.js";
 import { type Bindings, type LingeringDamageRule, resultsDestinations, type StackFrame, type Vars } from "./stack.js";
 import type { FrameId } from "./ids.js";
 import { mainSchemeInPlayAreaOf } from "./per-player-main-schemes.js";
-import { STATUS_NAMES, type Form, type GameAreaState, type GameState } from "./state.js";
+import type { Form, GameAreaState, GameState, StatusCounts } from "./state.js";
+import { STATUS_NAMES } from "./statuses.js";
 import type { TriggerEvent } from "./trigger-events.js";
 
 /**
@@ -548,8 +549,9 @@ function consequentialScopeMatches(
  * `target` slot (`applyPlayerAttack`), found under whatever prefix the attack reported them with (`attack.target`,
  * `attack.targetAttachments`, `attack.targetStatus.confused`). Owner ruling Q38 = A (docs/phase7-wave8.md §4.1),
  * following FFG's ruling of February 8, 2026 (1) on RRG 1.8 "Consequential Damage" (p. 13): the designer intent is
- * that "after attacking [an enemy in some state]" still holds when the attack defeats that enemy. Undefined when no
- * attack reported a target.
+ * that "after attacking [an enemy in some state]" still holds when the attack defeats that enemy. A pack's own status
+ * (`RuleSpec statusCounter`) was recorded as its counters (`attack.targetCounter.exposed`). Undefined when no attack
+ * reported a target.
  */
 function lastKnownFromAttack(damage: ConsequentialDamage): EffectContext["lastKnown"] {
   let known: Record<InstanceId, LastKnownCard> | undefined;
@@ -557,9 +559,16 @@ function lastKnownFromAttack(damage: ConsequentialDamage): EffectContext["lastKn
     if (key !== "target" && !key.endsWith(".target")) continue;
     const [id] = ids;
     if (id === undefined || ids.length !== 1) continue;
-    const statuses = { stunned: 0, confused: 0, tough: 0 };
-    for (const status of STATUS_NAMES) statuses[status] = damage.vars[`${key}Status.${status}`] ?? 0;
-    known = { ...known, [id]: { attachments: damage.slots[`${key}Attachments`] ?? [], statuses } };
+    const statuses = Object.fromEntries(
+      STATUS_NAMES.map((status) => [status, damage.vars[`${key}Status.${status}`] ?? 0]),
+    ) as unknown as StatusCounts;
+    const counter = `${key}Counter.`;
+    const counters = Object.fromEntries(
+      Object.entries(damage.vars).flatMap(([name, count]) =>
+        name.startsWith(counter) ? [[name.slice(counter.length), count]] : [],
+      ),
+    );
+    known = { ...known, [id]: { attachments: damage.slots[`${key}Attachments`] ?? [], statuses, counters } };
   }
   return known;
 }
@@ -2295,7 +2304,7 @@ export const cannotHaveStatus = (
   state: GameState,
   deps: EngineDeps,
   id: InstanceId,
-  status: "stunned" | "confused" | "tough",
+  status: StatusName,
   sourceInstanceId: InstanceId | null = null,
 ): boolean =>
   activeRules(state, deps, "cannotHaveStatus").some(
