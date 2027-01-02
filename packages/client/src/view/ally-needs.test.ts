@@ -132,6 +132,9 @@ describe("allyNeedsOf on the real card pool", () => {
     }
     // Rogue takes the traits of whoever she touches.
     expect(needs("12014", deck(heroNamed("Rogue"), ["12014"]))).toEqual([]);
+    // The Rogue ally (48012) does too, but no character is a Preparation (Agent Coulson).
+    expect(needs("27048", deck(NEBULA, ["27048", "48012"]))).toEqual([]);
+    expect(needs("08011", deck(NEBULA, ["08011", "48012"]))).toHaveLength(1);
     // Star-Lord's allies are all Guardians, no one else's are.
     const guardian = packAlly(
       ifThen({ kind: "exists", query: { categories: ["ally"], trait: "GUARDIAN", controller: "you", self: false } }),

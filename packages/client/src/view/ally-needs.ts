@@ -189,8 +189,12 @@ function formNamesOf(card: AnyCard, formType: string): readonly string[] {
   return faces.filter((face) => face.keywords?.some(isForm)).map((face) => face.name);
 }
 
-/** In place of a trait copied from a card of any kind (Rogue's touch): it could be each of them. */
-const ANY_TRAIT = "*";
+/** Every trait a character prints, on any of its faces. */
+function characterTraitsOf(card: AnyCard): readonly string[] {
+  if (card.type === "hero_identity") return [...heroFacesOf(card), card.alterEgo].flatMap((face) => upper(face.traits));
+  if (card.type === "villain") return card.sides.flatMap((side) => side.stages.flatMap((stage) => upper(stage.traits)));
+  return card.type === "ally" || card.type === "minion" ? traitsOf(card) : [];
+}
 
 interface PoolIndex {
   readonly identities: readonly HeroIdentityCard[];
@@ -200,6 +204,8 @@ interface PoolIndex {
   readonly titles: ReadonlyMap<string, readonly AnyCard[]>;
   /** Traits whose every card of a player's belongs to some hero's set: nothing else can stand in for them. */
   readonly heroOnlyTraits: ReadonlySet<string>;
+  /** The traits some character has: what a copy of one's traits (Rogue's touch) could give. */
+  readonly characterTraits: readonly string[];
 }
 
 const INDEXES = new WeakMap<ReadonlyMap<string, AnyCard>, PoolIndex>();
@@ -223,7 +229,8 @@ function indexOf(cardsById: ReadonlyMap<string, AnyCard>): PoolIndex {
     for (const trait of traitsOf(card)) traits.set(trait, owner !== null && (traits.get(trait) ?? true));
   }
   const heroOnlyTraits = new Set([...traits].filter(([, heroOnly]) => heroOnly).map(([trait]) => trait));
-  const index = { identities, sets, titles, heroOnlyTraits };
+  const characterTraits = [...new Set([...cardsById.values()].flatMap(characterTraitsOf))];
+  const index = { identities, sets, titles, heroOnlyTraits, characterTraits };
   INDEXES.set(cardsById, index);
   return index;
 }
@@ -274,8 +281,7 @@ export function allyNeedsOf(
   /** The traits each card here can have, your identity's under its card: printed, then what `give` adds. */
   const traitsNow = new Map<AnyCard, Set<string>>([ally, ...held].map((card) => [card, new Set(traitsOf(card))]));
   traitsNow.set(identity, new Set(yourFaces.flatMap((face) => upper(face.traits))));
-  const has = (card: AnyCard, trait: string): boolean =>
-    traitsNow.get(card)!.has(trait.toUpperCase()) || traitsNow.get(card)!.has(ANY_TRAIT);
+  const has = (card: AnyCard, trait: string): boolean => traitsNow.get(card)!.has(trait.toUpperCase());
 
   const isHero = (name: string): boolean => index.identities.some((card) => identityCardTitledAs(card, name));
   const youAre = (name: string): boolean => you.some((card) => identityCardTitledAs(card, name));
@@ -392,7 +398,11 @@ export function allyNeedsOf(
       grantsIn(env.abilities[ref.id]),
     )) {
       const yours = [...traitsNow.get(identity)!];
-      const given = trait ? [String(trait).toUpperCase()] : json(copied)["controller"] === "you" ? yours : [ANY_TRAIT];
+      const given = trait
+        ? [String(trait).toUpperCase()]
+        : json(copied)["controller"] === "you"
+          ? yours
+          : index.characterTraits;
       for (const [card, traits] of traitsNow)
         if (lands(json(target), giver, card)) given.forEach((one) => traits.add(one));
     }
