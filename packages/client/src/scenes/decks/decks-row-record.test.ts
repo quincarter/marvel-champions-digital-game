@@ -22,18 +22,23 @@ const copy = own("c", "Tempo", lineageOfCopy(parent, 5));
 
 const none = { wins: 0, losses: 0, gamesPlayed: 0 };
 const carried = { ...none, key: { kind: "custom", deckId: "c" }, carried: { wins: 2, losses: 1, gamesPlayed: 3 } };
-function footOf(deck: Deck, st: Partial<Record<"history" | "counting" | "savedDecks", unknown>>): string | undefined {
+function listingOf(deck: Deck, st: Partial<Record<"history" | "counting" | "savedDecks", unknown>>) {
   const state = { selectedDeckId: deck.id, deckPictures: new Map(), history: null, savedDecks: [parent, copy], ...st };
   const row = { kind: "deck", option: deckOptionOf(deck, currentPool(), POOL_VERSION, currentDeps()) };
-  return deckRowModel({ st: state as unknown as DecksState, row: row as never, width: 400, rowHeight: 84 }).listing!
-    .foot;
+  return deckRowModel({ st: state as unknown as DecksState, row: row as never, width: 400, rowHeight: 84 }).listing!;
 }
+const footOf = (...args: Parameters<typeof listingOf>): string | undefined => listingOf(...args).foot;
 
 test("a copy's row says whose games it counts, and no one deck's when they are several's", () => {
   const history = { decks: [carried] };
-  expect(footOf(copy, { history })).toBe("Not played yet · 2–1 record · includes 3 games from Webs");
+  expect(listingOf(copy, { history })).toMatchObject({
+    foot: "Not played yet · 2–1 record",
+    footNote: "includes 3 games from Webs",
+  });
   const third = own("c", "Third", lineageOfCopy(own("x", "Second", copy.lineage), 9));
-  expect(footOf(third, { history })).toContain("includes 3 games from earlier decks");
+  expect(listingOf(third, { history }).footNote).toBe("includes 3 games from earlier decks");
+  const played = { ...carried, gamesPlayed: 1, carried: none };
+  expect(listingOf(copy, { history: { decks: [played] } })).not.toHaveProperty("footNote");
 });
 
 test("says never played only once the games are counted", () => {

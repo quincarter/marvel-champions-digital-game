@@ -225,6 +225,12 @@ export const McMediaRowStyles = css`
       -webkit-line-clamp: 1;
     }
   }
+  /* Under a group label a phone's row holds three lines: the note is worth more than the hero and card count again. */
+  @container (max-height: 70px) {
+    .row.deck .text.has-note .meta {
+      display: none;
+    }
+  }
   .row.deck.selected .meta {
     opacity: 0.75;
   }
@@ -235,6 +241,24 @@ export const McMediaRowStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
     color: inherit;
+  }
+  /* The smallest phones: a date and a record, in Spanish too. */
+  @container (max-width: 350px) {
+    .row.deck .foot {
+      letter-spacing: 0.3px;
+    }
+  }
+  .row.deck .foot-note {
+    font-size: var(--mc-small-10);
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: inherit;
+  }
+  .row.deck .foot-note::first-letter {
+    text-transform: uppercase;
   }
   .row.deck .badge.corner {
     position: absolute;

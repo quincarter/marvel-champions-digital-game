@@ -21,6 +21,8 @@ export interface McMediaRowModel {
   readonly summary?: string;
   /** A note along the foot, left: a size in the pack look, the chosen row record in the deck look. */
   readonly foot?: string;
+  /** A line of its own under the foot: what the record counts besides the deck's games (deck look). */
+  readonly footNote?: string;
   /** The state badge: along the foot at the right in the pack look, an ink badge in the corner in the deck look. */
   readonly badge?: string;
   /** The pack look badge is the call to action (a red fill) rather than an outline. */

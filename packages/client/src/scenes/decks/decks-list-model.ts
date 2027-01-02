@@ -149,17 +149,19 @@ export function deckRowModel({ st, row, width, rowHeight }: RowInput): McDeckRow
     if (!record || !shown || shown.gamesPlayed === 0)
       return st.counting ? t("stats.history.reading") : st.history ? t("decks.neverPlayed") : null;
     const tally = { wins: shown.wins, losses: shown.losses };
-    return [
-      record.gamesPlayed > 0
-        ? t("decks.record", {
-            date: record.lastPlayedAt ? new Date(record.lastPlayedAt).toLocaleDateString() : "—",
-            ...tally,
-          })
-        : t("decks.recordUnplayed", tally),
-      ...(carried && line ? [tPlural("stats.deckRow.carried", carried, { name: carriedNameOf(line, savedOf) })] : []),
-    ].join(" · ");
+    return record.gamesPlayed > 0
+      ? t("decks.record", {
+          date: record.lastPlayedAt ? new Date(record.lastPlayedAt).toLocaleDateString() : "—",
+          ...tally,
+        })
+      : t("decks.recordUnplayed", tally);
   };
   const footLine = selected && !row.offer ? foot() : null;
+  // On a line of its own: a phone has no room for it after the record, which then counts games nobody can place.
+  const footNote =
+    footLine !== null && carried && line
+      ? tPlural("stats.deckRow.carried", carried, { name: carriedNameOf(line, savedOf) })
+      : null;
   const source: PictureSource = {
     src: picture.src,
     ...(picture.retry !== undefined ? { retry: picture.retry } : {}),
@@ -196,6 +198,7 @@ export function deckRowModel({ st, row, width, rowHeight }: RowInput): McDeckRow
       })),
       ...(!selected && !row.offer && played ? { badge: `${played.wins}–${played.losses}` } : {}),
       ...(footLine === null ? {} : { foot: footLine }),
+      ...(footNote === null ? {} : { footNote }),
       selected,
       alert: illegal,
       dim: locked && !selected,
