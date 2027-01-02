@@ -4,7 +4,8 @@ import { artLanguageNow, printedFaceCodeOf } from "../art/art-source.js";
 import { localizedNameOf } from "./card-names.js";
 import { localizedFaceOf } from "./card-text.js";
 
-const cardNameOf = (card: AnyCard, lang: CardLanguage): string =>
+/** The name a card prints, in `lang`: the player's card language by default. */
+export const cardNameOf = (card: AnyCard, lang: CardLanguage = artLanguageNow()): string =>
   localizedNameOf(card.id as string, lang) ?? localizedFaceOf(card.id as string, lang)?.n ?? card.name;
 
 /**

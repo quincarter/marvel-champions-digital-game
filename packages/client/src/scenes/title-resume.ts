@@ -5,6 +5,7 @@
  */
 import type Phaser from "phaser";
 import { guidePrefs } from "../guide/guide-store.js";
+import { t } from "../i18n/translate.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import { tutorialResumeDecisionFor } from "../guide/tutorial-resume.js";
 import type { SaveMeta } from "../engine/game-storage.js";
@@ -33,16 +34,12 @@ export async function resumeSave(
     decision.kind === "tutorial" ? TUTORIAL_LESSONS.findIndex((lesson) => lesson.id === decision.lessonId) + 1 : -1;
   const title =
     decision.kind === "tutorial"
-      ? `Resume the tutorial at lesson ${lessonNumber}: ${decision.title}?`
+      ? t("lesson.resume.tutorialTitle", { n: lessonNumber, title: decision.title })
       : decision.kind === "mechanic"
-        ? "Restart this Try it?"
-        : "Restart this aspect's Try it?";
-  const body =
-    decision.kind === "tutorial"
-      ? "Finished lessons stay done. Or open this save as an ordinary game, with the guide off."
-      : "It's a short, one-lesson game — restarting it plays the same opening again. Or open this save as an " +
-        "ordinary game, with the guide off.";
-  const resumeLabel = decision.kind === "tutorial" ? "Resume tutorial" : "Restart Try it";
+        ? t("lesson.resume.mechanicTitle")
+        : t("lesson.resume.aspectTitle");
+  const body = decision.kind === "tutorial" ? t("lesson.resume.body") : t("lesson.resume.tryItBody");
+  const resumeLabel = t(decision.kind === "tutorial" ? "lesson.resume.tutorial" : "lesson.resume.tryIt");
   // Launched directly rather than through `askToResumeTutorial`, so the sheet's module stays out of the entry chunk
   // (`scenes/scene-loader.ts` loads it on this launch).
   if (scene.isActive(SCENES.tutorialResumeConfirm)) return;

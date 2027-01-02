@@ -4,7 +4,7 @@
  * leaves or launches only through the visit's `ScreenHost`, so a press, or a lesson's game finishing its setup, after the
  * player left goes nowhere.
  *
- * Lesson 1 ("How to win") opens its pre-game screen, which starts the tutorial game itself; lessons 2 to 5 start the
+ * Lesson 1 ("How to win") opens its pre-game screen, which starts the tutorial game itself; the other lessons start the
  * tutorial game here, replayed to that lesson's own checkpoint (`guide/start-tutorial.ts`, which also sets the run-only
  * Full level), then go to the Board. Back always returns to the Title: the hub never carries a `backTo`.
  */

@@ -77,7 +77,7 @@ export function migrateSaveMeta(meta: SaveMeta): SaveMeta {
 export type SaveStatus = "active" | "won" | "lost" | "tie" | "abandoned" | "incompatible";
 
 /**
- * Which guided run (`docs/guided-mode.md` §3.12) a save was launched as — the tutorial's five lessons, or one
+ * Which guided run (`docs/guided-mode.md` §3.12) a save was launched as — the tutorial's lessons, or one
  * aspect's "Try it" game. `aspect` is a plain string here (not `guide/aspect-tryit-config.ts`'s own `AspectTryItId`)
  * so this storage-layer type never has to import from the client's guide package; `guide/tutorial-resume.ts` is
  * where a reader narrows it back.

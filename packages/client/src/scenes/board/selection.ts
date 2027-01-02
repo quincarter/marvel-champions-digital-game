@@ -239,6 +239,13 @@ export type Selection =
 
 export type TargetState = "rest" | "selected" | "unavailable";
 
+/** The card whose action is being aimed (a character's attack), or null when nothing is or the action has none. */
+export function targetingSourceOf(selection: Selection): InstanceId | null {
+  if (selection.kind !== "targeting") return null;
+  const { action } = selection.action;
+  return "instanceId" in action ? action.instanceId : null;
+}
+
 /** How a card on the table reads against whatever decision is open. */
 export function targetState(selection: Selection, id: InstanceId): TargetState {
   if (selection.kind === "targeting") {
