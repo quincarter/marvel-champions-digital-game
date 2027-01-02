@@ -1,17 +1,18 @@
 /**
- * The opening hand's commit row (Mulligan / Keep) sits under only the leftmost cards, so the spatial cone from a card
- * further right finds nothing. These two steps walk the hand's rows up and down, make Down from the last row reach the
- * nearer commit button, and Up from either button return to the card Down left from. Pure over rects: the scene calls
- * them before the generic arrow step.
+ * The opening hand's commit row (Mulligan / Keep, and Continue in their place while a new hand is read) sits under
+ * only the leftmost cards, so the spatial cone from a card further right finds nothing. These two steps walk the hand's
+ * rows up and down, make Down from the last row reach the nearer commit button, and Up from either button return to the
+ * card Down left from. Pure over rects: the scene calls them before the generic arrow step.
  */
 import type { Rect } from "./layout.js";
 
-export const COMMIT_KEYS = ["confirm", "decline"] as const;
+export const COMMIT_KEYS = ["confirm", "decline", "continue"] as const;
+export type CommitKey = (typeof COMMIT_KEYS)[number];
 
 /** The commit button whose centre is nearest `card`'s (ties go to Mulligan), or null with no commit rect. */
-export function nearestCommit(card: Rect, rectOf: (key: string) => Rect | undefined): "confirm" | "decline" | null {
+export function nearestCommit(card: Rect, rectOf: (key: string) => Rect | undefined): CommitKey | null {
   const mid = card.x + card.width / 2;
-  let best: { key: "confirm" | "decline"; gap: number } | null = null;
+  let best: { key: CommitKey; gap: number } | null = null;
   for (const key of COMMIT_KEYS) {
     const rect = rectOf(key);
     if (!rect) continue;
@@ -69,6 +70,6 @@ export function commitStepUp(
     const card = rectOf(focus);
     return card ? nextRow(focus, card, -1, rectOf, route) : null;
   }
-  if (focus !== "confirm" && focus !== "decline") return null;
+  if (!(COMMIT_KEYS as readonly (string | null)[]).includes(focus)) return null;
   return cameFrom !== null && route.includes(cameFrom) ? cameFrom : null;
 }

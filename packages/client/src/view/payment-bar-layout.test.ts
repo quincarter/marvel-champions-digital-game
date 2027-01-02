@@ -4,7 +4,10 @@ import { paymentBarLayout, type PaymentBarLayout, type PaymentBarParts } from ".
 
 const WIDTHS = [360, 390, 768, 1024, 1440];
 
-/** Every combination of the optional parts: 2 x 3 x 2 x 2 x 2 x 3 x 2 = 288 bars per width. */
+/** The overpaying line at its tallest on a narrow bar, in px. */
+const HINT_FOUR_LINES = 72;
+
+/** Every combination of the optional parts: 2 x 3 x 2 x 2 x 2 x 3 x 2 x 2 = 576 bars per width. */
 function everyCombination(): PaymentBarParts[] {
   const out: PaymentBarParts[] = [];
   for (const stepper of [false, true])
@@ -14,7 +17,8 @@ function everyCombination(): PaymentBarParts[] {
           for (const lock of [false, true])
             for (const helperLines of [0, 1, 2])
               for (const orderNote of [false, true])
-                out.push({ stepper, reductions, payLabel, overpaid, lock, helperLines, orderNote });
+                for (const hint of [0, HINT_FOUR_LINES])
+                  out.push({ stepper, reductions, payLabel, overpaid, lock, helperLines, orderNote, hint });
   return out;
 }
 
@@ -36,6 +40,7 @@ const rectsOf = (layout: PaymentBarLayout): { name: string; rect: Rect }[] => {
   if (layout.over) list.push({ name: "over", rect: layout.over });
   if (layout.lock) list.push({ name: "lock", rect: layout.lock });
   layout.helpers.forEach((rect, i) => list.push({ name: `helper${i}`, rect }));
+  if (layout.hint) list.push({ name: "hint", rect: layout.hint });
   if (layout.order) list.push({ name: "order", rect: layout.order });
   return list;
 };

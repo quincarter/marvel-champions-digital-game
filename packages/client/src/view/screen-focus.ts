@@ -652,6 +652,8 @@ export function tableSetupFocusOrder(input: TableSetupFocusInput): readonly stri
 }
 
 export interface SetupWalkthroughFocusInput {
+  /** The new hand waits for Continue (`view/mulligan-review.ts`). */
+  readonly review?: boolean;
   /**
    * The deciding seat's own hand, already in display order
    * (`view/choice-focus.ts`'s `cardChoiceDisplayOrder`, the same one the
@@ -677,6 +679,8 @@ export interface SetupWalkthroughFocusInput {
 export function setupWalkthroughFocusOrder(input: SetupWalkthroughFocusInput): readonly string[] {
   // The header buttons last, left to right, so the first press of a stick or arrow still lands on the hand.
   const header = input.guide ? ["guide", "menu"] : ["menu"];
+  // The wait after a mulligan (#1827): the new hand to read, then the one button that goes on.
+  if (input.review) return [...input.optionIds.map((id) => `option:${id}`), "continue", ...header];
   if (!input.mulligan) return header;
   return [...input.optionIds.map((id) => `option:${id}`), "confirm", "decline", ...header];
 }

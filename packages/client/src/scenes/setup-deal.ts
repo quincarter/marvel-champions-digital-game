@@ -70,7 +70,7 @@ import { boardMustFollowSeat } from "../view/seat-move-model.js";
 import { handVisibleTo } from "../view/hand-privacy.js";
 import { heldElsewhere } from "../view/seat-gate.js";
 import { inRoomGame, whoseTurnOf } from "../view/whose-turn.js";
-import type { InstanceId, PendingChoice } from "@mc/engine";
+import type { GameState, InstanceId, PendingChoice } from "@mc/engine";
 import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import { accent, dotGrid, ink, surface, typeRole, type TypeSpec } from "../tokens.js";
 import { GlyphHints } from "../ui/glyph-hints.js";
@@ -137,6 +137,12 @@ import { bindGamepad, bindKeyboard } from "./board/input.js";
 import { addTapTarget } from "./board/tap-target.js";
 import { drawHandCard, drawHeldCard } from "./setup-table/held-card.js";
 import { mulliganBoxStep } from "../view/opening-hand-places.js";
+import {
+  continueArmed,
+  mulliganReviewOf,
+  type AnsweredMulligan,
+  type MulliganReview,
+} from "../view/mulligan-review.js";
 import { YELLOW_TINT } from "./yellow-box.js";
 import { pressOverMotion } from "./setup-table/press.js";
 import { SetupTable, type SetupTableHost } from "./setup-table/setup-table.js";
@@ -242,6 +248,11 @@ export class SetupDealScene extends Phaser.Scene {
     this.#resolving = false;
     this.#refusal = null;
     this.#view = null;
+    this.#answered = null;
+    this.#review = null;
+    this.#continuedAt = null;
+    this.#newMarks = null;
+    this.#setupVersion = null;
     this.#version = -1;
     this.#leaving = false;
     this.#answering = false;
@@ -359,20 +370,29 @@ export class SetupDealScene extends Phaser.Scene {
       zoomEnabled: () => cardHoverFactor(appSession().settings.cardHoverScale) !== null,
     };
     // Before the bindings, so an intent knows whether its key is only being held down.
-    const onKeyHeld = (event: KeyboardEvent): void => void (this.#keyHeld = event.repeat);
+    // Whether the table was already on the move when this press came: a press never finishes the motion it starts
+    // (Continue after the last mulligan starts the closing one).
+    let busyAtPress = false;
+    const notePress = (): void => void (busyAtPress = this.#table?.busy === true);
+    const onKeyHeld = (event: KeyboardEvent): void => {
+      this.#keyHeld = event.repeat;
+      notePress();
+    };
     const onKeyLifted = (): void => void (this.#keyHeld = false);
     this.input.keyboard?.on("keydown", onKeyHeld);
     this.input.keyboard?.on("keyup", onKeyLifted);
+    this.input.gamepad?.on("down", notePress);
     bindKeyboard(this, binding);
     bindGamepad(this, binding);
     // Any key or button finishes the table's motion, one with no meaning of its own too (bound after the two above).
     // (Escape, B and Start are left to their intent, which opens Pause before it finishes: finishing first would hand
     // a closing table over to the Board with the press lost.)
     const onAnyKey = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape" && !event.repeat) this.#table?.finish();
+      if (busyAtPress && event.key !== "Escape" && !event.repeat) this.#table?.finish();
     };
     const onAnyButton = (_pad: unknown, button: { readonly index: number }): void => {
-      if (button.index !== GAMEPAD_BUTTON.b && button.index !== GAMEPAD_BUTTON.menu) this.#table?.finish();
+      if (busyAtPress && button.index !== GAMEPAD_BUTTON.b && button.index !== GAMEPAD_BUTTON.menu)
+        this.#table?.finish();
     };
     this.input.keyboard?.on("keydown", onAnyKey);
     this.input.gamepad?.on("down", onAnyButton);
@@ -386,6 +406,7 @@ export class SetupDealScene extends Phaser.Scene {
       this.input.keyboard?.off("keydown", onKeyHeld);
       this.input.keyboard?.off("keyup", onKeyLifted);
       this.input.gamepad?.off("down", onAnyButton);
+      this.input.gamepad?.off("down", notePress);
       this.#table?.destroy();
       this.#table = null;
       this.input.off("wheel", this.#onHandWheel, this);
@@ -467,16 +488,24 @@ export class SetupDealScene extends Phaser.Scene {
     }
     const state = appSession().store.state;
     const choice = state.game?.pendingChoice ?? null;
-    if (choice && this.#heldChoice(choice) !== this.#drawnHeld) this.#onState(state);
+    // (Not while a new hand is read: no decision is on screen, and the one behind it is read at Continue.)
+    if (!this.#review && choice && this.#heldChoice(choice) !== this.#drawnHeld) this.#onState(state);
+    // A seat that moved here, or away, can change what Continue says.
+    else if (this.#review && this.#askedWhileReading() !== this.#drawnAsked) this.#draw();
   }
+
+  /** The last version read with setup still running: the command after it is the Board's first to log. */
+  #setupVersion: number | null = null;
 
   /** Hands the table to the Board, which owns whatever is open over it from here. */
   #goToBoard(): void {
     this.#handedOff = true;
     this.#toBoard = true;
+    // The Board logs from the command that ended setup, whatever has run since (a new hand held, a last motion).
+    const data = this.#setupVersion === null ? {} : { logFrom: this.#setupVersion + 1 };
     // From the table itself the Board opens at once, with every card where it lies.
-    if (this.#table?.mode() === "table") goToScreen(this, SCENES.board, { seated: true }, 0);
-    else goToScreen(this, SCENES.board);
+    if (this.#table?.mode() === "table") goToScreen(this, SCENES.board, { ...data, seated: true }, 0);
+    else goToScreen(this, SCENES.board, data);
   }
 
   /** Whether the Board comes next: it keeps an open Pause, anything else does not. */
@@ -589,6 +618,9 @@ export class SetupDealScene extends Phaser.Scene {
       this.#showOutcome(state);
       return;
     }
+    if (state.game.step.phase === "setup") this.#setupVersion = state.version;
+    if (this.#holdForReview(state, state.game)) return;
+
     // Setup is over: hand off to the Board.
     if (state.game.step.phase !== "setup") {
       // Said first, so a table set here plays its last motion before the Board takes over.
@@ -597,12 +629,7 @@ export class SetupDealScene extends Phaser.Scene {
       return;
     }
 
-    this.#tracker = trackSetupWalkthrough(this.#tracker, state, state.game, state.perspectiveId, gameDeps());
-    this.#view = setupWalkthroughViewOf(state.game, this.#tracker.log, gameDeps(), gameCardsById(), (playerId) =>
-      handVisibleTo({ room: seatContext()?.room ?? null, watching: false, handsHidden: false }, playerId),
-    );
-    // Pause's log and a bug report read the table's log: the last game's must not stand in for this one's.
-    appSession().gameLog = this.#tracker.log.log;
+    this.#readState(state, state.game);
 
     const choice = state.game.pendingChoice;
     const isMulligan = choice !== null && choice.prompt.kind === "mulligan";
@@ -636,6 +663,96 @@ export class SetupDealScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * The setup log and the view of the table, from this state. Also once the phase has moved on, while the last
+   * mulligan's new hand is read: its discards are this log's, and the Board starts its own.
+   */
+  #readState(state: SessionState, game: GameState): void {
+    this.#tracker = trackSetupWalkthrough(this.#tracker, state, game, state.perspectiveId, gameDeps());
+    this.#view = setupWalkthroughViewOf(game, this.#tracker.log, gameDeps(), gameCardsById(), (playerId) =>
+      handVisibleTo({ room: seatContext()?.room ?? null, watching: false, handsHidden: false }, playerId),
+    );
+    // Pause's log and a bug report read the table's log: the last game's must not stand in for this one's.
+    appSession().gameLog = this.#tracker.log.log;
+  }
+
+  /**
+   * The wait after a mulligan answered here (#1827): true while the new hand is being read, and then nothing else of
+   * this state is acted on (no next question, no hand-over to the Board). The engine is not held: only this screen.
+   */
+  #holdForReview(state: SessionState, game: GameState): boolean {
+    // Undone: there is no new hand any more.
+    if (this.#review && state.version < this.#review.version) {
+      this.#review = null;
+      this.#focusContinue = false;
+    }
+    let justDrawn = false;
+    const answered = this.#answered;
+    if (answered && game.pendingChoice?.choiceId !== answered.choiceId) {
+      this.#answered = null;
+      const hand = game.players.find((p) => p.playerId === answered.playerId)?.hand ?? [];
+      // The trail can be a command short (a host's own joins it a beat late): that one is this update's.
+      const commands = [...state.commandTrail.slice(answered.version).map(({ events }) => events), state.lastEvents];
+      const review = mulliganReviewOf(answered, hand, commands);
+      const next = game.pendingChoice;
+      if (review && next?.prompt.kind === "mulligan" && next.playerId === review.playerId) {
+        // An additional mulligan (docs/phase7-wave5.md §3.26) asks about this very hand: it is read there, marked.
+        this.#newMarks = { choiceId: next.choiceId, drawn: review.drawn };
+      } else if (review) {
+        justDrawn = true;
+        this.#review = { ...review, version: state.version, shownAt: null };
+        // Keys and the pad are left on Continue once it is up (`#drawFocusRing`).
+        this.#focusContinue = this.#focus !== null;
+        this.#selected = [];
+        this.#choiceId = null;
+      }
+    }
+    if (!this.#review) return false;
+    this.#answering = false;
+    this.#waitingLine = null;
+    this.#readState(state, game);
+    if (this.#choiceOpen) {
+      this.#choiceOpen = false;
+      this.scene.stop(SCENES.choice);
+    }
+    this.#draw();
+    // A hand that scrolls (a narrow screen) comes up with what was drawn in view; the player's own scroll stays after.
+    if (justDrawn) {
+      const rect = this.#focusRects.get(`option:${this.#review.drawn.at(-1)}`);
+      if (rect && this.#stripMeasured) this.#hand.scrollIntoView(rect);
+    }
+    return true;
+  }
+
+  #continue(): void {
+    if (!this.#review || this.#handedOff || this.#leaving) return;
+    if (!continueArmed(this.#review.shownAt, performance.now())) return;
+    this.#continuedAt = performance.now();
+    this.#review = null;
+    this.#focus = null;
+    // The next hero's hand starts at its first card, not where the new ones were brought into view.
+    this.#hand.toStart();
+    this.#onState(appSession().store.state);
+  }
+
+  /** What `#askedWhileReading` said when Continue was last drawn. */
+  #drawnAsked = false;
+
+  /**
+   * Online, the others are not held up by this screen's wait, and their cards can need an answer from this seat before
+   * it has continued: Continue says so. (A mulligan waiting is this device's next hand, which the wait is for.)
+   */
+  #askedWhileReading(): boolean {
+    const choice = appSession().store.state.game?.pendingChoice;
+    if (!choice || choice.prompt.kind === "mulligan") return false;
+    return seatContext() !== null && !this.#heldChoice(choice);
+  }
+
+  /** The pending choice as this screen shows it: none while a new hand is read. */
+  #shownChoice(): PendingChoice | null {
+    return this.#review ? null : (appSession().store.state.game?.pendingChoice ?? null);
+  }
+
   #draw(): void {
     const view = this.#view;
     if (!view) return;
@@ -665,7 +782,8 @@ export class SetupDealScene extends Phaser.Scene {
 
     const { width, height } = this.scale.gameSize;
     this.#cardScale = Math.max(1, cardSizeFactor(appSession().settings.cardSize, width, height));
-    const otherSeatCount = view.decidingPlayerId ? view.seats.length - 1 : view.seats.length;
+    const otherSeatCount =
+      (this.#review?.playerId ?? view.decidingPlayerId) ? view.seats.length - 1 : view.seats.length;
     const { pad } = setupMetrics(width, height);
     // Five labels ("Villain & main scheme placed", "Setup cards revealed — N", …) truncate at phone width in one
     // equal-width row — the same problem `view/chip-layout.ts`'s own doc comment found for Title's quick filters —
@@ -690,7 +808,7 @@ export class SetupDealScene extends Phaser.Scene {
     this.#layout = layout;
     paintDotGrid(this, { x: 0, y: 0, width, height }, "ink", dotGrid.onInk);
 
-    const choice = appSession().store.state.game?.pendingChoice ?? null;
+    const choice = this.#shownChoice();
     // A decision beside the setup, not over it: the sheet docks in the right-hand column where there is room.
     const hasDecision = choice !== null && choice.prompt.kind !== "mulligan" && !this.#answering;
     // Another seat's decision opens no sheet here, so it has no dock.
@@ -716,8 +834,9 @@ export class SetupDealScene extends Phaser.Scene {
     this.#drawnHeld = heldDecision;
     const mulliganChoice = choice && choice.prompt.kind === "mulligan" && waitingFor === null ? choice : null;
     this.#route = setupWalkthroughFocusOrder({
-      optionIds: mulliganChoice ? cardChoiceDisplayOrder(mulliganChoice.options, this.#selected) : [],
+      optionIds: mulliganChoice ? cardChoiceDisplayOrder(mulliganChoice.options, this.#selected) : this.#reviewCards(),
       mulligan: mulliganChoice !== null,
+      review: this.#review !== null,
       guide: missionGuideNow() !== null,
     });
 
@@ -733,7 +852,7 @@ export class SetupDealScene extends Phaser.Scene {
 
   /** The table's draw (`setup-table/`), with what this screen still decides: who is asked, and the focus. */
   #drawOnTable(): void {
-    const choice = appSession().store.state.game?.pendingChoice ?? null;
+    const choice = this.#shownChoice();
     // A decision's sheet takes the whole screen here: there is no column beside the table to dock it in.
     if (setChoiceDock(null, { sourceStrip: true }) && this.#choiceOpen) {
       (this.scene.get(SCENES.choice) as unknown as { refresh?: () => void }).refresh?.();
@@ -745,8 +864,9 @@ export class SetupDealScene extends Phaser.Scene {
     this.#route =
       this.#table?.draw(
         setupWalkthroughFocusOrder({
-          optionIds: mulligan ? cardChoiceDisplayOrder(mulligan.options, this.#selected) : [],
+          optionIds: mulligan ? cardChoiceDisplayOrder(mulligan.options, this.#selected) : this.#reviewCards(),
           mulligan: mulligan !== null,
+          review: this.#review !== null,
           guide: false,
         }),
       ) ?? [];
@@ -775,8 +895,10 @@ export class SetupDealScene extends Phaser.Scene {
       log: () => this.#tracker.log.log,
       waitingLine: () => this.#waitingLine,
       refusal: () => (this.#refusal ? t("setupScreen.notAccepted", { reason: this.#refusal }) : null),
+      reviewing: () => this.#review?.playerId ?? null,
+      drawContinue: (rect) => this.#drawContinue(rect, true),
       mulligan: () => {
-        const choice = appSession().store.state.game?.pendingChoice;
+        const choice = this.#shownChoice();
         return choice?.prompt.kind === "mulligan" && this.#waitingLine === null
           ? { choiceId: choice.choiceId, playerId: choice.playerId }
           : null;
@@ -802,9 +924,58 @@ export class SetupDealScene extends Phaser.Scene {
 
   /** The deciding seat's hand size while its mulligan is pending, else null. */
   #mulliganHandCount(view: SetupWalkthroughView): number | null {
+    const reviewed = view.seats.find((seat) => seat.playerId === this.#review?.playerId);
+    if (reviewed) return reviewed.handSize;
     const choice = appSession().store.state.game?.pendingChoice ?? null;
     if (choice === null || choice.prompt.kind !== "mulligan") return null;
     return view.seats.find((seat) => seat.playerId === view.decidingPlayerId)?.handSize ?? null;
+  }
+
+  /** The new hand's cards as focus stops, while they are read. */
+  #reviewCards(): string[] {
+    const seat = this.#view?.seats.find((each) => each.playerId === this.#review?.playerId);
+    return seat && !seat.handHidden ? seat.hand.map((card) => card.instanceId) : [];
+  }
+
+  /** The seat the hand area is about: the one reading its new hand, else the one deciding. */
+  #handSeat(view: SetupWalkthroughView): SetupSeatStatus | null {
+    const id = this.#review?.playerId ?? view.decidingPlayerId;
+    return view.seats.find((seat) => seat.playerId === id) ?? null;
+  }
+
+  /** Ends the wait after a mulligan (#1827). `onTable`: in the yellow box of a table of loose cards. */
+  #drawContinue(rect: Rect, onTable: boolean): void {
+    const review = this.#review;
+    if (!review) return;
+    review.shownAt ??= performance.now();
+    this.#drawnAsked = this.#askedWhileReading();
+    const width = onTable ? rect.width : Math.min(260, rect.width);
+    const at: Rect = { ...rect, x: rect.x + (rect.width - width) / 2, width };
+    const button = new McButton(this, {
+      ...(onTable
+        ? { kind: "secondary" as const, type: typeRole.barTitle, tint: YELLOW_TINT.filled }
+        : { kind: "primary" as const, type: typeRole.barTitle }),
+      label: t(this.#drawnAsked ? "setupScreen.review.continueAsked" : "setupScreen.review.continue"),
+      rect: at,
+      onClick: () => this.#continue(),
+    });
+    this.#buttons.push(button);
+    this.#focusRects.set("continue", at);
+    this.#hints.button(button, ["activate"], "ink", { when: () => this.#focus === "continue" });
+  }
+
+  /** A drawn card's mark, a word on paper at its foot, clear of its printed name. */
+  #drawNewMark(slot: Rect): void {
+    const top = slot.y + slot.height - 21;
+    const text = this.add
+      .text(slot.x + slot.width / 2, top + 9, t("setupScreen.review.new"), textStyle(typeRole.label, surface.ink.hex))
+      .setOrigin(0.5);
+    fitText(text, slot.width - 12, typeRole.label.size);
+    const width = text.displayWidth + 12;
+    const plate = this.add.graphics();
+    plate.fillStyle(surface.paper.hex, 1).fillRect(text.x - width / 2, top, width, 18);
+    plate.lineStyle(2, surface.ink.hex, 1).strokeRect(text.x - width / 2, top, width, 18);
+    this.children.bringToTop(text);
   }
 
   /** Title inline with "Step N of M · …" (fidelity pass): the caption follows the title's own measured width, so it always sits right beside it rather than a fixed far-corner box. */
@@ -948,8 +1119,9 @@ export class SetupDealScene extends Phaser.Scene {
     region.content.add(drawn);
     this.#stripMask?.setY(-this.#bodyScroll.offsetPx);
     region.refresh();
-    const decider = view.seats.find((seat) => seat.playerId === view.decidingPlayerId) ?? null;
-    if (layout.commitSticky && decider && mulliganChoice)
+    const decider = this.#handSeat(view);
+    if (layout.commitSticky && decider && this.#review) this.#drawContinue(layout.commitRow, false);
+    else if (layout.commitSticky && decider && mulliganChoice)
       this.#drawCommit(layout.commitRow, decider, mulliganChoice, true);
   }
 
@@ -959,18 +1131,20 @@ export class SetupDealScene extends Phaser.Scene {
     mulliganChoice: PendingChoice | null,
     withCommit = true,
   ): void {
-    const decider = view.seats.find((seat) => seat.playerId === view.decidingPlayerId) ?? null;
-    const others = view.seats.filter((seat) => seat.playerId !== view.decidingPlayerId);
+    const decider = this.#handSeat(view);
+    const others = view.seats.filter((seat) => seat.playerId !== decider?.playerId);
 
-    if (decider && mulliganChoice) {
+    if (decider && (mulliganChoice || this.#review)) {
       this.#sectionHeader(
         layout.handLabel.x,
         layout.handLabel.y + layout.handLabel.height / 2,
         layout.handLabel.width,
-        t("setupScreen.handHeader", { name: decider.name }),
+        t(this.#review ? "setupScreen.review.header" : "setupScreen.handHeader", { name: decider.name }),
       );
       this.#drawOpeningHand(layout.handRow, decider);
-      if (withCommit) this.#drawCommit(layout.commitRow, decider, mulliganChoice, layout.commitSticky);
+      if (withCommit && mulliganChoice)
+        this.#drawCommit(layout.commitRow, decider, mulliganChoice, layout.commitSticky);
+      else if (withCommit) this.#drawContinue(layout.commitRow, false);
     } else {
       this.#sectionHeader(
         layout.handLabel.x,
@@ -1025,17 +1199,19 @@ export class SetupDealScene extends Phaser.Scene {
     view: SetupWalkthroughView,
     mulliganChoice: PendingChoice | null,
   ): void {
+    const decider = this.#handSeat(view);
     view.seats.forEach((seat, index) => {
       const column = layout.seatColumns[index];
-      if (column) this.#drawSeatColumn(column, seat, seat.playerId === view.decidingPlayerId);
+      if (column) this.#drawSeatColumn(column, seat, seat.playerId === decider?.playerId);
     });
 
-    const decider = view.seats.find((seat) => seat.playerId === view.decidingPlayerId) ?? null;
     if (layout.footerNote) {
       const kept = view.seats.filter((seat) => seat.state === "kept" || seat.state === "mulliganed").length;
-      const note = decider
-        ? tPlural("setupScreen.footer.kept", kept, { name: decider.name })
-        : t(view.handsDealt ? "setupScreen.footer.allAnswered" : "setupScreen.waitingDeal");
+      const note = this.#review
+        ? `${t("setupScreen.review.words")}.`
+        : decider
+          ? tPlural("setupScreen.footer.kept", kept, { name: decider.name })
+          : t(view.handsDealt ? "setupScreen.footer.allAnswered" : "setupScreen.waitingDeal");
       this.add
         .text(
           layout.footerNote.x,
@@ -1046,7 +1222,8 @@ export class SetupDealScene extends Phaser.Scene {
         .setOrigin(0, 0.5)
         .setWordWrapWidth(layout.footerNote.width);
     }
-    if (layout.footerCommit && decider && mulliganChoice)
+    if (layout.footerCommit && this.#review) this.#drawContinue(layout.footerCommit, false);
+    else if (layout.footerCommit && decider && mulliganChoice)
       this.#drawCommit(layout.footerCommit, decider, mulliganChoice, false);
   }
 
@@ -1118,19 +1295,20 @@ export class SetupDealScene extends Phaser.Scene {
       this.add
         .text(rowRect.x + 4, rowRect.y + rowRect.height / 2, costText, textStyle(typeRole.statSmall, surface.ink.hex))
         .setOrigin(0, 0.5);
+      const drew = isDeciding && this.#isNew(card.instanceId);
       const nameText = this.add
         .text(rowRect.x + 26, rowRect.y + rowRect.height / 2, card.name, textStyle(typeRole.body, surface.ink.hex))
         .setOrigin(0, 0.5)
         .setMaxLines(1);
-      fitText(nameText, rowRect.width - (picked ? 60 : 30), typeRole.body.size);
-      if (picked) {
+      fitText(nameText, rowRect.width - (picked || drew ? 60 : 30), typeRole.body.size);
+      if (picked || drew) {
         label(
           this,
           rowRect.x + rowRect.width - 4,
           rowRect.y + rowRect.height / 2,
-          t("setupScreen.swap"),
+          t(picked ? "setupScreen.swap" : "setupScreen.review.new"),
           typeRole.label,
-          accent.heroRed.hex,
+          picked ? accent.heroRed.hex : surface.ink.hex,
           1,
         ).setOrigin(1, 0.5);
       }
@@ -1253,6 +1431,8 @@ export class SetupDealScene extends Phaser.Scene {
     if (onTable) {
       drawHandCard(this, this.#art, slot, card, picked ? t("setupScreen.swap") : null);
     } else drawHeldCard(this, this.#art, slot, card, picked ? t("setupScreen.mulliganTag") : null);
+    // A picked card says so where the mark would stand.
+    if (!picked && this.#isNew(card.instanceId)) this.#drawNewMark(slot);
 
     addTapTarget(this, slot, {
       onTap: () => this.#toggle(card.instanceId),
@@ -1392,6 +1572,8 @@ export class SetupDealScene extends Phaser.Scene {
   }
 
   #toggle(instanceId: InstanceId): void {
+    // A new hand being read: a press reads the card, and picks nothing of anyone's next mulligan.
+    if (this.#review) return this.#inspectInstance(instanceId);
     const choice = appSession().store.state.game?.pendingChoice;
     if (!choice || choice.prompt.kind !== "mulligan") return;
     const id = instanceId as unknown as string;
@@ -1402,6 +1584,7 @@ export class SetupDealScene extends Phaser.Scene {
   }
 
   #inspect(instanceId: InstanceId, picked: boolean): void {
+    if (this.#review) return this.#inspectInstance(instanceId);
     this.scene.launch(SCENES.inspect, {
       instanceId,
       choice: {
@@ -1420,13 +1603,45 @@ export class SetupDealScene extends Phaser.Scene {
   /** Why the last answer was refused, shown beside the mulligan controls until the next try. */
   #refusal: string | null = null;
 
+  /** This device's mulligan, sent and not yet seen resolved. */
+  #answered: AnsweredMulligan | null = null;
+  /** The new hand being read (#1827); `shownAt` is when Continue first stood there. */
+  #review: (MulliganReview & { readonly version: number; shownAt: number | null }) | null = null;
+  /** The new cards of a hand whose next question, an additional mulligan, is already up. */
+  #newMarks: { readonly choiceId: string; readonly drawn: readonly InstanceId[] } | null = null;
+
+  /** Drawn by the mulligan just answered: marked NEW while it is read, or while it is asked about again. */
+  #isNew(instanceId: InstanceId): boolean {
+    if (this.#review) return this.#review.drawn.includes(instanceId);
+    const asked = appSession().store.state.game?.pendingChoice?.choiceId;
+    return this.#newMarks?.choiceId === asked && this.#newMarks?.drawn.includes(instanceId) === true;
+  }
+
+  /** When Continue was last pressed (`#confirm`). */
+  #continuedAt: number | null = null;
+  /** The mulligan was answered by key or pad: the ring goes to Continue. */
+  #focusContinue = false;
+
   async #confirm(): Promise<void> {
     // (The board is on its way up: what is still on screen is no longer this device's to answer.)
     if (this.#resolving || this.#handedOff || this.#leaving) return;
+    // The next hero's Keep all stands where Continue did: the second half of a double click answers nothing.
+    if (this.#continuedAt !== null && !continueArmed(this.#continuedAt, performance.now())) return;
     this.#resolving = true;
     this.#refusal = null;
+    const { game } = appSession().store.state;
+    const asked = game?.pendingChoice;
+    this.#answered =
+      asked?.prompt.kind === "mulligan"
+        ? {
+            choiceId: asked.choiceId,
+            playerId: asked.playerId,
+            version: appSession().store.state.version,
+          }
+        : null;
     try {
       const accepted = await appSession().store.resolveChoice(this.#selected);
+      if (!accepted) this.#answered = null;
       // A refused answer (a seat's proposal the host turned down) says why on the screen, never a silent re-ask.
       this.#refusal = accepted ? null : (appSession().store.state.error ?? t("setupScreen.notAcceptedFallback"));
       if (!accepted && this.sys.isActive()) this.#draw();
@@ -1453,6 +1668,13 @@ export class SetupDealScene extends Phaser.Scene {
     }
     if (intent === "cancel" && this.#table?.detailsOpen) {
       this.#table.toggleDetails();
+      return;
+    }
+    // (A held key has finished what it was going to: it must not pass the wait too.)
+    // (Only while Continue is there to be pressed: the open setup log lies over it, and the route says so.)
+    const passable = this.#review !== null && this.#route.includes("continue");
+    if (intent === "activate" && passable && (this.#focus === null || this.#focus === "continue")) {
+      if (!this.#keyHeld) this.#continue();
       return;
     }
     switch (intent) {
@@ -1502,6 +1724,8 @@ export class SetupDealScene extends Phaser.Scene {
         else if ((this.#focus === "log" || this.#focus?.startsWith("seat:")) && this.#table)
           this.#table.toggleDetails();
         else if (this.#focus?.startsWith("card:")) this.#inspectInstance(this.#focus.slice(5) as InstanceId);
+        else if (this.#review && this.#focus?.startsWith("option:"))
+          this.#inspectInstance(this.#focus.slice(7) as InstanceId);
         else if (choice) this.#activate(choice);
         break;
       case "inspect":
@@ -1574,6 +1798,10 @@ export class SetupDealScene extends Phaser.Scene {
   #drawFocusRing(): void {
     this.#focusRing?.destroy();
     this.#focusRing = null;
+    if (this.#focusContinue && this.#route.includes("continue")) {
+      this.#focusContinue = false;
+      this.#focus = "continue";
+    }
     // A focus this draw has no place for (the setup log opened over the answers) goes first, or its glyph would stay.
     if (this.#focus && !this.#route.includes(this.#focus)) this.#focus = null;
     const focus = this.#focus;
