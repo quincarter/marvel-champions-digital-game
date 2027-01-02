@@ -381,17 +381,22 @@ async function expectPixelForPixel(page: Page, scene: string): Promise<readonly 
 }
 
 for (const size of [
-  { width: 1440, height: 900 },
-  { width: 1024, height: 768 },
+  // The row grows, and the strip has a line of its own; with three others here it shares the buttons' line.
+  { width: 1440, height: 900, decks: ["gambit-justice", "rogue-protection"] },
+  {
+    width: 1366,
+    height: 768,
+    decks: ["gambit-justice", "rogue-protection", "core-spider-man-justice", "core-captain-marvel-leadership"],
+  },
 ]) {
   test.describe(`the other hero's row at ${size.width}x${size.height}`, () => {
-    test.use({ viewport: size });
+    test.use({ viewport: { width: size.width, height: size.height } });
 
     test("the key hint and View never cover the yellow strip", async ({ page }, info) => {
       test.skip(info.project.name === "phone", "a keyboard is a desktop's");
       test.setTimeout(120_000);
       await openApp(page);
-      await startGame(page, { scenarioId: "rhino", decks: ["gambit-justice", "rogue-protection"], seed: 5 });
+      await startGame(page, { scenarioId: "rhino", decks: size.decks, seed: 5 });
       await declineMulligans(page);
       await waitForSplashDrawn(page);
       await tapSplashThenWaitClosed(page);

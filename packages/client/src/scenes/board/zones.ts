@@ -112,20 +112,15 @@ import { McInputGlyph } from "../../ui/input-glyph.js";
 import { inputDevice } from "../../platform/input-device.js";
 import { padGlyphTextureKey } from "../../ui/pad-glyph-textures.js";
 import type { InputHintsSnapshot } from "../../ui/input-hints.js";
-import {
-  seatChipFitFor,
-  seatChipReserve,
-  seatTextBudget,
-  type GlyphSize,
-  type SeatChipButton,
-} from "../../view/seat-chip-fit.js";
+import { seatChipFitFor, seatChipReserve, type GlyphSize, type SeatChipButton } from "../../view/seat-chip-fit.js";
 import { glyphSetOf } from "../../view/input-mode.js";
 import {
   seatLineOffsets,
   teamLayout,
   type TeamLayout,
   TEAM_ROW_MAX,
-  TEAM_ROW_NOTES,
+  seatBlurbTop,
+  seatTextBudgets,
   SEAT_THIRD_LINE,
   besideSeatChips,
   seatBlurbWidth,
@@ -2007,11 +2002,17 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
         (card) => ctx.controller.abilityLine(card.instanceId) !== null,
       )
     : [];
+  // Measured once for each hero who holds a Team-Up back: the narrowest their yellow blurb can be.
+  const blurbLeast = model.team.map((seat) =>
+    !seat.eliminated && ctx.teamUpRings?.waiting.has(seat.playerId)
+      ? teamUpRowBlurbMinWidth(scene, hasRing(ctx, seat))
+      : null,
+  );
   const layout = teamLayout(
     rect,
     model.team.length,
     model.team.map((seat) => !seat.eliminated && usable.some((card) => card.seatId === seat.playerId)),
-    model.team.map((seat) => rowAsk(ctx, rect.width - 16, seat)),
+    model.team.map((seat, index) => rowAsk(ctx, rect.width - 16, seat, blurbLeast[index]!)),
   );
   if (layout.header)
     label(scene, rect.x + 8, rect.y + 6, t("board.otherHeroes"), typeRole.label, surface.ink.hex, ink.label);
@@ -2028,8 +2029,9 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     const { badges, beside } = ringsBeside(ctx, row, seat);
     const drawn = beside.row;
     ctx.frame.hitRects.set(seat.identityInstanceId, drawn);
-    // A row grown for its Team-Up blurb keeps the first player token where a plain row has it.
-    ctx.frame.tokenSpots.set(seat.identityInstanceId, { ...drawn, height: Math.min(drawn.height, TEAM_ROW_MAX) });
+    // A row that grew for its Team-Up blurb, or lent to one that did, keeps the first player token where a plain row has it.
+    const plain = ringsBeside(ctx, { ...row, height: layout.plainHeight }, seat).beside.row;
+    ctx.frame.tokenSpots.set(seat.identityInstanceId, plain);
     // A seat holding an Action for this turn (RRG "Player Turn", pp. 34-35): a button takes the board to that seat.
     const room = seatContext();
     const acts =
@@ -2054,11 +2056,17 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
         acts,
         measure: measure ? (button, base) => measure(button, seatIndex, base) : null,
       },
-      seatTextBudgets(ctx, drawn, seat, layout.rowStyle),
+      seatTextBudgets(drawn, layout.rowStyle, {
+        blurbLeast: blurbLeast[index]!,
+        pipsWidth: seatPips(seat).width,
+        pipsOrNotes: seatHasPipsOrNotes(seat),
+      }),
     );
     const reserve = seatChipReserve(fit, views, acts);
     if (seat.eliminated) drawEliminatedSeat(scene, drawn, seat, layout.rowStyle);
-    const pictures = seat.eliminated ? [] : drawLiveSeat(ctx, drawn, seat, layout.rowStyle, reserve);
+    const pictures = seat.eliminated
+      ? []
+      : drawLiveSeat(ctx, drawn, seat, layout.rowStyle, reserve, blurbLeast[index]!);
     ctx.makeTapTarget(drawn, seat.identityInstanceId, () => ctx.inspect(seat.identityInstanceId));
     // After the row, so a card pictured on it wins the pointer: hover and tap read the card, not the hero.
     for (const { rect: at, id } of pictures) {
@@ -2353,11 +2361,10 @@ function ringsBeside(ctx: BoardDrawContext, row: Rect, seat: SeatRow) {
 }
 
 /** What a seat's row asks for (`view/team-layout.ts`). A hero holding a Team-Up back wants room for the blurb. */
-function rowAsk(ctx: BoardDrawContext, width: number, seat: SeatRow): RowAsk {
-  const waiting = !seat.eliminated && ctx.teamUpRings?.waiting.has(seat.playerId) === true;
+function rowAsk(ctx: BoardDrawContext, width: number, seat: SeatRow, blurbLeast: number | null): RowAsk {
   const { beside } = ringsBeside(ctx, { x: 0, y: 0, width, height: TEAM_ROW_MAX }, seat);
   return seatRowAsk({
-    waits: waiting && beside.row.width - 12 >= seatBlurbLeast(ctx, seat),
+    waits: blurbLeast !== null && beside.row.width - 12 >= blurbLeast,
     pipsOrNotes: seatHasPipsOrNotes(seat),
     pictured: seat.attachments.length > 0,
   });
@@ -2390,33 +2397,9 @@ function seatPips(seat: SeatRow) {
   return { letters, spans, width: spans.reduce((sum, { width }) => sum + width + 4, 0) };
 }
 
-/** The shortest wording of the Team-Up blurb on a seat's row (just "Hero form" where the pair's ring is beside it). */
-const seatBlurbLeast = (ctx: BoardDrawContext, seat: SeatRow): number =>
-  teamUpRowBlurbMinWidth(ctx.scene, hasRing(ctx, seat));
-
+/** Whether a pair's ring is beside a seat's row: its blurb may then say just "Hero form". */
 const hasRing = (ctx: BoardDrawContext, seat: SeatRow): boolean =>
   (ctx.teamUpRings?.byPlayer.get(seat.playerId) ?? []).length > 0;
-
-/** Where the Team-Up blurb goes on a row: under the name and HP lines, and under any pips or notes. */
-const seatBlurbTop = (row: Rect, seat: SeatRow): number =>
-  row.y + SEAT_THIRD_LINE + (seatHasPipsOrNotes(seat) ? TEAM_ROW_NOTES : 0);
-
-/** The room a row's own text wants beside its chips, the most wanted first (`seatChipFitFor`). */
-function seatTextBudgets(
-  ctx: BoardDrawContext,
-  row: Rect,
-  seat: SeatRow,
-  rowStyle: TeamLayout["rowStyle"],
-): readonly number[] {
-  if (seat.eliminated || rowStyle === "one-line" || row.height < 52) return [seatTextBudget(rowStyle, row.height)];
-  const pips = seat.statuses.length > 0 && besideSeatChips(row, row.y + SEAT_THIRD_LINE) ? seatPips(seat).width : 0;
-  const top = seatBlurbTop(row, seat);
-  const waits =
-    ctx.teamUpRings?.waiting.has(seat.playerId) &&
-    besideSeatChips(row, top) &&
-    seatBlurbWidth(row, row.x + 6, top, 0, 0) !== null;
-  return waits ? [Math.max(pips, seatBlurbLeast(ctx, seat) + 6), pips] : [pips];
-}
 
 function drawLiveSeat(
   ctx: BoardDrawContext,
@@ -2425,6 +2408,8 @@ function drawLiveSeat(
   rowStyle: TeamLayout["rowStyle"],
   /** Width the View and Act chips and their shortcut glyphs take at the row's right end. */
   chipReserve: number,
+  /** The narrowest its Team-Up blurb can be; null when this hero holds no pair back. */
+  blurbLeast: number | null,
 ): readonly SeatPicture[] {
   const { scene } = ctx;
   const attached = seat.attachments.map((attachment) => attachment.name);
@@ -2516,8 +2501,7 @@ function drawLiveSeat(
   const lineY = row.y + SEAT_THIRD_LINE;
   let cursor = row.x + 6;
   // The yellow Team-Up blurb: this hero's alter-ego is what keeps a present pair from being playable.
-  const blurbTop = seatBlurbTop(row, seat);
-  const blurbLeast = ctx.teamUpRings?.waiting.has(seat.playerId) ? seatBlurbLeast(ctx, seat) : null;
+  const blurbTop = seatBlurbTop(row, seatHasPipsOrNotes(seat));
   const blurbAt = (left: number): number | null =>
     blurbLeast === null ? null : seatBlurbWidth(row, left, blurbTop, blurbLeast, chipReserve);
   // The encounter cards on this hero (the Power Stone) as small pictures down the row's left, where it is tall enough
@@ -2526,11 +2510,15 @@ function drawLiveSeat(
   // As tall as a row without the Team-Up blurb gives them: taller ones would be too wide to fit beside the chips.
   const thumbHeight = row.y + Math.min(row.height, TEAM_ROW_MAX) - 4 - lineY;
   const thumbWidth = Math.round(thumbHeight * CARD_ASPECT);
+  const { letters, spans, width: pipsWidth } = seatPips(seat);
+  const pipsFrom = (left: number): boolean =>
+    pipsWidth === 0 || left + pipsWidth <= row.x + row.width - 6 - (besideSeatChips(row, lineY) ? chipReserve : 0);
   if (thumbWidth >= THUMB_MIN_WIDTH) {
     for (const attachment of seat.attachments) {
       if (cursor + thumbWidth > row.x + row.width * 0.5 - chipReserve / 2) break;
-      // The Team-Up blurb starts right of the pictures, and comes before them where there is no room for both.
-      if (blurbAt(cursor + thumbWidth + 4) === null && blurbAt(cursor) !== null) break;
+      // The Team-Up blurb and the status pips start right of the pictures, and come before them where both do not fit.
+      const next = cursor + thumbWidth + 4;
+      if ((blurbAt(next) === null && blurbAt(cursor) !== null) || (!pipsFrom(next) && pipsFrom(cursor))) break;
       if (!hasPicture(ctx, attachment)) continue;
       const rect: Rect = { x: cursor, y: lineY, width: thumbWidth, height: thumbHeight };
       drawAttachmentThumb(ctx, rect, attachment, dim, true);
@@ -2539,7 +2527,6 @@ function drawLiveSeat(
     }
   }
   const textLeft = cursor;
-  const { letters, spans } = seatPips(seat);
   seat.statuses.forEach(({ status: name }, index) => {
     const { width } = spans[index]!;
     const pip = scene.add.graphics();

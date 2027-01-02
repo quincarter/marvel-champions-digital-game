@@ -30,18 +30,9 @@ const TIERS: readonly (readonly [chip: number, glyph: number, gap: number])[] = 
 /** The narrowest chip that still holds its word (VIEW, ACT, BACK). */
 export const SEAT_CHIP_MIN = 40;
 
-/**
- * Width a row keeps for its own text when that text shares the chips' line: a one-line row, or a two-line row too short
- * for a line of chips of its own (`drawLiveSeat` gives the chips the detail line below 52px).
- */
-export function seatTextBudget(rowStyle: "two-line" | "one-line", rowHeight: number): number {
-  if (rowStyle === "one-line") return 96;
-  return rowHeight < 52 ? 96 : 0;
-}
-
 export interface SeatChipFitInput {
   readonly rowWidth: number;
-  /** Width left for the row's text on the chips' line (`seatTextBudget`). */
+  /** Width left for the row's text on the chips' line (`team-layout.ts#seatTextBudgets`). */
   readonly textBudget: number;
   readonly views: boolean;
   readonly acts: boolean;
@@ -129,10 +120,9 @@ export function seatChipReserve(fit: SeatChipFit, views: boolean, acts: boolean)
  */
 export function seatChipFitFor(input: Omit<SeatChipFitInput, "textBudget">, budgets: readonly number[]): SeatChipFit {
   const { rowWidth, views, acts } = input;
-  let fit = seatChipFit({ ...input, textBudget: 0 });
   for (const textBudget of budgets) {
-    fit = seatChipFit({ ...input, textBudget });
+    const fit = seatChipFit({ ...input, textBudget });
     if (rowWidth - 6 - seatChipReserve(fit, views, acts) >= textBudget) return fit;
   }
-  return fit;
+  return seatChipFit({ ...input, textBudget: budgets.at(-1) ?? 0 });
 }
