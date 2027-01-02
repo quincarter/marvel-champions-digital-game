@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CORE_CARDS, type AnyCard } from "@mc/content";
+import { CORE_CARDS, type AnyCard, type HeroIdentityCard } from "@mc/content";
 import { forgetRunPacks, setOpenRunPacks } from "../../campaign/run-packs.js";
 import type { PackRuntime } from "../../packs/pack-runtime.js";
 import { browsablePool, identityOptions } from "../../view/deck-builder-model.js";
@@ -21,7 +21,7 @@ vi.mock("../../packs/pack-registry.js", () => ({
       id: "rules-only",
       version: "1.0.0",
       name: "Rules only",
-      houseRule: {},
+      houseRule: { traitAdditions: [{ code: "22001a", traits: ["SPY"] }] },
       requires: [],
       cards: [],
       decks: [],
@@ -53,6 +53,17 @@ describe("allyNeedEnvNow", () => {
     expect(allyNeedEnvNow().abilities["x.gone-mod.01.a"]).toBe(script);
     setCampaignMode(false);
     expect(allyNeedEnvNow().abilities["x.gone-mod.01.a"]).toBeUndefined();
+  });
+
+  it("gives a run's heroes the traits of the house rules it signed, and of no other loaded one", () => {
+    const houseRule = { traitAdditions: [{ code: "01001a", traits: ["WEB-WARRIOR"] }] };
+    setOpenRunPacks([{ ...gone, cards: [], abilities: {}, houseRule } as unknown as PackRuntime]);
+    setCampaignMode(true);
+    const traitsOf = (id: string) => (allyNeedEnvNow().cardsById.get(id) as HeroIdentityCard).hero.traits;
+    expect(traitsOf("01001a")).toContain("WEB-WARRIOR");
+    expect(traitsOf("22001a")).not.toContain("SPY");
+    setCampaignMode(false);
+    expect(traitsOf("01001a")).not.toContain("WEB-WARRIOR");
   });
 });
 

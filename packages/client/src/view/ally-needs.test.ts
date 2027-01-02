@@ -127,6 +127,43 @@ describe("allyNeedsOf on the real card pool", () => {
     expect(needs("27017", deck(heroNamed("Ghost-Spider"), ["27017"]))).toEqual([]);
   });
 
+  it("does not let allies that all need a Web-Warrior card first stand in for one another", () => {
+    const stuck = ["27017", "27048", "31021"];
+    for (const id of stuck) {
+      expect(needs(id, deck(NEBULA, stuck)), id).toMatchObject([{ kind: "ownCards", toPlay: true }]);
+      expect(needs(id, deck(NEBULA, [...stuck, "27010"])), id).toEqual([]);
+    }
+  });
+
+  it.each([
+    // Her one ability uses a Technique upgrade; the encounter cards with that trait are no help.
+    ["22002", "ownCards", ["TECHNIQUE"]],
+    // One ability each, and it does nothing without the card.
+    ["27040", "card", ["Surveillance Team"]],
+    ["40015", "card", ["E.V.A."]],
+    ["60020", "card", ["Dagger"]],
+    ["27010", "ownCards", ["WEB-WARRIOR"]],
+    ["27011", "ownCards", ["WEB-WARRIOR"]],
+    ["30012", "ownCards", ["WEB-WARRIOR"]],
+    ["31015", "ownCards", ["WEB-WARRIOR"]],
+    ["36022", "ownCards", ["X-MEN", "X-FORCE"]],
+    ["54032", "ownCards", ["PREPARATION"]],
+  ])("%s does nothing of its own without %s %j", (id, kind, names) => {
+    expect(needs(id, deck(SPIDER_MAN, [id]))).toMatchObject([{ kind, names, toPlay: false }]);
+  });
+
+  it("is quiet when the deck holds the card, for more of the same, and for what another player could supply", () => {
+    const team = POOL_CARDS.find((card) => card.type === "support" && card.name === "Surveillance Team")!.id as string;
+    expect(needs("27040", deck(NEBULA, ["27040", team]))).toEqual([]);
+    expect(needs("27010", deck(NEBULA, ["27010", "27011"]))).toEqual([]);
+    // Spider-UK counts himself, the next three are only cheaper or do more, Falcon's Champion hero is his own target.
+    for (const id of ["27012", "30013", "08002", "21011", "46020"])
+      expect(needs(id, deck(NEBULA, [id])), id).toEqual([]);
+    expect(needs("29015", deck(heroNamed("Ms. Marvel"), ["29015"]))).toEqual([]);
+    // "An X-Men character", "another Web-Warrior character": anyone's.
+    for (const id of ["32012", "27049", "51022"]) expect(needs(id, deck(NEBULA, [id])), id).toEqual([]);
+  });
+
   it("asks nothing of a hero who only lacks an exemption: Gilgamesh's extra cost for those who are no Eternal", () => {
     expect(needs("59025", deck(NEBULA, ["59025"]))).toEqual([]);
   });
@@ -255,16 +292,43 @@ describe("the words", () => {
     ]);
     expect(allyNeedLines(ally("06002"), deck(NEBULA), env)[0]).toContain("looks for Thor or Odinson,");
     expect(allyNeedLines(ally("51002"), deck(NEBULA), env)[0]).toContain(
-      "needs another Black Panther card of your own",
+      "looks for Black Panther cards, and this deck has none it can use.",
     );
-    // She is a Web-Warrior card herself, so "none" would be false.
-    expect(allyNeedMark(ally("27048"), deck(NEBULA, ["27048"]), env)).toBe("No other Web-Warrior cards in this deck");
+    // She is a Web-Warrior card herself, and Forge wants a support: a plain "none" would be false.
+    expect(allyNeedMark(ally("36022"), deck(NEBULA, ["36022", "36017"]), env)).toBe(
+      "No X-Men or X-Force card it can use in this deck",
+    );
+    expect(allyNeedMark(ally("27010"), deck(NEBULA, ["27010"]), env)).toBe(
+      "No Web-Warrior card it can use in this deck",
+    );
     expect(allyNeedLines(ally("50036"), deck(NEBULA), env)[0]).toContain("looks for your suit form,");
     expect(allyNeedLines(ally("13002"), deck(NEBULA), env)).toEqual([
       "Ant-Man asks for an identity with the Giant or Tiny trait, and this deck's hero doesn't have it.",
     ]);
     expect(allyNeedMark(ally("43003"), deck(NEBULA), env)).toBe("Not in this deck: X-23");
     expect(allyNeedMark(ally("01002"), deck(NEBULA), env)).toBeNull();
+  });
+
+  it("says an ally that can't be played apart from one that only loses its ability, in both languages", async () => {
+    const both = deck(NEBULA, ["12014", "32048", "27048"]);
+    expect(allyNeedMark(ally("12014"), both, env)).toBe("Can't be played: this hero has no Avenger trait");
+    expect(allyNeedMark(ally("32048"), both, env)).toBe("This hero has no Mutant or X-Men trait");
+    expect(allyNeedLines(ally("27048"), both, env)).toEqual([
+      "Ghost-Spider can't be played: no Web-Warrior card it can use in this deck.",
+    ]);
+    expect(deckAllyNeedLines(both, env)).toEqual([
+      "Stinger and Ghost-Spider can't be played in this deck.",
+      "Colossus asks for an identity with the Mutant or X-Men trait, and this deck's hero doesn't have it.",
+    ]);
+    useSpanish();
+    try {
+      await loadCardText("es");
+      const es = { ...env, lang: "es" as const };
+      expect(allyNeedMark(ally("12014"), both, es)).toBe("No se puede jugar: este héroe no tiene el rasgo Vengador");
+      expect(deckAllyNeedLines(both, es)[0]).toMatch(/ no se pueden jugar en este mazo\.$/);
+    } finally {
+      useEnglish();
+    }
   });
 
   it("keeps two marks on one ally apart", () => {
@@ -329,6 +393,7 @@ describe("the words", () => {
     expect(found).toMatchInlineSnapshot(`
       [
         "06002 Lady Sif",
+        "08011 Agent Coulson",
         "13002 Ant-Man",
         "16019 Rocket Raccoon",
         "16047 Groot",
@@ -336,18 +401,27 @@ describe("the words", () => {
         "19020 Gamora",
         "21005 Blue Marvel",
         "21065 Martinex",
+        "22002 Gamora",
         "26003 Vivian",
         "25003 Annabelle Riggs",
+        "27010 Silk",
+        "27011 Spider-Man",
         "27017 Spider-Man",
+        "27040 Monica Chang",
+        "27046 Agent 13",
         "27048 Ghost-Spider",
         "28010 The Locust",
+        "29015 Falcon",
+        "29022 Agent 13",
         "29033 Bombshell",
         "29034 Wasp",
         "29035 Pinpoint",
         "30002 Captain Americat",
+        "30012 Lady Spider",
         "30020 Scarlet Spider",
         "30021 SP//dr",
         "31003 VEN#m",
+        "31015 Spider-Man Noir",
         "31021 Spider-Ham",
         "31022 Spider-Man",
         "32032 Lockheed",
@@ -358,7 +432,11 @@ describe("the words", () => {
         "34021 Storm",
         "35021 Colossus",
         "35033 Longshot",
+        "36017 Pixie",
+        "36022 Forge",
         "38012 Armor",
+        "40014 Caliban",
+        "40015 Fantomex",
         "41018 Pete Wisdom",
         "42002 Psylocke",
         "42011 Elixir",
@@ -376,8 +454,14 @@ describe("the words", () => {
         "49035 Bling!",
         "49036 Indra",
         "50036 Maria Hill",
+        "50047 Agent Coulson",
         "51002 T'Challa",
+        "54013 Deathlok",
+        "54032 White Widow",
+        "56052 Iron Lad",
         "60007 Elektra",
+        "60020 Cloak",
+        "60021 Dagger",
         "61025 Hellcat",
       ]
     `);

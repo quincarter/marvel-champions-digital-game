@@ -84,16 +84,28 @@ function namesIn(need: AllyNeed, env: AllyNeedWordsEnv): string {
 const allyName = (ally: AnyCard, env: AllyNeedWordsEnv): string =>
   localizedFaceOf(ally.id as string, env.lang)?.n ?? ally.name;
 
+const shortOf = (need: AllyNeed, env: AllyNeedWordsEnv): string => t(SHORT[need.kind], { names: namesIn(need, env) });
+
+/** The short words as the end of a sentence: "this hero has no Avenger trait". */
+function whyNot(need: AllyNeed, env: AllyNeedWordsEnv): string {
+  const why = shortOf(need, env);
+  return why.charAt(0).toLowerCase() + why.slice(1);
+}
+
 /** One full sentence for each thing the ally lacks; empty when the deck gives it all it asks for. */
 export function allyNeedLines(ally: AnyCard, deck: Deck, env: AllyNeedWordsEnv): readonly string[] {
   return allyNeedsOf(ally, deck, env).map((need) =>
-    t(FULL[need.kind], { ally: allyName(ally, env), names: namesIn(need, env) }),
+    need.toPlay
+      ? t("allyNeed.unplayable", { ally: allyName(ally, env), why: whyNot(need, env) })
+      : t(FULL[need.kind], { ally: allyName(ally, env), names: namesIn(need, env) }),
   );
 }
 
 /** The same in a few words, for a mark on the card itself; null when there is nothing to say. */
 export function allyNeedMark(ally: AnyCard, deck: Deck, env: AllyNeedWordsEnv): string | null {
-  const marks = allyNeedsOf(ally, deck, env).map((need) => t(SHORT[need.kind], { names: namesIn(need, env) }));
+  const marks = allyNeedsOf(ally, deck, env).map((need) =>
+    need.toPlay ? t("allyNeed.short.unplayable", { why: whyNot(need, env) }) : shortOf(need, env),
+  );
   return marks.join(" · ") || null;
 }
 
@@ -102,7 +114,7 @@ const NAMED = 2;
 
 /**
  * The deck's note: one ally's own sentence, or one line naming several (each says what it lacks by its own mark), so the
- * deck list keeps its room however many there are. Reads every ally in the deck, then Cameo's planned one.
+ * deck list keeps its room however many there are; the allies that can't be played at all have a line of their own. Reads every ally in the deck, then Cameo's planned one.
  */
 export function deckAllyNeedLines(deck: Deck, env: AllyNeedWordsEnv): readonly string[] {
   const planned = plannedCameoAlly(deck, env.cardsById);
@@ -110,11 +122,33 @@ export function deckAllyNeedLines(deck: Deck, env: AllyNeedWordsEnv): readonly s
     ...deck.cards.flatMap((line) => (line.quantity > 0 ? (env.cardsById.get(line.cardId as string) ?? []) : [])),
     ...(planned ? [planned] : []),
   ]);
-  const lacking = [...allies].filter((ally) => allyNeedsOf(ally, deck, env).length > 0);
+  const unplayable = (ally: AnyCard): boolean | undefined => allyNeedsOf(ally, deck, env)[0]?.toPlay;
+  return [
+    ...lineOf(
+      [...allies].filter((ally) => unplayable(ally) === true),
+      "allyNeed.severalUnplayable",
+      deck,
+      env,
+    ),
+    ...lineOf(
+      [...allies].filter((ally) => unplayable(ally) === false),
+      "allyNeed.several",
+      deck,
+      env,
+    ),
+  ];
+}
+
+function lineOf(
+  lacking: readonly AnyCard[],
+  several: "allyNeed.several" | "allyNeed.severalUnplayable",
+  deck: Deck,
+  env: AllyNeedWordsEnv,
+): readonly string[] {
   // Two allies of one title (the two Colossus) read as one name.
   const names = [...new Set(lacking.map((ally) => allyName(ally, env)))];
   if (names.length <= 1) return lacking.slice(0, 1).flatMap((ally) => allyNeedLines(ally, deck, env));
   const more = names.length - NAMED;
   const shown = more > 0 ? [...names.slice(0, NAMED), t("allyNeed.more", { count: more })] : names;
-  return [t("allyNeed.several", { allies: listAnd(shown, env.lang) })];
+  return [t(several, { allies: listAnd(shown, env.lang) })];
 }

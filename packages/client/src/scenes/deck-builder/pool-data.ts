@@ -5,7 +5,6 @@
  */
 import { t } from "../../i18n/translate.js";
 import type { AnyCard, HeroIdentityCard } from "@mc/content";
-import type { EngineDeps } from "@mc/engine";
 import {
   CUSTOM_SHELF_ID,
   POOL_HERO_SHELF_PACKS,
@@ -17,7 +16,7 @@ import {
 } from "../../content/pool.js";
 import { lockedPackCodesOfPool } from "../../progression/my-packs.js";
 import { unlocks } from "../../progression/progression.js";
-import { campaignCardsById, campaignDeps, campaignPacks, campaignPool } from "../../content/campaign-pool.js";
+import { campaignCardsById, campaignPacks, campaignPlayedPool, campaignPool } from "../../content/campaign-pool.js";
 import { openRunPacksNow } from "../../campaign/run-packs.js";
 import { artLanguageNow } from "../../art/art-source.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
@@ -49,8 +48,9 @@ export const identities = (): readonly HeroIdentityCard[] => {
 
 export const cardById = (): ReadonlyMap<string, AnyCard> => (campaignMode ? campaignCardsById() : currentCardsById());
 
-/** The engine deps for `poolNow()`: the abilities of the same pack copies its cards come from. */
-export const depsNow = (): EngineDeps => (campaignMode ? campaignDeps() : currentDeps());
+/** The pool as a game would deal it, cards and abilities from the same pack copies. */
+export const playedPoolNow = (): ReturnType<typeof campaignPlayedPool> =>
+  campaignMode ? campaignPlayedPool() : { cardsById: currentCardsById(), deps: currentDeps() };
 
 /** What the search worker's documents are keyed by: the loaded packs, and in a campaign the open run's pack copies. */
 export const poolKeyNow = (): string =>

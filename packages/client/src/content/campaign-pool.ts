@@ -6,11 +6,10 @@
  * (`CampaignService`'s `#depsFor`).
  */
 import type { AnyCard } from "@mc/content";
-import type { EngineDeps } from "@mc/engine";
 import { openRunPacksNow, packsClashingWithRun, poolWithRunPacks } from "../campaign/run-packs.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
-import { currentCardsById, currentDeps, currentPool, poolViewOfPacks } from "./pool.js";
+import { currentCardsById, currentDeps, currentPool, poolViewOfPacks, type PoolView } from "./pool.js";
 
 interface CampaignPoolView {
   readonly base: readonly AnyCard[];
@@ -18,6 +17,8 @@ interface CampaignPoolView {
   readonly packs: readonly PackRuntime[];
   readonly cards: readonly AnyCard[];
   readonly cardsById: ReadonlyMap<string, AnyCard>;
+  /** `packs`, with only the run's own house rules. */
+  readonly played: readonly PackRuntime[];
 }
 
 let view: CampaignPoolView | undefined;
@@ -35,7 +36,11 @@ function campaignPoolView(): CampaignPoolView {
     run.length === 0 ? loaded : [...run, ...loaded.filter((pack) => !carried.has(pack.id) && !clashing.has(pack.id))];
   const cardsById =
     cards === base ? currentCardsById() : new Map(cards.map((card) => [card.id as string, card] as const));
-  view = { base, run, packs, cards, cardsById };
+  const played = packs.map((pack) => {
+    const { houseRule: _unsigned, ...rest } = pack;
+    return run.includes(pack) ? pack : rest;
+  });
+  view = { base, run, packs, cards, cardsById, played };
   return view;
 }
 
@@ -45,9 +50,11 @@ export const campaignPool = (): readonly AnyCard[] => campaignPoolView().cards;
 /** The packs `campaignPool()` is made of: the open run's own copies, then the loaded ones it neither carries nor clashes with. */
 export const campaignPacks = (): readonly PackRuntime[] => campaignPoolView().packs;
 
-/** The engine deps for `campaignPool()`: each pack's abilities from the same copy as its cards, as the run's games deal them. */
-export const campaignDeps = (): EngineDeps =>
-  openRunPacksNow().length === 0 ? currentDeps() : poolViewOfPacks(campaignPacks()).deps;
+/** `campaignPool()`'s cards and their abilities as the run's games deal them: its house rules' traits are on its heroes. */
+export const campaignPlayedPool = (): Pick<PoolView, "cardsById" | "deps"> =>
+  openRunPacksNow().length === 0
+    ? { cardsById: currentCardsById(), deps: currentDeps() }
+    : poolViewOfPacks(campaignPoolView().played);
 
 /** `campaignPool()` by card id. */
 export const campaignCardsById = (): ReadonlyMap<string, AnyCard> => campaignPoolView().cardsById;

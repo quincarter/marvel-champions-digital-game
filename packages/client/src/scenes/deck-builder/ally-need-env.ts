@@ -5,11 +5,9 @@
 import type { DeckLiftSettings } from "@mc/engine";
 import { artLanguageNow } from "../../art/art-source.js";
 import type { AllyNeedWordsEnv } from "../../view/ally-need-words.js";
-import { cardById, depsNow } from "./pool-data.js";
+import { playedPoolNow } from "./pool-data.js";
 
-export const allyNeedEnvNow = (lifts?: DeckLiftSettings): AllyNeedWordsEnv => ({
-  cardsById: cardById(),
-  abilities: depsNow().abilities,
-  lang: artLanguageNow(),
-  lifts,
-});
+export const allyNeedEnvNow = (lifts?: DeckLiftSettings): AllyNeedWordsEnv => {
+  const { cardsById, deps } = playedPoolNow();
+  return { cardsById, abilities: deps.abilities, lang: artLanguageNow(), lifts };
+};
