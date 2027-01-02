@@ -18,8 +18,10 @@ export function firstStopOf(item: SettingsItem, id: string): string {
     const part = row.media.parts.find((p) => p.download?.disabled === false || p.remove?.disabled === false);
     if (part) return `row:media:${part.id}:${part.download?.disabled === false ? "download" : "remove"}`;
     // Only a stop that is drawn: Cancel exists while a download runs, else the first button a part draws.
-    if (row.media.progress) return "row:media:cancel";
+    if (row.media.progress?.cancelLabel) return "row:media:cancel";
     const drawn = row.media.parts.find((p) => p.download || p.remove);
+    // The folder is missing: no parts, only the ways out of it.
+    if (!drawn && row.media.folder) return "row:media:folder";
     return drawn ? `row:media:${drawn.id}:${drawn.download ? "download" : "remove"}` : `row:${id}`;
   }
   return `row:${id}`;

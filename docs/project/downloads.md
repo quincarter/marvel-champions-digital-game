@@ -46,17 +46,40 @@ that is what you chose (it waits for Wi-Fi by itself, also if you opened the gam
 unpacks what arrived when you come back to it. Swiping the game away in the app
 switcher stops the download; what has arrived is kept for the next time the game downloads.
 
+## Choosing where the pictures and music are kept
+
+On Windows, macOS and Linux, **Change folder** in Settings → More → Downloaded media keeps them in a folder you choose,
+on another drive if you like. The game makes its own folder there, named `Marvel Champions Media`, and touches nothing
+else in the place you chose. If something is downloaded already it asks whether to move it. A move copies everything and
+checks the copy before it switches over and deletes the old one, so nothing is lost if the game closes, the disk fills up
+or the drive is unplugged halfway: the old folder stays in use. **Use the default folder** goes back to the folder the
+game started with, and asks the same question.
+
+Each person on a computer needs a folder of their own: the game refuses one that another copy of the game already uses,
+so that one person's **Remove all** never deletes another's pictures.
+
+With the folder on a drive that is not plugged in, the game still starts and plays, with the pictures it carries itself,
+and downloads nothing until the drive is back or you choose another folder. The Title screen says so, with **Look again**
+for once it is plugged in.
+
 ## Uninstalling
 
 The game keeps the pictures and music it downloads (over a gigabyte) apart from your saves, and removing them never
 touches your saves or settings:
 
 - **Windows, `-setup.exe`**: the uninstaller asks whether to delete them too. An update never does.
-- **Windows, `.msi`**: uninstalling deletes them for the Windows user who uninstalls it. An update never does.
+- **Windows, `.msi`**: uninstalling deletes them for the Windows user who uninstalls it. An update never does. If you
+  cancel the uninstall partway, the game downloads them again.
 - **Linux, `.deb` and `.rpm`**: removing the package deletes them for every user. An update never does.
 - **macOS and `.AppImage`**: these have no uninstaller, so before you delete the app choose **Remove all** in Settings →
-  More → Downloaded media. It works on every desktop system. An AppImage that the Linux Steam script installed goes with
+  More → Downloaded media. It works on every desktop system, clears every folder the game has kept them in, and names
+  any it can't reach, such as one on a drive that is not plugged in. An AppImage that the Linux Steam script installed goes with
   its media when you run that script with `--uninstall`.
+- **A folder you chose yourself** goes the same way in each case, but only the files the game put in its own
+  `Marvel Champions Media` folder there, and only if its drive is plugged in. What could not be deleted stays, and is
+  yours to delete: **Remove all**, the `-setup.exe` uninstaller, the Steam script and the Linux package manager name
+  the folder; the `.msi` can't. While the app's own data is still there, a new install goes on using the folder. Once
+  that data is gone, it doesn't take the folder over: delete it, or choose another place.
 - **Android, iPhone and iPad**: the system deletes them with the app, and your saves too:
   [make a copy first](save-data.md#keeping-a-copy).
 

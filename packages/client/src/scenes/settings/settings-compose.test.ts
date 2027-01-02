@@ -11,7 +11,9 @@ const item = (parts: unknown[], progress: object | null) =>
 
 describe("firstStopOf for the media row", () => {
   it("names Cancel only while a download runs, else a stop that is drawn", () => {
-    expect(firstStopOf(item([part("music", true)], { fraction: 0 }), "media")).toBe("row:media:cancel");
+    expect(firstStopOf(item([part("music", true)], { cancelLabel: "Cancel" }), "media")).toBe("row:media:cancel");
+    // A bar that can't be cancelled draws no Cancel.
+    expect(firstStopOf(item([part("music", true)], { cancelLabel: "" }), "media")).toBe("row:media:music:download");
     expect(firstStopOf(item([part("music", true)], null), "media")).toBe("row:media:music:download");
     expect(firstStopOf(item([part("music", false)], null), "media")).toBe("row:media");
   });

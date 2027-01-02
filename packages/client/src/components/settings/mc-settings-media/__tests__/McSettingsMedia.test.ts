@@ -114,6 +114,30 @@ describe("mc-settings-media", () => {
     expect(root.querySelector("[data-part=restart] .reason")!.textContent).toBe("Wait.");
   });
 
+  it("draws the folder with its path and every button, and presses them", async () => {
+    const more = [{ id: "default", label: "Use the default folder" }];
+    const el = await mount({
+      ...INPUT,
+      folder: { label: "Change folder", detail: "Kept in:", path: "D:/Media", disabled: false, reason: "", more },
+    });
+    const root = el.shadowRoot!;
+    expect(root.querySelector("[data-part=folder] .path")!.textContent).toBe("D:/Media");
+    const heard: SettingsEventDetail[] = [];
+    el.addEventListener("mc-settings", (event) => heard.push((event as CustomEvent<SettingsEventDetail>).detail));
+    for (const stop of ["row:media:folder", "row:media:folder:default"])
+      root.querySelector(`[data-stop='${stop}']`)!.dispatchEvent(new CustomEvent("mc-press", { bubbles: true }));
+    expect(heard.map((detail) => "key" in detail && detail.key)).toEqual(["media:folder", "media:folder:default"]);
+  });
+
+  it("turns only the first button of a line off when that one is blocked, and says why", async () => {
+    const more = [{ id: "leave", label: "Leave it" }];
+    const line = { label: "Move it", detail: "Move?", disabled: false, reason: "", blocked: "No room", more };
+    const el = await mount({ ...INPUT, folder: line });
+    const off = (stop: string) => el.shadowRoot!.querySelector(`[data-stop='${stop}']`)!.hasAttribute("disabled");
+    expect([off("row:media:folder"), off("row:media:folder:leave")]).toEqual([true, false]);
+    expect(el.shadowRoot!.querySelector("[data-part=folder] .reason")!.textContent).toBe("No room");
+  });
+
   it("draws a running download with its bar and Cancel", async () => {
     const el = await mount({
       ...INPUT,
@@ -129,6 +153,11 @@ describe("mc-settings-media", () => {
     expect(root.querySelector(".pct")!.textContent).toBe("40%");
     expect(root.querySelector("[role=progressbar]")!.getAttribute("aria-valuenow")).toBe("40");
     expect(root.querySelector("[data-stop='row:media:cancel']")).not.toBeNull();
+    // What can't be cancelled has no button for it.
+    const cleaning = { fraction: 1, percent: "100%", line: "", label: "Moving", cancelLabel: "" };
+    const still = (await mount({ ...INPUT, progress: cleaning })).shadowRoot!;
+    expect(still.querySelector(".progress")).not.toBeNull();
+    expect(still.querySelector("[data-stop='row:media:cancel']")).toBeNull();
     expect(el.style.getPropertyValue("--mc-media-done")).toBe("40.0%");
   });
 });

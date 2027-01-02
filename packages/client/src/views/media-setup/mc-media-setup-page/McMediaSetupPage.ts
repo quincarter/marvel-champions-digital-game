@@ -21,7 +21,7 @@ import type {
 } from "../../../components/media-setup/media-setup.types.js";
 import { en } from "../../../i18n/en.js";
 import { t, type MessageKey } from "../../../i18n/translate.js";
-import type { MediaDownloadStore } from "../../../shared/stores/media-download.store.js";
+import type { MediaDownloadStore, MediaStartResult } from "../../../shared/stores/media-download.store.js";
 import {
   duePacks,
   installerBytes,
@@ -308,6 +308,10 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   async #start(detail: MediaStartDetail): Promise<void> {
     const store = this.store;
     if (!store) return;
+    // Looked at first: with the folder the player chose not there (#1827) nothing starts, and this step says so.
+    await store.refresh();
+    // That can take a while (a drive that wakes up), and the player can press Not now meanwhile.
+    if (this.#exited || this.step !== "parts" || store.mediaState.get()?.missing) return;
     this.step = "splash";
     this.#wifiOnly = detail.wifiOnly;
     markPartsAsked(offeredParts(this.lang));
@@ -316,13 +320,16 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     if (detail.wifiOnly && store.mediaState.get()?.metered) markWaitKnown(due);
     else forgetWaitKnown(due);
     this.#noteChoice();
+    const went = await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly, replace: true, asked: true });
     // Everything asked for was installed already: nothing to wait for. A start queued behind another one (the music
     // player's or Settings' Download still starting) has an empty plan too, but nothing of the player's is in yet.
-    if (
-      (await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly, replace: true, asked: true })) ===
-      "nothing"
-    )
-      this.#exit("done");
+    if (went === "nothing") this.#exit("done");
+    this.#backIfMissing(went);
+  }
+
+  /** Nothing can come in while the folder the player chose is not there: back to the parts, which say so. */
+  #backIfMissing(went: MediaStartResult): void {
+    if (went === "missing" && this.step === "splash") this.step = "parts";
   }
 
   /**
@@ -341,12 +348,14 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     this.#wifiOnly = false;
     forgetWaitKnown(duePacks(store.packs, this.lang, this.picked, store.installedNames.get()));
     this.#noteChoice();
-    void store.start(this.lang, this.picked, { wifiOnly: false, asked: true });
+    void store
+      .start(this.lang, this.picked, { wifiOnly: false, asked: true })
+      .then((went) => this.#backIfMissing(went));
   }
 
   #retry(): void {
     // Same parts and the same Wi-Fi choice; the store does nothing while another pack still downloads.
-    void this.store?.retry();
+    void this.store?.retry().then((went) => this.#backIfMissing(went));
   }
 
   /** Words in the language chosen now (it can change under the page, before the app's own language does). */
@@ -437,7 +446,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     // only a value the shell did not give skips the check.
     const stateNow = store?.mediaState.get() ?? null;
     const free = stateNow?.freeBytes ?? 0;
-    const known = stateNow !== null && Number.isFinite(stateNow.freeBytes);
+    const missing = stateNow?.missing === true;
+    const known = stateNow !== null && !missing && Number.isFinite(stateNow.freeBytes);
     const onDisk = partialBytes(duePacks(packs, lang, this.picked, installed), stateNow);
     const blocked = known && roomShort(total, free, onDisk);
     const adds = Math.max(0, total - onDisk);
@@ -454,6 +464,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       .meteredNotice=${this.#t("media.parts.metered")}
       .blocked=${blocked}
       .blockedNotice=${this.#t("media.parts.noRoom")}
+      .notice=${missing ? this.#t("media.parts.noFolder") : ""}
       .download=${this.#t("media.parts.download", { size: bytesLabel(total, lang) })}
       .waitLabel=${this.#t("media.parts.waitWifi")}
       .laterLabel=${this.#t("media.parts.notNow")}

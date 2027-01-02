@@ -74,6 +74,9 @@ export const en = {
   "title.mediaLeft": "{size} still to download",
   "title.mediaFailed": "DOWNLOAD STOPPED",
   "title.mediaNow": "Download now",
+  "title.mediaMissing": "MEDIA FOLDER NOT FOUND",
+  "title.mediaMissingDetail": "No pictures or music without it. Is its drive unplugged?",
+  "title.mediaMissingOpen": "Open Settings",
   "title.savesStuck": "YOUR SAVES HAVEN'T LOADED",
   "title.savesStuckDetail": "Reload to try again. Nothing is lost.",
   "title.savesStuckReload": "Reload",
@@ -7983,6 +7986,8 @@ export const en = {
   "media.parts.total": "Total",
   "media.parts.freeAfter": "Free space after",
   "media.parts.noRoom": "There is not enough free space for this. Free some up, or turn a part off.",
+  "media.parts.noFolder":
+    "The folder you chose for the pictures and music isn't there. Plug its drive in and try again, or choose another folder in Settings ▸ More.",
   "media.parts.metered": "You're on mobile data. Download now, or wait for Wi-Fi?",
   "media.parts.download": "Download {size}",
   "media.parts.waitWifi": "Wait for Wi-Fi",
@@ -8037,12 +8042,56 @@ export const en = {
   "media.settings.downloading": "Downloading…",
   "media.settings.remove": "Remove",
   "media.settings.removeFailed": "Some of it could not be removed. Try again in a moment.",
+  "media.settings.removeLeft":
+    "There may still be files in {paths}. Plug in its drive if it is unplugged, and close any program using the files. Then press Remove all again, or delete the folder yourself. If you deleted it already, there is nothing left to do.",
   "media.settings.cancel": "Cancel",
   "media.settings.inUse": "These are your card language's pictures, so they stay while you use it.",
   "media.settings.noRoom": "Not enough free space for this.",
   "media.settings.cancelled": "Download stopped. You can start it again any time.",
   "media.settings.cardsMissing": "The cards in your language are not downloaded yet. Download them to see their art.",
   "media.settings.title": "Downloaded media",
+  "media.settings.folder": "Change folder",
+  "media.settings.folder.detail": "The pictures and music are kept in this folder:",
+  "media.settings.folder.dialog": "Choose where to keep the pictures and music",
+  "media.settings.folder.default": "Use the default folder",
+  "media.settings.folder.ask":
+    "Move what is already downloaded to this folder? If you leave it, it stays in the old folder, and you download it again to this one.",
+  "media.settings.folder.move": "Move it",
+  "media.settings.folder.leave": "Leave it, start fresh",
+  "media.settings.folder.moving": "Moving the pictures and music",
+  "media.settings.folder.movingNote":
+    "Keep the game open until this is done. The old folder stays in use until everything is in the new one.",
+  "media.settings.folder.cleaningNote": "Everything is in the new folder. Deleting the old copy.",
+  "media.settings.folder.wait": "Wait for the move to finish.",
+  "media.settings.folder.moved": "Done. Everything was moved here.",
+  "media.settings.folder.movedLeft":
+    "Everything is here now, but some old files in {path} could not be deleted yet. The game tries again each time it starts.",
+  "media.settings.folder.changed": "Done. New downloads go here.",
+  "media.settings.folder.changedLeft":
+    "Done. New downloads go here. The earlier ones are still in {path}, and you can delete them yourself.",
+  "media.settings.folder.changedAway":
+    "Done. New downloads go here. The earlier ones may still be in {path}, and you can delete them yourself.",
+  "media.settings.folder.stopped": "Move cancelled. Everything is still in this folder.",
+  "media.settings.folder.busy":
+    "The game is downloading or checking files. Wait until it is done, then choose the folder again.",
+  "media.settings.folder.failed":
+    "The folder could not be changed, so everything is still as it was. Check the drive, then try again.",
+  "media.settings.folder.same": "That folder is already in use.",
+  "media.settings.folder.inside": "That folder is inside the one in use now, or around it. Choose another one.",
+  "media.settings.folder.game":
+    "That folder is the game's own, and is emptied when the game is uninstalled. Choose another one.",
+  "media.settings.folder.otherGame":
+    "Another copy of the game, or another person on this computer, already keeps its pictures and music there. Choose another place.",
+  "media.settings.folder.taken":
+    "There is a folder named Marvel Champions Media there already, with other files in it. Choose another place.",
+  "media.settings.folder.readOnly": "The game can't save files in that folder. Choose another one.",
+  "media.settings.folder.noRoom": "There isn't enough free space there. It takes {size}.",
+  "media.settings.folder.noMove": "There isn't enough free space there to move it. That takes {size}.",
+  "media.settings.folder.missing":
+    "The folder with your pictures and music isn't there. If it is on a drive that is unplugged, plug it in and press Look again. You can play without it, and nothing is downloaded until it is back or you choose another folder.",
+  "media.settings.folder.notFound": "Not found:",
+  "media.settings.folder.look": "Look again",
+  "media.settings.folder.other": "Choose another folder",
   "media.settings.file": "Add from a file",
   "media.settings.file.type": "Marvel Champions media",
   "media.settings.file.get": "Get the file",
@@ -8076,6 +8125,10 @@ export const en = {
     "Deleting the game? Remove everything it downloaded first. Your saved games and settings stay.",
   "media.settings.clear.ask":
     "Remove all the pictures and music? The game offers to download them again the next time it starts.",
+  "media.settings.clear.askAway":
+    "Remove the pictures and music from the other folders the game kept them in? The folder in use isn't there now, so what is in it stays.",
+  "media.settings.clear.askElsewhere":
+    "Remove all the pictures and music, also from the other folders the game kept them in? The game offers to download them again the next time it starts.",
   "media.settings.clear.yes": "Yes, remove all",
   "media.settings.clear.no": "Keep them",
   "media.settings.restart": "Run first launch again",

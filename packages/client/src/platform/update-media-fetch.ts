@@ -68,7 +68,7 @@ export async function fetchMediaOf(version: string, report: (status: UpdateMedia
   await store.refresh();
   const state = store.mediaState.get();
   const record = readMediaSetup();
-  if (state === null || !wanted(record)) return;
+  if (state === null || state.missing || !wanted(record)) return;
   const plan = updateMediaPlan(
     next,
     store.packs,

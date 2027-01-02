@@ -84,6 +84,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "title.mediaLeft": "Quedan {size} por descargar",
   "title.mediaFailed": "DESCARGA DETENIDA",
   "title.mediaNow": "Descargar ahora",
+  "title.mediaMissing": "FALTA LA CARPETA",
+  "title.mediaMissingDetail": "Sin ella no hay imágenes ni música. ¿Está desconectada su unidad?",
+  "title.mediaMissingOpen": "Abrir Opciones",
   "title.savesStuck": "TUS PARTIDAS NO HAN CARGADO",
   "title.savesStuckDetail": "Recarga para reintentarlo. No se pierde nada.",
   "title.savesStuckReload": "Recargar",
@@ -8114,6 +8117,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.parts.total": "Total",
   "media.parts.freeAfter": "Espacio libre después",
   "media.parts.noRoom": "No hay espacio libre suficiente para esto. Libera espacio o desactiva una parte.",
+  "media.parts.noFolder":
+    "La carpeta que elegiste para las imágenes y la música no está. Conecta su unidad e inténtalo de nuevo, o elige otra carpeta en Opciones ▸ Más.",
   "media.parts.metered": "Estás usando datos móviles. ¿Descargar ahora o esperar al wifi?",
   "media.parts.download": "Descargar {size}",
   "media.parts.waitWifi": "Esperar al wifi",
@@ -8169,12 +8174,55 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.downloading": "Descargando…",
   "media.settings.remove": "Quitar",
   "media.settings.removeFailed": "No se ha podido quitar todo. Vuelve a intentarlo dentro de un momento.",
+  "media.settings.removeLeft":
+    "Puede que queden archivos en {paths}. Conecta la unidad si está desconectada y cierra los programas que usen los archivos. Luego vuelve a pulsar Quitar todo, o borra tú la carpeta. Si ya la borraste, no queda nada por hacer.",
   "media.settings.cancel": "Cancelar",
   "media.settings.inUse": "Son las imágenes del idioma de tus cartas, así que se quedan mientras lo uses.",
   "media.settings.noRoom": "No hay espacio libre suficiente para esto.",
   "media.settings.cancelled": "Descarga detenida. Puedes empezarla de nuevo cuando quieras.",
   "media.settings.cardsMissing": "Las cartas de tu idioma aún no se han descargado. Descárgalas para ver su arte.",
   "media.settings.title": "Contenido descargado",
+  "media.settings.folder": "Cambiar de carpeta",
+  "media.settings.folder.detail": "Las imágenes y la música se guardan en esta carpeta:",
+  "media.settings.folder.dialog": "Elige dónde guardar las imágenes y la música",
+  "media.settings.folder.default": "Usar la carpeta predeterminada",
+  "media.settings.folder.ask":
+    "¿Mover a esta carpeta lo que ya está descargado? Si lo dejas, se queda en la carpeta anterior y lo descargas de nuevo en esta.",
+  "media.settings.folder.move": "Moverlo",
+  "media.settings.folder.leave": "Dejarlo y empezar de cero",
+  "media.settings.folder.moving": "Moviendo las imágenes y la música",
+  "media.settings.folder.movingNote":
+    "No cierres el juego hasta que termine. La carpeta anterior se sigue usando hasta que todo esté en la nueva.",
+  "media.settings.folder.cleaningNote": "Ya está todo en la carpeta nueva. Se está borrando la copia anterior.",
+  "media.settings.folder.wait": "Espera a que termine el traslado.",
+  "media.settings.folder.moved": "Listo. Todo se ha movido aquí.",
+  "media.settings.folder.movedLeft":
+    "Ya está todo aquí, pero aún no se han podido borrar algunos archivos antiguos de {path}. El juego lo intenta otra vez cada vez que empieza.",
+  "media.settings.folder.changed": "Listo. Lo que descargues a partir de ahora se guarda aquí.",
+  "media.settings.folder.changedLeft":
+    "Listo. Lo que descargues a partir de ahora se guarda aquí. Lo anterior sigue en {path}, y puedes borrarlo tú.",
+  "media.settings.folder.changedAway":
+    "Listo. Lo que descargues a partir de ahora se guarda aquí. Puede que lo anterior siga en {path}, y puedes borrarlo tú.",
+  "media.settings.folder.stopped": "Traslado cancelado. Todo sigue en esta carpeta.",
+  "media.settings.folder.busy":
+    "El juego está descargando o comprobando archivos. Espera a que termine y vuelve a elegir la carpeta.",
+  "media.settings.folder.failed":
+    "No se ha podido cambiar de carpeta, así que todo sigue como estaba. Comprueba la unidad e inténtalo de nuevo.",
+  "media.settings.folder.same": "Esa carpeta ya se está usando.",
+  "media.settings.folder.inside": "Esa carpeta está dentro de la que se usa ahora, o la contiene. Elige otra.",
+  "media.settings.folder.game": "Esa carpeta es del propio juego y se vacía al desinstalarlo. Elige otra.",
+  "media.settings.folder.otherGame":
+    "Otra copia del juego, u otra persona de este ordenador, ya guarda ahí sus imágenes y su música. Elige otro sitio.",
+  "media.settings.folder.taken":
+    "Ahí ya hay una carpeta llamada Marvel Champions Media con otros archivos. Elige otro sitio.",
+  "media.settings.folder.readOnly": "El juego no puede guardar archivos en esa carpeta. Elige otra.",
+  "media.settings.folder.noRoom": "Ahí no hay espacio libre suficiente. Hacen falta {size}.",
+  "media.settings.folder.noMove": "Ahí no hay espacio libre suficiente para moverlo. Hacen falta {size}.",
+  "media.settings.folder.missing":
+    "La carpeta con tus imágenes y tu música no está. Si está en una unidad desconectada, conéctala y pulsa Buscar otra vez. Puedes jugar sin ella, y no se descarga nada hasta que vuelva o elijas otra carpeta.",
+  "media.settings.folder.notFound": "No se encuentra:",
+  "media.settings.folder.look": "Buscar otra vez",
+  "media.settings.folder.other": "Elegir otra carpeta",
   "media.settings.file": "Añadir desde un archivo",
   "media.settings.file.type": "Contenido de Marvel Champions",
   "media.settings.file.get": "Obtener el archivo",
@@ -8208,6 +8256,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "¿Vas a eliminar el juego? Quita antes todo lo que descargó. Tus partidas guardadas y tus opciones se quedan.",
   "media.settings.clear.ask":
     "¿Quitar todas las imágenes y la música? El juego te ofrecerá descargarlas otra vez la próxima vez que empiece.",
+  "media.settings.clear.askAway":
+    "¿Quitar las imágenes y la música de las otras carpetas donde las guardó el juego? La carpeta en uso no está ahora, así que su contenido se queda.",
+  "media.settings.clear.askElsewhere":
+    "¿Quitar todas las imágenes y la música, también de las otras carpetas donde las guardó el juego? El juego te ofrecerá descargarlas otra vez la próxima vez que empiece.",
   "media.settings.clear.yes": "Sí, quitar todo",
   "media.settings.clear.no": "Conservar",
   "media.settings.restart": "Repetir el primer inicio",

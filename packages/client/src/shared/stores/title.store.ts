@@ -278,13 +278,13 @@ export class TitleStore {
   /** Reads the media offer again. It changes only with what it says, so a download's progress does not redraw the Title. */
   checkMedia(): void {
     const news = mediaOffer(mediaStoreNow(), artLanguageNow());
-    const next = this.#mediaHeld && news?.kind !== "failed" ? null : news;
+    const next = this.#mediaHeld && news?.kind !== "failed" && news?.kind !== "missing" ? null : news;
     if (JSON.stringify(next) !== JSON.stringify(this.media)) this.media = next;
   }
 
   /**
-   * No media banner for the rest of this visit, except for a download that stops: the player closed a banner, and another
-   * one in its place would take the second press of a double press as its own answer.
+   * No media banner for the rest of this visit, except for a download that stops or a missing folder: the player
+   * closed a banner, and another one in its place would take the second press of a double press as its own answer.
    */
   holdMedia(): void {
     this.#mediaHeld = true;

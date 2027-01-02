@@ -32,6 +32,7 @@ import {
   type PackProgress,
 } from "../../view/media-download-model.js";
 import { partialBytes, roomShort } from "../../view/media-settings-model.js";
+import { MediaFolderStore } from "./media-folder.store.js";
 import { computed, state } from "./signals.js";
 
 /**
@@ -65,7 +66,7 @@ function stateKey(s: MediaState | null): string {
   if (!s) return "";
   const installed = s.installed.map((p) => `${p.name}:${p.sha256}`).join(",");
   const partial = Object.values(s.partials ?? {}).reduce((sum, bytes) => sum + bytes, 0);
-  return `${s.root}|${partial}|${s.mobileData ?? ""}|${s.running}|${s.checking}|${s.freeBytes}|${s.metered}|${s.files}|${s.stays}|${installed}`;
+  return `${s.root}|${partial}|${s.mobileData ?? ""}|${s.running}|${s.checking}|${s.freeBytes}|${s.metered}|${s.files}|${s.elsewhere}|${s.stays}|${s.chosen}|${s.missing}|${s.moving}|${installed}`;
 }
 
 interface NetworkInfo extends EventTarget {
@@ -85,9 +86,10 @@ function browserOnline(): boolean {
 
 /**
  * What a `start` did: `started` a download (or follows the one under way that carries it), `queued` it behind another
- * start or run, or found `nothing` to download (every pack asked for is installed, or there is no native shell).
+ * start or run, found `nothing` to download (every pack asked for is installed, or there is no native shell), or did
+ * nothing because the folder the player chose is `missing`.
  */
-export type MediaStartResult = "started" | "queued" | "nothing";
+export type MediaStartResult = "started" | "queued" | "nothing" | "missing";
 
 /**
  * How the last `repair` went: `ok` nothing wrong, `repairing` the damaged packs are to be downloaded again, `done` they
@@ -130,6 +132,8 @@ interface StoppedPack {
 export class MediaDownloadStore {
   readonly #bridge: NativeMediaBridge | null;
   readonly #packs: readonly MediaPackRequest[];
+  /** The folder the media is kept in, where the player can choose it: on the desktop only. */
+  readonly folder: MediaFolderStore | null;
   readonly #state = state<MediaState | null>(null);
   readonly #plan = state<readonly MediaPackRequest[]>([]);
   readonly #lang = state<CardLanguage>("en");
@@ -154,7 +158,7 @@ export class MediaDownloadStore {
   /** Packs the player removed while a start was waiting for Wi-Fi: the auto-resume must not fetch them again. */
   readonly #dropped = new Set<string>();
   readonly #removing = state(false);
-  readonly #removeFailed = state(false);
+  readonly #removeFailed = state<readonly string[] | null>(null);
   readonly #checking = state(false);
   readonly #deciding = state(true);
   #decisions = 0;
@@ -176,7 +180,7 @@ export class MediaDownloadStore {
   #fromFile = false;
   /** Called once the file's packs are all in. */
   #onFileDone: () => void = () => {};
-  /** A removal, or a repair's check, holds the shell: a start or another removal waits for it. */
+  /** A removal, a repair's check or a change of folder holds the shell: a start or another removal waits for it. */
   #removal: Promise<unknown> | null = null;
   /**
    * The run this store started, until the shell says it finished. Its last pack can report done or failed (so `running`
@@ -199,6 +203,14 @@ export class MediaDownloadStore {
   constructor(bridge: NativeMediaBridge | null = nativeMediaBridge(), packs?: readonly MediaPackRequest[]) {
     this.#bridge = bridge;
     this.#packs = packs ?? (bridge ? mediaPacksFor(PART_GROUPS) : []);
+    this.folder = bridge?.folder
+      ? new MediaFolderStore(bridge.folder, {
+          state: () => this.#state.get(),
+          busy: () => this.#isBusy(),
+          hold: (work) => this.#changeFolder(work),
+          cancel: () => bridge.cancel(),
+        })
+      : null;
   }
 
   /** True in the installed app, where media can be downloaded. */
@@ -224,9 +236,15 @@ export class MediaDownloadStore {
   );
   readonly secondsLeft = computed(() => secondsLeft(this.summary.get(), this.#speed.get()));
   /** A download is under way (started here and not finished). */
-  /** Packs are being removed: the shells report `running` for it too, but it is no download, so Settings holds its buttons. */
+  /**
+   * Packs are being removed, or moved to another folder: the shells report `running` for it too, but it is no download, so
+   * Settings holds its buttons.
+   */
   readonly removing = computed(() => this.#removing.get());
-  /** The last removal left some of its packs on disk (the shell refused or a file would not go): Settings says so. */
+  /**
+   * The last removal left files on disk, and Settings says so: the folders it could not clear, none when the shell refused
+   * or a file would not go. Null when all of it went.
+   */
   readonly removeFailed = computed(() => this.#removeFailed.get());
   /** A repair is reading the installed files: nothing can be downloaded or removed meanwhile. */
   readonly checking = computed(() => this.#checking.get());
@@ -351,7 +369,14 @@ export class MediaDownloadStore {
     if (!this.#bridge) return;
     try {
       const next = await this.#bridge.state();
-      if (stateKey(next) !== stateKey(this.#state.get())) this.#state.set(next);
+      const last = this.#state.get();
+      if (stateKey(next) !== stateKey(last)) this.#state.set(next);
+      this.folder?.follow(next.moving === true);
+      // The chosen folder came back (its drive is plugged in again), or went: the game reads its files from there or not.
+      if (last && (last.missing === true) !== (next.missing === true)) {
+        if (next.missing) this.folder?.forget();
+        await refreshNativeMedia();
+      }
       // Busy with something this page did not start (Android's service, a check from before a reload): hear it end.
       if (next.running) await this.#listen(this.#bridge);
     } catch (error) {
@@ -374,6 +399,7 @@ export class MediaDownloadStore {
     if (options.replace) this.#forgetAsked();
     if (options.asked) for (const p of this.#wanted(lang, parts, options)) this.#askedFor.set(p.name, partOf(p, lang));
     if (this.repaired.get() !== "repairing") this.#repaired.set(null);
+    this.folder?.forget();
     // What the player asks for next replaces what the last file did; a waiting part that goes on by itself (`skip`) does not.
     if (options.fromFile) this.#file.set("adding");
     else if (!options.skip && this.#file.get() !== "adding") this.#file.set(null);
@@ -470,7 +496,8 @@ export class MediaDownloadStore {
     if (!this.running.get()) this.#fileEnds();
     // Nothing to download (all installed): the run that would have released a queued start never happens.
     this.#runQueued();
-    return planned === 0 ? "nothing" : "started";
+    if (planned > 0) return "started";
+    return this.#state.get()?.missing ? "missing" : "nothing";
   }
 
   /** What a start would download now: the packs of its parts (or the ones it is limited to) that are not installed. */
@@ -510,6 +537,16 @@ export class MediaDownloadStore {
     return this.#wifiOnly || this.#fromFile;
   }
 
+  /** The player's folder is not there (an unplugged drive): nothing is fetched to another one in its place. */
+  #endsMissing(options: StartOptions): boolean {
+    if (!this.#state.get()?.missing) return false;
+    this.#forgetAsked();
+    this.#endRepair();
+    // Nothing is being added, and the folder's own notice says why.
+    if (options.fromFile) this.#file.set(null);
+    return true;
+  }
+
   async #begin(
     bridge: NativeMediaBridge,
     lang: CardLanguage,
@@ -527,6 +564,7 @@ export class MediaDownloadStore {
       listenError = error ?? new Error("could not follow the download");
     }
     await this.refresh();
+    if (this.#endsMissing(options)) return 0;
     // A repair whose packs neither this run nor one behind it carries (the card language changed) is over.
     const carried = [options, ...this.#queued.map((q) => q.options)];
     if (!carried.some((o) => [...this.#damaged].some((name) => o.only?.has(name)))) this.#endRepair();
@@ -535,11 +573,14 @@ export class MediaDownloadStore {
       this.#stopped.set(this.#stopped.get().filter((s) => !plan.includes(s.pack)));
     // A fresh start forgets what was removed while waiting; the resume (which passes `skip`) keeps it.
     if (!options.skip) this.#dropped.clear();
-    // A check from before a page reload: it carries no download to follow, so this one starts once it is over.
-    while (this.#state.get()?.checking === true && !this.#cancelPending) {
+    // A check from before a page reload, or a move or its cleanup: no download to follow, so this one starts once it is over.
+    const held = (): boolean => this.#state.get()?.checking === true || this.#state.get()?.moving === true;
+    while (held() && !this.#cancelPending) {
       await new Promise((resolve) => setTimeout(resolve, INSTALL_RETRY_MS));
       await this.refresh();
     }
+    // The drive can go while a move or its cleanup is waited for.
+    if (this.#endsMissing(options)) return 0;
     const alreadyRunning = this.#state.get()?.running === true && !this.#removing.get();
     this.#lang.set(lang);
     this.#parts = parts;
@@ -618,9 +659,9 @@ export class MediaDownloadStore {
   }
 
   /** Downloads again what failed, once nothing is running, with the same Wi-Fi choice as the first start. */
-  async retry(): Promise<void> {
-    if (this.running.get()) return;
-    await this.start(this.#lang.get(), this.#parts, { wifiOnly: this.#wifiOnly, ...this.#limit() });
+  async retry(): Promise<MediaStartResult> {
+    if (this.running.get()) return "started";
+    return this.start(this.#lang.get(), this.#parts, { wifiOnly: this.#wifiOnly, ...this.#limit() });
   }
 
   /**
@@ -786,22 +827,23 @@ export class MediaDownloadStore {
   /**
    * Deletes everything downloaded, unfinished downloads too (#1621), for a player about to delete the game. "refused" (a
    * download or another removal is under way) means nothing went; "partly", that nothing is installed any more but some
-   * files would not go.
+   * files would not go, or are in a folder that is away (`removeFailed`).
    */
   async removeAll(): Promise<"removed" | "partly" | "refused"> {
     const bridge = this.#bridge;
     if (!bridge?.clear) return "refused";
-    if (this.running.get() || this.#starting.get() || this.#removal) {
-      this.#removeFailed.set(true);
+    if (this.#isBusy()) {
+      this.#removeFailed.set([]);
       return "refused";
     }
     this.#queued = [];
     this.cancelWait();
     // From the shell's own answer (`clear_root`), not from what is listed after: that look can fail too.
     let partly = false;
+    let left: readonly string[] = [];
     const run = async () => {
       try {
-        await bridge.clear!();
+        left = await bridge.clear!();
       } catch (error) {
         partly = String(error).includes("partly:");
         throw error;
@@ -809,16 +851,16 @@ export class MediaDownloadStore {
     };
     const removed = await this.#runRemoval([{ name: "all", run }]);
     if (removed || partly) this.#forgetAsked();
-    if (removed) return "removed";
-    return partly ? "partly" : "refused";
+    if (left.length > 0) this.#removeFailed.set(left);
+    else if (removed) return "removed";
+    return partly || removed ? "partly" : "refused";
   }
 
   async #runRemoval(steps: readonly { readonly name: string; run(): Promise<void> }[]): Promise<boolean> {
     this.#repaired.set(null);
     this.#file.set(null);
-    while (this.#removal) await this.#removal;
-    const done = (async () => {
-      this.#removing.set(true);
+    this.folder?.forget();
+    return this.#hold(async () => {
       const failed: string[] = [];
       for (const { name, run } of steps) {
         try {
@@ -828,17 +870,43 @@ export class MediaDownloadStore {
         }
       }
       if (failed.length > 0) this.#error.set(failed.join("; "));
-      this.#removeFailed.set(failed.length > 0);
-      // The packs are gone whatever the shell then says: a failed look at what is left is no failed removal.
-      try {
-        await refreshNativeMedia();
-        await this.refresh();
-      } catch (error) {
-        this.#error.set(String(error));
-      }
+      this.#removeFailed.set(failed.length > 0 ? [] : null);
       return failed.length === 0;
+    });
+  }
+
+  /** Something is under way, or about to be, that nothing else may run beside. */
+  #isBusy(): boolean {
+    return this.running.get() || this.#starting.get() || this.#removal !== null;
+  }
+
+  /** A change of folder (`folder`), moving the files or not: never beside a download, a check or a removal. */
+  async #changeFolder<T>(work: () => Promise<T>): Promise<T> {
+    if (this.#isBusy()) throw new Error("busy");
+    this.#repaired.set(null);
+    this.#file.set(null);
+    this.#removeFailed.set(null);
+    return this.#hold(work);
+  }
+
+  /** Runs `work` with every start and removal waiting, then reads what is installed and points the game at it. */
+  async #hold<T>(work: () => Promise<T>): Promise<T> {
+    while (this.#removal) await this.#removal;
+    const done = (async () => {
+      this.#removing.set(true);
+      try {
+        return await work();
+      } finally {
+        // Done whatever the shell then says: a failed look at what is left is no failed removal.
+        try {
+          await refreshNativeMedia();
+          await this.refresh();
+        } catch (error) {
+          this.#error.set(String(error));
+        }
+      }
     })();
-    this.#removal = done;
+    this.#removal = done.catch(() => undefined);
     try {
       return await done;
     } finally {
@@ -857,9 +925,10 @@ export class MediaDownloadStore {
     if (!bridge) return "failed";
     this.#repaired.set(null);
     this.#file.set(null);
-    if (this.running.get() || this.#starting.get() || this.#removal) return this.#repairEnds("failed");
+    if (this.#isBusy()) return this.#repairEnds("failed");
     this.#checking.set(true);
-    this.#removeFailed.set(false);
+    this.#removeFailed.set(null);
+    this.folder?.forget();
     const check = (async (): Promise<boolean> => {
       try {
         const damaged = await bridge.check(this.#packs);
@@ -917,8 +986,7 @@ export class MediaDownloadStore {
     onDone: (parts: ReadonlySet<MediaPart>) => void,
   ): Promise<void> {
     const bridge = this.#bridge;
-    const busy = (): boolean => this.running.get() || this.#starting.get() || this.#removal !== null;
-    if (!bridge || this.#picking || busy()) return;
+    if (!bridge || this.#picking || this.#isBusy()) return;
     const ends = (result: MediaFileResult): void => this.#file.set(result);
     this.#picking = true;
     let picked: readonly string[] | null;
@@ -933,6 +1001,8 @@ export class MediaDownloadStore {
     if (picked === null) return;
     this.#repaired.set(null);
     await this.refresh();
+    // The folder went while the dialog was open: its own notice says so, and what it holds can't be told.
+    if (this.#state.get()?.missing) return this.#file.set(null);
     const inFile = new Set(picked.map((sha) => sha.toLowerCase()));
     const known = this.#packs.filter((p) => inFile.has(p.sha256.toLowerCase()) && takes(p));
     if (known.length === 0) return ends("wrongFile");
