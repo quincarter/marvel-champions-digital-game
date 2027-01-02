@@ -38,9 +38,11 @@ const loose: Omit<AskFacts, "choice"> = {
   logCovers: false,
   local: false,
   hand: false,
+  found: false,
   inPlay: false,
   smallRoom: false,
   wideRoom: true,
+  payment: false,
 };
 
 describe("where a decision is asked", () => {
@@ -66,11 +68,19 @@ describe("where a decision is asked", () => {
     ["a docked villain phase", effects, { host: true }, "sheet"],
     ["a guided step", effects, { guided: true }, "sheet"],
     ["cards behind a tap to show them", effects, { lookAtGate: true }, "sheet"],
+    [
+      "found cards, facedown until they are turned over",
+      pick,
+      { lookAtGate: true, found: true, hand: true, smallRoom: true },
+      "hand",
+    ],
     ["a log over the whole table", effects, { logCovers: true }, "sheet"],
     ["the Board's own cost question", effects, { local: true }, "sheet"],
     ["a setup instruction's own pick of effects", effects, { instruction: true }, "box"],
     ["a setup instruction's pick of cards", pick, { instruction: true, inPlay: true }, "sheet"],
     ["a card in play on a wide table", pick, { inPlay: true }, "table"],
+    ["a payment at a wide table", pick, { hand: true, payment: true }, "hand"],
+    ["cards of the hand at a wide table, which are held large or not at all", pick, { hand: true }, "sheet"],
     ["a card in play on a phone", pick, { inPlay: true, smallRoom: true, wideRoom: false }, "table"],
     ["a card in play with no room", pick, { inPlay: true, wideRoom: false }, "sheet"],
     ["a card of the hand on a phone", pick, { hand: true, smallRoom: true }, "hand"],

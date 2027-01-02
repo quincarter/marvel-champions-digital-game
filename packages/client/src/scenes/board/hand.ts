@@ -62,7 +62,7 @@ import { COST_HELP_NOTE_ROW, costChoiceBarHeight, drawCostChoiceBar, drawCostHel
 import { drawDiscardBar } from "./discard-bar.js";
 import { drawHandTagLayer, fitHandTag } from "./hand-tags.js";
 import { rowsRise } from "./payer-row.js";
-import { costPicture, drawPaymentBar, drawPaymentFoot } from "./payment-bar.js";
+import { costPicture, drawPaymentBar, drawPaymentBox, drawPaymentFoot } from "./payment-bar.js";
 import { drawPromptBox } from "./prompt-box.js";
 import { drawMyPiles } from "./piles.js";
 import { focusKey } from "./selection.js";
@@ -188,7 +188,8 @@ function drawHandZone(
   // that mode's bar: the hand is the instrument of the decision, so the count
   // belongs directly over it. The two modes are mutually exclusive — only one
   // `Selection` is ever open at a time (`board/selection.ts`).
-  const handAsk = foot && ctx.handAsk?.hand ? { ...ctx.handAsk, hand: ctx.handAsk.hand } : null;
+  const handAsk =
+    ctx.handAsk?.hand && (foot || ctx.handAsk.hand.payment) ? { ...ctx.handAsk, hand: ctx.handAsk.hand } : null;
   const payment = handAsk?.hand.payment ?? ctx.controller.paymentView();
   const costDiscard = handAsk ? null : ctx.controller.discardChoiceView();
   const discard: HandPick | null = payment
@@ -282,6 +283,7 @@ function drawHandZone(
         flanked = boxUp = true;
         drawPaymentFoot(ctx, flanks.words, payment, handAsk, flanks.buttons);
       } else if (foot && prompt) drawPaymentFoot(ctx, bar(BAR_HEIGHT), payment, handAsk);
+      else if (handAsk) drawPaymentBox(ctx, bar(BAR_HEIGHT), payment, handAsk);
       else drawPaymentBar(ctx, bar(BAR_HEIGHT), payment, tone);
     } else if (handAsk) {
       drawPromptBox(ctx, bar(BAR_HEIGHT), {
