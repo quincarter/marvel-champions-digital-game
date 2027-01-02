@@ -30,7 +30,7 @@ import { countTween, ownTween } from "../../ui/bound-tween.js";
 import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { drawArt, type ArtFit } from "../../art/card-art.js";
-import { tagCard, tagGlow, tagStamp } from "./loose/card-parts.js";
+import { tagCard, tagGlow, tagPictureOver, tagStamp } from "./loose/card-parts.js";
 import type { ArtSource } from "../../art/art-source.js";
 import {
   CHIP_THUMB_HEIGHTS,
@@ -1027,6 +1027,8 @@ function measureAttachmentChip(
   return { attachment, usable, name, damage, icons, iconsOwnRow, height, thumb };
 }
 
+/** A card-shaped panel has its stats and health on it only above this height. */
+export const STATS_ABOVE = 60;
 /** A card-shaped panel lower than this shows nothing of what is attached to it. */
 export const ATTACHMENTS_FROM = 80;
 
@@ -1235,7 +1237,7 @@ function drawCardShapedPanel(
   };
 
   const statCount = panel.stats.filter((tile) => tile.label !== "HP").length;
-  const hasStats = panel.stats.length > 0 && rect.height > 60;
+  const hasStats = panel.stats.length > 0 && rect.height > STATS_ABOVE;
   // Live stats over the printed icons, where the eye already looks for them on this card (issue #935).
   const columnFor = (reserved: number): StatBlock =>
     cardStatColumn(
@@ -1354,8 +1356,11 @@ function drawCardShapedPanel(
   // The card itself turns, the way it does on the table. No word needed.
   const exhaustMotion = ctx.motion.exhaustMotion(panel.instanceId);
   if (tilt && panel.exhausted) {
-    const shade = scene.add.graphics().fillStyle(surface.ink.hex, TILT_SHADE);
-    shade.fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);
+    const darken = (g: Phaser.GameObjects.Graphics, { x, y, width, height }: Rect): void =>
+      void g.fillStyle(surface.ink.hex, TILT_SHADE).fillRoundedRect(x, y, width, height, 8);
+    const shade = scene.add.graphics();
+    darken(shade, rect);
+    tagPictureOver(scene, firstDrawn, (g, face) => darken(g, grown(face, 3)), shade);
   }
   if (panel.exhausted || exhaustMotion)
     turnSideways(scene, rect, scene.children.list.slice(firstDrawn), panel.exhausted, exhaustMotion, tilt);

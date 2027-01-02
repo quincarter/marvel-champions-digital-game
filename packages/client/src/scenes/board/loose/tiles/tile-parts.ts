@@ -27,7 +27,7 @@ import type { PlateTone } from "../../../../view/tile-plates.js";
 import type { BoardDrawContext } from "../../context.js";
 import { edgeState } from "../../selection.js";
 import { drawSmallWords } from "../../stat-chip.js";
-import { drawnSoFar, plateSince, tagCard, tagPictureOver, tagPlate } from "../card-parts.js";
+import { counterKey, drawnSoFar, plateSince, tagCard, tagPictureOver, tagPlate } from "../card-parts.js";
 import { skewPath } from "../comic-bar.js";
 
 export const isCardBack = (art: ArtSource | null): boolean =>
@@ -114,10 +114,10 @@ export function drawTileGround(
     paintLooseCard(g, { ...edge, width: at.width + TILE_INSET * 2, height: at.height + TILE_INSET * 2 }, state);
     g.fillStyle(surface.ink.hex, 1).fillRect(at.x, at.y, at.width, at.height);
   };
+  const from = drawnSoFar(scene);
   const g = scene.add.graphics();
   ground(g, inner);
   const faceY = look.pictureFoot === undefined ? undefined : (look.pictureFoot - inner.y) / 2;
-  const from = drawnSoFar(scene);
   const picture = drawTileArt(ctx, inner, art, dim, faceY);
   tagCard(picture, inner, ground, g);
   const shade = scene.add.graphics();
@@ -187,7 +187,7 @@ export function drawPlateSlots(scene: Phaser.Scene, at: Rect, slots: PlateSlots,
 }
 
 /** A count in a gold disc: the counters on a card. */
-export function drawTileCounter(scene: Phaser.Scene, at: Rect, count: number, alpha = 1): void {
+export function drawTileCounter(scene: Phaser.Scene, at: Rect, count: number, name: string, alpha = 1): void {
   const from = drawnSoFar(scene);
   const g = scene.add.graphics();
   const cx = at.x + at.width / 2;
@@ -195,7 +195,7 @@ export function drawTileCounter(scene: Phaser.Scene, at: Rect, count: number, al
   g.fillStyle(signal.caution.hex, alpha).fillCircle(cx, cy, at.width / 2);
   g.lineStyle(1.5, surface.ink.hex, alpha).strokeCircle(cx, cy, at.width / 2);
   drawSmallWords(scene, at, String(count), surface.inkOnHue.hex, 12, alpha);
-  plateSince(scene, from, "counter", at);
+  plateSince(scene, from, counterKey(name), at);
 }
 
 /** A tile's name along the foot of its picture; a hero's stands on a leaning plate, as the names on big pictures do. */

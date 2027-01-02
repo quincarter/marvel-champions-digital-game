@@ -25,6 +25,9 @@ export interface CardPlate {
   readonly at: Rect;
 }
 
+/** A counter's plate: of two on one card, each slides to its own. */
+export const counterKey = (name: string): string => `counter ${name}`;
+
 const pictures = new WeakMap<object, CardPicture>();
 const plates = new WeakMap<object, CardPlate>();
 

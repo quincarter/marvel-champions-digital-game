@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { CharacterPanel, SchemePanel } from "../../../view/board-model.js";
 import type { BoardDrawContext } from "../context.js";
-import { attachmentItem, playItem, schemeItem } from "./group-items.js";
+import { attachmentItem, minionItem, playItem, schemeItem } from "./group-items.js";
 
 const drawn = vi.hoisted(() => [] as unknown[][]);
 const noted =
@@ -9,7 +9,12 @@ const noted =
   (...args: unknown[]) =>
     void drawn.push([name, ...args.slice(1)]);
 
-vi.mock("../character-panel.js", () => ({ ATTACHMENTS_FROM: 80, drawCharacter: () => {}, isOwed: () => false }));
+vi.mock("../character-panel.js", () => ({
+  ATTACHMENTS_FROM: 80,
+  STATS_ABOVE: 60,
+  drawCharacter: () => {},
+  isOwed: () => false,
+}));
 vi.mock("../hand.js", () => ({ drawPayMark: () => {} }));
 vi.mock("../stat-chip.js", () => ({ drawStatChip: () => {} }));
 vi.mock("../zones.js", () => ({ drawAttachedCard: (...args: unknown[]) => noted("whole")(...args) }));
@@ -49,9 +54,17 @@ it("shows an attachment as zoomed-in art with what it has to say, where the play
 
 it("keeps the tile in front of a stack where the whole card is too low to show what is attached to it", () => {
   const item = (attachments: object[]) =>
-    playItem({ instanceId: "p", attachments } as unknown as CharacterPanel, undefined);
+    playItem({ instanceId: "p", attachments, hp: null } as unknown as CharacterPanel, undefined);
   const low = { x: 0, y: 0, width: 53, height: 75 };
   expect(item([{ instanceId: "u" }]).cramped!(low)).toBe(true);
   expect(item([{ instanceId: "u" }]).cramped!({ ...low, height: 90 })).toBe(false);
   expect(item([]).cramped!(low)).toBe(false);
+});
+
+it("keeps the tile of a card with health where its whole card is too low to say it", () => {
+  const ally = { instanceId: "p", attachments: [], hp: { current: 1, max: 3 } } as unknown as CharacterPanel;
+  for (const item of [playItem(ally, undefined), minionItem({} as BoardDrawContext, ally)]) {
+    expect(item.cramped!({ x: 0, y: 0, width: 36, height: 50 })).toBe(true);
+    expect(item.cramped!({ x: 0, y: 0, width: 53, height: 75 })).toBe(false);
+  }
 });

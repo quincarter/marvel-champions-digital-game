@@ -12,7 +12,7 @@ import { schemePlates } from "../../../view/scheme-plates.js";
 import { attachmentPanel } from "../../../view/tile-panels.js";
 import type { PlateTone } from "../../../view/tile-plates.js";
 import type { PaymentSourceView } from "../../../view/payment-model.js";
-import { ATTACHMENTS_FROM, drawCharacter, isOwed } from "../character-panel.js";
+import { ATTACHMENTS_FROM, drawCharacter, isOwed, STATS_ABOVE } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawPayMark } from "../hand.js";
 import { drawStatChip } from "../stat-chip.js";
@@ -31,7 +31,7 @@ import {
 } from "./scheme-tile.js";
 import { paintStrip } from "./stacks.js";
 import { drawPictureTile, type PictureTileOptions } from "./tiles/picture-tile.js";
-import { drawnSoFar, plateSince } from "./card-parts.js";
+import { counterKey, drawnSoFar, plateSince } from "./card-parts.js";
 import { drawTilePlate } from "./tiles/tile-parts.js";
 
 const PLATE = 17;
@@ -46,6 +46,9 @@ const footOf = (rect: Rect, shown: Rect): Rect => ({
   width: shown.width,
   height: PLATE,
 });
+
+/** A whole card this low has no room for its health, which its tile always shows. */
+const hidesHealth = (panel: CharacterPanel, rect: Rect): boolean => panel.hp !== null && rect.height <= STATS_ABOVE;
 
 const usableNow = (ctx: BoardDrawContext, id: InstanceId): boolean =>
   ctx.controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(id) ?? false);
@@ -134,6 +137,7 @@ export function minionItem(
   return {
     id,
     hasCard: () => true,
+    cramped: (rect) => hidesHealth(panel, rect),
     ...(held ? { held } : {}),
     whole: (at, rect, shown) => {
       const said: string[] = [];
@@ -252,8 +256,8 @@ export function playItem(panel: CharacterPanel, pays: PaymentSourceView | undefi
   return {
     id,
     hasCard: () => true,
-    // A card this low shows nothing of what is attached to it, which could not be pressed either.
-    cramped: (rect) => holds.length > 0 && rect.height < ATTACHMENTS_FROM,
+    // What is attached to a card this low is not drawn on it, and could not be pressed either.
+    cramped: (rect) => hidesHealth(panel, rect) || (holds.length > 0 && rect.height < ATTACHMENTS_FROM),
     ...(holds.length > 0 ? { holds } : {}),
     whole: (ctx, rect, shown) => {
       let foot = footed;
@@ -285,7 +289,7 @@ export function playItem(panel: CharacterPanel, pays: PaymentSourceView | undefi
         const from = drawnSoFar(ctx.scene);
         drawTilePlate(ctx.scene, at, `${count}`, "ability");
         // The counter the whole card shows, so it slides from one to the other.
-        plateSince(ctx.scene, from, "counter", at);
+        plateSince(ctx.scene, from, counterKey(panel.counters[0]!.name), at);
       }
       pay(ctx, shown);
     },

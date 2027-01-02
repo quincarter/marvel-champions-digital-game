@@ -5,7 +5,7 @@
  */
 
 import type Phaser from "phaser";
-import { carryOf, middleOf, plateIn, type CardShape, type Point } from "../../../view/card-zoom.js";
+import { artBehind, carryOf, middleOf, plateIn, type CardShape, type Point } from "../../../view/card-zoom.js";
 import type { Rect } from "../../../view/layout.js";
 import { clampedProgress } from "../../../view/motion-math.js";
 import { windowAt } from "../../../view/stack-slide.js";
@@ -194,19 +194,23 @@ export function carriedShape(shape: CardShape, picture: Anatomy["picture"]): Car
 
 const placeOf = (rect: Rect): number => rect.x * 10007 + rect.y;
 
-/** How visible the words of each look are, and where its plates are, for a card turned back on the way. */
-export interface Midway {
-  readonly plates: ReadonlyMap<string, Rect>;
+/** How visible something of the old look still is, and that of the new one already. */
+export interface Fade {
   readonly goes: number;
   readonly comes: number;
 }
+export const UNFADED: Fade = { goes: 1, comes: 0 };
 
-export interface ZoomStart {
-  readonly shape: CardShape;
+/** How visible each look is, and where its plates are, for a card turned back on the way. */
+export interface Midway {
   readonly plates: ReadonlyMap<string, Rect>;
-  /** How much of the old look's words is still there, and how much of the new one's already. */
-  readonly old: number;
-  readonly fresh: number;
+  readonly words: Fade;
+  /** What lies over its picture: its edge, the dark of an exhausted card. */
+  readonly over: Fade;
+}
+
+export interface ZoomStart extends Midway {
+  readonly shape: CardShape;
 }
 
 /** What a zooming card is made of besides its drawing: the picture in motion. */
@@ -220,6 +224,8 @@ interface Lens {
   readonly lost: Phaser.GameObjects.Graphics | null;
   readonly of: CardPicture;
   readonly was: CardPicture | null;
+  /** The new look shows nothing (past the edge of its row): the old picture goes on, fading. */
+  readonly leaves: CardShape | null;
   readonly drawn: NonNullable<Anatomy["picture"]>;
   /** How solid the card was drawn. */
   readonly alpha: number;
@@ -244,7 +250,7 @@ export class CardZoom {
     this.#now = now;
     this.#was = was;
     this.#wholes = { now: !cut.now, was: !cut.was };
-    this.#live = { plates: start.plates, goes: start.old, comes: start.fresh };
+    this.#live = start;
   }
 
   get live(): Midway {
@@ -253,13 +259,10 @@ export class CardZoom {
 
   /** Makes the picture that moves, and gives it back to be laid right under the card's words; null where it has none. */
   lens(scene: Phaser.Scene): Phaser.GameObjects.Container | null {
-    const { picture } = this.#now;
-    const was = this.#was?.picture?.tag ?? null;
-    if (!picture) {
-      // Nothing to zoom into: the old picture goes at once, with the ground it lay on.
-      if (this.#was?.picture) for (const made of partsOf(this.#was.picture)) made.alpha = 0;
-      return null;
-    }
+    const leaves = this.#now.picture ? null : (this.#was?.shape ?? null);
+    const picture = this.#now.picture ?? this.#was?.picture;
+    if (!picture) return null;
+    const was = leaves ? null : (this.#was?.picture?.tag ?? null);
     const { body, tag } = picture;
     const { alpha = 1 } = body;
     const scan = scanOf(body);
@@ -269,7 +272,7 @@ export class CardZoom {
     const lost = was?.over ? scene.add.graphics() : null;
     const box = scene.add.container(0, 0, [under, ...(image ? [image] : []), ...(lost ? [lost] : []), over]);
     const dawns = this.#was?.picture != null && this.#was.shape.art === null;
-    this.#lens = { box, image, dawns, under, over, lost, of: tag, was, drawn: picture, alpha };
+    this.#lens = { box, image, dawns, under, over, lost, of: tag, was, leaves, drawn: picture, alpha };
     for (const made of this.#pictures()) made.alpha = 0;
     return box;
   }
@@ -281,11 +284,18 @@ export class CardZoom {
 
   /** The card `share` of the way there, as `now`. */
   pose(now: CardShape, share: number): void {
-    const { old, fresh } = this.#start;
+    const { words, over } = this.#start;
     const [loses, gains] = [WORDS[this.#wholes.was ? "whole" : "cut"], WORDS[this.#wholes.now ? "whole" : "cut"]];
-    const goes = this.#was ? old * (1 - clampedProgress(share, loses.gone)) : 0;
-    const comes = this.#was ? fresh + (1 - fresh) * clampedProgress(share - gains.from, gains.to - gains.from) : 1;
-    if (this.#lens) poseLens(this.#lens, now, { goes, comes, share });
+    const goes = this.#was ? words.goes * (1 - clampedProgress(share, loses.gone)) : 0;
+    const came = clampedProgress(share - gains.from, gains.to - gains.from);
+    const comes = this.#was ? words.comes + (1 - words.comes) * came : 1;
+    // Where both looks have something over the picture it stays all the way: a card dark in both never lights up.
+    const both = this.#now.picture?.tag.over !== undefined && this.#was?.picture?.tag.over !== undefined;
+    const edges: Fade =
+      both || !this.#was
+        ? { goes: 0, comes: 1 }
+        : { goes: over.goes * (1 - share), comes: over.comes + (1 - over.comes) * share };
+    if (this.#lens) poseLens(this.#lens, now, edges, share);
     const plates = new Map<string, Rect>();
     for (const [key, plate] of this.#now.plates) {
       const had = this.#start.plates.get(key);
@@ -299,7 +309,7 @@ export class CardZoom {
     // A flash lies over as much of the card as is seen, as bright as its own tween has it.
     for (const leaf of this.#now.glows) putPlate(leaf, this.#now.shape.window, now.window, 1);
     if (this.#was) this.#poseWas(this.#was, now, goes, share);
-    this.#live = { plates, goes, comes };
+    this.#live = { plates, words: { goes, comes }, over: edges };
   }
 
   #poseWas(was: Anatomy, now: CardShape, goes: number, share: number): void {
@@ -354,13 +364,11 @@ function sharper(now: Phaser.GameObjects.Image, was: Phaser.GameObjects.Image | 
 /** How much of the way a picture takes to come up on a card that had none. */
 const DAWN = 0.5;
 
-function poseLens(
-  lens: Lens,
-  { window, art, turn }: CardShape,
-  { goes, comes, share }: { goes: number; comes: number; share: number },
-): void {
-  const { box, image, under, over, lost, of, was, drawn } = lens;
+function poseLens(lens: Lens, { window, art: seen, turn }: CardShape, edges: Fade, share: number): void {
+  const { box, image, under, over, lost, of, was, leaves, drawn } = lens;
   if (!box.scene) return;
+  const art = leaves?.art ? artBehind(leaves.window, leaves.art, window) : seen;
+  if (leaves) box.setAlpha(1 - share);
   const carried = carriedSince(drawn);
   const middle = middleOf(window);
   const here: Rect = { x: -window.width / 2, y: -window.height / 2, width: window.width, height: window.height };
@@ -384,8 +392,8 @@ function poseLens(
   }
   of.under?.(under.clear(), here);
   of.over?.(over.clear(), here);
-  over.setAlpha(was ? comes : 1);
-  if (lost) was?.over?.(lost.clear().setAlpha(goes), here);
+  over.setAlpha(leaves ? 1 : edges.comes);
+  if (lost) was?.over?.(lost.clear().setAlpha(edges.goes), here);
 }
 
 /** Takes what something else did to the object since as how it belongs now. */

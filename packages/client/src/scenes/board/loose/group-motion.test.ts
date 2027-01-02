@@ -263,8 +263,8 @@ it("shakes the moving picture with its card, at the size that holds it, and sets
   expect(next.lens()!.x).toBeCloseTo(whole.x + 8);
 });
 
-it("takes the old picture away, ground and all, where the new look has none", () => {
-  const { draw } = table();
+it("lets the old picture go on and fade, ground and all, where the new look has none", () => {
+  const { draw, scene, frame } = table();
   const motion = new GroupMotion();
   const ground = new Made("Graphics");
   motion.drawing();
@@ -280,8 +280,16 @@ it("takes the old picture away, ground and all, where the new look has none", ()
     box: new Made("Container").set({ x: 260, y: 90, list: [card] }),
     card,
   } as never);
-  motion.drawn(table().scene as never, 1, () => undefined, [], false);
+  motion.drawn(scene as never, 1, () => undefined, [], false);
+  // The moving picture stands for both, as solid as they were.
   expect([ground.alpha, image.alpha]).toEqual([0, 0]);
+  const moving = card.list!.find((made) => made.list?.some(({ crop }) => crop.length > 0))!;
+  expect(moving.alpha).toBe(1);
+  frame(FAN_MS / 4);
+  expect(moving.alpha).toBeGreaterThan(0);
+  expect(moving.alpha).toBeLessThan(1);
+  frame(FAN_MS);
+  expect(moving.scene).toBeUndefined();
 });
 
 it("lets the words of the old look go before those of the new one come", () => {
@@ -643,4 +651,63 @@ it("stretches the health and a flash along a leaning card's own sides, over the 
     expect(seen().y).toBeCloseTo(moving()!.y);
     frame(60);
   }
+});
+
+it("keeps the numbers on a strip that is tapped while it still slides", () => {
+  const { draw, frame } = table();
+  const motion = new GroupMotion();
+  draw(motion, 0, "strip", strip);
+  draw(motion, 1, "strip", { ...strip, x: 100 });
+  frame(FAN_MS / 6);
+  const { lens, bar } = draw(motion, 2, "whole", { ...whole, x: 100 });
+  const home = { x: 100, width: 120 };
+  // Where the bar, painted across the whole card, is seen to start and end.
+  const left = bar.x + home.x * bar.scaleX;
+  expect(lens()!.x).toBeGreaterThan(110);
+  expect(left).toBeCloseTo(lens()!.x);
+  expect(home.width * bar.scaleX).toBeCloseTo(lens()!.width);
+});
+
+it("keeps a card dark all the way that is dark in both its looks, and fades in what only the new one has", () => {
+  for (const both of [true, false]) {
+    const { draw, frame, withExtra } = table();
+    withExtra((look, window, image) => {
+      const over = both || look === "whole" ? { over: () => {} } : {};
+      tagPicture(image, { window, parts: [], ...over });
+      return [];
+    });
+    const motion = new GroupMotion();
+    draw(motion, 0, "strip", strip);
+    const { moving } = draw(motion, 1, "whole", whole);
+    const dark = () => moving()!.list!.at(-1)!.alpha;
+    if (!both) expect(dark()).toBe(0);
+    for (let ms = 0; both && ms < FAN_MS - 20; ms += 20) {
+      expect(dark()).toBe(1);
+      frame(20);
+    }
+  }
+});
+
+it("turns a sliding card round from where it is, when it lies loose in a box of its own", () => {
+  const { scene, list, frame } = table();
+  const motion = new GroupMotion();
+  const draw = (version: number, x: number) => {
+    const rect = { ...whole, x };
+    const image = new Made("Image").set({ x, y: 0 });
+    tagPicture(image, { window: rect, parts: [] });
+    const box = new Made("Container").set({ list: [image] });
+    nameForSlide(box, "ally");
+    list.splice(0, Infinity, box);
+    motion.drawing();
+    motion.looks("ally", { look: "whole", cut: false, rect, draw: () => {} }, version, false);
+    motion.drawn(scene as never, version, () => rect, [], false);
+    return () => x + box.x;
+  };
+  draw(0, 300);
+  const seen = draw(1, 100);
+  expect(seen()).toBeCloseTo(300);
+  frame(FAN_MS / 6);
+  const here = seen();
+  expect(here).toBeLessThan(290);
+  expect(draw(2, 300)()).toBeCloseTo(here);
 });

@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { CharacterPanel } from "../../view/board-model.js";
 import { drawCharacter, drawDefeatFlash, drawStatusClearFlash, stampFade } from "./character-panel.js";
 import type { BoardDrawContext } from "./context.js";
-import { isGlow, isStamp, pictureOf, plateOf, tagPlate } from "./loose/card-parts.js";
+import { counterKey, isGlow, isStamp, pictureOf, plateOf, tagPlate } from "./loose/card-parts.js";
+import { drawCounterBadges } from "./loose/play-area.js";
 import { paintCardFace } from "./loose/stacks.js";
 import { drawPictureTile } from "./loose/tiles/picture-tile.js";
 import { drawAttachedCard, drawFormCards } from "./zones.js";
@@ -49,7 +50,7 @@ function table() {
   const add = new Proxy({}, { get: (_t, key) => () => made(list, key === "zone" ? "Zone" : String(key)) });
   const scene = {
     add,
-    children: { list },
+    children: { list, bringToTop: () => undefined },
     time: { now: 0 },
     scale: { gameSize: { width: 800, height: 600 } },
     tweens: { add: () => ({}), killTweensOf: () => undefined, addCounter: () => ({}) },
@@ -159,6 +160,39 @@ describe("what a card is told apart into, to be moved as one", () => {
     const image = ctx.scene.add.image(0, 0, "art");
     paintCardFace(ctx, rect, rect, card, () => image);
     expect(pictureOf(image)!.parts).toContain(list[1]);
+  });
+
+  it("has the edge of a tile without a picture on its body, to change shape with it", () => {
+    const { ctx, list } = table();
+    Object.assign(ctx.controller, { abilityLine: () => "Use it" });
+    drawPictureTile(ctx, rect, panel("a"));
+    expect(pictureOf(bodies(list)[0] as object)!.over).toBeDefined();
+  });
+
+  it("has the dark of an exhausted card on its body, whole or as a strip", () => {
+    for (const paint of [
+      (ctx: BoardDrawContext) =>
+        drawCharacter(ctx, rect, { ...panel("a"), exhausted: true }, { shape: "card", exhaustTilt: true }),
+      (ctx: BoardDrawContext) =>
+        paintCardFace(ctx, rect, rect, { id: "a" as InstanceId, art: null, dark: true, usable: false }),
+    ]) {
+      const { ctx, list } = table();
+      paint(ctx);
+      expect(pictureOf(bodies(list)[0] as object)!.over).toBeDefined();
+    }
+  });
+
+  it("has a plate of its own for each counter", () => {
+    const { ctx, list } = table();
+    drawCounterBadges(ctx, rect, {
+      ...panel("a"),
+      counters: [
+        { name: "charge", count: 3 },
+        { name: "web", count: 1 },
+      ],
+    } as never);
+    const keys = new Set(list.map((one) => plateOf(one as object)?.key));
+    expect([...keys]).toEqual([counterKey("charge"), counterKey("web")]);
   });
 
   it("knows its flashes, which fade by themselves", () => {

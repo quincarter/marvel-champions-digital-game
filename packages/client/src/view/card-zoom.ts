@@ -27,7 +27,13 @@ const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.5;
 export const sameRect = (a: Rect, b: Rect): boolean =>
   near(a.x, b.x) && near(a.y, b.y) && near(a.width, b.width) && near(a.height, b.height);
 
-const moved = (rect: Rect, dx: number, dy: number): Rect => ({ ...rect, x: rect.x + dx, y: rect.y + dy });
+export const moved = (rect: Rect, dx: number, dy: number): Rect => ({ ...rect, x: rect.x + dx, y: rect.y + dy });
+
+export const movedBy = ({ window, art, turn }: CardShape, dx: number, dy: number): CardShape => ({
+  window: moved(window, dx, dy),
+  art: art && moved(art, dx, dy),
+  turn,
+});
 
 /** Whether `b` is `a` somewhere else: nothing but its place changes. */
 export function onlyMoved(a: CardShape, b: CardShape): boolean {
@@ -38,7 +44,7 @@ export function onlyMoved(a: CardShape, b: CardShape): boolean {
 }
 
 /** The scan `art` lying behind `window` as it would behind another one it has to fill. */
-function artBehind(window: Rect, art: Rect, other: Rect): Rect {
+export function artBehind(window: Rect, art: Rect, other: Rect): Rect {
   const scale = Math.max(other.width / window.width, other.height / window.height);
   const [from, to] = [middleOf(window), middleOf(other)];
   return {

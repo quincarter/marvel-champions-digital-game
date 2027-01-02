@@ -146,7 +146,10 @@ export function drawPictureTile(
     );
     ctx.frame.statRects.set(`${id}:${label}`, at);
   });
-  plan.counters.forEach((at, index) => drawTileCounter(scene, at, panel.counters[index]!.count, dim));
+  plan.counters.forEach((at, index) => {
+    const { count, name } = panel.counters[index]!;
+    drawTileCounter(scene, at, count, name, dim);
+  });
   drawPlates(ctx, rect, panel, plates, plan, dim);
   // After the plates: on a narrow bar the shield of a character nothing can hurt hangs up into their place.
   if (plan.bar) drawHealthBar(ctx, plan.bar, panel, dim);

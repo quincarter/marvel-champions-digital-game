@@ -72,7 +72,7 @@ function drawSmallCard(ctx: BoardDrawContext, panel: CharacterPanel, at: Rect, p
   const uses = ctx.tableMarks?.byCard.get(id)?.find((mark) => mark.kind === "campaign")?.left;
   if (uses !== undefined) {
     const badge = { x: at.x + at.width - COUNTER + 4, y: at.y - 4, width: COUNTER, height: COUNTER };
-    drawTileCounter(scene, badge, uses);
+    drawTileCounter(scene, badge, uses, "uses");
   }
   if (pays) {
     drawPayMark(ctx, at, pays, 0);

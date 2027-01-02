@@ -11,6 +11,8 @@ import type { BoardDrawContext } from "../context.js";
 import type { Rect } from "../../../view/layout.js";
 import {
   middleOf,
+  moved,
+  movedBy,
   onlyMoved,
   sameRect,
   shapeAt,
@@ -23,7 +25,16 @@ import { FAN_MS } from "../../../view/stack-fan.js";
 import type { StackState } from "../../../view/stack-state.js";
 import { swipeEase } from "../../../view/stack-slide.js";
 import { slideKeyOf } from "../slide-tag.js";
-import { CardZoom, carriedShape, readCard, type Anatomy, type Movable } from "./card-zoom.js";
+import {
+  CardZoom,
+  carriedShape,
+  readCard,
+  UNFADED,
+  type Anatomy,
+  type Fade,
+  type Midway,
+  type Movable,
+} from "./card-zoom.js";
 
 /** Where a card (or a heading) lies, and how it leans. */
 export interface Pose {
@@ -66,11 +77,9 @@ interface Seen {
 }
 
 /** Where a card started from as the cards were set moving, kept however often the table is drawn meanwhile. */
-interface Start extends Seen {
+interface Start extends Seen, Midway {
   /** The look it is losing. */
   readonly was: Drawn | null;
-  readonly old: number;
-  readonly fresh: number;
 }
 
 interface Given {
@@ -88,6 +97,8 @@ interface Moving {
   readonly end: Seen;
   /** Left out for what only changes its place. */
   readonly zoom: CardZoom | null;
+  /** How far from its end place its objects were last put. */
+  by: Point;
 }
 
 const isCardBox = (drawn: Given["drawn"]): drawn is CardBox => drawn !== null && "card" in drawn;
@@ -223,7 +234,7 @@ export class GroupMotion {
       if (objects.length === 0) continue;
       const at = objects.map(({ x, y }) => ({ x, y }));
       const zoom = anatomy && this.#zoom(scene, key, start, anatomy, objects, drawn);
-      this.#moving.set(key, { objects, at, drawn, start, end, zoom });
+      this.#moving.set(key, { objects, at, drawn, start, end, zoom, by: { x: 0, y: 0 } });
     }
     this.#losing.clear();
     this.#lift(scene);
@@ -277,22 +288,34 @@ export class GroupMotion {
   #startOf(key: string, last: Seen, under: Start | undefined, live: Moving | undefined, share: number): Start {
     const was = this.#losing.get(key) ?? null;
     const picture = last.anatomy?.picture ?? null;
-    if (!under || share >= 1) return { ...last, shape: carriedShape(last.shape, picture), was, old: 1, fresh: 0 };
-    const shape = carriedShape(shapeAt(startShape(under.shape, last.shape), last.shape, share), picture);
+    if (!under || share >= 1)
+      return { ...last, shape: carriedShape(last.shape, picture), was, words: UNFADED, over: UNFADED };
+    const along = shapeAt(startShape(under.shape, last.shape), last.shape, share);
+    // A loose card that only slides is moved by its own box: that much of where the box is has been counted already.
+    const by = live && !live.zoom && !live.drawn && picture?.holders.length ? live.by : { x: 0, y: 0 };
+    const shape = movedBy(carriedShape(along, picture), -by.x, -by.y);
     const midway = live?.zoom?.live;
+    const [home, here] = [middleOf(last.shape.window), middleOf(shape.window)];
     const now = this.#looks.get(key);
     // Turned back to the look it was losing, it still shows some of that.
     const back = under.was && now && !looksOther(under.was, now);
     // Set moving by another card once its own looks were settled, it goes on losing what it was losing.
     const losing = was !== null && was === under.was;
+    const fadeOn = (fade: Fade | undefined): Fade => {
+      if (!fade) return UNFADED;
+      return losing ? fade : { goes: fade.comes, comes: back ? fade.goes : 0 };
+    };
     return {
       shape,
       angle: lerp(under.angle, last.angle, share),
-      plates: midway?.plates ?? last.plates,
+      // On a card that only slides they are where its picture is.
+      plates:
+        midway?.plates ??
+        new Map([...last.plates].map(([name, rect]) => [name, moved(rect, here.x - home.x, here.y - home.y)])),
       anatomy: null,
       was,
-      old: (losing ? midway?.goes : midway?.comes) ?? 1,
-      fresh: losing ? (midway?.comes ?? 0) : back ? (midway?.goes ?? 0) : 0,
+      words: fadeOn(midway?.words),
+      over: fadeOn(midway?.over),
     };
   }
 
@@ -342,7 +365,8 @@ export class GroupMotion {
 
   #pose(): void {
     const share = this.#share();
-    for (const { objects, at, drawn, start, end, zoom } of this.#moving.values()) {
+    for (const moving of this.#moving.values()) {
+      const { objects, at, drawn, start, end, zoom } = moving;
       if (objects.every((object) => !object.scene)) continue;
       const shape = shapeAt(startShape(start.shape, end.shape), end.shape, share);
       const [now, last] = [middleOf(shape.window), middleOf(end.shape.window)];
@@ -351,13 +375,15 @@ export class GroupMotion {
         // The card is moved inside its box, which only turns it about the middle it has by now.
         drawn.card.setPosition(-now.x, -now.y);
         drawn.box.setPosition(now.x, now.y).setAngle(angle);
-      } else if (!zoom)
+      } else if (!zoom) {
+        moving.by = { x: now.x - last.x, y: now.y - last.y };
         objects.forEach((object, index) => {
           if (!object.scene) return;
-          object.x = at[index]!.x + now.x - last.x;
-          object.y = at[index]!.y + now.y - last.y;
+          object.x = at[index]!.x + moving.by.x;
+          object.y = at[index]!.y + moving.by.y;
           if (start.angle !== end.angle) object.angle = angle;
         });
+      }
       zoom?.pose(shape, share);
     }
   }
