@@ -36,13 +36,13 @@ test("a Team-Up's label and what it waits for, with the Spanish printed names", 
   expect(pair!.label).toBe("Gambit and Rogue");
   useSpanish();
   await loadCardText("es");
-  expect(ringLabel({ label: pair!.label, playable: true, needsHero: [] })).toBe("Equipo activo: Gambito y Pícara");
-  expect(ringLabel({ label: pair!.label, playable: false, needsHero: ["Rogue"] })).toBe(
+  expect(ringLabel({ label: pair!.label, playable: true, needs: [] })).toBe("Equipo activo: Gambito y Pícara");
+  expect(ringLabel({ label: pair!.label, playable: false, needs: [{ name: "Rogue", form: "hero" }] })).toBe(
     "Equipo: Gambito y Pícara (necesita a Pícara en forma de héroe)",
   );
-  const missing = { name: "Rogue", by: "", inPlay: false, showing: false };
+  const missing = { name: "Rogue", by: "", inPlay: false, showing: false, need: null };
   expect(teamUpStatus([missing]).text).toBe("Las cartas de Equipo necesitan a Rogue en juego.");
-  expect(teamUpBlurbFor(() => true)).toBe("Equipo: necesita forma de héroe");
+  expect(teamUpBlurbFor(() => true, "hero")).toBe("Equipo: necesita forma de héroe");
   // Matching still reads the English names, and English still shows them.
   expect(pair!.names).toEqual(["Gambit", "Rogue"]);
   expect(shownCharacterName("Black Panther/Shuri")).toBe("Pantera Negra/Shuri");

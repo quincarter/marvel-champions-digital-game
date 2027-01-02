@@ -599,11 +599,11 @@ function seatLines(state: GameState, id: InstanceId, deps: EngineDeps): readonly
   const value = handSize(state, seat.playerId, deps);
   const printed = printedHandSize(state, seat.playerId);
   const inactive = inactiveKeywordNote(inactiveKeywordsOf(state, id, deps));
-  const waiting = teamUpWaitingSeats(state, presentTeamUps(state, poolTeamUpPairs(state))).has(seat.playerId);
+  const waiting = teamUpWaitingSeats(state, presentTeamUps(state, poolTeamUpPairs(state))).get(seat.playerId);
   return [
     form,
     ...seatNotesOf(state, seat.playerId, deps),
-    ...(waiting ? [t("teamUp.needsHero")] : []),
+    ...(waiting ? [t(`teamUp.needs.${waiting.form}`)] : []),
     ...(inactive ? [inactive] : []),
     ...(instance?.exhausted ? [t("board.chip.exhausted")] : []),
     handSizeChipText({ value, printed }),

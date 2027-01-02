@@ -58,11 +58,12 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
   const token: Rect = { x: rect.x + rect.width - TOKEN + 6, y: rect.y - 6, width: TOKEN, height: TOKEN };
   const dealt = model.myDealt.length > 0 ? (dealtPileParts(rect, "card")?.rect ?? null) : null;
   const rings = ctx.teamUpRings;
+  const waiting = rings?.waiting.get(seat);
   const worn = rings?.byPlayer.get(seat) ?? [];
   const spots = drawPictureTile(ctx, rect, panel, {
     hero: true,
     keep: [...(model.firstPlayerId === seat ? [token] : []), ...(dealt ? [dealt] : [])],
-    notes: rings?.waiting.has(seat) ? [t("teamUp.needsHeroShort")] : [],
+    notes: waiting ? [t(`teamUp.needsShort.${waiting.form}`)] : [],
     ...(ctx.cardLabels ? { form: me.subtitle } : {}),
     ...(worn.length > 0 ? { rings: { count: worn.length, words: t("controls.shortcut.teamUp") } } : {}),
   });
