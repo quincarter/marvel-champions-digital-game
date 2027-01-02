@@ -2,6 +2,7 @@
  * A setup as it may leave this machine (a live game, a shared replay file, an issue report): without the seats'
  * `deckName`, which a player types, and the deck's own list and printing where the game was dealt another (`ownList`).
  * They are only for the player's own Past games, Decks and stats, and setup reads none of them. The `deckId` stays.
+ * So a guest's own row of a room's game goes by the list the game dealt its seat.
  * Anything that is not a setup with a `players` list comes back unchanged.
  */
 export function withoutDeckNames<T>(config: T): T {
