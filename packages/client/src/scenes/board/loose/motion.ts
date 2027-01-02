@@ -69,6 +69,7 @@ import type { Place } from "../../../view/loose-motion-special.js";
 import { MotionClock } from "../../../view/motion-clock.js";
 import { clampedProgress, cubicBezier, easeBoth, lerp } from "../../../view/motion-math.js";
 import { fitsPictures } from "../../../view/motion-picture-rules.js";
+import { clipTime, powerClip, usualClip } from "../../../view/power-clips.js";
 import { handArrivalsFrom } from "../../../view/travel.js";
 import { closingBoxes } from "./closing-boxes.js";
 import { STONE_DECK } from "../../../view/loose-campaign-changes.js";
@@ -78,6 +79,7 @@ import { keepDiscardPile } from "../../../view/held-piles.js";
 import { pileKey, type BoardFrame } from "../context.js";
 import { characterCardFlight } from "./character-card-flight.js";
 import { slidOut } from "../../../view/character-card.js";
+import { playPower, powerReady, readyPowers, releasePowers, type Marked } from "./power.js";
 import { drawCampaign } from "./motion-campaign.js";
 import { isHitSound, NOTHING_OPEN, shareSounds, type MotionCue, type OpenSounds } from "../../../view/motion-sounds.js";
 import type { SoundEffect } from "../../../view/sound-effects.js";
@@ -133,6 +135,8 @@ function cardFacts(game: GameState, before: GameState | null, id: InstanceId): M
 }
 
 const HAND_CLOSE = cubicBezier(0.3, 0.8, 0.3, 1);
+/** How much of the way to its target a card goes when its power does the striking. */
+const SENDS_REACH = 0.1;
 const centerOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
 const between = (a: Point, b: Point, t: number): Point => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) });
 const easeOut = (t: number): number => 1 - (1 - t) ** 2;
@@ -150,6 +154,10 @@ export class LooseMotion {
   readonly #scene: Phaser.Scene;
   readonly #settle: () => void;
   #plan: LooseMotionPlan | null = null;
+  /** Powers left out of the motion being played. */
+  readonly #missed = new WeakSet<MotionAct>();
+  /** Where each power goes, settled as it is first drawn: a villain who loses their side to the hit is struck there. */
+  readonly #aimed = new WeakMap<MotionAct, { from: Point; target: Rect; marked: readonly Marked[] }>();
   /** An event held up for a target the last command asked for, however long the pick takes. */
   #heldUp: InstanceId | null = null;
   #using: InstanceId | null = null;
@@ -264,7 +272,10 @@ export class LooseMotion {
 
   /** Called as the scene is created, each time: its listeners on the page and the scene go with the scene. */
   attach(): void {
-    this.#scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.reset());
+    this.#scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.reset();
+      releasePowers(this.#scene);
+    });
   }
 
   get running(): boolean {
@@ -427,6 +438,17 @@ export class LooseMotion {
         return { id, traits: traitsOf(game, id), name: currentName(game, id) ?? "" };
       },
       cardId: (id) => getInstance(game, id)?.cardId ?? null,
+      power: (id) => {
+        const { role, playerId } = cardFacts(game, landing.game, id);
+        const seat = game.players.find((player) => player.playerId === playerId);
+        const identityId = (seat && getInstance(game, seat.identity.instanceId)?.cardId) ?? null;
+        const card = cardOf(game, id);
+        const signature = !!card && "aspect" in card && card.aspect === `hero:${identityId}`;
+        const clip = powerClip({ role, cardId: getInstance(game, id)?.cardId ?? null, identityId, signature });
+        // A card's own look may be left out where memory is short: then it has the hero's. With neither in, there is no
+        // power, and nothing waits for one.
+        return [clip, clip && usualClip(clip)].find((each) => each && powerReady(this.#scene, each)) ?? null;
+      },
       onSide: (id) => landing.frame.sideShapes.has(id),
       seat: landing.model?.perspectiveId ?? null,
       deckOf: (id) => {
@@ -811,7 +833,8 @@ export class LooseMotion {
     for (const act of this.#plan?.acts ?? []) {
       if (act.kind === "wash") continue;
       const ids = act.kind === "burst" ? [act.target] : [act.card];
-      if ((act.kind === "lunge" || act.kind === "throw") && act.target) ids.push(act.target);
+      if ((act.kind === "lunge" || act.kind === "throw" || act.kind === "power") && act.target) ids.push(act.target);
+      if (act.kind === "power") ids.push(...act.also);
       if (act.kind === "form" && act.source) ids.push(act.source);
       if (act.kind === "travel") for (const end of [act.from, act.to]) if (end.kind === "card") ids.push(end.id);
       for (const id of ids) {
@@ -1031,6 +1054,13 @@ export class LooseMotion {
    * draw: a picture already held costs a lookup, and stays held.
    */
   preload(game: GameState, seat: PlayerId): void {
+    // Drawn first, so an undone or resumed game has them for its first attack too.
+    if (appSession().settings.reducedMotion) releasePowers(this.#scene);
+    else {
+      const playing =
+        this.#plan?.acts.flatMap((act) => (act.kind === "power" && this.#plays(act) ? act.clip : [])) ?? [];
+      readyPowers(this.#scene, game, seat, playing);
+    }
     const player = game.players.find((each) => each.playerId === seat);
     if (!player) return;
     const art = cardArt(this.#scene);
@@ -1131,6 +1161,7 @@ export class LooseMotion {
   #draw(act: MotionAct): void {
     const still = appSession().settings.reducedMotion;
     if (act.kind === "burst") return this.#burst(act, still);
+    if (act.kind === "power") return this.#power(act);
     if (act.kind === "form" || act.kind === "turn" || act.kind === "travel" || act.kind === "wash")
       return drawSpecial(this.#special(still), act);
     if (act.kind !== "lunge" && act.kind !== "throw" && act.kind !== "spend" && act.kind !== "defeat")
@@ -1218,24 +1249,30 @@ export class LooseMotion {
     this.#throw(act, from);
   }
 
-  #throw(act: Extract<MotionAct, { kind: "throw" }>, source: Rect | null): void {
+  /** Where a card is held up over the table: a played event lower than one only being shown, over a desktop's hand. */
+  #heldUpRect(played: boolean): Rect {
     const { width, height } = this.#scene.scale.gameSize;
     const tall = Math.round(Math.max(150, Math.min(300, height * 0.32, (width * 0.4) / CARD_ASPECT)));
-    // A played event is held lower than a card only being shown: just over the hand on a desktop.
-    const played = act.from === "hand" && (act.target !== null || act.pile === null);
     const phone = this.#formFactor === "phone";
     const middle = !played ? 0.46 : this.#formFactor === "desktop" ? 0.72 : phone ? 0.565 : 0.46;
-    const up: Rect = {
+    return {
       x: width / 2 - (tall * CARD_ASPECT) / 2,
       y: height * middle - tall / 2,
       width: tall * CARD_ASPECT,
       height: tall,
     };
+  }
+
+  #throw(act: Extract<MotionAct, { kind: "throw" }>, source: Rect | null): void {
+    const played = act.from === "hand" && (act.target !== null || act.pile === null);
+    const up = this.#heldUpRect(played);
+    const tall = up.height;
     const card = this.#card(act.card, up);
     const from = source ?? up;
     const fromScale = Math.max(MIN_CARD_H, from.height) / tall;
     const goal = act.target ? this.#rects.get(act.target) : act.pile ? (this.#pile(act.pile) ?? undefined) : undefined;
-    const goalScale = goal ? Math.max(MIN_CARD_H * 0.8, Math.min(goal.height, tall)) / tall : 1;
+    const sends = this.#sendsPower(act.card, act.target);
+    const goalScale = sends ? 1 : goal ? Math.max(MIN_CARD_H * 0.8, Math.min(goal.height, tall)) / tall : 1;
     if (act.from === "hand" && act.target && goal) {
       const pile = act.pile === null ? null : this.#pile(act.pile);
       const event: EventThrow = {
@@ -1244,7 +1281,7 @@ export class LooseMotion {
         held: act.held,
         from: { ...centerOf(from), scale: fromScale, angle: this.#leans.get(act.card) ?? 0 },
         up: centerOf(up),
-        goal: { ...centerOf(goal), scale: goalScale },
+        goal: { ...(sends ? between(centerOf(up), centerOf(goal), SENDS_REACH) : centerOf(goal)), scale: goalScale },
         pile: pile ? { ...centerOf(pile), scale: Math.min(1, pile.height / tall) } : null,
         phone: isPhoneBar(this.#formFactor),
       };
@@ -1258,8 +1295,8 @@ export class LooseMotion {
         aim.clear();
         const line = aimAt(event, now);
         if (!line || line.to <= line.from) return;
-        const tail = between(event.up, event.goal, line.from);
-        this.#aim(aim, tail, between(event.up, event.goal, line.to), 1, TONE[act.tone]);
+        const to = centerOf(goal);
+        this.#aim(aim, between(event.up, to, line.from), between(event.up, to, line.to), 1, TONE[act.tone]);
       });
       return;
     }
@@ -1272,13 +1309,13 @@ export class LooseMotion {
     const lean = act.from === "hand" && !act.held ? (this.#leans.get(act.card) ?? 0) : 0;
     this.#placers.push((now) => {
       const rise = act.held ? 1 : come(span(now, act.start, act.start + riseMs));
-      const fly = goal ? go(span(now, act.fly, act.hit)) : 0;
+      const fly = goal ? go(span(now, act.fly, act.hit)) * (sends ? SENDS_REACH : 1) : 0;
       const risen = between(centerOf(from), centerOf(up), rise);
       const p = goal ? between(risen, centerOf(goal), fly) : risen;
       card.setAngle(lerp(lean, 0, rise));
       card.setPosition(p.x, p.y).setScale(lerp(lerp(fromScale, 1, rise), goalScale, fly));
-      // Into its target it is gone on the hit; onto a pile it lies there until the end.
-      const gone = act.target ? span(now, act.hit, act.hit + 160) : 0;
+      // Into its target it is gone on the hit; onto a pile, or behind its power, it stays until the end.
+      const gone = !act.target ? 0 : sends ? span(now, act.end - 160, act.end) : span(now, act.hit, act.hit + 160);
       card.setAlpha(1 - gone).setVisible(now < act.end && gone < 1);
     });
   }
@@ -1308,6 +1345,7 @@ export class LooseMotion {
       : null;
     const card = flight ? null : make();
     const tucked = spot !== undefined && spot.mode !== "shown";
+    const sends = this.#sendsPower(act.card, act.target);
     const phone = isPhoneBar(this.#formFactor);
     const kind: LungeKind = act.dropped ? "dropped" : act.tone === "threat" ? "thwart" : "attack";
     const times = LUNGE_TIMES[kind];
@@ -1350,6 +1388,7 @@ export class LooseMotion {
         p = slidOut(spot, span(now, windAt, goAt));
         sliding = true;
       }
+      if (sends && !sliding) p = between(rest, p, SENDS_REACH);
       card?.setPosition(p.x, p.y).setScale(scale).setAngle(angle);
       flight?.place(p, scale, true, sliding, angle);
       if (now >= goAt || act.dropped) return;
@@ -1386,6 +1425,65 @@ export class LooseMotion {
     const now = this.#frame;
     const offSide = this.#sided.has(id) && now && !now.sideShapes.has(id) ? now.hitRects.get(id) : undefined;
     return offSide ?? this.#rects.get(id);
+  }
+
+  /** It is being played, or its sheet is ready for when it is. */
+  #plays(act: Extract<MotionAct, { kind: "power" }>): boolean {
+    return this.#aimed.has(act) || (!this.#missed.has(act) && powerReady(this.#scene, act.clip));
+  }
+
+  /** The first it hits that the table shows. */
+  #mainTarget(act: Extract<MotionAct, { kind: "power" }>): InstanceId | undefined {
+    return [act.target, ...act.also].find((id) => this.#struck(id));
+  }
+
+  /** A power comes out of `card` and does the striking of `target`, so the card only leans into it. */
+  #sendsPower(card: InstanceId, target: InstanceId | null): boolean {
+    return this.#plan!.acts.some(
+      (act) =>
+        act.kind === "power" &&
+        act.card === card &&
+        (act.target === target || act.also.some((each) => each === target)) &&
+        !this.#missed.has(act) &&
+        this.#mainTarget(act) !== undefined &&
+        powerReady(this.#scene, act.clip),
+    );
+  }
+
+  /** Where a power sets out from and what it hits, settled as it is first drawn: the blow may move any of them. */
+  #course(act: Extract<MotionAct, { kind: "power" }>): { from: Point; target: Rect; marked: readonly Marked[] } | null {
+    const main = this.#mainTarget(act);
+    const target = main && this.#struck(main);
+    const thrown = this.#plan!.acts.find((each) => each.kind === "throw" && each.card === act.card);
+    // Where the card is when its power gathers: held up over the table, or setting out from its place.
+    const source =
+      thrown?.kind === "throw"
+        ? this.#heldUpRect(thrown.from === "hand")
+        : (this.#frame?.characterCards.get(act.card)?.out ?? this.#rects.get(act.card));
+    if (!target || !source) return null;
+    // What it leaves on a card goes as that card lifts off in defeat.
+    const marked = [act.target, ...act.also].flatMap((id) => {
+      const rect = this.#struck(id);
+      const falls = this.#plan!.acts.find((each) => each.kind === "defeat" && each.card === id);
+      return rect ? [{ rect, until: falls?.kind === "defeat" ? falls.lift - act.hit : null }] : [];
+    });
+    return { from: centerOf(source), target, marked };
+  }
+
+  /** From the card that used it, over the moving cards and under the numbers. */
+  #power(act: Extract<MotionAct, { kind: "power" }>): void {
+    // One let go before it was first drawn would only appear halfway through.
+    if (this.#missed.has(act)) return;
+    const aim = this.#aimed.get(act) ?? this.#course(act);
+    if (!aim) return;
+    const played = playPower(this.#scene, act.clip, aim.from, aim.target, aim.marked);
+    if (!played) {
+      this.#missed.add(act);
+      return;
+    }
+    this.#aimed.set(act, aim);
+    for (const quad of played.quads) this.#add(quad.setDepth(950));
+    this.#placers.push((now) => played.place(clipTime(act, now)));
   }
 
   #burst(act: Extract<MotionAct, { kind: "burst" }>, still: boolean): void {

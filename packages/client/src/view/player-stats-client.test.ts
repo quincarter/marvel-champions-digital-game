@@ -1,6 +1,12 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import { loadCardNames } from "./card-names.js";
 import { loadPlayerStats, type StatsWorkerLike } from "./player-stats-client.js";
 import type { PlayerStats } from "./player-stats-model.js";
+
+vi.mock("./card-names.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./card-names.js")>();
+  return { ...actual, loadCardNames: vi.fn(actual.loadCardNames) };
+});
 
 const ANSWER: PlayerStats = {
   header: { record: "1–0", rate: "100% win rate", played: "1 game played", streak: "", fraction: 1 },
@@ -9,21 +15,23 @@ const ANSWER: PlayerStats = {
   heroCards: [],
   allCards: null,
   aspects: [],
+  recordGames: {},
   decks: [],
   matchups: null,
   filter: {},
   filterOptions: { heroes: [], villains: [], difficulties: [] },
 };
 
-function fakeWorker(reply: "answer" | "error"): StatsWorkerLike & { terminated: boolean } {
+function fakeWorker(reply: "answer" | "error" | "failed"): StatsWorkerLike & { terminated: boolean } {
   const worker = {
     terminated: false,
     onmessage: null as StatsWorkerLike["onmessage"],
     onerror: null as StatsWorkerLike["onerror"],
     postMessage() {
-      queueMicrotask(() =>
-        reply === "answer" ? worker.onmessage?.({ data: { stats: ANSWER } }) : worker.onerror?.({}),
-      );
+      queueMicrotask(() => {
+        if (reply === "error") return worker.onerror?.({});
+        worker.onmessage?.({ data: reply === "answer" ? { stats: ANSWER } : { failed: true } });
+      });
     },
     terminate() {
       worker.terminated = true;
@@ -32,7 +40,8 @@ function fakeWorker(reply: "answer" | "error"): StatsWorkerLike & { terminated: 
   return worker;
 }
 
-describe("loadPlayerStats", () => {
+// The first fold done here loads the whole card pool: over the default 5 s when the machine is busy.
+describe("loadPlayerStats", { timeout: 30_000 }, () => {
   test("the worker's answer is used, and the worker is ended once it answers", async () => {
     const worker = fakeWorker("answer");
     await expect(loadPlayerStats([], () => worker)).resolves.toBe(ANSWER);
@@ -46,9 +55,25 @@ describe("loadPlayerStats", () => {
     expect(stats.header.rate).toBe("No games yet");
   });
 
+  test("a worker that answers it failed is ended and the stats are worked out here", async () => {
+    const worker = fakeWorker("failed");
+    const stats = await loadPlayerStats([], () => worker);
+    expect(worker.terminated).toBe(true);
+    expect(stats.header.rate).toBe("No games yet");
+  });
+
+  test("a fold that fails here too is a failure the page can show, not an endless wait", async () => {
+    const worker = fakeWorker("failed");
+    await expect(loadPlayerStats(null as never, () => worker)).rejects.toThrow();
+    await expect(loadPlayerStats(null as never, () => null)).rejects.toThrow();
+  });
+
   test("with no worker at all, the stats are worked out here", async () => {
+    vi.mocked(loadCardNames).mockClear();
     const stats = await loadPlayerStats([], () => null);
     expect(stats.sections.map((s) => s.id)).toEqual(["overview"]);
+    // The card names of the screen's language are in before the deck rows are worded (#1827).
+    expect(loadCardNames).toHaveBeenCalledWith("en");
   });
 });
 

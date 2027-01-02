@@ -54,12 +54,12 @@ The phase 4 ground rules apply unchanged ([phase4-screen-gaps.md §0](phase4-scr
    puts named cards on top of the player deck and encounter deck after the seeded shuffle, so a game rebuilt from
    `{seed, setup, commands}` replays exactly. Test-only state edits (`putOnTopOfDeck`) are not used, because they
    break replay.
-3. **Scripted lessons for the core loop, opportunistic tips for the rest** (owner: "a happy mix"). The five lessons
-   are staged by the stacked opening. Everything else (§5.3) fires the first time its situation happens, in any game,
+3. **Scripted lessons for the core loop, opportunistic tips for the rest** (owner: "a happy mix"). The lessons (§5.1)
+   are staged by the stacked decks. Everything else (§5.3) fires the first time its situation happens, in any game,
    at the Full level.
 4. **The lessons are reordered from the tiles to follow the real rules.** A hero starts in alter-ego form (RRG
-   setup), and _The Break-In!_ starts at 0 threat, so round 1 has nothing to thwart. The five lessons are How to win,
-   Hero & alter-ego, Paying for cards, The villain phase (round 1), and Threat & thwarting (round 2). See §5.1.
+   setup), and _The Break-In!_ starts at 0 threat, so round 1 has nothing to thwart. The first version had five
+   lessons; since #1753 there are eleven over three rounds. See §5.1.
 5. **Safety net and "Confirm before end turn" stay separate** (owner). The existing confirm still catches unused basic
    actions. The guide's warnings are about losing the game. Each warning has its own "Don't warn me about this again",
    and Settings lists the silenced ones so they can be turned back on.
@@ -98,13 +98,15 @@ The phase 4 ground rules apply unchanged ([phase4-screen-gaps.md §0](phase4-scr
     - **Pause has "Stop tutorial" and "Turn guide off"** whenever a guided run is active.
     - **Out of the game, every tutorial screen has Back** (hub, How to win, aspect pages), and the chooser has "No guide".
     - On desktop the side panel can also be collapsed, without stopping the lesson.
-11. **Tutorial progressive unlocks** (tiles D01/D03). The Log tab and the Log chip unlock after lesson 5. They stay
-    visible, dashed, with "Lesson 5" as the reason. Flip is taught in lesson 2, so it's live from the start.
+11. **Tutorial progressive unlocks** (tiles D01/D03). The Log tab and the Log chip unlock after "Threat & thwarting".
+    They stay visible, dashed, with that lesson's number ("Lesson 7") as the reason. Flip is taught in lesson 4, so it's
+    live from the start.
 
 12. **Resuming a half-finished tutorial** (owner, 2026-09-29). Continue on a saved guided tutorial game asks "Resume
     the tutorial at lesson N?" Yes fast-forwards a fresh tutorial game to that lesson's start (the hub's start-at-lesson
     path, `startTutorialGame({ startAtLesson })`) with the guide on; No opens the save as a plain game. Finished lessons
-    stay done. Saves record that they were a guided tutorial run and which lesson was current.
+    stay done. Saves record that they were a guided tutorial run; the guide's own record (`TutorialProgress.run`) holds the
+    newest tutorial game, the lessons done in it and whether its guidance has ended. Any older one opens as a plain game.
 13. **A softer "close to losing" warning** (owner, 2026-09-29), in addition to the certain-loss `schemeFinish`. At Hints
     and Full, ending the turn while the main scheme sits within 1–2 threat of its target (visible information only) warns
     "Encounter cards could finish his plan — thwart now?". It's its own silenceable key (`schemeClose`), with its own
@@ -283,21 +285,40 @@ G10a–e → G11. Boxes whose files don't overlap can run side by side (at most 
 
 ## 5. Content
 
-### 5.1 The five lessons
+### 5.1 The eleven lessons
 
-Tutorial game: Rhino standard, solo, Spider-Man Justice precon, `bomb_scare` modular. The stack guarantees the round-1
-opening hand and the first encounter cards. G5 picks the exact cards and seed. The cards below are the intent.
+Tutorial game: Rhino standard, solo, Spider-Man Justice precon, `bomb_scare` modular. The player and encounter decks are
+both stacked for three rounds, so every card a lesson needs is in hand when it asks for it, whether or not the player
+uses Spider-Sense (which draws a card). `guide/tutorial-config.ts` holds the stack and the command script that plays it
+start to finish; `tutorial-config.test.ts` checks the numbers the lessons name.
 
-| #   | Lesson             | When                        | Teaches                                                                                                                                                                                                                                                                                                                                                                                | Stack needs                                                                       |
-| --- | ------------------ | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| 1   | How to win         | Before the game (G6 screen) | KO Rhino through two stages. You lose if _The Break-In!_ completes or Spider-Man is defeated. The round loop: you act and draw up, then the villain acts.                                                                                                                                                                                                                              | —                                                                                 |
-| 2   | Paying for cards   | Round 1, still Peter Parker | Cost is a number; pay with resources from any source: a hand card's printed icon, or Peter's own **Scientist** resource ability. Any type pays any cost; a type matters only when a card says so (Black Cat cares about mental). Resource legend in the rail. Three plays spend the hand (#555): Aunt May = Scientist, Black Cat (cost 2) = Energy, Interrogation Room = For Justice!. | Aunt May, Black Cat, Energy, Interrogation Room, For Justice! in the opening hand |
-| 3   | Hero & alter-ego   | Round 1, after Black Cat    | Scientist is an alter-ego ability; in alter-ego Rhino schemes, and you can't attack or thwart. Flip once per turn to Spider-Man; hand size changes with form. Spotlight the Flip button.                                                                                                                                                                                               | —                                                                                 |
-| 4   | The villain phase  | Round 1, villain phase      | Always the same order: threat is placed, Rhino activates, encounter card. Who takes the hit: Black Cat blocks (`GUIDE PICK`), defend yourself (exhaust), or take it. Spider-Sense draws a card when you're attacked.                                                                                                                                                                   | A gentle first encounter card, e.g. _Advance_ (gives threat for lesson 5)         |
-| 5   | Threat & thwarting | Round 2, start of your turn | Main scheme threat and target. THW removes threat; thwarting exhausts Spider-Man, so he can't also attack, but you can still play cards. Rule of thumb: thwart when threat is past halfway. Spotlight the scheme, then Thwart.                                                                                                                                                         | Threat > 0 at round 2                                                             |
+The first version (five lessons, one round and a thwart) was too short for a player who had never seen the game (#1753).
+This one plays a whole round slowly, then two more that each add one idea.
 
-After round 1's villain phase, the round debrief (G8) shows lessons 1–4 done and lesson 5 up next. After lesson 5 the
-last debrief unlocks the Log. The game then continues at the Hints level unless the player picks Full.
+| #   | Lesson             | When                        | Teaches                                                                                                                                     |
+| --- | ------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | How to win         | Before the game (G6 screen) | How you win, how you lose, and the round loop                                                                                               |
+| 2   | The table          | Round 1, first              | A look around before anything is played: Rhino, the main scheme, your identity, your hand, the encounter deck                               |
+| 3   | Paying for cards   | Round 1, still Peter Parker | Cost and resources; Aunt May with Scientist, Black Cat with Energy, Interrogation Room with For Justice! (#555)                             |
+| 4   | Hero & alter-ego   | Round 1                     | Flip to Spider-Man, then attack with Black Cat and with Spider-Man                                                                          |
+| 5   | Ending your turn   | Round 1                     | What is left when everyone is exhausted; what the discard question asks, and drawing back up                                                |
+| 6   | The villain phase  | Round 1, villain phase      | Its order, Spider-Sense, and Black Cat as the defender (`GUIDE PICK`)                                                                       |
+| 7   | Threat & thwarting | Round 2                     | Reading the scheme, then a basic thwart                                                                                                     |
+| 8   | Events             | Round 2                     | An exhausted hero can still play cards: Swinging Web Kick, and why to keep Backflip                                                         |
+| 9   | Acting on his turn | Round 2, villain phase      | Boost cards, leaving an attack undefended on purpose, Backflip in the interrupt window, and choosing for Hydra Bomber                       |
+| 10  | Minions and allies | Round 3                     | An engaged minion; Jessica Jones, one attack to defeat the Bomber, Interrogation Room's response, and an ally attack's consequential damage |
+| 11  | Back to Peter      | Round 3                     | Flip back, heal with Aunt May, play Web-Shooter, and the whole turn in five lines                                                           |
+
+- **Every step is a choice the player makes.** A `choice` anchor can carry a `pick` (a defender, no defender, a card's
+  ability, or an option by number); `view/guide-choice-pick.ts` finds that option in the open question and the sheet
+  stamps it `GUIDE PICK`. Any other answer is still allowed, and a step whose moment has passed completes itself.
+- **Every lesson has a checkpoint** (`guide/tutorial-checkpoints.ts`), so How to play can start any of them.
+- **The text is in both languages.** The English is in `guide/tutorial-lessons.ts`, the Spanish in
+  `content/tutorial-lessons-es.ts`; `guide/tutorial-text.ts` puts them together when a step is shown.
+- **The rail and the debrief show five lessons at a time** (`view/lesson-window.ts`), around the current one.
+
+The round debrief (G8) opens after each round and names the lesson that comes next. Lesson 7 unlocks the
+Log. After the last debrief the game continues at the Hints level unless the player picks Full.
 
 ### 5.2 Hint warnings (Full and Hints)
 

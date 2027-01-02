@@ -25,7 +25,7 @@ describe("howToPlayProgressOf", () => {
 });
 
 describe("howToPlayModules", () => {
-  it("lists all five tutorial lessons, none done and lesson 1 recommended, from fresh prefs", () => {
+  it("lists every tutorial lesson, none done and lesson 1 recommended, from fresh prefs", () => {
     const modules = howToPlayModules(defaultGuidePrefs);
     expect(modules.lessons).toHaveLength(TUTORIAL_LESSONS.length);
     expect(modules.lessons.every((l) => !l.done)).toBe(true);
@@ -138,10 +138,16 @@ describe("How to play in Spanish", () => {
     const modules = howToPlayModules(defaultGuidePrefs);
     expect(modules.lessons.map((lesson) => lesson.title)).toEqual([
       "Cómo ganar",
+      "La mesa",
       "Pagar las cartas",
       "Héroe y alter ego",
+      "Terminar tu turno",
       "La fase del villano",
       "Amenaza e intervención",
+      "Eventos",
+      "Actuar en su turno",
+      "Esbirros y aliados",
+      "De vuelta a Peter",
     ]);
     expect(modules.aspects.find((aspect) => aspect.aspect === "justice")).toMatchObject({
       name: "Justicia",
@@ -155,5 +161,22 @@ describe("How to play in Spanish", () => {
     expect(english.aspects.map((aspect) => [aspect.name, aspect.tagline])).toEqual(
       ASPECT_GUIDES.filter((guide) => guide.aspect !== "basic").map((guide) => [guide.name, guide.tagline]),
     );
+  });
+});
+
+describe("howToPlayProgressOf after the tutorial grew (#1753)", () => {
+  const five = ["how-to-win", "paying-for-cards", "hero-and-alter-ego", "villain-phase", "threat-and-thwarting"];
+  const doneWith = (finishedFirst: boolean) =>
+    howToPlayProgressOf({
+      ...defaultGuidePrefs,
+      tutorial: { lessonsDone: five, finished: true, finishedFirst, run: null },
+    }).done;
+
+  it("keeps the basics for a player who finished the five-lesson tutorial", () => {
+    expect(doneWith(true)).toBe(TUTORIAL_LESSONS.length);
+  });
+
+  it("counts lesson by lesson for anyone else, the last one finished from the hub or not", () => {
+    expect(doneWith(false)).toBe(5);
   });
 });

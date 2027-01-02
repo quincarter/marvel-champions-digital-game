@@ -18,15 +18,9 @@
  * The panel itself is not held back: its rail sits beside the table, not over it, so there's nothing for the band
  * to collide with.
  *
- * **The defend-choice anchor is a known, deliberate special case, in two ways.** First, a `LessonAnchor` names
- * *what's being taught*, not *which of several open options* — the sheet can offer "No defense" alongside one or
- * more defenders, so lesson 4's own `{ kind: "choice", id: "defend" }` (`guide/tutorial-lessons.ts`) can't say
- * "Black Cat" on its own; this module names her card directly (`BLACK_CAT`) via `#syncChoicePick`. A later aspect
- * lesson with its own defend step (G10d) will need a real per-step way to name "which option" — a `LessonStep`
- * field, most likely — rather than a second hardcoded card here. Second, the `GUIDE PICK` stamp itself is drawn
- * by `ChoiceOverlay`, not by this module's own `McGuideSpotlight`/`McGuideTag` — see `#drawSpotlight`'s own
- * comment for why (a later-launched scene renders above Board, so a tag added to Board's own display list would
- * sit *underneath* the choice sheet's scrim).
+ * **A choice step's `GUIDE PICK` stamp is drawn by `ChoiceOverlay`**, not by this module's own `McGuideSpotlight`/
+ * `McGuideTag` (see `#drawSpotlight`: a later-launched scene renders above Board). The step names the answer it
+ * recommends (`LessonChoicePick`) and `#syncChoicePick` hands the sheet that option.
  *
  * **Every Phaser widget here is rebuilt fresh on every `draw()` call, never held across redraws.** `BoardScene#draw`
  * empties its *entire* display list every single redraw (`ui/destroy-children.ts`'s own header: "what every
@@ -45,10 +39,11 @@
 import { takesTouch } from "../../platform/takes-touch.js";
 import { guideHintText } from "../../view/guide-hint.js";
 import { inputDevice } from "../../platform/input-device.js";
-import { cardsInPlay, type GameEvent } from "@mc/engine";
-import { cardId } from "@mc/content";
+import { isMinion, type GameEvent, type InstanceId } from "@mc/engine";
+import type { CardId } from "@mc/content";
 import type { BoardScene } from "../board.js";
 import type { ChoiceOverlay } from "../choice.js";
+import type { VillainPhaseOverlay } from "../villain-phase.js";
 import type { InspectOverlay } from "../inspect.js";
 import { SCENES } from "../keys.js";
 import { showRoundDebrief } from "../round-debrief.js";
@@ -79,10 +74,13 @@ import { calloutContentOf } from "../../view/guide-callout-content.js";
 import { GuideGlide } from "../../view/guide-glide.js";
 import { calloutFitsDottedWordHint, dottedWordHintFor } from "../../view/dotted-word-hint.js";
 import { formFactorFor, type BoardLayout, type PhoneTab, type Rect } from "../../view/layout.js";
-import { currentStep, lessonList, type LessonAnchor, type LessonObservation } from "../../view/lesson-model.js";
+import type { LessonAnchor, LessonObservation, LessonStep } from "../../view/lesson-model.js";
 import { logGateFor, type LogGate } from "../../view/log-gate-model.js";
-import { payingOverrideFor, type ResolvedPayer } from "../../view/guide-paying-override.js";
+import { payingOverrideFor, resolvePayers } from "../../view/guide-paying-override.js";
+import { guideChoiceOptionId } from "../../view/guide-choice-pick.js";
 import { sourceOverrideFor } from "../../view/guide-source-override.js";
+import { suggestedTarget, targetOverrideFor, targetQuestionOverrideFor } from "../../view/guide-target-override.js";
+import { t } from "../../i18n/translate.js";
 import { shouldFireRoundDebrief, splitAtRoundBoundary } from "../../view/round-debrief-trigger.js";
 import { waitingNoteKeyOf, waitingNoteVisible } from "../../view/guide-waiting-note.js";
 import { ComicBar } from "./loose/comic-bar.js";
@@ -94,10 +92,6 @@ import { cardSizeFactor } from "../../settings.js";
 import { onTap } from "../../ui/tap.js";
 
 const RAIL_FORM_FACTORS: ReadonlySet<string> = new Set(["desktop", "tabletLandscape"]);
-const BLACK_CAT = cardId("01002");
-/** Lesson 4's own two board steps (guided mode G7c, `docs/guided-mode.md` §4 "Left for G7") — the only steps
- * whose rail shows the villain phase's own progress instead of the ordinary lesson list. */
-const VILLAIN_PHASE_STEP_IDS: ReadonlySet<string> = new Set(["villain-phase-order", "declare-defender"]);
 /** Where the engine's own `GameStep.kind` (villain phase only) lands among the tutorial's three rows — the same
  * order the villain-phase walkthrough narrates (`view/villain-walkthrough.ts`'s own numbered steps). Anything
  * past the third row (`passFirstPlayer`/`endOfRound`) reads as "all three are done" rather than a fourth row. */
@@ -109,49 +103,43 @@ const VILLAIN_STEP_ROW: Readonly<Record<string, number>> = {
   passFirstPlayer: 3,
   endOfRound: 3,
 };
-const VILLAIN_ROW_LABELS: readonly string[] = ["Plan advances", "Rhino attacks you", "Draw an encounter card"];
-/** Lesson 5's own thwart step (guided mode G7d, `docs/guided-mode.md` §5.1 tile D01) — the only step that draws
- * `#drawThreatPreview`'s projected-removal overlay on the main scheme's own meter. */
-const THWART_STEP_ID = "thwart";
-
+const VILLAIN_ROW_LABELS = ["lesson.phase.threat", "lesson.phase.attack", "lesson.phase.encounter"] as const;
 /**
- * Lesson 4's own rail extra rows (guided mode G7c): the villain phase's three steps, in order, with the current
- * one highlighted — read straight off the engine's own `GameState.step`, never re-derived, so the rail always
- * agrees with whatever the villain-phase walkthrough is narrating on the same frame. `null` for every step but
- * this lesson's own two (every other step's rail keeps its ordinary lesson list instead — `ui/guide-panel.ts`'s
- * own `lessons`/`extra` are mutually exclusive by convention, not enforced by the type).
+ * The side panel's extra rows for a step about the villain phase (`overWalkthrough`, guided mode G7c): the villain
+ * phase's three steps, in order, with the current one highlighted — read straight off the engine's own
+ * `GameState.step`, never re-derived, so the rail always agrees with whatever the villain-phase walkthrough is
+ * narrating on the same frame. `null` for every step but those (every other step's rail keeps its ordinary lesson list
+ * instead — `ui/guide-panel.ts`'s own `lessons`/`extra` are mutually exclusive by convention, not enforced by the
+ * type).
  */
 function villainPhaseExtraRowsOf(
-  stepId: string,
+  step: LessonStep,
   observation: LessonObservation,
 ): { readonly heading: string; readonly rows: readonly GuidePanelExtraRow[] } | null {
-  if (!VILLAIN_PHASE_STEP_IDS.has(stepId)) return null;
+  if (!step.overWalkthrough) return null;
   const gameStep = observation.game.step;
   const row = gameStep.phase === "villain" ? (VILLAIN_STEP_ROW[gameStep.kind] ?? 0) : 0;
-  const rows = VILLAIN_ROW_LABELS.map((label, index) => ({ label, done: row > index, current: row === index }));
-  return { heading: "This villain phase", rows };
+  const rows = VILLAIN_ROW_LABELS.map((key, index) => ({ label: t(key), done: row > index, current: row === index }));
+  return { heading: t("lesson.phase.heading"), rows };
 }
 
-/** `tutorial-lessons.ts`'s own lesson-2 payment steps — the only steps whose rail shows the resource legend. */
-const PAYMENT_STEP_IDS: ReadonlySet<string> = new Set(["play-aunt-may", "play-black-cat", "play-interrogation-room"]);
-
-/** Lesson 2's own rail extra rows (owner's tutorial reorder, `docs/guided-mode.md` §4): the T02 tile's resource
- * legend, one row per resource type. Each swatch is the type's printed card color (`view/resource-glyphs.ts#resourceFill`),
- * and the letter in each row's label still names the type (never color alone). Only the payment steps show it
- * (`PAYMENT_STEP_IDS`); the callout surfaces (phone, tablet portrait) get the step's own one-line `tip` instead —
- * `McGuideCallout` has no `extra` rows at all. */
-const RESOURCE_LEGEND_ROWS: readonly GuidePanelExtraRow[] = [
+/** The side panel's extra rows for a step that pays for a card (owner's tutorial reorder, `docs/guided-mode.md` §4): the
+ * T02 tile's resource legend, one row per resource type. Each swatch is the type's printed card color
+ * (`view/resource-glyphs.ts#resourceFill`), and the letter in each row's label still names the type (never color
+ * alone). Only steps with `extra: "resources"` show it; the callout surfaces (phone, tablet portrait) get the step's
+ * own one-line `tip` instead — `McGuideCallout` has no `extra` rows at all.
+ */
+const resourceLegendRows = (): readonly GuidePanelExtraRow[] =>
   // One line each: a status row has no room for a second line, and the step's own tip already says any type pays.
-  { label: "E — Energy", swatch: resourceFill("energy") },
-  { label: "M — Mental", swatch: resourceFill("mental") },
-  { label: "P — Physical", swatch: resourceFill("physical") },
-  { label: "W — Wild: counts as any type", swatch: resourceFill("wild") },
-];
+  (["energy", "mental", "physical", "wild"] as const).map((type) => ({
+    label: t(`lesson.resources.${type}`),
+    swatch: resourceFill(type),
+  }));
 
 function resourceLegendExtraRowsOf(
-  stepId: string,
+  step: LessonStep,
 ): { readonly heading: string; readonly rows: readonly GuidePanelExtraRow[] } | null {
-  return PAYMENT_STEP_IDS.has(stepId) ? { heading: "Resource types", rows: RESOURCE_LEGEND_ROWS } : null;
+  return step.extra === "resources" ? { heading: t("lesson.resources.heading"), rows: resourceLegendRows() } : null;
 }
 
 /**
@@ -159,7 +147,7 @@ function resourceLegendExtraRowsOf(
  * (both `true`, so every pre-existing `new BoardGuideMount(scene, options, observation)` call keeps its old
  * behavior unchanged): a short one-lesson aspect run has no round-boundary debrief content worth showing
  * (`docs/guided-mode.md` §4 G10d: "no debrief, no Log lock"), and never locks the Log tab — the tutorial's own
- * "Lesson 5" unlock story doesn't apply to a run that never reaches a lesson 5.
+ * unlock after its thwarting lesson doesn't apply to a run without one.
  */
 export interface BoardGuideMountOptions {
   readonly lockLog?: boolean;
@@ -198,7 +186,7 @@ export class BoardGuideMount {
    * #nextRound`) queues the actual shutdown rather than applying it synchronously, so the one `requestGuideRedraw`
    * call `onNextRound` makes can land on a frame where `scene.isActive(SCENES.roundDebrief)` is still stale-true —
    * `draw()`'s own early return would then leave the rail/panel paused with nothing left to ever un-pause them
-   * (found in browser verification: lesson 5's own panel never came back after "Round 2 ▸"). */
+   * (found in browser verification: the thwarting lesson's own panel never came back after "Round 2 ▸"). */
   #lastDebriefActive = false;
   /** This frame's resolved anchor, if any — kept only for `debugAnchorRect` (G5c part 2 verification hook). */
   #lastResolved: ResolvedAnchor | null = null;
@@ -226,11 +214,11 @@ export class BoardGuideMount {
   /** The step whose off-screen hand card the hand has already been scrolled to (once per step, like the tab switch). */
   #handRevealStepId: string | null | undefined = undefined;
   /** The step id `#syncPayingOverride` last set (or cleared) an override for — see that method's own doc comment
-   * for why this is tracked rather than re-derived from `PAYMENT_STEP_IDS` (guided mode G10d fix, any
-   * card-play step with a `payWith` can drive this, not only the tutorial's own lesson 3). */
+   * for why this is tracked rather than re-derived from the step (guided mode G10d fix, any
+   * card-play step with a `payWith` can drive this, not only the tutorial's). */
   #payingOverrideStepId: string | null = null;
-  /** The step id `#syncSourceOverride` last set an override for, so it only clears its own. */
-  #sourceOverrideStepId: string | null = null;
+  /** The step id `#syncPickOverride` last set an override for, so it only clears its own. */
+  #pickOverrideStepId: string | null = null;
   /**
    * The round debrief (guided mode G8 part 2, `docs/guided-mode.md` §4 G8, §3.10, §3.11): every `GameEvent` seen
    * so far in the round still in progress — reset at a `roundStarted` boundary (`noteRoundEvents`), not on every
@@ -278,7 +266,7 @@ export class BoardGuideMount {
         ...options,
         holdGate: mountOptions.holdGate ?? true,
         blocked: () => this.#walkthroughPlaying(),
-        panelExtraFor: (step, obs) => villainPhaseExtraRowsOf(step.id, obs) ?? resourceLegendExtraRowsOf(step.id),
+        panelExtraFor: (step, obs) => villainPhaseExtraRowsOf(step, obs) ?? resourceLegendExtraRowsOf(step),
       },
       observation,
     );
@@ -308,7 +296,8 @@ export class BoardGuideMount {
    * villain-phase overlay have cleared), everything at/after it starts the new round's own accumulator.
    */
   noteRoundEvents(events: readonly GameEvent[]): void {
-    if (this.#controller.hidden || !this.#roundDebrief) {
+    // Closing the finished panel doesn't stop the run: its last debrief is still to come.
+    if (this.#controller.stopped || !this.#roundDebrief) {
       this.#roundEvents = [];
       this.#pendingDebrief = null;
       return;
@@ -345,7 +334,7 @@ export class BoardGuideMount {
       setGuideRunLevelOverride("hints");
     }
     showRoundDebrief(this.#scene, {
-      lessons: lessonList(state),
+      lessons: this.#controller.lessons(),
       round,
       events,
       level: guidePrefs().level,
@@ -362,7 +351,7 @@ export class BoardGuideMount {
    */
   logGate(): LogGate {
     if (this.#controller.hidden || !this.#lockLog) return { locked: false, reason: null };
-    return logGateFor(true, lessonList(this.#controller.state));
+    return logGateFor(true, this.#controller.lessons());
   }
 
   /**
@@ -392,12 +381,12 @@ export class BoardGuideMount {
    * own timer, not only on the next store update. Without this, a step whose gate became clear while nothing was
    * dispatching (the common case: the band is a purely client-side animation with its own clock, not a reaction
    * to a command) would wait for the *next* unrelated redraw to ever show its spotlight — found in browser
-   * verification: lesson 5's "Thwart it" step never got its ring until some other input happened to redraw the
-   * board. Requests a redraw only on the false→true edge, never every frame, so this stays as cheap as the
+   * verification: the thwarting lesson's "Thwart it" step never got its ring until some other input happened to redraw
+   * the board. Requests a redraw only on the false→true edge, never every frame, so this stays as cheap as the
    * `BoardScene#guideBannerClear()` check itself.
    */
   pollBanner(): void {
-    if (this.#controller.hidden) return;
+    if (this.#controller.stopped) return;
     // The falling edge of the walkthrough: a step the controller held back while it played shows now.
     const playing = this.#walkthroughPlaying();
     if (!playing && this.#lastWalkthroughPlaying) this.#scene.requestGuideRedraw();
@@ -573,13 +562,13 @@ export class BoardGuideMount {
     if (!view.active || !view.step || !view.stripText) return null;
     return {
       text: view.stripText,
-      onSkip: () => this.#act(() => this.#controller.skip()),
-      onStop: () => this.stop(),
+      onSkip: () => this.#actOnStrip(() => this.#controller.skip()),
+      onStop: () => this.#actOnStrip(() => this.stop()),
       // "Got it" (guided mode G11 note): the strip's own way to dismiss an acknowledge step — see `ui/guide-strip
       // .ts#GuideStripContent.onPrimary`'s own doc comment. `view.panel` is always built alongside a current step
       // (`GuideController#view`), so `primaryLabel` here already reflects the step's own mode.
       ...(view.panel?.primaryLabel
-        ? { onPrimary: () => this.#act(() => this.#controller.primary()), primaryLabel: view.panel.primaryLabel }
+        ? { onPrimary: () => this.#actOnStrip(() => this.#controller.primary()), primaryLabel: view.panel.primaryLabel }
         : {}),
     };
   }
@@ -598,9 +587,9 @@ export class BoardGuideMount {
    * `#maybeSwitchTab` calls `BoardScene#switchToTab`, which runs its own full `BoardScene#draw()` — including a
    * fresh call to this very method, this time matching — before returning here. This call has created nothing
    * yet at that point (the switch check runs before any `new McGuidePanel`/`McGuideCallout`/spotlight), so it
-   * just returns rather than drawing a second, stale copy on top of what the nested redraw already put down.
+   * just returns false rather than drawing a second, stale copy on top of what the nested redraw already put down.
    */
-  draw(layout: BoardLayout, viewport: Rect): void {
+  draw(layout: BoardLayout, viewport: Rect): boolean {
     this.hintRead = false;
     this.#stopGlide?.();
     this.#stopGlide = null;
@@ -615,12 +604,12 @@ export class BoardGuideMount {
       this.#lastResolved = null;
       this.#glide.hide(glideNow(this.#scene));
       this.#syncGate(null, null);
-      return;
+      return true;
     }
     const formFactor = formFactorFor(viewport.width, viewport.height);
     const { smallScreen } = layout;
     this.#syncPayingOverride(smallScreen);
-    this.#syncSourceOverride();
+    this.#syncPickOverride();
     const view = this.#controller.view();
     this.#syncInspectPick(view.anchor);
     this.#syncGate(view.step?.id ?? null, view.gate);
@@ -632,8 +621,8 @@ export class BoardGuideMount {
 
     const resolved = this.#resolveAnchorRect(view.anchor);
     this.#lastResolved = resolved;
-    if (layout.tabbed && this.#maybeSwitchTab(view.step?.id ?? null, resolved?.tab ?? null)) return;
-    if (smallScreen && this.#maybeRevealHandCard(view.step?.id ?? null, view.anchor, resolved, viewport)) return;
+    if (layout.tabbed && this.#maybeSwitchTab(view.step?.id ?? null, resolved?.tab ?? null)) return false;
+    if (smallScreen && this.#maybeRevealHandCard(view.step?.id ?? null, view.anchor, resolved, viewport)) return false;
 
     if (onRail && view.active && view.panel) {
       const panel = new McGuidePanel(this.#scene, {
@@ -694,7 +683,8 @@ export class BoardGuideMount {
     // would have to track them too, for no benefit: neither is ever the thing being spotlit).
     if (this.#lastPanel) this.#scene.children.bringToTop(this.#lastPanel.container);
     if (this.#lastCallout) this.#scene.children.bringToTop(this.#lastCallout.container);
-    this.#drawThreatPreview(view.step?.id ?? null);
+    this.#drawThreatPreview(view.step);
+    return true;
   }
 
   /**
@@ -716,6 +706,7 @@ export class BoardGuideMount {
       focusRects: frame.focusRects,
       instanceOfCode: (code) => (perspectiveId ? instanceOfCode(game, perspectiveId, code) : null),
       offTable: (id) => game.players.some((player) => player.hand.includes(id) || player.deck[0] === id),
+      zoneOfCard: (id) => (isMinion(game, id) ? "enemies" : "playArea"),
       mainSchemeInstanceId: frame.mainSchemeInstanceId,
     };
     return resolveAnchor(anchor, frame.table, anchorFrame);
@@ -843,7 +834,7 @@ export class BoardGuideMount {
     const cy = rect.y + rect.height / 2;
 
     const stampText = scene.add
-      .text(0, 0, "GUIDE", textStyle({ ...typeRole.label, size: 9 }, surface.paper.hex))
+      .text(0, 0, t("lesson.guideStamp"), textStyle({ ...typeRole.label, size: 9 }, surface.paper.hex))
       .setLetterSpacing(1);
     const stampPad = 6;
     const stampHeight = 16;
@@ -1018,17 +1009,17 @@ export class BoardGuideMount {
   }
 
   /**
-   * Lesson 5's own projected-removal preview (guided mode G7d, `docs/guided-mode.md` §5.1 tile D01: "4 → 3 /12"):
-   * while the "Thwart it" step is up, redraws the main scheme's own meter (`schemes.ts#schemeMeterRect`, the very
-   * rect `drawScheme` just painted this frame) with the portion Spider-Man's THW would remove hatched out, instead
+   * The thwarting lesson's own projected-removal preview (guided mode G7d, `docs/guided-mode.md` §5.1 tile D01: "4 → 3
+   * /12"): while the "Thwart it" step is up, redraws the main scheme's own meter (`schemes.ts#schemeMeterRect`, the
+   * very rect `drawScheme` just painted this frame) with the portion Spider-Man's THW would remove hatched out, instead
    * of solid — the same "this is about to be gone" texture `McHpPlate`'s own Tough hatch uses. Reads the live THW
    * and threat off `BoardScene#guideBoardModel()` (this draw's own `BoardModel`, not re-derived from `GameState`)
    * rather than the engine directly, so this stays in step with whatever the board itself just showed. A no-op
    * with no board model yet, no THW this turn (an alter-ego's panel prints REC, not THW — `BoardModel.me.stats`'s
    * own doc comment), a THW of 0, the scheme's rect not on the current phone tab, or nothing left to remove.
    */
-  #drawThreatPreview(stepId: string | null): void {
-    if (stepId !== THWART_STEP_ID) return;
+  #drawThreatPreview(step: LessonStep | null): void {
+    if (step?.extra !== "threatPreview") return;
     const model = this.#scene.guideBoardModel();
     if (!model) return;
     const thwTile = model.me.stats.find((tile) => tile.label === "THW");
@@ -1081,30 +1072,27 @@ export class BoardGuideMount {
   }
 
   /**
-   * Tells the open declareDefender sheet which defender to stamp `GUIDE PICK` on — the tutorial's own Black Cat
-   * (this module's own header explains why that card is hardcoded here rather than named generically). Clears
-   * the sheet's pick whenever the current step isn't this particular choice step, so a stamp never survives past
-   * the step that asked for it.
+   * Tells the open choice sheet, and the villain phase (which asks an interrupt itself), which option to stamp
+   * `GUIDE PICK` on: the one the current step recommends (`LessonChoicePick`). Cleared on any other step, and while
+   * another question is open, so a stamp never survives past the step that asked for it.
    */
   #syncChoicePick(anchor: ReturnType<GuideController["view"]>["anchor"]): void {
-    const overlay = this.#scene.scene.get(SCENES.choice) as ChoiceOverlay | undefined;
-    if (!overlay) return;
-    const game = this.#observation.game;
-    const perspectiveId = this.#observation.perspectiveId;
-    if (anchor?.kind === "choice" && anchor.id === "defend" && game && perspectiveId) {
-      overlay.setGuidePick(instanceOfCode(game, perspectiveId, BLACK_CAT));
-    } else {
-      overlay.setGuidePick(null);
-    }
+    const pick = anchor?.kind === "choice" ? anchor.pick : undefined;
+    this.#stampPick(pick ? guideChoiceOptionId(this.#observation.game, pick) : null);
+  }
+
+  #stampPick(optionId: string | null): void {
+    const { scene } = this.#scene;
+    (scene.get(SCENES.choice) as ChoiceOverlay | undefined)?.setGuidePick(optionId);
+    (scene.get(SCENES.villainPhase) as VillainPhaseOverlay | undefined)?.setGuidePick(optionId);
   }
 
   /**
    * Tells the Inspect overlay which card it should stamp `TRY THIS` on (guided mode G7b, `docs/guided-mode.md` §4
    * "Left for G7"): on a small screen, tapping a hand card opens Inspect *before* the payment bar, covering the
    * board's own callout/spotlight entirely — the same "a later-launched scene above Board owns its own stamp"
-   * shape `#syncChoicePick` already uses for the defend sheet, generalized to whatever card the current step's
-   * own anchor names (never hardcoded here, unlike `#syncChoicePick`'s `BLACK_CAT` — a plain `{ kind: "card" }`
-   * anchor already carries the code). Cleared whenever the current anchor isn't a card, so a stamp never survives
+   * shape `#syncChoicePick` already uses for the defend sheet, for whatever card the current step's own
+   * anchor names. Cleared whenever the current anchor isn't a card, so a stamp never survives
    * past the step that asked for it.
    */
   #syncInspectPick(anchor: LessonAnchor | null): void {
@@ -1141,8 +1129,8 @@ export class BoardGuideMount {
 
   /**
    * Any card-play step whose own data names a single-card `payWith` (`LessonStepCopy.payWith`, guided mode G10d
-   * fix — generalized off lesson 3's own tutorial-only special case, `docs/guided-mode.md` §4 G5c fix) really has
-   * three targets the player has to hit in sequence — the signature card itself, then its payer, then Pay —
+   * fix — generalized off the tutorial's own special case, `docs/guided-mode.md` §4 G5c fix) really
+   * has three targets the player has to hit in sequence — the signature card itself, then its payer, then Pay —
    * driven entirely by the live payment bar, which is client-side UI state `GuideController`'s own
    * `LessonObservation` never carries (it isn't part of engine `GameState`). That's why this method exists at
    * all rather than the lesson data driving it directly, even though the card codes and wording now come from
@@ -1158,7 +1146,7 @@ export class BoardGuideMount {
    * isn't done yet the way the desktop wording implies.
    */
   #syncPayingOverride(smallScreen: boolean): void {
-    const step = currentStep(this.#controller.state);
+    const step = this.#controller.step;
     const anchor = step?.anchor;
     const payWith = step?.copy.payWith;
     if (!step || !anchor || anchor.kind !== "card" || !payWith || payWith.length === 0) {
@@ -1170,46 +1158,61 @@ export class BoardGuideMount {
     const game = this.#observation.game;
     const perspectiveId = this.#observation.perspectiveId;
     const subjectId = game && perspectiveId ? instanceOfCode(game, perspectiveId, anchor.code) : null;
-    const player = game && perspectiveId ? game.players.find((p) => p.playerId === perspectiveId) : undefined;
-    const payers: readonly ResolvedPayer[] = payWith.map((payer) => ({
-      payer,
-      instanceId:
-        payer.kind === "handCard"
-          ? game && perspectiveId
-            ? instanceOfCode(game, perspectiveId, payer.code)
-            : null
-          : payer.kind === "cardAbility"
-            ? game
-              ? (cardsInPlay(game).find((id) => game.instances[id]?.cardId === payer.code) ?? null)
-              : null
-            : (player?.identity.instanceId ?? null),
-    }));
+    const payers = resolvePayers(step, game, perspectiveId);
     const paymentView = this.#scene.paymentView();
     const payment = paymentView
-      ? { subject: paymentView.subject, spentOptionIds: Array.from(paymentView.spent.keys()) }
+      ? {
+          subject: paymentView.subject,
+          spentOptionIds: Array.from(paymentView.spent.keys()),
+          covered: paymentView.paid >= paymentView.required && paymentView.outstanding.length === 0,
+        }
       : null;
     this.#controller.setOverride(step.id, payingOverrideFor(step, subjectId, payers, payment, smallScreen));
   }
 
   /**
-   * A step with a `pickSource` (`LessonStepCopy.pickSource`) moves `TRY THIS` onto the suggested character's
-   * button while the "Attack with" / "Thwart with" picker is open — client-side selection state, like the payment
-   * bar `#syncPayingOverride` reads. The decision itself is `view/guide-source-override.ts#sourceOverrideFor`.
+   * A step with a `pickSource` or `pickTarget` (`LessonStepCopy`) moves `TRY THIS` onto the suggested character's
+   * button while the "Attack with" / "Thwart with" picker is open, then onto the suggested target while the table asks
+   * what it is aimed at. Both are client-side selection state, like the payment bar `#syncPayingOverride` reads; the
+   * decisions are `view/guide-source-override.ts` and `view/guide-target-override.ts`.
    */
-  #syncSourceOverride(): void {
-    const step = currentStep(this.#controller.state);
-    if (!step?.copy.pickSource) {
-      if (this.#sourceOverrideStepId) this.#controller.setOverride(this.#sourceOverrideStepId, null);
-      this.#sourceOverrideStepId = null;
+  #syncPickOverride(): void {
+    const step = this.#controller.step;
+    const { pickSource, pickTarget } = step?.copy ?? {};
+    const asked = targetQuestionOverrideFor(step, this.#observation.game?.pendingChoice?.prompt.kind ?? null);
+    if (!step || (!pickSource && !pickTarget && !asked)) {
+      // A step that pays for a card has just had that override set: it is not this one's to clear.
+      if (this.#pickOverrideStepId && this.#pickOverrideStepId !== this.#payingOverrideStepId)
+        this.#controller.setOverride(this.#pickOverrideStepId, null);
+      this.#pickOverrideStepId = null;
       return;
     }
-    this.#sourceOverrideStepId = step.id;
-    const game = this.#observation.game;
-    const perspectiveId = this.#observation.perspectiveId;
-    const suggestedId = game && perspectiveId ? instanceOfCode(game, perspectiveId, step.copy.pickSource.code) : null;
-    const choice = this.#scene.sourceChoice();
-    const sourceIds = choice ? choice.sources.map((source) => source.instanceId) : null;
-    this.#controller.setOverride(step.id, sourceOverrideFor(step, suggestedId, sourceIds));
+    this.#pickOverrideStepId = step.id;
+    const sourceIds = this.#scene.sourceChoice()?.sources.map((source) => source.instanceId) ?? null;
+    this.#controller.setOverride(
+      step.id,
+      asked ??
+        sourceOverrideFor(step, this.#idOfPick(pickSource), sourceIds) ??
+        targetOverrideFor(step, this.pickTargetId(), this.#scene.targetChoice()),
+    );
+  }
+
+  /** The target the current step suggests (`LessonStepCopy.pickTarget`), or null: it is for the character it names only. */
+  pickTargetId(): InstanceId | null {
+    const { pickSource, pickTarget } = this.#controller.step?.copy ?? {};
+    return suggestedTarget(
+      this.#idOfPick(pickTarget),
+      pickSource ? { named: this.#idOfPick(pickSource), aiming: this.#scene.targetingSource() } : null,
+    );
+  }
+
+  #idOfPick(pick: { readonly code: CardId } | undefined): InstanceId | null {
+    const { game, perspectiveId } = this.#observation;
+    if (!pick || !perspectiveId) return null;
+    // The hero can be the one suggested, and `instanceOfCode` looks for cards only.
+    const identityId = game.players.find((player) => player.playerId === perspectiveId)?.identity.instanceId;
+    if (identityId && game.instances[identityId]?.cardId === pick.code) return identityId;
+    return instanceOfCode(game, perspectiveId, pick.code);
   }
 
   /** Applies a controller reducer, then asks the host for a full board redraw — the same "the whole table
@@ -1217,6 +1220,22 @@ export class BoardGuideMount {
   #act(fn: () => void): void {
     fn();
     this.#scene.requestGuideRedraw();
+  }
+
+  /** Lifts the rail or callout to `depth`, over what else the table shows above itself. */
+  raiseWords(depth: number): void {
+    this.#lastPanel?.container.setDepth(depth);
+    this.#lastCallout?.container.setDepth(depth);
+  }
+
+  /** `#act` for a button on the strip, which the scenes over the board draw: they don't redraw with it, so the strip
+   * would go on showing the step just left. */
+  #actOnStrip(fn: () => void): void {
+    this.#act(fn);
+    const { scene } = this.#scene;
+    if (scene.isActive(SCENES.villainPhase))
+      (scene.get(SCENES.villainPhase) as VillainPhaseOverlay).refreshGuideStrip();
+    if (scene.isActive(SCENES.choice)) (scene.get(SCENES.choice) as ChoiceOverlay).refresh();
   }
 
   /** "Stop tutorial" (§3.10): ends guidance for this game, clears the board's own gate outright, and requests a
@@ -1272,5 +1291,7 @@ export class BoardGuideMount {
     // Nothing owned here outlives a single `draw()` call but the glide, which moves that call's widgets.
     this.#stopGlide?.();
     this.#stopGlide = null;
+    // Those scenes outlive this run: its pick must not be stamped in the next game.
+    this.#stampPick(null);
   }
 }

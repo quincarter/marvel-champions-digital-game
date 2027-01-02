@@ -54,13 +54,20 @@ export const McStatsListStyles = [
       min-height: 44px;
       --mc-button-min-height: 44px;
     }
-    /* A deck's row with its Showcase button beside it. */
+    /* A deck's row with its buttons beside it. */
     .deck {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
       gap: 8px;
     }
-    .showcase {
+    .actions {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+      max-width: 340px;
+    }
+    .action {
       /* Its border is drawn a pixel outside its box, which the scroller would cut. */
       margin: 0 2px;
       min-width: 120px;
@@ -74,8 +81,11 @@ export const McStatsListStyles = [
       .deck {
         grid-template-columns: minmax(0, 1fr);
       }
-      .showcase {
-        justify-self: start;
+      .actions {
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        max-width: none;
       }
       mc-stats-card {
         --card-width: 100px;

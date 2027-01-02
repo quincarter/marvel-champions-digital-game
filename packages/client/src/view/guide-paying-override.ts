@@ -11,7 +11,10 @@
  * always resolves to `null` — its own `doThis`/`doThisSmallScreen` keeps showing as-is, same as before this fix
  * existed.
  */
+import type { CardId } from "@mc/content";
+import { cardsInPlay, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import type { GuideStepOverride } from "../guide/guide-controller.js";
+import { t } from "../i18n/translate.js";
 import type { LessonAnchor, LessonPayer, LessonStep } from "./lesson-model.js";
 
 /** `payment:pay`'s own `focusRects` key (`scenes/board/payment-bar.ts`). */
@@ -23,6 +26,8 @@ const PAY_CONTROL_ID = "payment:pay";
 export interface PayingOverrideSnapshot {
   readonly subject: string | null;
   readonly spentOptionIds: readonly string[];
+  /** The payment bar's own word that the picks pay the cost: only then is Pay next. */
+  readonly covered: boolean;
 }
 
 /**
@@ -34,6 +39,25 @@ export interface PayingOverrideSnapshot {
 export interface ResolvedPayer {
   readonly payer: LessonPayer;
   readonly instanceId: string | null;
+}
+
+/**
+ * Each of `step`'s payers as the card that would pay now. A hand card counts only while it is in the hand: the same
+ * card on the table or on top of the deck pays for nothing.
+ */
+export function resolvePayers(step: LessonStep, game: GameState | null, playerId: PlayerId | null): ResolvedPayer[] {
+  const player = game?.players.find((p) => p.playerId === playerId);
+  const withCode = (ids: readonly InstanceId[], code: CardId) =>
+    ids.find((id) => game?.instances[id]?.cardId === code) ?? null;
+  return (step.copy.payWith ?? []).map((payer) => ({
+    payer,
+    instanceId:
+      payer.kind === "handCard"
+        ? withCode(player?.hand ?? [], payer.code)
+        : payer.kind === "cardAbility"
+          ? withCode(game ? cardsInPlay(game) : [], payer.code)
+          : (player?.identity.instanceId ?? null),
+  }));
 }
 
 /** The payment bar's own option id for one payer once it's picked — `"hand:<id>"` for a hand card
@@ -62,10 +86,9 @@ function anchorFor(payer: LessonPayer, instanceId: string): LessonAnchor {
  * 1. Before the signature card is the open payment's subject: no override on desktop; `doThisSmallScreen`
  *    (when the step has one) on a small-screen layout, where tapping the card opens Inspect first.
  * 2. The signature card is the subject: ring the first `payers` entry whose own option id hasn't been spent yet.
- *    An entry that isn't resolvable in this game (`instanceId` is `null`) stops the walk there, leaving the
- *    step's own copy alone rather than naming a card that isn't on the table — the same fallback the single-payer
- *    version had.
- * 3. Every payer has been spent: ring the Pay button.
+ *    A hand card the player no longer holds (`instanceId` is `null`) is passed over, and once the rest are spent any
+ *    other hand card stands in for it.
+ * 3. The picks cover the cost: ring the Pay button.
  */
 export function payingOverrideFor(
   step: LessonStep | null,
@@ -82,11 +105,11 @@ export function payingOverrideFor(
     return doThisSmallScreen ? { doThis: doThisSmallScreen } : null;
   }
 
+  if (payment.covered) return { anchor: { kind: "control", id: PAY_CONTROL_ID }, doThis: t("lesson.pressPay") };
+
   for (const { payer, instanceId } of payers) {
-    if (instanceId !== null && payment.spentOptionIds.includes(optionIdFor(payer, instanceId))) continue;
-    if (instanceId === null) return null;
+    if (instanceId === null || payment.spentOptionIds.includes(optionIdFor(payer, instanceId))) continue;
     return { anchor: anchorFor(payer, instanceId), doThis: payer.doThis };
   }
-
-  return { anchor: { kind: "control", id: PAY_CONTROL_ID }, doThis: "Tap Pay" };
+  return { anchor: { kind: "zone", id: "hand" }, doThis: t("lesson.payWithAnother") };
 }
