@@ -38,6 +38,7 @@ import {
   not,
   on,
   option,
+  discardPreviewStatusOptions,
   playFromHandReducingCost,
   putIntoPlay,
   query,
@@ -179,6 +180,7 @@ export const VALKYRIE_PACK_CARDS = defineAbilities({
         removeStatus(yourIdentity, "tough"),
       ),
       option("Do not discard a status card"),
+      ...discardPreviewStatusOptions(yourIdentity),
     ),
   ),
 

@@ -42,6 +42,7 @@ import {
   not,
   on,
   option,
+  discardPreviewStatusOptions,
   playFromHandReducingCost,
   playOnlyIf,
   printedHpOf,
@@ -265,6 +266,7 @@ export const MAGNETO_ASPECT_BASIC: AbilityRegistry = defineAbilities({
         { when: hasStatus(chosen("who"), "tough") },
         removeStatus(chosen("who"), "tough", { count: 1 }),
       ),
+      ...discardPreviewStatusOptions(chosen("who")),
     ),
   ),
 

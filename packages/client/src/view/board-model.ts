@@ -80,6 +80,8 @@ import {
   mainSchemeValue,
   shownEncounterTop,
   villainStageOf,
+  STATUS_RULES,
+  statusesHeld,
 } from "@mc/engine";
 import { artFor, CARD_BACKS, type ArtSource, type CardBack, type CardFace, type StandIn } from "../art/art-source.js";
 import { gameEncounterSetName } from "../content/game-deps.js";
@@ -200,7 +202,8 @@ export function profileStatTiles(
 }
 
 /**
- * A status the board shows on a character: the three of the rules, and Exposed, a community pack's status card the
+ * A status the board shows on a character: the engine's status cards (the three of the rules and the preview Weakened
+ * and Empowered, #1827), and Exposed, a community pack's status card the
  * engine carries as `exposed` counters ("EXPOSED ×N", #890 item 10).
  */
 export type PipStatus = StatusName | "exposed";
@@ -2030,16 +2033,24 @@ const aspectLabel = (aspect: Aspect): string => aspectName(aspect, languageNow()
  * statuses show one only when they stack (#1135 item 5).
  */
 export function pipLabel(pip: { readonly status: PipStatus; readonly count: number }): string {
+  // A status that changes the next activation is marked with which way and by how much ("▼1", "▲1"). Initials would
+  // collide with Exposed ("E") in English and Duro ("D") in Spanish, and "+1" with a small tile's "+1" for the plates
+  // it had no room for (`view/picture-tile.ts`).
+  const bonus = pip.status === "exposed" ? undefined : STATUS_RULES[pip.status].activationBonus;
+  if (bonus) return `${bonus > 0 ? "\u25b2" : "\u25bc"}${pip.count}`;
   const initial = t(`choice.status.${pip.status}`).charAt(0).toUpperCase();
   return pip.status === "exposed" || pip.count > 1 ? `${initial}${pip.count}` : initial;
 }
 
+export const PIP_ORDER: readonly StatusName[] = ["stunned", "confused", "tough", "weakened", "empowered"];
+
 /** The statuses the board shows on a character, in the order its pips and tags lay them out. */
 export function statusPips(instance: CardInstance): readonly StatusPip[] {
   const pips: StatusPip[] = [];
-  if (instance.statuses.stunned > 0) pips.push({ status: "stunned", count: instance.statuses.stunned });
-  if (instance.statuses.confused > 0) pips.push({ status: "confused", count: instance.statuses.confused });
-  if (instance.statuses.tough > 0) pips.push({ status: "tough", count: instance.statuses.tough });
+  for (const status of PIP_ORDER) {
+    const count = statusesHeld(instance.statuses, status);
+    if (count > 0) pips.push({ status, count });
+  }
   const exposed = instance.counters.exposed ?? 0;
   if (exposed > 0) pips.push({ status: "exposed", count: exposed });
   return pips;

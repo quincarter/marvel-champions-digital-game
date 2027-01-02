@@ -60,6 +60,12 @@ export interface TargetSnapshot {
    */
   readonly statuses?: StatusCounts;
   /**
+   * The counters it held then, stamped only while a rule in play has some counters be a status of a pack's own
+   * (`RuleSpec statusCounter`): "After your hero attacks and defeats an enemy with a Debuff" (`TargetQuery
+   * .hasStatusTrait`) reads them with `statuses`. Absent, no counter was one.
+   */
+  readonly counters?: Readonly<Record<string, number>>;
+  /**
    * What it was as the damage was dealt (`TargetQuery.categories`, `trait`, `withoutTrait`, `anyTrait`, `facedown`),
    * the same read as `characterDefeated.asDefeated`: "After your hero attacks and defeats a minion" (Battle Fury,
    * `thor` 06018) still finds a minion when the attack defeated a Drone, a player card facedown as a minion that is its

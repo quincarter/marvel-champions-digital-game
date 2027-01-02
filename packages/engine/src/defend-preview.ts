@@ -31,6 +31,7 @@
  */
 
 import { DEFAULT_DEPS, type EngineDeps } from "./abilities.js";
+import { withActivationStatusToCome } from "./activation-status-change.js";
 import type { InstanceId, FrameId, PlayerId } from "./ids.js";
 import { attackKeywordsOf, keywordTotal } from "./keywords.js";
 import { activationStatCeiling, amplifyIconsInPlay, boostIconsFor, modifiersFor } from "./modifiers.js";
@@ -111,6 +112,8 @@ export function plannedAttackDamage(
     readonly boostIcons: number;
     readonly defenderInstanceId: InstanceId | null;
     readonly basicDefense: boolean;
+    /** Not declared yet: a weakened or empowered card will change its DEF as it defends. */
+    readonly undeclared?: boolean;
   },
 ): PlannedAttack | null {
   const enemy = characterProfile(state, frame.enemyInstanceId, deps);
@@ -128,14 +131,26 @@ export function plannedAttackDamage(
   const ceiling = activationStatCeiling(state, deps, frame.enemyInstanceId, "atk");
   const baseAtk = Math.min(raw, ceiling);
   const totalAtk = Math.min(raw + override.boostIcons, ceiling);
-  const defenderProfile = override.defenderInstanceId
-    ? characterProfile(state, override.defenderInstanceId, deps)
-    : undefined;
   // "Use its ATK instead of its DEF for this attack" (The Best Defense…, `modifyAttack.defenseUsesAtk`; §3.22).
   const defenseStat = (vars.defenseUsesAtk ?? 0) > 0 ? "atk" : "def";
+  const defender = override.defenderInstanceId;
+  const defended =
+    override.undeclared && defender !== null
+      ? withActivationStatusToCome(state, deps, defender, "defense", defenseStat)
+      : state;
+  const defenderProfile = defender !== null ? characterProfile(defended, defender, deps) : undefined;
   const defenseReduction =
     override.basicDefense && defenderProfile?.kind === "identity" ? defenderProfile[defenseStat] : 0;
   return { baseAtk, totalAtk, defenseReduction, damage: Math.max(0, totalAtk - defenseReduction) };
+}
+
+/**
+ * What `id`'s next basic defense would take off an attack: its DEF, with what a weakened or empowered card will make of
+ * it as it defends. 0 for a character that is no identity, whose defense reduces nothing.
+ */
+export function comingDefenseOf(state: GameState, deps: EngineDeps, id: InstanceId): number {
+  const profile = characterProfile(withActivationStatusToCome(state, deps, id, "defense", "def"), id, deps);
+  return profile?.kind === "identity" ? profile.def : 0;
 }
 
 /**
@@ -438,6 +453,7 @@ function outcomeAt(
     boostIcons,
     defenderInstanceId: option.defenderInstanceId,
     basicDefense: option.basicDefense,
+    undeclared: true,
   });
   // Psychic Misdirection: the attack's damage, DEF already taken off it (RRG 1.8 "Attack (Enemy Activation)" step 4,
   // p. 8; "Defend, Defense", p. 15), is dealt to the chosen enemy, which is not attacked: its tough status card absorbs
@@ -635,7 +651,12 @@ export function defendPreview(
     const exhausts =
       defenderInstanceId && !defendsWithoutExhausting(state, deps, defenderInstanceId) ? [defenderInstanceId] : [];
     const defended = afterDeclaring(state, { defenderInstanceId, basicDefense, targetPlayerId, exhausts });
-    const planned = plannedAttackDamage(defended, deps, frame, { boostIcons: 0, defenderInstanceId, basicDefense });
+    const planned = plannedAttackDamage(defended, deps, frame, {
+      boostIcons: 0,
+      defenderInstanceId,
+      basicDefense,
+      undeclared: true,
+    });
 
     const keywords = keywordsAgainst(targetInstanceId);
     // A defending hero's own boost cards, resolved in step 3 with the enemy's (`startDefenderBoost`): the one a
@@ -722,8 +743,7 @@ function friendlyDefendPreview(
     const defenderInstanceId =
       option.ref.kind === "card" && inPlay.includes(option.ref.instanceId) ? option.ref.instanceId : null;
     const targetInstanceId = defenderInstanceId ?? targetCharacterInstanceId;
-    const profile = defenderInstanceId ? characterProfile(state, defenderInstanceId, deps) : undefined;
-    const defenseReduction = profile?.kind === "identity" ? profile.def : 0;
+    const defenseReduction = defenderInstanceId ? comingDefenseOf(state, deps, defenderInstanceId) : 0;
     const extra = attackAdditionalDamage(state, deps, attackerId, targetInstanceId, frame.vars);
     const defendingPlayerId = (defenderInstanceId ? controllerOf(state, defenderInstanceId) : null) ?? targetPlayerId;
     const exhausts =

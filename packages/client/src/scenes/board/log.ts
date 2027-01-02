@@ -320,6 +320,8 @@ export class LogPanel {
         stunned: t("log.status.stunned"),
         confused: t("log.status.confused"),
         tough: t("log.status.tough"),
+        weakened: t("log.status.weakened"),
+        empowered: t("log.status.empowered"),
       },
     };
     const wordsKey = JSON.stringify([words, options.type]);
