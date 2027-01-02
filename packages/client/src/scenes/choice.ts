@@ -51,7 +51,7 @@ import type { PadLayer, PickBumper } from "../view/pad-layer-bindings.js";
 import { padPickBinding, padPickSlotOf } from "../view/pick-assign.js";
 import { clipHoverRect, hoverSlotOf } from "../view/card-hover.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
-import { costDamageWarningOf } from "../view/cost-damage-warning.js";
+import { openingSelectionOf } from "../view/opening-selection.js";
 import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
 import { spendQuestionOf } from "../view/spend-question.js";
 import { heldKindOf, heldTitleOf, loneDiscardOf, withinTotal, type LoneDiscard } from "../view/held-pick.js";
@@ -269,7 +269,6 @@ import {
   choiceFocusOrder,
   commitLabelOf,
   confirmMinimum,
-  initialChoiceSelection,
   isAcknowledgeOnly,
   sameChoiceTarget,
   type ChoiceFocusTarget,
@@ -1261,12 +1260,9 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#peekingAt = null;
       this.#peekForLog = false;
       const report = reportNumberEntryOf(choice);
-      const game = this.#sessionState().game;
-      const undoesCost = game !== null && costDamageWarningOf(game, choice, gameDeps()) !== null;
       this.#selected = report
         ? [...reportAnswerOf(report, report.start)]
-        : // Nor does a lone card to discard start picked: one stray Enter or Start would throw it away.
-          [...initialChoiceSelection(choice, undoesCost || this.#loneDiscard(choice) !== null)];
+        : [...openingSelectionOf(this.#sessionState().game, choice, gameDeps())];
       this.#focus = isBreakChoice(choice) ? { kind: "confirm" } : null;
       this.#breakManual = false;
       this.#pairing = beginPairing(choice);
@@ -1415,9 +1411,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             state.game,
             choice,
             gameDeps(),
-            held?.title ??
-              this.#loneDiscard(choice)?.title ??
-              promptTitleOf(choice.prompt, gameDeps(), choice, state.game),
+            held?.title ?? promptTitleOf(choice.prompt, gameDeps(), choice, state.game),
           ).title;
       this.#drawPeekBanner(state.game, question, width, height, formFactor);
       return;
@@ -1628,7 +1622,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const ownTitle =
       choice.prompt.kind === "lookAt"
         ? lookAtTitleOf(state.game, choice, state.perspectiveId ?? choice.playerId)
-        : (this.#localNow()?.title ?? lone?.title ?? null);
+        : (this.#localNow()?.title ?? null);
     const header = choiceHeadOf(state.game, choice, gameDeps(), roomState().epic, ownTitle);
     const barLayout = choiceBarLayout({
       seat: seat !== null,
@@ -2408,8 +2402,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       const title = this.add.text(
         x + 2,
         top,
-        choiceHeaderOf(game, choice, gameDeps(), lone?.title ?? promptTitleOf(choice.prompt, gameDeps(), choice, game))
-          .title,
+        choiceHeaderOf(game, choice, gameDeps(), promptTitleOf(choice.prompt, gameDeps(), choice, game)).title,
         textStyle(typeRole.rowTitle, surface.ink.hex),
       );
       fitText(title, width - 4, typeRole.rowTitle.size);
@@ -3276,8 +3269,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       local?.title ??
       looked ??
       discards ??
-      this.#loneDiscard(choice)?.title ??
-      (lifts ? heldTitleOf(choice) : null) ??
+      (lifts && !this.#loneDiscard(choice) ? heldTitleOf(choice) : null) ??
       promptTitleOf(choice.prompt, deps, choice, game);
     const header = choiceHeaderOf(game, choice, deps, title);
     // The Board's own question says itself what it is for.
@@ -3507,7 +3499,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#route = [
       ...(covered ? [{ kind: "reveal" } as const] : []),
       ...stops.map((id): ChoiceFocusTarget => ({ kind: "option", optionId: optionOf(id) })),
-      // The lifted hand's Discard is dead until a card is picked, and its "Keep all" stays beside it.
+      // The lifted hand's Discard is dead until a card is picked, except a lone discard's, which answers by itself; its
+      // "Keep all" stays beside it.
       ...(!covered && (lift ? lift.confirm.enabled : send) ? [{ kind: "confirm" } as const] : []),
       ...(decline && (lift || !send) ? [{ kind: "decline" } as const] : []),
       // Last: the first press of a key or a pad lands on a card to pick, not on the one asking.
@@ -5257,7 +5250,9 @@ export class ChoiceOverlay extends Phaser.Scene {
   /** One red commit, plus a quiet alternative when declining is legal. */
   #drawCommit(sheet: Rect, commitTop: number, choice: PendingChoice): void {
     // A payment is judged by the engine, and declining it is its own, named control (view/payment-sheet.ts).
-    // The same test as the keyboard's and the pad's (`#canCommit`): a cost pick also needs its combined total (PR #992).
+    // The keyboard's and the pad's test (`#canCommit`; a cost pick also needs its combined total, PR #992), but for a
+    // lone discard: its button is ready with nothing picked, while a key needs the focus on it (`#sendsNow`), so a
+    // stray Enter or Start throws nothing away.
     const canCommit = this.#canSend(choice);
     const payment = this.#paymentSheet();
     const canDecline = canDeclineChoice(choice);

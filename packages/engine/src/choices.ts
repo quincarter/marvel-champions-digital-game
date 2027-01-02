@@ -172,6 +172,8 @@ export type ChoicePrompt =
       readonly title?: string;
       /** The picks are discarded (a discard from hand an effect or an additional cost asks). For the client's words. */
       readonly purpose?: "discard";
+      /** The discard pays a cost, as `chooseCards.cost` says. */
+      readonly cost?: true;
       /** Every option is a card in the choosing player's own hand, as `chooseCards.ownHand` says. */
       readonly ownHand?: true;
     }
@@ -207,6 +209,11 @@ export type ChoicePrompt =
        * chosen cards. For the client's words only; it changes nothing about what may be picked.
        */
       readonly purpose?: "discard";
+      /**
+       * The discard pays a cost (an Action an effect has the player use, an additional cost to attack) rather than being
+       * what the effect does. For the client's words only, as `purpose` is.
+       */
+      readonly cost?: true;
       /**
        * A search that must find a card, whose every option is a copy of one card in one deck (or the last copy, wherever
        * it is, where the search names the card): whichever is picked, the game goes on the same (the deck is shuffled

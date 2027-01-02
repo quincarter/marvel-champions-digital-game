@@ -77,7 +77,11 @@ describe("a discard that comes down to one card of the hand", () => {
 
   it("names the card as its Spanish printing does", async () => {
     await loadCardNames("es", () => Promise.resolve({ "01003": "Voltereta hacia atrás" }));
-    const state = { ...mine("a"), cardPool: { "01003": { id: "01003", name: "Backflip" } } } as unknown as GameState;
+    const state = {
+      ...mine("a"),
+      instances: { a: { cardId: "01003" } },
+      cardPool: { "01003": { id: "01003", name: "Backflip" } },
+    } as unknown as GameState;
     expect(inLanguage("es", () => loneDiscardOf(state, last())?.title)).toBe("¿Descartar Voltereta hacia atrás?");
     resetCardNamesForTest();
   });
@@ -109,6 +113,20 @@ describe("a discard that comes down to one card of the hand", () => {
             abilityId: "x" as never,
             slot: "discard",
             mode: "discardFromHand",
+          },
+        }),
+      ],
+      ["a cost an effect has the player pay", last({ prompt: { ...ownDiscard, cost: true } })],
+      [
+        "an additional cost to attack",
+        last({
+          prompt: {
+            kind: "chooseTarget",
+            slot: "discard",
+            abilityId: null,
+            purpose: "discard",
+            cost: true,
+            ownHand: true,
           },
         }),
       ],
