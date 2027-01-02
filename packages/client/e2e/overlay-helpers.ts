@@ -34,10 +34,26 @@ export const villainDebugRect = (page: Page, name: string): Promise<Rect | null>
     name,
   );
 
+/** How long a question that has just come up ignores a press (`INLINE_ARM_MS`), so a double press never answers it. */
+const armMs = (page: Page): Promise<number> =>
+  page.evaluate(async () => {
+    const { INLINE_ARM_MS } = (await import("/src/view/villain-walkthrough.ts")) as unknown as {
+      INLINE_ARM_MS: number;
+    };
+    return INLINE_ARM_MS;
+  });
+
 /**
- * Waits until an interrupt window that has just come up takes a press. It ignores one for its first moment, counted on
- * the game's clock, which runs behind the real one while frames are slow. The moment is `INLINE_ARM_MS`
- * (`view/villain-walkthrough.ts`), written out here because that module only loads in the page.
+ * Waits until A counts on the stop a question has just put the focus ring on. The table ignores a press of A there for
+ * its first moment (`view/question-ring.ts`), by the real clock.
+ */
+export async function ringArmed(page: Page): Promise<void> {
+  await page.waitForTimeout((await armMs(page)) + 50);
+}
+
+/**
+ * Waits until an interrupt window that has just come up takes a press. It ignores one for its first moment
+ * (`INLINE_ARM_MS`), counted on the game's clock, which runs behind the real one while frames are slow.
  */
 export async function interruptArmed(page: Page): Promise<void> {
   const clock = (): Promise<number> =>
@@ -47,7 +63,8 @@ export async function interruptArmed(page: Page): Promise<void> {
       return game.scene.getScene("VillainPhaseOverlay").time.now;
     });
   const from = await clock();
-  await waitFor(async () => (await clock()) - from > 500 || null, "the interrupt window takes a press");
+  const arm = await armMs(page);
+  await waitFor(async () => (await clock()) - from > arm || null, "the interrupt window takes a press");
 }
 
 export const continueRect = (page: Page): Promise<Rect | null> =>

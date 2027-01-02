@@ -74,17 +74,17 @@ export const frames = (page: Page, count: number): Promise<void> =>
   );
 
 /**
- * One short press of a pad button: down for two frames, so the game reads it once, then up and stepped over. It is let go
- * inside the page: a direction still down after 400 ms repeats (`view/pad-repeat.ts`), and with a trip to the page
- * between the two halves a busy machine held it that long and moved the focus twice.
+ * One short press of a pad button: down for two frames and 50 ms, so the game reads it once (the Lit pages read the pad
+ * on a timer, `services/focus/pad-poll.ts`), then up and stepped over. It is let go inside the page: a direction still
+ * down after 400 ms repeats (`view/pad-repeat.ts`), and with a trip to the page between the two halves a busy machine
+ * held it that long and moved the focus twice.
  */
 export async function padTap(page: Page, index: number): Promise<void> {
   await page.evaluate(async (i) => {
     const pad = (window as unknown as { __fakePad: { buttons: unknown[] } }).__fakePad;
     const frame = (): Promise<unknown> => new Promise((resolve) => requestAnimationFrame(resolve));
     pad.buttons[i] = { pressed: true, touched: true, value: 1 };
-    await frame();
-    await frame();
+    await Promise.all([frame().then(frame), new Promise((resolve) => setTimeout(resolve, 50))]);
     pad.buttons[i] = { pressed: false, touched: false, value: 0 };
   }, index);
   await frames(page, 8);
