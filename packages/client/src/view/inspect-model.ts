@@ -86,6 +86,7 @@ import {
   teamUpWaitingSeats,
   teamUpWhyNot,
   type TeamUpNotice,
+  teamUpNeedText,
 } from "./team-up-model.js";
 import { inactiveKeywordNote } from "./keyword-tags.js";
 import {
@@ -603,7 +604,7 @@ function seatLines(state: GameState, id: InstanceId, deps: EngineDeps): readonly
   return [
     form,
     ...seatNotesOf(state, seat.playerId, deps),
-    ...(waiting ? [t(`teamUp.needs.${waiting.form}`)] : []),
+    ...(waiting ? [teamUpNeedText(waiting, "needs")] : []),
     ...(inactive ? [inactive] : []),
     ...(instance?.exhausted ? [t("board.chip.exhausted")] : []),
     handSizeChipText({ value, printed }),

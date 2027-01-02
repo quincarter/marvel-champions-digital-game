@@ -4,6 +4,7 @@
  */
 
 import { t, tPlural } from "../../../../i18n/translate.js";
+import { teamUpNeedText } from "../../../../view/team-up-model.js";
 import { surface, typeRole } from "../../../../tokens.js";
 import type { BoardModel } from "../../../../view/board-model.js";
 import {
@@ -63,7 +64,7 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
   const spots = drawPictureTile(ctx, rect, panel, {
     hero: true,
     keep: [...(model.firstPlayerId === seat ? [token] : []), ...(dealt ? [dealt] : [])],
-    notes: waiting ? [t(`teamUp.needsShort.${waiting.form}`)] : [],
+    notes: waiting ? [teamUpNeedText(waiting, "needsShort")] : [],
     ...(ctx.cardLabels ? { form: me.subtitle } : {}),
     ...(worn.length > 0 ? { rings: { count: worn.length, words: t("controls.shortcut.teamUp") } } : {}),
   });

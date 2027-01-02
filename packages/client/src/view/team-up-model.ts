@@ -13,6 +13,7 @@
  * a pair is active, both off this model alone.
  */
 import {
+  heroFacesOf,
   categoriesOf,
   cardOf,
   characterTitledAs,
@@ -103,23 +104,25 @@ function characterPresentAs(game: GameState, id: InstanceId, name: string): bool
 /**
  * The form an identity must change to for its side to show a name the keyword prints (RRG 1.8 "Identity", p. 23: a title
  * means only the side that has it). Most pairs name heroes; Gwen Stacy and Miles Morales, and Cindy Moon and Peter
- * Parker, name alter-egos; Angel is one of two hero forms, so Archangel is the wrong one.
+ * Parker, name alter-egos. `face`: only the hero form with that title will do (Angel, not Archangel), so it is named.
  */
-export type TeamUpForm = "hero" | "alterEgo" | "otherHero";
+export type TeamUpForm = "hero" | "alterEgo" | "face";
 
 export interface TeamUpNeed {
+  /** The name as the keyword prints it. */
   readonly name: string;
   readonly form: TeamUpForm;
 }
 
-/** The form `player`'s identity must change to so that it shows `name`; null when it does already, or is not `name`. */
-function formToShow(game: GameState, player: PlayerState, name: string): TeamUpForm | null {
-  const { instanceId, form } = player.identity;
+/** What `player`'s identity must change to so that it shows `name`; null when it does already, or is not `name`. */
+function needOf(game: GameState, player: PlayerState, name: string): TeamUpNeed | null {
+  const { instanceId } = player.identity;
   const card = cardOf(game, instanceId);
   if (card?.type !== "hero_identity" || !identityCardTitledAs(card, name)) return null;
   if (characterTitledAs(game, instanceId, name)) return null;
-  if (card.alterEgo.faceName === name) return "alterEgo";
-  return form === "hero" ? "otherHero" : "hero";
+  if (card.alterEgo.faceName === name) return { name, form: "alterEgo" };
+  const faces = heroFacesOf(card).map(({ faceName }) => faceName);
+  return { name, form: faces.includes(name) && faces.some((face) => face !== name) ? "face" : "hero" };
 }
 
 /** The names of `pair` in play but not showing the title the keyword names, each with the form that would. */
@@ -127,14 +130,14 @@ export function teamUpNeeds(game: GameState, pair: TeamUpPair): readonly TeamUpN
   const friendly = friendlyCharacters(game);
   return pair.names.flatMap((name) => {
     if (friendly.some((id) => characterTitledAs(game, id, name))) return [];
-    const form = playerOrder(game)
-      .map((player) => formToShow(game, player, name))
+    const need = playerOrder(game)
+      .map((player) => needOf(game, player, name))
       .find((needed) => needed !== null);
-    return form ? [{ name, form }] : [];
+    return need ?? [];
   });
 }
 
-/** "Gambit and Rogue in hero form", "Gwen Stacy in alter-ego form": who must change form, and to which. */
+/** "Gambit and Rogue in hero form", "Gwen Stacy in alter-ego form", "the Angel hero form": who must change, and to which form. */
 function needWords(needs: readonly TeamUpNeed[]): string {
   const forms = [...new Set(needs.map(({ form }) => form))];
   return listAnd(
@@ -177,42 +180,46 @@ export function ringLabel(badge: { readonly label: string } & Pick<TeamUpState, 
 /** The banner over the splash picture: "TEAM-UP: GAMBIT AND ROGUE", in the language that is on. */
 export const splashTitle = (label: string): string => t("teamUp.ring", { pair: label }).toUpperCase();
 
+/** What a character that must change form is told: the full sentence, a short one, or just the form. */
+export const teamUpNeedText = ({ name, form }: TeamUpNeed, size: "needs" | "needsShort" | "form"): string =>
+  t(`teamUp.${size}.${form}`, { name: shownCharacterName(name) });
+
 /**
- * What the yellow blurb on a character that holds a present Team-Up up says, for the `form` it must change to: the full
- * sentence if it `fits` on one line, else the short one, for a narrow chip (the Other Heroes rows). `besideRing`: the
- * pair's ring is right next to it, so where even the short one does not fit it may say just the form ("Hero form").
+ * What the yellow blurb on a character that holds a present Team-Up up says: the full sentence if it `fits` on one
+ * line, else the short one, for a narrow chip (the Other Heroes rows). `besideRing`: the pair's ring is right next to
+ * it, so where even the short one does not fit it may say just the form ("Hero form").
  */
-export function teamUpBlurbFor(fits: (text: string) => boolean, form: TeamUpForm, besideRing = false): string {
-  const full = t(`teamUp.needs.${form}`);
+export function teamUpBlurbFor(fits: (text: string) => boolean, need: TeamUpNeed, besideRing = false): string {
+  const full = teamUpNeedText(need, "needs");
   if (fits(full)) return full;
-  const short = t(`teamUp.needsShort.${form}`);
-  return besideRing && !fits(short) ? t(`teamUp.form.${form}`) : short;
+  const short = teamUpNeedText(need, "needsShort");
+  return besideRing && !fits(short) ? teamUpNeedText(need, "form") : short;
 }
 
-/** What a seat that holds present pairs up must do. */
-export interface TeamUpWaiting {
-  readonly form: TeamUpForm;
-  /** The keys of the pairs it holds up. */
+/** The change a seat that holds present pairs up must make. */
+export interface TeamUpWaiting extends TeamUpNeed {
+  /** The keys of the pairs that wait on this change. */
   readonly pairs: readonly string[];
 }
 
 /**
- * The seats that hold a present pair up: for each present pair that is not playable, the seats whose identity is one
- * of its characters but is showing another side. Each gets the yellow "needs ... form" blurb on its panel; an ally
- * provider never does (allies have no form), and nor does a seat that is not part of the pair.
+ * The seats that hold a present pair up: those whose identity is a name one of `states` still needs. Each gets the
+ * yellow "needs ... form" blurb on its panel; an ally provider never does (allies have no form), nor does a seat that is
+ * not part of the pair, nor one whose name another character in play shows already (the Wasp ally beside the Wasp hero).
+ * A seat that two pairs need in different forms is told about the first.
  */
 export function teamUpWaitingSeats(
   game: GameState,
   states: readonly TeamUpState[],
 ): ReadonlyMap<PlayerId, TeamUpWaiting> {
   const seats = new Map<PlayerId, TeamUpWaiting>();
-  for (const { pair, playable } of states) {
-    if (playable) continue;
+  for (const { pair, needs } of states) {
     for (const player of playerOrder(game)) {
-      const form = pair.names.map((name) => formToShow(game, player, name)).find((needed) => needed !== null);
-      if (!form) continue;
+      const need = needs.find(({ name }) => needOf(game, player, name) !== null);
+      if (!need) continue;
       const before = seats.get(player.playerId);
-      seats.set(player.playerId, { form: before?.form ?? form, pairs: [...(before?.pairs ?? []), pair.key] });
+      if (before && (before.name !== need.name || before.form !== need.form)) continue;
+      seats.set(player.playerId, { ...need, pairs: [...(before?.pairs ?? []), pair.key] });
     }
   }
   return seats;
@@ -302,40 +309,46 @@ export interface TeamUpDetail {
   readonly cards: readonly TeamUpCardRow[];
 }
 
-/** Who is providing a character of the pair right now, in any form (see `characterPresentAs`), and the form showing. */
+/** The title of the hero form showing, where the identity has hero forms with different titles (Angel, Archangel). */
+function heroFaceWorthNaming(card: AnyCard | undefined, index: number | null): string | null {
+  if (card?.type !== "hero_identity") return null;
+  const faces = heroFacesOf(card).map(({ faceName }) => faceName);
+  return new Set(faces).size > 1 ? (faces[index ?? 0] ?? null) : null;
+}
+
+/** "Player 1's hero, in hero form", with the side's own name where the form alone does not say it. */
+function identityWords(game: GameState, player: PlayerState, seat: string): string {
+  const card = cardOf(game, player.identity.instanceId);
+  if (player.identity.form === "hero") {
+    const face = heroFaceWorthNaming(card, player.identity.heroFormIndex);
+    return face ? t("teamUp.byHeroNamed", { seat, name: shownCharacterName(face) }) : t("teamUp.byHero", { seat });
+  }
+  const alterEgo = card?.type === "hero_identity" ? card.alterEgo.faceName : "";
+  return alterEgo ? t("teamUp.byAlterEgoNamed", { seat, name: alterEgo }) : t("teamUp.byAlterEgo", { seat });
+}
+
+/**
+ * Who is providing a character of the pair right now: one showing the name (an identity, then an ally), else an
+ * identity on another side (see `characterPresentAs`), with the form it needs.
+ */
 function providerOf(game: GameState, name: string, seatName: (id: PlayerId) => string): TeamUpProvider {
-  for (const player of playerOrder(game)) {
-    const id = player.identity.instanceId;
-    if (!characterPresentAs(game, id, name)) continue;
-    const identity = cardOf(game, id);
-    const alterEgo = identity?.type === "hero_identity" ? identity.alterEgo.faceName : "";
-    const seat = seatName(player.playerId);
-    const by =
-      player.identity.form === "hero"
-        ? t("teamUp.byHero", { seat })
-        : alterEgo
-          ? t("teamUp.byAlterEgoNamed", { seat, name: alterEgo })
-          : t("teamUp.byAlterEgo", { seat });
-    const form = formToShow(game, player, name);
-    return { name: shownCharacterName(name), by, inPlay: true, showing: form === null, need: form && { name, form } };
+  const shown = { name: shownCharacterName(name), inPlay: true };
+  const order = playerOrder(game);
+  const hero = order.find((player) => characterTitledAs(game, player.identity.instanceId, name));
+  if (hero) return { ...shown, by: identityWords(game, hero, seatName(hero.playerId)), showing: true, need: null };
+  for (const player of order) {
+    const ally = player.playArea.some(
+      (id) =>
+        categoriesOf(game, id).includes("ally") && controllerOf(game, id) !== null && characterTitledAs(game, id, name),
+    );
+    if (ally)
+      return { ...shown, by: t("teamUp.byAlly", { seat: seatName(player.playerId) }), showing: true, need: null };
   }
-  for (const player of playerOrder(game)) {
-    for (const id of player.playArea) {
-      if (
-        categoriesOf(game, id).includes("ally") &&
-        controllerOf(game, id) !== null &&
-        characterTitledAs(game, id, name)
-      )
-        return {
-          name: shownCharacterName(name),
-          by: t("teamUp.byAlly", { seat: seatName(player.playerId) }),
-          inPlay: true,
-          showing: true,
-          need: null,
-        };
-    }
+  for (const player of order) {
+    const need = needOf(game, player, name);
+    if (need) return { ...shown, by: identityWords(game, player, seatName(player.playerId)), showing: false, need };
   }
-  return { name: shownCharacterName(name), by: t("teamUp.notInPlay"), inPlay: false, showing: false, need: null };
+  return { ...shown, by: t("teamUp.notInPlay"), inPlay: false, showing: false, need: null };
 }
 
 /** The panel's one-line status for a pair: playable now, or which characters must change form (or enter play). */
@@ -564,8 +577,8 @@ export function teamUpNoticeFor(
         lines: providers.map((p) => `${p.name}: ${p.by}.`),
       };
     }
-    // Present but not playable: the engine's why-not says "needs X in play", which misleads when X IS in play on its
-    // alter-ego side, so the client says what is actually missing.
+    // Present but not playable: the engine's why-not says "needs X in play", which misleads when X IS in play on
+    // another side, so the client says what is actually missing.
     if (role.present) {
       return {
         kind: "needs",

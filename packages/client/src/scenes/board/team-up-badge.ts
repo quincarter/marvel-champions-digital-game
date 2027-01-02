@@ -1,7 +1,7 @@
 /**
  * The Team-Up ring: the pair's closeup in a circle with an accent ring, on the hero panel of each seat providing one
  * of the pair's characters while the Team-Up is present (both in play in any form). Solid when Team-Up cards can be
- * played (both showing the hero side), quiet (dashed, desaturated, same size and place) when not. Hovering shows
+ * played (both showing the side the keyword names), quiet (dashed, desaturated, same size and place) when not. Hovering shows
  * "Team-Up active: Gambit and Rogue" (or "Team-Up: Gambit and Rogue (needs Rogue in hero form)") under it; a
  * click or tap opens the Team-Up panel (`scenes/team-up-info.ts`), and so does the Board's T key (`scenes/board.ts`),
  * the keyboard route to it.
@@ -11,13 +11,7 @@
 import type Phaser from "phaser";
 import { ensurePictureLoaded, type Picture } from "../../art/pictures.js";
 import { accent, signal, surface, typeRole } from "../../tokens.js";
-import {
-  ringLabel,
-  teamUpBlurbFor,
-  type TeamUpForm,
-  type TeamUpNeed,
-  type TeamUpWaiting,
-} from "../../view/team-up-model.js";
+import { ringLabel, teamUpBlurbFor, type TeamUpNeed, type TeamUpWaiting } from "../../view/team-up-model.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitWrapped } from "../../ui/widgets.js";
 import { badgeLabelRect, type BadgeSlot } from "../../view/team-up-layout.js";
@@ -105,8 +99,8 @@ function strokeDashedCircle(g: Phaser.GameObjects.Graphics, cx: number, cy: numb
 }
 
 /**
- * The caution-yellow blurb ("Team-Up: needs hero form") for the seat whose alter-ego is up while its partner is
- * present. A chip in the app's caution yellow with ink text on one line: the short wording ("Team-Up:
+ * The caution-yellow blurb ("Team-Up: needs hero form") for a seat showing another side than the one a present pair
+ * names. A chip in the app's caution yellow with ink text on one line: the short wording ("Team-Up:
  * hero form") when the full sentence does not fit, then two lines in a very narrow chip, never clipped.
  * Returns the height it took.
  */
@@ -115,14 +109,14 @@ export function drawTeamUpBlurb(
   x: number,
   y: number,
   width: number,
-  form: TeamUpForm,
+  need: TeamUpNeed,
   dim = 1,
 ): number {
   const inner = Math.max(40, width - 10);
   const style = textStyle(typeRole.label, surface.ink.hex, dim);
   // No tracking: the blurb is a sentence in a narrow chip, and the fit must not be fooled by letter spacing.
   const text = scene.add.text(x + 5, y + 3, "X", style).setLetterSpacing(0);
-  text.setText(teamUpBlurbFor((candidate) => (text.setText(candidate.toUpperCase()), text.width <= inner), form));
+  text.setText(teamUpBlurbFor((candidate) => (text.setText(candidate.toUpperCase()), text.width <= inner), need));
   text.setText(text.text.toUpperCase());
   // The narrow hero panel (about 80px of text) cannot hold even the short wording on one line at a readable size: it wraps
   // to two lines there, a word at a time (`fitWrapped`), rather than clip with an ellipsis.
@@ -146,14 +140,14 @@ export function drawTeamUpRowBlurb(
   x: number,
   y: number,
   width: number,
-  form: TeamUpForm,
+  need: TeamUpNeed,
   besideRing: boolean,
   dim = 1,
 ): void {
   const text = rowBlurbText(scene, dim).setPosition(x + 5, y + SEAT_BLURB_HEIGHT / 2);
   const words = teamUpBlurbFor(
     (candidate) => (text.setText(candidate.toUpperCase()), text.width <= width - 10),
-    form,
+    need,
     besideRing,
   );
   text.setText(words.toUpperCase());
@@ -164,8 +158,8 @@ export function drawTeamUpRowBlurb(
 }
 
 /** The narrowest `drawTeamUpRowBlurb` can be: its shortest wording, in the language that is on. */
-export function teamUpRowBlurbMinWidth(scene: Phaser.Scene, form: TeamUpForm, besideRing: boolean): number {
-  const text = rowBlurbText(scene, 1).setText(teamUpBlurbFor(() => false, form, besideRing).toUpperCase());
+export function teamUpRowBlurbMinWidth(scene: Phaser.Scene, need: TeamUpNeed, besideRing: boolean): number {
+  const text = rowBlurbText(scene, 1).setText(teamUpBlurbFor(() => false, need, besideRing).toUpperCase());
   const width = Math.ceil(text.width) + 10;
   text.destroy();
   return width;

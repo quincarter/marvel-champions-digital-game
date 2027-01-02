@@ -546,7 +546,7 @@ function paintCharacter(
 
   const waiting = options.playerId ? rings?.waiting.get(options.playerId) : undefined;
   if (waiting) {
-    top += drawTeamUpBlurb(scene, left, top, textWidth, waiting.form, dim) + 4;
+    top += drawTeamUpBlurb(scene, left, top, textWidth, waiting, dim) + 4;
   }
 
   /**

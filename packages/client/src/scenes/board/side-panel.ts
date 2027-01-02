@@ -930,7 +930,7 @@ function blocksOf(
       priority: 4,
       count: 1,
       height: 34,
-      draw: (at) => void drawTeamUpBlurb(scene, at.x, at.y, at.width, waiting.form, dim),
+      draw: (at) => void drawTeamUpBlurb(scene, at.x, at.y, at.width, waiting, dim),
     });
   }
 
