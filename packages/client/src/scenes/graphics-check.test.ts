@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import type Phaser from "phaser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EndTurnConfirmData } from "./end-turn-confirm.js";
@@ -39,7 +40,12 @@ describe("the question about the picture", () => {
     vi.useFakeTimers();
     Object.assign(shell, { linux: true, ask: true, said: [] });
   });
-  afterEach(() => void vi.useRealTimers());
+  afterEach(async () => {
+    // A table ends the watch, and its listener with it.
+    router.hear({ route: { scene: "Board" } });
+    await vi.advanceTimersByTimeAsync(100);
+    vi.useRealTimers();
+  });
 
   it("waits for a table with nothing over it, and asks there once", async () => {
     const { running, launch, game } = gameWith(["Title"]);
@@ -93,6 +99,30 @@ describe("the question about the picture", () => {
       await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
     },
   );
+
+  it("counts a table once, also as the screen the game opened with", async () => {
+    await watchPicture(gameWith([]).game);
+    router.hear({ route: { scene: "Board" } });
+    router.hear({ route: { scene: "Title" } });
+    router.hear({ route: { scene: "Board" } });
+    await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_table"]));
+  });
+
+  it("takes a press on the first launch's download page for going on, not its opening by itself", async () => {
+    await watchPicture(gameWith([]).game);
+    for (const scene of ["Title", "MediaSetup", "Title"]) router.hear({ route: { scene } });
+    const page = document.createElement("mc-media-setup-route");
+    const button = document.createElement("button");
+    page.append(button);
+    document.body.append(page);
+    page.click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(shell.said).toEqual([]);
+    button.click();
+    button.click();
+    await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
+    page.remove();
+  });
 
   it("keeps the new way only on a yes, and a no turns it off", async () => {
     const { launch, game } = gameWith(["Board"]);

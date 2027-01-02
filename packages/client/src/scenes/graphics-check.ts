@@ -13,6 +13,7 @@ import {
   knownGraphicsMode,
   readGraphicsMode,
   reportPictureSeen,
+  reportTableOpened,
   saveGraphicsMode,
 } from "../platform/graphics-mode.js";
 import { runningInLinuxDesktopApp } from "../platform/linux-desktop.js";
@@ -27,17 +28,33 @@ const TABLE_UP_MS = 3000;
 const LOOK_EVERY_MS = 500;
 
 /**
- * Tells the shell once the player has gone on from the screen the game opened with (Title, or the one a link or a
- * replay names; a download that is due leaves Title by itself, which counts too), and asks the question when it is due.
+ * Tells the shell how far the player gets, and asks the question when it is due. Only what they do themselves counts as
+ * going on from the screen the game opened with (Title, or the one a link names): the first launch's download page
+ * opens by itself, behind a blank window too, so there it takes a press on one of its buttons.
  */
 export async function watchPicture(game: Phaser.Game): Promise<void> {
   if (!runningInLinuxDesktopApp()) return;
   let first: string | null = null;
+  let seen = false;
+  const goneOn = (): void => {
+    if (!seen) reportPictureSeen();
+    seen = true;
+  };
+  const pressed = (event: Event): void => {
+    const path = event.composedPath().filter((target) => target instanceof Element);
+    const onPage = path.some((target) => target.localName === "mc-media-setup-route");
+    if (onPage && path.some((target) => target.localName === "button")) goneOn();
+  };
+  document.addEventListener("click", pressed, true);
   const stop = appRouter().onChange(({ route }) => {
-    first ??= route.scene;
-    if (route.scene === first) return;
-    stop();
-    reportPictureSeen();
+    if (route.scene === SCENES.board) {
+      stop();
+      document.removeEventListener("click", pressed, true);
+      reportTableOpened();
+    } else if (route.scene !== SCENES.mediaSetup) {
+      first ??= route.scene;
+      if (route.scene !== first) goneOn();
+    }
   });
   if ((await readGraphicsMode())?.ask) askOverTable(game);
 }

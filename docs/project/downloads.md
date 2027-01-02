@@ -147,10 +147,9 @@ seconds while its window is focused, and prints a `hang watchdog:` line to the t
 under Continue on the Title screen. `MC_DISABLE_HANG_WATCHDOG=1` turns this off.
 
 **If the window is blank or the cards look broken:** close the game and open it again. Hardware acceleration is on unless
-you have NVIDIA's own driver. After two starts that didn't get past the title screen, the game goes back to the safe way
-by itself. If you turned the switch on yourself, that takes three starts without an answer to "Does the picture look
-right?". Once you have answered, it takes three starts that didn't get past the title screen, after a driver update for
-example. To turn it off sooner, start the game once with `WEBKIT_DISABLE_DMABUF_RENDERER=1` as above, turn Hardware
+you have NVIDIA's own driver. The game goes back to the safe way by itself after two starts in a row that didn't get past
+the first screen (three once you have said the picture looks right), or after three tables that were opened and left
+without an answer to "Does the picture look right?". To turn it off sooner, start the game once with `WEBKIT_DISABLE_DMABUF_RENDERER=1` as above, turn Hardware
 acceleration off in Settings → Display, then start it without. Steam's Game Mode and the desktop each keep their own
 choice, so turn it off in the one that is broken.
 

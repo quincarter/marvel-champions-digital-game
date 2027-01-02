@@ -4483,7 +4483,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.hardwareAcceleration.unanswered":
     "Se aplica la próxima vez que abras el juego. En la primera mesa te preguntará si la imagen se ve bien. Sin respuesta, puede desactivarse sola después de abrir el juego unas cuantas veces.",
   "settings.hardwareAcceleration.failed":
-    "El juego volvió al modo seguro porque no pudo dibujar con esto activado, se cerró antes de que dijeras que la imagen se ve bien o se cerró varias veces seguidas en la pantalla de título. Puedes activarlo para probar otra vez. Se aplica la próxima vez que abras el juego.",
+    "El juego volvió al modo seguro porque no pudo dibujar con esto activado, o porque se cerró varias veces en la primera pantalla o antes de que dijeras que la imagen se ve bien. Puedes activarlo para probar otra vez. Se aplica la próxima vez que abras el juego.",
   "settings.hardwareAcceleration.fromEnv":
     "Una opción WEBKIT con la que se inició el juego decide esto. Si acabas de actualizar, cierra el juego y ábrelo otra vez. Si la pusiste tú, quítala para usar el interruptor.",
   "settings.resolution.title": "Resolución",

@@ -141,15 +141,15 @@ node scripts/bench-table.mjs --port 5173 --verify --only verify
 A player's 4K60 TV stuttered on Bazzite with the Playmat and Face-off tables. The same crowded table drawn every frame
 for three seconds, `WebKitGTK` 2.52.6 in WSL, one window per run:
 
-| Table, window, Couch mode | `WEBKIT_DISABLE_DMABUF_RENDERER=1` (the app's default) | `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1` |
-| ------------------------- | ------------------------------------------------------ | ------------------------------------ |
-| Playmat, 1280x720, off    | 62 fps                                                 | 62 fps                               |
-| Playmat, 1920x1080, off   | 35 fps                                                 |                                      |
-| Playmat, 2560x1440, off   | 29 fps                                                 |                                      |
-| Playmat, 3840x2160, off   | 5 fps                                                  |                                      |
-| Playmat, 3840x2160, 250%  | 13 and 8 fps                                           | 20 and 20 fps                        |
-| Face-off, 3840x2160, 250% | 14 fps                                                 | 28 fps                               |
-| Classic, 3840x2160, 250%  | 9 fps                                                  |                                      |
+| Table, window, Couch mode | `WEBKIT_DISABLE_DMABUF_RENDERER=1` (the default then) | `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1` |
+| ------------------------- | ----------------------------------------------------- | ------------------------------------ |
+| Playmat, 1280x720, off    | 62 fps                                                | 62 fps                               |
+| Playmat, 1920x1080, off   | 35 fps                                                |                                      |
+| Playmat, 2560x1440, off   | 29 fps                                                |                                      |
+| Playmat, 3840x2160, off   | 5 fps                                                 |                                      |
+| Playmat, 3840x2160, 250%  | 13 and 8 fps                                          | 20 and 20 fps                        |
+| Face-off, 3840x2160, 250% | 14 fps                                                | 28 fps                               |
+| Classic, 3840x2160, 250%  | 9 fps                                                 |                                      |
 
 Chromium on the same PC held 60 fps at 3840x2160. So the number of pixels in the window is what costs, whichever table
 is drawn and with or without Couch mode. Classic hides it, because a table where nothing moves is hardly drawn at all

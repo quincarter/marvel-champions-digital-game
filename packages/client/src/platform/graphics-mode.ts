@@ -18,7 +18,7 @@ export interface GraphicsMode {
   readonly webkit?: string;
   /** Steam's Game Mode shows the window. */
   readonly gameMode?: boolean;
-  /** The last press could not be saved (a folder the app can't write to). */
+  /** The choice, or the last press, can't be saved (a folder the app can't write to). */
   readonly unsaved?: boolean;
   /** Nothing can be saved here at all. */
   readonly fixed?: boolean;
@@ -70,4 +70,9 @@ export async function graphicsLookRight(): Promise<void> {
 /** Tells the shell that the player has gone on from the first screen, so this launch shows something. */
 export function reportPictureSeen(): void {
   void invokeShell("graphics_mode_seen").catch(() => {});
+}
+
+/** Tells the shell that a table is opening, which is where a broken picture shows. */
+export function reportTableOpened(): void {
+  void invokeShell("graphics_mode_table").catch(() => {});
 }
