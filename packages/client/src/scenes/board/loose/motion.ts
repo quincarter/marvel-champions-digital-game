@@ -272,7 +272,9 @@ export class LooseMotion {
 
   /** Called as the scene is created, each time: its listeners on the page and the scene go with the scene. */
   attach(): void {
+    this.#closed = false;
     this.#scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#closed = true;
       this.reset();
       for (const land of this.#untilQuiet.splice(0)) land();
       releasePowers(this.#scene);
@@ -284,12 +286,15 @@ export class LooseMotion {
   }
 
   readonly #untilQuiet: (() => void)[] = [];
+  /** With the table closed no frame comes to wait for. */
+  #closed = false;
   /**
    * Resolves on a frame when no card is on the move (`tick`), one caller a frame so two large pictures never share
-   * one, or as the table closes. Actions that cut each other short leave no such frame: a picture that comes in
+   * one, or once the table is closed. Actions that cut each other short leave no such frame: a picture that comes in
    * meanwhile waits for the last.
    */
-  readonly #quiet = (): Promise<void> => new Promise((land) => this.#untilQuiet.push(land));
+  readonly #quiet = (): Promise<void> =>
+    new Promise((land) => (this.#closed ? land() : void this.#untilQuiet.push(land)));
 
   /** True while the Board is to draw the table as it was. */
   get holding(): boolean {
@@ -728,7 +733,7 @@ export class LooseMotion {
 
   /**
    * Once a frame: moves what is drawn, fires what is due and meets the plan's moments. `elsewhere`: something else on
-   * the table moves, such as a drawn card or the villain's.
+   * the table moves, such as a drawn card, one being dragged or the villain's.
    */
   tick(elsewhere = false): void {
     this.#pay();

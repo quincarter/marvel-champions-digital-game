@@ -804,6 +804,14 @@ describe("a second deck's card in flight", () => {
       close();
       await ticks();
       expect(landed).toContain("closed");
+      // One whose picture comes in after the close has nothing to wait for either, until a table opens again.
+      ask("late");
+      await ticks();
+      expect(landed).toContain("late");
+      motion.attach();
+      ask("reopened");
+      await ticks();
+      expect(landed).not.toContain("reopened");
     });
 
     it("carries a card on to the scheme it thwarts while its power goes for the enemy it also hurts", () => {
