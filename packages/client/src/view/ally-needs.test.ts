@@ -57,6 +57,7 @@ describe("allyNeedsOf on the real card pool", () => {
     ["60007", "character", ["Daredevil"]],
     ["42002", "identity", ["Angel", "Archangel"]],
     ["13002", "identityTrait", ["GIANT", "TINY"]],
+    ["12002", "identityTrait", ["GIANT", "TINY"]],
     ["25003", "ownCards", ["Valkyrie"]],
     ["30002", "ownCards", ["Spider-Ham"]],
     ["33002", "ownCards", ["Cyclops"]],
@@ -91,7 +92,8 @@ describe("allyNeedsOf on the real card pool", () => {
   });
 
   it("asks for a trait only of a hero who has it on no face: Ant-Man and Wasp are both Giant and Tiny", () => {
-    for (const hero of ["Ant-Man", "Wasp"]) expect(needs("13002", deck(heroNamed(hero), ["13002"])), hero).toEqual([]);
+    for (const hero of ["Ant-Man", "Wasp"])
+      for (const id of ["13002", "12002"]) expect(needs(id, deck(heroNamed(hero), [id])), hero).toEqual([]);
   });
 
   it("takes either trait of an 'or': Mutant or X-Men for Colossus", () => {
@@ -387,13 +389,13 @@ describe("the words", () => {
 
   it("finds exactly these official allies in a deck of none of their heroes", () => {
     const found = POOL_CARDS.filter(
-      // Wasp (12002) is scripted "Giant, otherwise ...", so she reads as working for anyone; her card says otherwise.
-      (card) => card.type === "ally" && card.id !== "12002" && allyNeedsOf(card, deck(SPIDER_MAN), env).length > 0,
+      (card) => card.type === "ally" && allyNeedsOf(card, deck(SPIDER_MAN), env).length > 0,
     ).map((card) => `${card.id} ${card.name}`);
     expect(found).toMatchInlineSnapshot(`
       [
         "06002 Lady Sif",
         "08011 Agent Coulson",
+        "12002 Wasp",
         "13002 Ant-Man",
         "16019 Rocket Raccoon",
         "16047 Groot",
