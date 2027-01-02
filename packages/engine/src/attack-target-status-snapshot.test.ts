@@ -21,7 +21,7 @@ import type { InstanceId } from "./ids.js";
 import { cardsInPlay } from "./select.js";
 import { mustInstance } from "./query.js";
 import type { EffectSpec, StatusName, TargetQuery, TargetRef } from "./spec.js";
-import type { GameState } from "./state.js";
+import { type GameState, NO_STATUSES } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { runCommands } from "./testing/drive.js";
 import { stubEvent, stubMinion, stubSupport } from "./testing/fixtures.js";
@@ -54,6 +54,16 @@ const HIT_ANY_STATUS = afterAttack("hitAnyStatus", { ...MINION, hasAnyStatus: tr
 const HIT_NO_STATUS = afterAttack("hitNoStatus", { ...MINION, hasAnyStatus: false }, true);
 const ATTACKED_CONFUSED = afterAttack("attackedConfused", { ...MINION, hasStatus: "confused" }, false);
 const ATTACKED_TOUGH = afterAttack("attackedTough", { ...MINION, hasStatus: "tough" }, false);
+/** "After your hero attacks [and defeats] a minion with a Debuff", Exposed being a pack's own Debuff (#1827 §5.5). */
+const HIT_DEBUFF = afterAttack("hitDebuff", { ...MINION, hasStatusTrait: "debuff" }, true);
+const EXPOSED_RULE = stubAbility(
+  "watch.exposed",
+  def({
+    trigger: { kind: "constant", rules: [{ kind: "statusCounter", counterType: "exposed", trait: "debuff" }] },
+    effects: [],
+  }),
+);
+const DEBUFF_WATCH = stubSupport({ id: "debuff-watch", cost: 0, abilities: [HIT_DEBUFF.ref, EXPOSED_RULE.ref] });
 /** "Forced Interrupt: When you attack a confused enemy": before any damage, so it reads the card as it is. */
 const WHEN_ATTACK_CONFUSED = stubAbility(
   "watch.whenConfused",
@@ -122,7 +132,7 @@ const ZAP_5 = event("zap-5", [{ kind: "dealDamage", target: theMinion, amount: {
 const EVENTS = [STRIKE_1, STRIKE_5, DAZE_STRIKE, CLEAR_STRIKE, ZAP_5];
 
 const GOON = stubMinion({ id: "goon", atk: 1, sch: 1, hp: 4 });
-const deps: EngineDeps = depsOf(...WATCHES, ...EVENTS.map((e) => e.ability));
+const deps: EngineDeps = depsOf(...WATCHES, HIT_DEBUFF, EXPOSED_RULE, ...EVENTS.map((e) => e.ability));
 
 const COUNTERS = [
   "hitConfused",
@@ -146,20 +156,20 @@ interface Table {
 function table(statuses: readonly StatusName[] = []): Table {
   const start = gameAtFirstTurn({
     deps,
-    cards: [WATCH, GOON, ...EVENTS.map((e) => e.card)],
-    deck: [WATCH.id, ...EVENTS.flatMap((e) => copiesOf(e.card.id, 2))],
+    cards: [WATCH, DEBUFF_WATCH, GOON, ...EVENTS.map((e) => e.card)],
+    deck: [WATCH.id, DEBUFF_WATCH.id, ...EVENTS.flatMap((e) => copiesOf(e.card.id, 2))],
     encounter: [GOON.id, ...copiesOf(TREACHERY.id, 29)],
   });
   const watched = playerCardIntoPlay(start, WATCH.id);
   const engaged = minionEngagedWith(watched.state, GOON.id);
-  const held = { stunned: 0, confused: 0, tough: 0 };
+  const held: Partial<Record<StatusName, number>> = {};
   for (const status of statuses) held[status] = 1;
   const state: GameState = {
     ...engaged.state,
     players: engaged.state.players.map((p) => ({ ...p, identity: { ...p.identity, form: "hero" as const } })),
     instances: {
       ...engaged.state.instances,
-      [engaged.id]: { ...mustInstance(engaged.state, engaged.id), statuses: held },
+      [engaged.id]: { ...mustInstance(engaged.state, engaged.id), statuses: { ...NO_STATUSES, ...held } },
     },
   };
   return { state, watch: watched.id, goon: engaged.id };
@@ -330,5 +340,26 @@ describe("an attack's response reads its target's status cards as the attack dam
     );
     expect(pending).toHaveLength(1);
     expect(pending[0]).not.toHaveProperty("targetAsDamaged");
+  });
+});
+
+describe("a clause on a status's trait reads the same snapshot", () => {
+  /** How often DEBUFF_WATCH answered a strike on the goon holding these. */
+  const heard = (card: string, statuses: readonly StatusName[], counters: Readonly<Record<string, number>> = {}) => {
+    const t = table(statuses);
+    const watched = playerCardIntoPlay(t.state, DEBUFF_WATCH.id);
+    const goon = { ...mustInstance(watched.state, t.goon), counters };
+    const state = { ...watched.state, instances: { ...watched.state.instances, [t.goon]: goon } };
+    const after = play({ ...t, state }, card);
+    expectReplays(after);
+    return mustInstance(after.state, watched.id).counters.hitDebuff ?? 0;
+  };
+
+  it("a Debuff the defeated enemy held, a pack's own counted as counters included", () => {
+    for (const strikes of [STRIKE_1, STRIKE_5]) {
+      expect(heard(strikes.card.id, ["weakened"])).toBe(1);
+      expect(heard(strikes.card.id, [], { exposed: 1 })).toBe(1);
+      expect(heard(strikes.card.id, ["empowered"], { other: 1 })).toBe(0);
+    }
   });
 });

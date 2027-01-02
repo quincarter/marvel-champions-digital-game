@@ -5,7 +5,18 @@ import type { InstanceId } from "@mc/engine";
 import { CARD_BACKS, type ArtSource } from "../../../../art/art-source.js";
 import { artKeyFor, drawArt } from "../../../../art/card-art.js";
 import { isPackArtKey } from "../../../../art/pack-art.js";
-import { accent, signal, statHue, status as statusHue, statusInk, surface, typeRole } from "../../../../tokens.js";
+import {
+  accent,
+  signal,
+  statHue,
+  status as statusHue,
+  statusInk,
+  statusTrim,
+  surface,
+  typeRole,
+} from "../../../../tokens.js";
+import { statusTrimOf } from "../../../../ui/status-paint.js";
+import type { PipStatus } from "../../../../view/board-model.js";
 import { paintLooseCard, strokeCardShape } from "../../../../ui/card-frame.js";
 import { textStyle } from "../../../../ui/theme.js";
 import { fitTight, fitWrapped } from "../../../../ui/widgets.js";
@@ -138,6 +149,9 @@ export function drawTilePlate(
   if (tone === "icons") {
     g.fillRoundedRect(at.x, at.y, at.width, at.height, 4).strokeRoundedRect(at.x, at.y, at.width, at.height, 4);
   } else skewPath(g, at, middle).fillPath().strokePath();
+  // A two-color status card (Weakened, Empowered) draws its own line inside the plate's edge.
+  const trim = tone !== "icons" && tone in statusTrim ? statusTrimOf(tone as PipStatus, at, 1.5) : null;
+  if (trim) skewPath(g.lineStyle(1.5, trim.color, alpha), trim.rect, middle).strokePath();
   drawSmallWords(scene, at, words, ink, tone === "icons" ? 11 : size, alpha, tone === "icons");
 }
 

@@ -3,7 +3,16 @@ import { GLOSSARY_ENTRIES } from "@mc/content";
 import { GLOSSARY_ES } from "./glossary-es.js";
 
 /** The entries `view/rules-reference.ts` adds on the client side. */
-const CLIENT_ENTRY_IDS = ["exhausted", "ready", "facedownBoostCard", "aspectCard"];
+const CLIENT_ENTRY_IDS = [
+  "exhausted",
+  "ready",
+  "facedownBoostCard",
+  "aspectCard",
+  "weakened",
+  "empowered",
+  "buff",
+  "debuff",
+];
 
 describe("GLOSSARY_ES", () => {
   it("has every glossary entry's name and definition (the terms are pinned in `i18n/terminology-es.test.ts`), and a note wherever the English has one", () => {

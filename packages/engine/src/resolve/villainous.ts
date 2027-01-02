@@ -498,6 +498,7 @@ export function executeCharacterBoostFrame(ctx: Ctx, frame: Frame<"characterBoos
     {
       kind: "statModifier",
       stat: record.stat,
+      thisUseOnly: true,
       amount: { kind: "const", value: icons },
       targets: [character],
       affects: null,

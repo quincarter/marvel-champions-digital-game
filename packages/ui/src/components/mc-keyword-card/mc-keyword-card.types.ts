@@ -1,5 +1,5 @@
-/** A keyword card's look: a plain card, or a status (Stunned, Confused, Tough) filled in its own colour. */
-export type KeywordCardTone = "plain" | "stunned" | "confused" | "tough";
+/** A keyword card's look: a plain card, or a status (Stunned, Confused, Tough...) filled in its own colour. */
+export type KeywordCardTone = "plain" | "stunned" | "confused" | "tough" | "weakened" | "empowered";
 
 /** One keyword or status card: the term, its definition, and the first card that carries it. Every word arrives translated. */
 export interface KeywordCardInput {

@@ -388,6 +388,21 @@ describe("Invocation cards", () => {
   });
 });
 
+describe("Vapors of Valtorr and a pack's Weakened or Empowered card (#1827)", () => {
+  it.each(["weakened", "empowered"] as const)("replaces the %s card with one of the printed three", (status) => {
+    const hero = runDrs(drsVsRhino(), toHero());
+    const identity = identityOf(hero);
+    const held = patchInstance(hero, identity, { statuses: { ...inst(hero, identity).statuses, [status]: 1 } });
+    const stacked = stackInvocation(held, P1, "09035");
+    const invoked = runDrs(
+      stacked,
+      use(P1, identity, "09001a.spell-mastery", [], { invocation: [topInvocation(stacked)] }),
+    );
+    const after = settle(invoked, picking(identity, "0"), undefined, DRS_DEPS);
+    expect(inst(after, identity).statuses).toMatchObject({ [status]: 0, stunned: 1 });
+  });
+});
+
 describe("Vapors of Valtorr vs Mister Sinister (ruling May 10, 2024, Ruling 181)", () => {
   // Ruling 181: replacing a status card on Mister Sinister does not trigger his "After a status card is placed on
   // Mister Sinister" Forced Response. RRG 1.8 is silent on "replace" for status cards.

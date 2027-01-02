@@ -33,6 +33,19 @@ export const McRulesEntryStyles = css`
   .tough {
     --stripe: var(--mc-fill-tough);
   }
+  /* The two preview cards are more than a hue: their stripe draws the card's own line down its middle (#1827). */
+  .weakened {
+    --stripe: linear-gradient(to right, var(--mc-fill-weakened) 2px, #fff 2px, #fff 4px, var(--mc-fill-weakened) 4px);
+  }
+  .empowered {
+    --stripe: linear-gradient(
+      to right,
+      var(--mc-fill-weakened) 1.5px,
+      var(--mc-fill-empowered) 1.5px,
+      var(--mc-fill-empowered) 4.5px,
+      var(--mc-fill-weakened) 4.5px
+    );
+  }
   .glyph {
     margin-right: 8px;
     font-family: var(--mc-font-icons, var(--mc-font-display));

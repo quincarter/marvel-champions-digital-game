@@ -43,6 +43,7 @@ import { cardWord, namingCardsAsWords } from "./log-words.js";
 import { localizedFaceOf } from "./card-text.js";
 import { cardName } from "./names-shown.js";
 import { playerName } from "./names.js";
+import type { StatusName } from "./log-lines.js";
 import { threatBlockedClause, type SchemeBlock } from "./threat-block.js";
 import { localizedTraitOf } from "./trait-names.js";
 import { cardNameResolverOf, localizedOptionLabel } from "./option-label-text.js";
@@ -205,20 +206,19 @@ function noTargetClause(state: GameState, query: TargetQuery, context: TargetCon
   return noMatchClause(query);
 }
 
-type StatusWord = "confused" | "stunned" | "tough";
 /** "Jessica Jones is stalwart and cannot be confused" (RRG 1.8 "Stalwart", p. 40). */
-const stalwartWords = (name: string, status: StatusWord): string =>
+const stalwartWords = (name: string, status: StatusName): string =>
   t("refusal.stalwart", { name, status: t(`refusal.status.${status}` as MessageKey) });
 
 /** "Jessica Jones is already confused". */
-const alreadyWords = (name: string, status: StatusWord): string =>
+const alreadyWords = (name: string, status: StatusName): string =>
   t("refusal.already", { name, status: t(`refusal.status.${status}` as MessageKey) });
 
 /** "Magneto cannot be confused" (`cannotHaveStatus`: Magneto's Helmet, `mut_gen` 32147). */
-const cannotHaveWords = (name: string, status: StatusWord): string =>
+const cannotHaveWords = (name: string, status: StatusName): string =>
   t("refusal.cannotHave", { name, status: t(`refusal.status.${status}` as MessageKey) });
 
-const NO_ROOM_WORDS: Readonly<Record<NoStatusRoomCause, (name: string, status: StatusWord) => string>> = {
+const NO_ROOM_WORDS: Readonly<Record<NoStatusRoomCause, (name: string, status: StatusName) => string>> = {
   stalwart: stalwartWords,
   statusHeld: alreadyWords,
   cannotHave: cannotHaveWords,

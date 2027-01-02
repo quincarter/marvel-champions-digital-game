@@ -6,6 +6,7 @@ import {
   isBaseEncounterSetId,
   isBaseScenarioId,
   printedXCostClashes,
+  lastingAmountProblems,
   playedEventCostProblems,
   validateDefinition,
 } from "@mc/cards";
@@ -305,6 +306,9 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
     }
     try {
       for (const problem of validateDefinition(definition as unknown as AbilityDefinition)) add(at, problem);
+      // Not as an app loads an installed pack: one published before this check still loads (`lastingAmountProblems`).
+      if (options.declaredFeatures !== "supported")
+        for (const problem of lastingAmountProblems(definition as unknown as AbilityDefinition)) add(at, problem);
       for (const path of bareKeywordsIn(definition)) {
         add(at, `${path}: a keyword is an object such as { "name": "villainous" }, not a bare string`);
       }

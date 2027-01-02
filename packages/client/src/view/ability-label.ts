@@ -30,6 +30,7 @@ import {
   type EngineDeps,
   type GameState,
   type InstanceId,
+  type StatusName,
 } from "@mc/engine";
 import { faceUpName } from "./names.js";
 import { languageNow } from "../i18n/translate.js";
@@ -178,7 +179,13 @@ const WORDED_COST_FIELDS: ReadonlySet<string> = new Set([
 ]);
 
 /** A status card given as a cost, in the player's words ("give tough", "give stun and confuse"). */
-const STATUS_GIVEN_WORD: Readonly<Record<string, string>> = { stunned: "stun", confused: "confuse", tough: "tough" };
+const STATUS_GIVEN_WORD: Readonly<Record<StatusName, string>> = {
+  stunned: "stun",
+  confused: "confuse",
+  tough: "tough",
+  weakened: "weakened",
+  empowered: "empowered",
+};
 
 function costWords(cost: AbilityCost | undefined): { readonly phrase: string | null; readonly unsaid: boolean } {
   if (!cost) return { phrase: null, unsaid: false };
@@ -259,7 +266,7 @@ function costWords(cost: AbilityCost | undefined): { readonly phrase: string | n
   if (cost.discardSelf) parts.push("discard this card");
   // "Give your hero a tough status card. Then, stun and confuse your hero →" (#1217): one phrase per status card given.
   if (cost.giveStatuses && cost.giveStatuses.length > 0) {
-    parts.push(`give ${cost.giveStatuses.map(({ status }) => STATUS_GIVEN_WORD[status] ?? status).join(" and ")}`);
+    parts.push(`give ${cost.giveStatuses.map(({ status }) => STATUS_GIVEN_WORD[status]).join(" and ")}`);
   }
   // "Remove a confused or stunned status card from attached enemy →" (Titanium Exoskeleton 40091, #1608): one branch each.
   if (cost.discardStatus) parts.push(`remove ${cost.discardStatus.status}`);
