@@ -52,8 +52,10 @@ import { costReductionOptionsFor, costReductionTotal, type CostReductionOption }
 import { actionAbilityCost } from "./cost-choice-model.js";
 import { costHelpLines } from "./cost-help-model.js";
 import { faceUpName } from "./names.js";
+import { artLanguageNow } from "../art/art-source.js";
+import { overpayHint, type OverpayHint } from "./overpay-hint.js";
 import { cardName, nameShown } from "./names-shown.js";
-import { judgePayment, paymentContext, type PaymentVerdict } from "./payment-verdict.js";
+import { judgePayment, paymentContext, type OverpaidAmount, type PaymentVerdict } from "./payment-verdict.js";
 import { notForReason } from "./resource-limit.js";
 import type { OwedResource } from "./owed-resources-text.js";
 
@@ -287,8 +289,13 @@ export interface PaymentView {
   readonly payLabel: string | null;
   /** The order note of the picked card tagged "on top" or "under <card>" (`PaymentSourceView.orderNote`), or null. */
   readonly orderNote: string | null;
-  /** "Overpaid by 2", or null. What overpaying does for the card is not exposed by the engine, so it is not said. */
+  /** "Overpaid by 2", or null: every resource past the cost. Left out where `overpayHint` counts the same number. */
   readonly overpaidNote: string | null;
+  /**
+   * What overpaying does for the card being paid for (`PaymentQuery.overpayCard`: the card played, or the one whose
+   * printed cost this pays), from the start; null for a card that reads nothing overpaid.
+   */
+  readonly overpayHint: OverpayHint | null;
   /**
    * One line per other player whose hand cards the picks spend toward an alliance card: "Helped by Ana: 1 energy",
    * from the picked sources' own pools, then one per other player who pays a part of the cost in the user's place
@@ -1024,6 +1031,16 @@ export function toggleCostReduction(payment: PaymentState, option: CostReduction
 /** Clears the selection, so a player can start the payment over without cancelling. */
 export const clearPayment = (payment: PaymentState): PaymentState => ({ ...payment, picked: [], reductions: [] });
 
+/** The pay step's line about overpaying, for a card the engine says reads it. */
+function overpayHintOf(
+  state: GameState,
+  query: PaymentQuery,
+  met: readonly OverpaidAmount[] | null,
+): OverpayHint | null {
+  const card = query.overpayCard === undefined ? undefined : cardOf(state, query.overpayCard);
+  return card && query.overpayReads ? overpayHint(card, query.overpayReads, met, artLanguageNow()) : null;
+}
+
 /**
  * The pay step as the bar and the hand draw it. `verdict` is the engine's judgement of these exact picks
  * (`payment-verdict.ts`): null while it is still being judged off the main thread, and judged here, in-thread, when
@@ -1115,6 +1132,7 @@ export function paymentView(
   const pickGroups = pickGroupBases(query.sources);
   const requiredTotal = poolTotal(fixed) + (query.chosenResources?.max ?? spentAsX(spendX, payingPool, fixed));
   const overpaid = accepted ? Math.max(0, paid - requiredTotal) + overpayOnlyPaid : 0;
+  const hint = overpayHintOf(state, query, drawn?.overpayMet ?? null);
   return {
     headline,
     subject,
@@ -1153,7 +1171,15 @@ export function paymentView(
       picked.length === 0 && poolTotal(requirement) === 0 && query.overpayMatters
         ? t("board.bar.withoutOverpaying")
         : null,
-    overpaidNote: overpaid > 0 ? t("board.bar.overpaidBy", { n: overpaid }) : null,
+    // Left out where the met line counts the same number; one that counts only what the card reads says less. Held back
+    // while the picks are judged: the line still counts the picks before, so the two would disagree for a moment.
+    overpaidNote:
+      overpaid > 0 &&
+      !(hint && verdict === null) &&
+      overpaid !== hint?.amounts?.reduce((sum, { count }) => sum + count, 0)
+        ? t("board.bar.overpaidBy", { n: overpaid })
+        : null,
+    overpayHint: hint,
     orderNote: sources.find((source) => source.orderNote !== null)?.orderNote ?? null,
     // A helper's cards, then the parts of the cost a helper pays in the user's place (`costSelection.paidBy`).
     helperLines: [...helperLinesOf(sources), ...costHelpLines(state, playerId, payment.costSelection)],

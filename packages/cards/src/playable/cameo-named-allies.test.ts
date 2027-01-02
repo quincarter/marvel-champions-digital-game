@@ -23,6 +23,7 @@ import { PLAYABLE_DEPS, playableScenario } from "./index.js";
  * Allies of a hero's own set brought into another hero's game by Cameo (58031), whose text names that hero (issue
  * #1827): the name is the card with that title, never "your identity" (RRG 1.8 "Referential Ability", p. 36; FFG ruling
  * June 2, 2026 (1)). Each is controlled here by Core Spider-Man, whose own cards none of them may touch.
+ * Wasp's text names her hero's forms instead, which Spider-Man doesn't have.
  */
 const HONEY_BADGER = "43003";
 const X23_ALLY = "45012";
@@ -32,6 +33,7 @@ const THOR_ODINSON = "25013"; // Thor, subtitle Odinson
 const ANNABELLE = "25003";
 const AMERICAT = "30002";
 const ELEKTRA = "60007";
+const WASP = "12002";
 const DAREDEVIL_ALLY = "01058";
 const UNTITLED_DAREDEVIL = "31014";
 const DAREDEVIL_DECK = "fne-daredevil-justice";
@@ -200,4 +202,14 @@ describe("Elektra (60007): Daredevil takes that damage instead", () => {
     const after = drive(elektra.state, firstLegal, attackRhino(elektra.state, elektra.id));
     expect(inst(after, elektra.id).damage).toBe(1);
   });
+});
+
+it("Wasp (12002) offers nothing to a hero with neither Giant nor Tiny form", () => {
+  const game = spiderManGame();
+  // Threat to remove, or there would be nothing to offer either way.
+  const threatened = patchInstance(game, game.mainScheme.instanceId, { threat: 5 });
+  const { pick, seen } = taking("12002.wasp-response");
+  const after = played(threatened, WASP, 3, pick);
+  expect(seen.offers).toBe(0);
+  expect(inst(after, after.mainScheme.instanceId).threat).toBe(5);
 });

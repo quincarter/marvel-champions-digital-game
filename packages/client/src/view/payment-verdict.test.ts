@@ -11,7 +11,7 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import type { SessionConfig } from "../engine/host.js";
 import { SessionStore } from "../store/session-store.js";
 import { beginPayment, paymentView, type PaymentState } from "./payment-model.js";
-import { judgePayment } from "./payment-verdict.js";
+import { judgePayment, sameReading, type PaymentVerdict } from "./payment-verdict.js";
 
 const SPIDER_MAN_SOLO: SessionConfig = {
   scenarioId: "rhino",
@@ -94,5 +94,19 @@ describe("paymentView draws the verdict it is handed", () => {
     const verdict = judgePayment(state, me, enough(), CORE_DEPS);
     const view = paymentView(state, me, payment, "test", CORE_DEPS, verdict);
     expect(view).toMatchObject({ judging: false, command: verdict.command, payReady: true });
+  });
+});
+
+describe("sameReading: whether the board needs drawing again", () => {
+  const one: PaymentVerdict = {
+    command: null,
+    blockedBy: null,
+    covered: true,
+    overpayMet: [{ kind: "total", count: 2 }],
+  };
+
+  test("a different count overpaid is a different reading: the overpaying line says it (#1827)", () => {
+    expect(sameReading(one, { ...one })).toBe(true);
+    expect(sameReading(one, { ...one, overpayMet: [{ kind: "total", count: 4 }] })).toBe(false);
   });
 });
