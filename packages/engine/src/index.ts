@@ -847,6 +847,7 @@ export {
   heroFacesOf,
   identityFace,
   areaOfCard,
+  areaOfPlayer,
   sameGameArea,
   isVillain,
   undefeatedVillains,
