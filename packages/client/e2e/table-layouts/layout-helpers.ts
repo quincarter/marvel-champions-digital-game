@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { waitFor, zoneRect } from "../helpers.js";
+import { artStill, waitFor, zoneRect } from "../helpers.js";
 import { PAD, padTap } from "../pad-e2e-helpers.js";
 import type { Rect } from "../wave6-helpers-b.js";
 
@@ -145,27 +145,6 @@ export async function walkTo(
 /** `walkTo` with the D-pad. */
 export const padTo = (page: Page, target: string): Promise<void> =>
   walkTo(page, target, (way) => padTap(page, PAD[way]));
-
-/**
- * Every picture the table asked for is in and drawn. The draw an arrival brings can ask for more (a full-size copy for
- * the card being held), a frame or two later: so it has to stay that way a moment, not only be so once.
- */
-export const artStill = (page: Page) =>
-  waitFor(
-    () =>
-      page.evaluate(async () => {
-        const settled = () =>
-          (window as unknown as { __mcBoardDebug: { artSettled(): boolean } }).__mcBoardDebug.artSettled();
-        const since = performance.now();
-        while (settled()) {
-          if (performance.now() - since > 400) return true;
-          await new Promise((next) => requestAnimationFrame(next));
-        }
-        return null;
-      }),
-    "the card pictures to be in",
-    30_000,
-  );
 
 /**
  * Counts each time the table's first object is a new one, which is a table drawn from scratch. Starts once the card

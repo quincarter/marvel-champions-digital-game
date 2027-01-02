@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, clickFocus, pressAt, settle, tapFocus, waitFor } from "./helpers.js";
+import { artStill, activeScenes, clickFocus, pressAt, settle, tapFocus, waitFor } from "./helpers.js";
 import { continueRect, reachVillainRecap, villainDebugRect } from "./overlay-helpers.js";
 import { answerChoiceSheet, installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
 import { declineMulligans, hook, openApp, startGame, type Rect } from "./wave6-helpers-b.js";
@@ -102,6 +102,8 @@ test("issue #550: the villain phase goes to the log and back, and waits while th
   await page.goto("/?screen=villain-interrupt");
   const start = await waitFor(() => villainDebugRect(page, "startRect"), "START VILLAIN PHASE", 30_000);
 
+  // Card pictures arriving draw the table, and the line with it, again.
+  await artStill(page);
   // The title bar's line works on every docked shape, and takes the phase's own panel: the phase is not closed.
   const ticker = await waitFor(() => tickerRect(page), "the log's line in the title bar", 15_000);
   await press(page, phone, ticker);
