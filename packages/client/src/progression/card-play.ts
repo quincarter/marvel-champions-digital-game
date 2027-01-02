@@ -6,6 +6,7 @@
 import type { SaveMeta } from "../engine/game-storage.js";
 import type { AnyCard } from "@mc/content";
 import type { CardLanguage } from "../art/card-language.js";
+import { assignedDecksNow } from "../view/assigned-decks-now.js";
 import { t } from "../i18n/translate.js";
 import { cardSearchDocumentOf } from "../view/card-search-document.js";
 import { cardPlayOf, oftenWithOf, type CardPlayLine, type DeckInsights } from "../view/deck-insights.js";
@@ -16,7 +17,16 @@ import { spanishPackNameOf, spanishSearchReady, spanishTagsOf } from "../view/sp
 /** How long folded insights are reused before the saves are read again. */
 const KEEP_MS = 30_000;
 
-let cached: { readonly at: number; readonly insights: Promise<DeckInsights> } | null = null;
+let cached: { readonly at: number; readonly moves: string; readonly insights: Promise<DeckInsights> } | null = null;
+
+/**
+ * Which deck old games count in right now (#1827), resolved: the stored choices against the decks and packs there are.
+ * Insights folded under another answer are stale, whatever changed it: a press on Your stats, a sync, an imported save,
+ * a deck deleted or brought back, a pack removed.
+ */
+async function movesNow(): Promise<string> {
+  return JSON.stringify((await assignedDecksNow()) ?? {});
+}
 
 /** Forgets the kept insights: games were deleted from the history (#1159), so the next ask folds the saves again. */
 export function forgetDeckInsights(): void {
@@ -24,14 +34,15 @@ export function forgetDeckInsights(): void {
 }
 
 /** The insights, folded now or within the last `KEEP_MS`. */
-export function deckInsightsNow(
+export async function deckInsightsNow(
   listSaves: () => Promise<readonly SaveMeta[]>,
   now = Date.now(),
   load: (saves: readonly SaveMeta[]) => Promise<DeckInsights> = loadDeckInsights,
 ): Promise<DeckInsights> {
-  if (!cached || now - cached.at > KEEP_MS) {
+  const moves = await movesNow();
+  if (!cached || now - cached.at > KEEP_MS || cached.moves !== moves) {
     const insights = listSaves().then((saves) => load(saves));
-    cached = { at: now, insights };
+    cached = { at: now, moves, insights };
     // A failed read is not kept.
     insights.catch(() => {
       if (cached?.insights === insights) cached = null;

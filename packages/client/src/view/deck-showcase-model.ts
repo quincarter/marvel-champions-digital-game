@@ -94,6 +94,8 @@ export interface ShowcaseInput {
   /** The hero's display name (`identityLabelOf`). */
   readonly heroName: string;
   readonly language: CardLanguage;
+  /** The day of the game this list was played in, worded, when it is not a deck's own list (#1827). */
+  readonly playedOn?: string;
   /** A scan's URL to fetch: a pack card's URL held for as long as the picture is being made. */
   readonly urlOf: (source: ArtSource | null) => string | null;
   readonly corners: CardCorners;
@@ -172,7 +174,9 @@ export function deckShowcaseSpec(input: ShowcaseInput): ShowcaseSpec {
   const usage = input.usage;
   return {
     title: deck.name,
-    hero: input.heroName,
+    hero: input.playedOn
+      ? t("showcase.asPlayedHero", { hero: input.heroName, date: input.playedOn }, language)
+      : input.heroName,
     stamps: aspectStampsOf(deck.aspects, language).map((stamp) => ({
       label: stamp.label.toUpperCase(),
       fill: css(stamp.fill),

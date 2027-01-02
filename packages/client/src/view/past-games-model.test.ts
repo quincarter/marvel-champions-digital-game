@@ -11,6 +11,7 @@ import {
   pastGameMatches,
   isPastGame,
   pastGameCounts,
+  assignedDeckNamesOf,
   pastGameRowsOf,
   pastGamesSidePanel,
   partialLogStop,
@@ -569,5 +570,53 @@ describe("removing games from the history (#1159)", () => {
     expect(dayStartOf("2026-12-09")).toBe(new Date(2026, 11, 9).getTime());
     expect(dayStartOf("")).toBeNull();
     expect(dayStartOf("12/09/2026")).toBeNull();
+  });
+});
+
+describe("games moved to a deck (#1827)", () => {
+  const LOOSE = "loose:01001a:justice";
+  const moved = save("m", 1, {
+    config: {
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ identityCardId: "01001a", deck: [], aspects: ["justice"] }],
+      seed: 1,
+    },
+  });
+
+  const summaryOfSeat = (deck: { starterDeckId?: string; deckId?: string }): Partial<SaveMeta> => ({
+    summary: {
+      lossReason: null,
+      seats: [{ identityCardId: "01001a", defeated: false, damage: 0, thwart: 0, aspects: ["justice"], ...deck }],
+    } as unknown as NonNullable<SaveMeta["summary"]>,
+  });
+  const PRECON_NAMES: PastGameNames = {
+    ...NAMES,
+    starterDeckName: (id) => (id === "spidey-justice" ? "Spider-Man (Justice)" : undefined),
+  };
+
+  test("the row names the deck, and a search for it finds the game", () => {
+    const names = assignedDeckNamesOf({ [LOOSE]: "custom:d1" }, (key) => (key === "custom:d1" ? "Tempo" : undefined));
+    expect(pastGameRowsOf([moved], NAMES, "all", undefined, "tempo")).toEqual([]);
+    const [row] = pastGameRowsOf([moved], NAMES, "all", undefined, "tempo", names);
+    expect(row!.seats[0]!.deckName).toBe("Tempo");
+  });
+
+  test("a precon seat of the same hero and aspects is not named after the assigned deck", () => {
+    const names = assignedDeckNamesOf({ [LOOSE]: "custom:d1" }, () => "Tempo");
+    // Dealt by starter id, and as its card list (a campaign or room seat): both are the precon's games.
+    const byStarter = save("s", 1, { ...summaryOfSeat({ starterDeckId: "spidey-justice" }) });
+    const asList = save("c", 1, { ...summaryOfSeat({ deckId: "spidey-justice" }) });
+    for (const precon of [byStarter, asList]) {
+      const [row] = pastGameRowsOf([precon], PRECON_NAMES, "all", undefined, "", names);
+      expect(row!.seats[0]!.deckName).toBe("Spider-Man (Justice)");
+    }
+  });
+
+  test("another player's seat in a room game keeps its own name", () => {
+    const names = assignedDeckNamesOf({ [LOOSE]: "custom:d1" }, () => "Tempo");
+    const theirs = { ...moved, roomPlay: { mySeats: ["p2"] } } as unknown as SaveMeta;
+    expect(names(theirs, 0, () => false)).toBeUndefined();
+    expect(names(moved, 0, () => false)).toEqual({ name: "Tempo", deckId: "d1" });
   });
 });
