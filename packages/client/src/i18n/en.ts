@@ -2073,7 +2073,7 @@ export const en = {
   "tableView.minions.grid": "Grid",
   "tableView.stacks": "Stacked cards",
   "tableView.stacks.detail":
-    "What the front card of a closed stack shows. Automatic shows the full card where it's large enough to read, and its art where it isn't.",
+    "What the front card of a closed stack shows. Automatic picks for you: the full card where there's plenty of room, and its art where space is tight.",
   "tableView.stacks.auto": "Automatic",
   "tableView.stacks.art": "Zoomed-in art",
   "tableView.stacks.card": "Full card",

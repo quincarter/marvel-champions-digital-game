@@ -41,7 +41,7 @@ import { firstCard, layOverCampaignRow } from "../../../view/campaign-row.js";
 import { gearPlaces, PLAY_READ } from "../../../view/card-group.js";
 import { cornerMarked } from "../../../view/foot-plates.js";
 import { countedItem, drawCampaignTiles, drawCountedTiles } from "./campaign-cards.js";
-import { CARET, drawCaret, drawCardGroup, drawPressPlate, mayFan, pressGroup } from "./card-group.js";
+import { CARET, drawCaret, drawCardGroup, drawPressPlate, looseLook, mayFan, pressGroup } from "./card-group.js";
 import { readyCount, readyOfWords, readyWords } from "../../../view/ready-count.js";
 import { countedLaid } from "./counted.js";
 import { playItem } from "./group-items.js";
@@ -352,6 +352,9 @@ function drawLane(
     }
     ownArt(ctx.frame, ctx.scene, id, front);
     if (stack.under.length === 0) ctx.frame.inPlay.set(id, ctx.scene.children.list.slice(from));
+    const shift = at.x - entry.slot.x;
+    const draw = (again: BoardDrawContext): void => void drawPlayCard(again, at, stack, entry, shift);
+    looseLook(ctx, id, { look: "whole", cut: false, rect: at, draw });
     // A copy under the top card is found where its stack lies.
     for (const panel of stack.under) {
       ctx.frame.hitRects.set(panel.instanceId, at);

@@ -23,9 +23,12 @@ vi.mock("../zones.js", () => ({ drawAttachedCard: (...args: unknown[]) => noted(
 vi.mock("./health-bar.js", () => ({ drawHealthBar: () => {} }));
 vi.mock("./marks.js", () => ({ drawCardMarks: () => {} }));
 vi.mock("./play-area.js", () => ({ drawCounterBadges: () => {} }));
-vi.mock("./scheme-tile.js", () => ({ saysMore: (_ctx: unknown, scheme: SchemePanel) => scheme.tuckedCount > 0 }));
+vi.mock("./scheme-tile.js", () => ({
+  paintWholeScheme: () => {},
+  saysMore: (_ctx: unknown, scheme: SchemePanel) => scheme.tuckedCount > 0,
+}));
 vi.mock("./stacks.js", () => ({ paintStrip: () => {} }));
-vi.mock("./tiles/tile-parts.js", () => ({ drawTilePlate: () => {} }));
+vi.mock("./tiles/tile-parts.js", () => ({ drawTilePlate: (...args: unknown[]) => noted("plate")(...args) }));
 vi.mock("./tiles/picture-tile.js", () => ({
   drawPictureTile: (...args: unknown[]) => noted("tile")(...args),
 }));
@@ -72,6 +75,28 @@ it("keeps the tile in front of a stack where the whole card is too low to show w
   expect(item([{ instanceId: "u" }]).cramped!(low, at())).toBe(true);
   expect(item([{ instanceId: "u" }]).cramped!({ ...low, height: 90 }, at())).toBe(false);
   expect(item([]).cramped!(low, at())).toBe(false);
+});
+
+it("says the Hazard or Crisis of a scheme over its whole card where that is too small to read", () => {
+  const scheme = { instanceId: "s", tuckedCount: 0, counters: [], crisis: true, icons: [{ icon: "hazard", count: 1 }] };
+  const item = schemeItem(scheme as unknown as SchemePanel);
+  const said = (width: number, height: number): unknown => {
+    drawn.splice(0);
+    const rect = { x: 0, y: 0, width, height };
+    item.whole(at("card"), rect, rect);
+    return drawn.find(([name]) => name === "plate")?.[2];
+  };
+  expect(said(66, 47)).toBe("Crisis");
+  expect(said(200, 143)).toBeUndefined();
+});
+
+it("keeps the tile of a card whose notes would cover a small whole card", () => {
+  const note = (own: object) =>
+    playItem({ instanceId: "p", attachments: [], hp: null, ...own } as never, undefined).cramped!;
+  const small = { x: 0, y: 0, width: 41, height: 58 };
+  expect(note({})(small, at())).toBe(false);
+  expect(note({ damageNote: "3/8" })(small, at())).toBe(true);
+  expect(note({ damageNote: "3/8" })({ ...small, height: 90 }, at())).toBe(false);
 });
 
 it("keeps the tile where the whole card is too low to say it can be used", () => {

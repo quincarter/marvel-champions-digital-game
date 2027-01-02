@@ -19,7 +19,7 @@ import { turnSideways } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawPayMark } from "../hand.js";
 import { slidesAs } from "../slide-tag.js";
-import type { GroupItem } from "./card-group.js";
+import { looseLook, type GroupItem } from "./card-group.js";
 import { playItem } from "./group-items.js";
 import { paintStrip } from "./stacks.js";
 import { tagPlate } from "./card-parts.js";
@@ -28,24 +28,33 @@ import { drawTileArt, drawTileCounter, drawTileName, drawTilePlate, shadeUnderNa
 type Pays = PaymentSourceView | undefined;
 
 /** What `draw` draws is the card `id`: it slides to its next place, and is hidden while the card flies there. */
-function asCard(ctx: BoardDrawContext, id: InstanceId, draw: () => void): void {
+function asCard(
+  ctx: BoardDrawContext,
+  id: InstanceId,
+  rect: Rect,
+  look: "tile" | "small",
+  draw: (ctx: BoardDrawContext) => void,
+): void {
   const { list } = ctx.scene.children;
   const from = list.length;
-  draw();
+  draw(ctx);
   slidesAs(ctx.scene, from, id);
   ctx.frame.inPlay.set(id, list.slice(from));
+  looseLook(ctx, id, { look, cut: true, rect, draw });
 }
 
 function drawEach(
   ctx: BoardDrawContext,
   places: readonly Rect[],
   panels: readonly CharacterPanel[],
-  draw: (panel: CharacterPanel, at: Rect, pays: Pays) => void,
+  look: "tile" | "small",
+  draw: (ctx: BoardDrawContext, panel: CharacterPanel, at: Rect, pays: Pays) => void,
 ): void {
   const paying = payingCards((ctx.handAsk?.hand?.payment ?? ctx.controller.paymentView())?.tableSources ?? []);
   panels.forEach((panel, index) => {
     const id = panel.instanceId;
-    asCard(ctx, id, () => draw(panel, places[index]!, paying.get(id)));
+    const at = places[index]!;
+    asCard(ctx, id, at, look, (again) => draw(again, panel, at, paying.get(id)));
   });
 }
 
@@ -53,7 +62,7 @@ export const drawCampaignTiles = (
   ctx: BoardDrawContext,
   tiles: readonly Rect[],
   panels: readonly CharacterPanel[],
-): void => drawEach(ctx, tiles, panels, (panel, at, pays) => playItem(panel, pays).tile(ctx, at, at));
+): void => drawEach(ctx, tiles, panels, "tile", (again, panel, at, pays) => playItem(panel, pays).tile(again, at, at));
 
 const COUNTER = 20;
 
@@ -88,7 +97,7 @@ export const drawSmallCampaignCards = (
   ctx: BoardDrawContext,
   places: readonly Rect[],
   panels: readonly CharacterPanel[],
-): void => drawEach(ctx, places, panels, (panel, at, pays) => drawSmallCard(ctx, panel, at, pays));
+): void => drawEach(ctx, places, panels, "small", (again, panel, at, pays) => drawSmallCard(again, panel, at, pays));
 
 const COUNT_HEIGHT = 15;
 const toneOf = (mark: CardMark): PlateTone => (mark.tone === "danger" ? "danger" : "ability");
@@ -167,4 +176,7 @@ export const drawCountedTiles = (
   places: readonly Rect[],
   counted: readonly CountedCard[],
 ): void =>
-  counted.forEach((card, index) => asCard(ctx, card.chip.instanceId, () => drawCountedTile(ctx, card, places[index]!)));
+  counted.forEach((card, index) => {
+    const at = places[index]!;
+    asCard(ctx, card.chip.instanceId, at, "tile", (again) => drawCountedTile(again, card, at));
+  });

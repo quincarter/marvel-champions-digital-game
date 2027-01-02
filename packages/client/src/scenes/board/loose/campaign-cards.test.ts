@@ -11,6 +11,8 @@ vi.mock("../character-panel.js", () => ({}));
 vi.mock("../hand.js", () => ({}));
 vi.mock("../selection.js", () => ({}));
 vi.mock("../slide-tag.js", () => ({ slidesAs: vi.fn() }));
+const looseLook = vi.hoisted(() => vi.fn());
+vi.mock("./card-group.js", () => ({ looseLook }));
 vi.mock("./group-items.js", () => ({}));
 vi.mock("./stacks.js", () => ({ paintStrip: vi.fn((...args: unknown[]) => (args[4] as () => unknown)()) }));
 vi.mock("./tiles/tile-parts.js", () => ({
@@ -70,4 +72,9 @@ it("keeps its count in sight under its neighbor in a group", () => {
   const [, plate, words, tone] = vi.mocked(drawTilePlate).mock.calls[0]!;
   expect([words, tone]).toEqual(["4/5", "danger"]);
   expect(plate.x + plate.width).toBeLessThanOrEqual(shown.width);
+});
+
+it("notes how a loose tile is drawn, for a group that opens beside it", () => {
+  drawCountedTiles(ctx, [at], [gaze]);
+  expect(looseLook).toHaveBeenCalledWith(ctx, "gaze", expect.objectContaining({ look: "tile", cut: true, rect: at }));
 });

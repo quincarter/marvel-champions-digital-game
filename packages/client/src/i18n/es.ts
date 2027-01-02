@@ -2108,7 +2108,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableView.minions.grid": "Cuadrícula",
   "tableView.stacks": "Cartas apiladas",
   "tableView.stacks.detail":
-    "Lo que muestra la primera carta de una pila cerrada. Automático muestra la carta entera donde es lo bastante grande para leerla y, donde no, su ilustración.",
+    "Lo que muestra la primera carta de una pila cerrada. Automático elige por ti: la carta entera donde hay sitio de sobra y su ilustración donde falta espacio.",
   "tableView.stacks.auto": "Automático",
   "tableView.stacks.art": "Ilustración ampliada",
   "tableView.stacks.card": "Carta entera",

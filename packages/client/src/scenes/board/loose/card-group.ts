@@ -252,11 +252,16 @@ function ghostOf(ctx: BoardDrawContext, id: InstanceId, now: Drawn): Phaser.Game
   return ghost;
 }
 
+/** How a card lying loose is drawn, for when it goes into a group or comes out of one. */
+export function looseLook(ctx: BoardDrawContext, id: InstanceId, now: Drawn): void {
+  if (ctx.cardGroups) ghostOf(ctx, id, now);
+}
+
 /** A card that moves with the groups beside it without lying in one: a main scheme, the villain. */
 export function drawBesideGroups(ctx: BoardDrawContext, id: InstanceId, now: Drawn): void {
   const from = ctx.scene.children?.list.length ?? 0;
   now.draw(ctx);
-  if (ctx.cardGroups) ghostOf(ctx, id, now);
+  looseLook(ctx, id, now);
   slidesAs(ctx.scene, from, id);
   ownArt(ctx.frame, ctx.scene, id, from);
 }

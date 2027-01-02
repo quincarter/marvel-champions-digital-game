@@ -3,7 +3,7 @@
 import type { GroupCard, GroupLie } from "./card-group.js";
 import type { Rect } from "./layout.js";
 
-/** `auto`: the whole card where it is wide enough to read, else a cut of its art. */
+/** `auto`: as the group lies (`view/card-group.ts`): a wide cut of its art on a small table, else the whole card once it can be read. */
 export const STACK_FRONTS = ["auto", "art", "card"] as const;
 export type StackFront = (typeof STACK_FRONTS)[number];
 

@@ -1091,7 +1091,10 @@ function drawCardShapedPanel(
    * set line and copyright — the one band a player never reads. The stat column
    * lifts to clear them rather than share that space.
    */
-  const abilityLine = rect.height >= STRIPS_FROM ? readyAbilityLine(controller, panel.instanceId, false) : null;
+  const ready = readyAbilityLine(controller, panel.instanceId, false);
+  // Small in front of a stack, where its words would cover the card its player asked for: a gold edge says it, as on a tile.
+  const wordless = ctx.stackFront === "card" && rect.height < ATTACHMENTS_FROM;
+  const abilityLine = rect.height >= STRIPS_FROM && !wordless ? ready : null;
   type Strip = {
     readonly text: string;
     readonly tone: FootTone;
@@ -1122,7 +1125,7 @@ function drawCardShapedPanel(
     // A card-shaped identity has little room: its hand size shows only when it is not the printed one.
     const handSize = changedHandSizeText(panel.handSize);
     if (handSize && rect.height >= 80) strips.push({ text: handSize, tone: "note" });
-    if (rect.height >= STRIPS_FROM) {
+    if (rect.height >= STRIPS_FROM && !wordless) {
       for (const line of controller.refusedAbilityLines(panel.instanceId)) strips.push({ text: line, tone: "note" });
     }
     // What is tucked under this card (a minion with Energy Shield under it, an ally): the count, and a tap opens them.
@@ -1345,6 +1348,14 @@ function drawCardShapedPanel(
       if (!ctx.frame.hitRects.has(hidden[0]!.instanceId)) ctx.frame.hitRects.set(hidden[0]!.instanceId, at);
       tuckTargets.push({ rect: at, ids: hidden.map((a) => a.instanceId), title: t("attached.pile") });
     }
+  }
+
+  if (wordless && ready !== null && controller.selection.kind === "idle") {
+    const edge = (g: Phaser.GameObjects.Graphics, face: Rect): void =>
+      void strokeCardShape(g.lineStyle(2.5, signal.caution.hex, 1), face, 1);
+    const over = scene.add.graphics();
+    edge(over, inner);
+    tagPictureOver(scene, firstDrawn, edge, over);
   }
 
   // A brief ±4px shake on damage, wrapping everything drawn so far — the

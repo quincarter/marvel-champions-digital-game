@@ -234,6 +234,21 @@ describe("what a card is told apart into, to be moved as one", () => {
     }
   });
 
+  it("says with a gold edge, not with words, that a small whole card in front of a stack can be used", () => {
+    const words = (height: number) => {
+      const { ctx, list } = table();
+      Object.assign(ctx, { stackFront: "card" });
+      Object.assign(ctx.controller, { abilityLine: () => "Use it" });
+      drawCharacter(ctx, { ...rect, width: height * 0.7, height }, panel("a"), { shape: "card" });
+      const edged = pictureOf(bodies(list)[0] as object)!.over !== undefined;
+      return { edged, drawn: list.length };
+    };
+    const [small, large] = [words(58), words(160)];
+    expect(small.edged).toBe(true);
+    expect(large.edged).toBe(false);
+    expect(small.drawn).toBeLessThan(large.drawn);
+  });
+
   it("has the red stripe of a count that loses the game for a plate, to narrow with the card", () => {
     const { ctx, list } = table();
     drawPictureTile(ctx, rect, panel("a"), { losing: true });

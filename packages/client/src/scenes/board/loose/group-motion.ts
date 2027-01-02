@@ -119,6 +119,8 @@ export function groupMotionOf(stacks: StackState): GroupMotion {
 export class GroupMotion {
   /** How each card was last drawn. */
   readonly #looks = new Map<string, Drawn>();
+  /** The cards this draw has told the look of. */
+  readonly #told = new Set<string>();
   /** This draw's cards that were given in themselves, with what they were drawn in. */
   readonly #given = new Map<string, Given>();
   /** The look a card loses, drawn over its new one, lying in the card's own box or loose over the card. */
@@ -144,6 +146,7 @@ export class GroupMotion {
   drawing(): void {
     this.#given.clear();
     this.#ghosts.clear();
+    this.#told.clear();
     this.#over = [];
     this.#marks = [];
     this.#own.clear();
@@ -157,6 +160,7 @@ export class GroupMotion {
   looks(key: string, now: Drawn, version: number, still: boolean): Drawn | null {
     const was = this.#looks.get(key);
     this.#looks.set(key, now);
+    this.#told.add(key);
     if (still) return null;
     const losing = this.#drawnAt < 1 ? (this.#starts.get(key)?.was ?? null) : null;
     if (version === this.#version) {
@@ -223,6 +227,8 @@ export class GroupMotion {
     this.#moving = new Map();
     this.#starts = new Map();
     this.#seen = new Map();
+    // One drawn some other way has no look any more, least of all the one it had.
+    for (const key of [...this.#looks.keys()]) if (!this.#told.has(key)) this.#looks.delete(key);
     const cards = this.#read(scene, rectOf, still);
     this.#own = new Set([...cards.values()].flatMap(({ objects }) => objects));
     if (!starts && !going) {
@@ -411,7 +417,9 @@ export class GroupMotion {
           if (start.angle !== end.angle) object.angle = angle;
         });
       }
-      zoom?.pose(shape, share);
+      // A card in a box leans with that; a loose one's picture with what is left of its lean.
+      const lean = drawn ? 0 : ((angle - end.angle) * Math.PI) / 180;
+      zoom?.pose(lean === 0 ? shape : { ...shape, turn: shape.turn + lean }, share);
     }
   }
 

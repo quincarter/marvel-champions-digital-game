@@ -834,3 +834,39 @@ it("goes on from how far a picture has come up when another stack sets the cards
   expect(risen).toBeGreaterThan(0.1);
   expect(scan(draw(motion, 2, "whole", whole))).toBeCloseTo(risen);
 });
+
+it("knows nothing of a card's look once that was drawn some other way", () => {
+  const { draw, scene, list } = table();
+  const motion = new GroupMotion();
+  draw(motion, 0, "strip", strip);
+  const image = new Made("Image").set({ x: whole.x, y: 0 });
+  tagPicture(image, { window: whole, parts: [] });
+  nameForSlide(image, "card");
+  list.splice(0, Infinity, image);
+  motion.drawing();
+  motion.drawn(scene as never, 1, () => whole, [], false);
+  motion.drawing();
+  const again = motion.looks("card", { look: "whole", cut: false, rect: whole, draw: () => {} }, 2, false);
+  expect(again).toBeNull();
+});
+
+it("lets a loose card come out of a leaning fan leaning, and straightens it on the way", () => {
+  const { scene, list, draw, frame } = table();
+  const motion = new GroupMotion();
+  draw(motion, 0, "strip", strip);
+  motion.drawing();
+  motion.put("card", { rect: strip, angle: 4 }, null);
+  motion.drawn(scene as never, 1, () => undefined, [], true);
+  const image = new Made("Image").set({ x: whole.x, y: 0 });
+  tagPicture(image, { window: whole, parts: [] });
+  nameForSlide(image, "card");
+  list.splice(0, Infinity, image);
+  motion.drawing();
+  motion.looks("card", { look: "whole", cut: false, rect: whole, draw: () => {} }, 2, false);
+  motion.drawn(scene as never, 2, () => whole, [], false);
+  const moving = list.find((made) => made.list?.some(({ crop }) => crop.length > 0))!;
+  expect(moving.rotation).toBeCloseTo((4 * Math.PI) / 180);
+  frame(FAN_MS / 4);
+  expect(moving.rotation).toBeGreaterThan(0);
+  expect(moving.rotation).toBeLessThan((4 * Math.PI) / 180);
+});
