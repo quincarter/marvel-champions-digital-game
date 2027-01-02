@@ -94,6 +94,16 @@ const SPECS = {
   "ant-man": { marks: true, prints: "card" },
   "black-panther": { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
   "black-widow": { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
+  cable: {
+    marks: true,
+    // The first shot is run backwards before the second, whose hole then stays up.
+    pace: [
+      { until: -200, fps: 28 },
+      { until: 640, fps: 37 },
+      { until: 1100, fps: 18 },
+      { until: 1600, fps: 8 },
+    ],
+  },
   "captain-america": {
     marks: true,
     prints: "figure",
@@ -140,28 +150,83 @@ const SPECS = {
   elektra: { marks: true, prints: "figure", pace: STEADY },
   gambit: { marks: true },
   gamora: { marks: true, prints: "figure" },
+  // Three beats of the drum, the last 370 ms after the blow.
+  "ghost-spider": { marks: true, pace: STEADY, dash: LEAP },
   groot: {},
   hawkeye: {},
   hercules: { marks: true },
   hulk: { marks: true },
   hulkling: { marks: true },
+  iceman: {
+    marks: true,
+    // The card stays frozen while he slaps it in passing, and the ice creaks.
+    pace: [
+      { until: -200, fps: 30 },
+      { until: 700, fps: 32 },
+      { until: 1200, fps: 20 },
+      { until: 1800, fps: 7 },
+    ],
+  },
   "iron-fist": { marks: true },
   "iron-man": { marks: true },
   // She has hold of the card from here on.
   "jessica-jones": { marks: true, onCard: true, dash: [-POWER_LEAD_MS, -340], marksFrom: -310 },
   "luke-cage": { marks: true },
+  // The big shell bursts half a second after the blow, and its glitter is a long time coming down.
+  jubilee: {
+    marks: true,
+    pace: [
+      { until: -250, fps: 22 },
+      { until: 950, fps: 27 },
+      { until: 1500, fps: 17 },
+      { until: 2100, fps: 9 },
+    ],
+  },
   // Her portal opens under the card before her sword comes up through it.
   magik: { marks: true, around: true, marksFrom: -250 },
   magneto: {},
+  // His tag is sprayed after the blast, and its paint is still running well after that.
+  miles: {
+    marks: true,
+    pace: [
+      { until: -200, fps: 28 },
+      { until: 690, fps: 40 },
+      { until: 1500, fps: 10 },
+    ],
+  },
   msm: {},
   nebula: { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
   "nick-fury": { marks: true },
   phoenix: { marks: true },
   psylocke: { dash: [-400, -100] },
   rogue: { marks: true },
+  "scarlet-witch": {
+    marks: true,
+    // The card splits into other realities, and what they leave on it stays to be seen.
+    pace: [
+      { until: -200, fps: 25 },
+      { until: 480, fps: 42 },
+      { until: 900, fps: 21 },
+      { until: 1500, fps: 11 },
+    ],
+  },
+  // Lockheed's fire comes after her, and the card is still smouldering long after it.
+  shadowcat: {
+    marks: true,
+    pace: [
+      { until: -250, fps: 25 },
+      { until: 900, fps: 29 },
+      { until: 1300, fps: 20 },
+      { until: 1900, fps: 8 },
+    ],
+  },
   "she-hulk": { marks: true },
   // Her third shot lands 220 ms after the first, and its ring takes as long again.
   shuri: { marks: true, prints: "figure", pace: STEADY },
+  // Her threads reach the card before the blow, and she pulls them tight after it.
+  silk: { marks: true, marksFrom: -120, pace: STEADY },
+  "sp-dr": { marks: true, upright: true, stands: { x: 360, y: 110 }, dash: [-460, -300], pace: STEADY },
+  "spider-woman": { marks: true, upright: true, stands: { x: 250, y: 135 }, pace: STEADY },
   spectrum: { marks: true },
   "spider-ham": {},
   "spider-man": { marks: true },
@@ -175,9 +240,157 @@ const SPECS = {
   // Her first sting lands well before the hit.
   wasp: { marks: true, prints: "figure", dash: [-POWER_LEAD_MS, -300], marksFrom: -300 },
   vision: { marks: true },
+  // He is on the card after the number has gone, and his smoke after him.
+  nightcrawler: {
+    marks: true,
+    pace: [
+      { until: -320, fps: 30 },
+      { until: 320, fps: 38 },
+      { until: 1300, fps: 16 },
+      { until: 2000, fps: 10 },
+    ],
+  },
+  // His comet lights over his card, and the hole he burns is still cooling long after the blow.
+  nova: {
+    marks: true,
+    dash: [-370, -40],
+    pace: [
+      { until: -320, fps: 16 },
+      { until: 240, fps: 48 },
+      { until: 700, fps: 28 },
+      { until: 1500, fps: 10 },
+    ],
+  },
+  // Her first arrowhead lands well before the third, whose burn is still molten after it.
+  ironheart: {
+    marks: true,
+    marksFrom: -260,
+    pace: [
+      { until: -240, fps: 32 },
+      { until: 300, fps: 52 },
+      { until: 700, fps: 22 },
+      { until: 1500, fps: 8.5 },
+    ],
+  },
+  // The last missile waits in the card before it goes off.
+  "war-machine": {
+    marks: true,
+    marksFrom: -350,
+    pace: [
+      { until: -250, fps: 20 },
+      { until: 760, fps: 36 },
+      { until: 1650, fps: 12.25 },
+    ],
+  },
   "winter-soldier": { marks: true },
   wolverine: { marks: true, prints: "figure" },
   "x-23": { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
+  // Two punches, the second after the clapper, and the dents stay lit.
+  "wonder-man": {
+    marks: true,
+    marksFrom: -340,
+    dash: [-545, -350],
+    pace: [
+      { until: -360, fps: 44 },
+      { until: 300, fps: 49 },
+      { until: 600, fps: 22 },
+      { until: 1700, fps: 6 },
+    ],
+  },
+  // He draws it out of what he hits, so he is where he shoots from before that starts.
+  bishop: {
+    marks: true,
+    marksFrom: -450,
+    dash: [-545, -455],
+    pace: [
+      { until: -250, fps: 28 },
+      { until: 300, fps: 48 },
+      { until: 750, fps: 26 },
+      { until: 1750, fps: 6.2 },
+    ],
+  },
+  // The cocoon stays on his card until it bursts.
+  "adam-warlock": {
+    marks: true,
+    dash: [-310, -130],
+    pace: [
+      { until: -360, fps: 24 },
+      { until: 300, fps: 46 },
+      { until: 750, fps: 26 },
+      { until: 1750, fps: 6.2 },
+    ],
+  },
+  // Her dot finds the spot before her three shots; her team's dots and their volley come after.
+  "maria-hill": {
+    marks: true,
+    marksFrom: -440,
+    pace: [
+      { until: -220, fps: 26 },
+      { until: 120, fps: 36 },
+      { until: 820, fps: 32 },
+      { until: 1500, fps: 14.25 },
+    ],
+  },
+  // The dice come to rest well after the round has landed.
+  domino: {
+    marks: true,
+    pace: [
+      { until: -420, fps: 18 },
+      { until: 60, fps: 48 },
+      { until: 640, fps: 34 },
+      { until: 1400, fps: 9.25 },
+    ],
+  },
+  // He is thrown out of sight, and comes back to see his barrel pop.
+  rocket: {
+    marks: true,
+    pace: [
+      { until: -220, fps: 24 },
+      { until: 460, fps: 40 },
+      { until: 1000, fps: 25 },
+      { until: 1600, fps: 7.95 },
+    ],
+  },
+  // Four beats and the drop: each element marks its own quarter before all of them mark the middle.
+  "star-lord": {
+    marks: true,
+    marksFrom: -330,
+    pace: [
+      { until: -420, fps: 18 },
+      { until: 420, fps: 40 },
+      { until: 900, fps: 22 },
+      { until: 1450, fps: 11.8 },
+    ],
+  },
+  quicksilver: {
+    marks: true,
+    stands: { x: 294, y: 161 },
+    dash: [-520, -420],
+    pace: [
+      { until: -240, fps: 50 },
+      { until: 0, fps: 100 / 3 },
+      { until: 450, fps: 40 },
+      { until: 1700, fps: 9.6 },
+    ],
+  },
+  falcon: {
+    marks: true,
+    dash: [-550, -420],
+    pace: [
+      { until: -160, fps: 30 },
+      { until: 240, fps: 50 },
+      { until: 1200, fps: 22 / 0.96 },
+    ],
+  },
+  angel: {
+    marks: true,
+    dash: [-550, -360],
+    pace: [
+      { until: -260, fps: 30 },
+      { until: 340, fps: 50 },
+      { until: 1500, fps: 12.9 },
+    ],
+  },
 } satisfies Record<string, ClipSpec>;
 export type PowerClip = keyof typeof SPECS;
 export const CLIPS: Readonly<Record<PowerClip, ClipSpec>> = SPECS;
@@ -303,6 +516,14 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "41001a", clip: "psylocke", allies: ["35013", "42002"] },
   // Vision
   { identity: "26001a", clip: "vision", allies: ["01068"] },
+  // Nova (Sam Alexander)
+  { identity: "28001a", clip: "nova", allies: ["05012"] },
+  // Ironheart, in each of her three versions
+  { identity: "29001a", clip: "ironheart", allies: ["13018"] },
+  { identity: "29002a", clip: "ironheart" },
+  { identity: "29003a", clip: "ironheart" },
+  // War Machine
+  { identity: "23001a", clip: "war-machine", allies: ["01030", "04020"] },
   // X-23
   { identity: "43001a", clip: "x-23", allies: ["45012"] },
   // Deadpool
@@ -335,6 +556,43 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "63001a", clip: "elektra", allies: ["04100", "60007"] },
   // Iron Fist (Danny Rand)
   { identity: "64001a", clip: "iron-fist", allies: ["09014", "62012"] },
+  // Ghost-Spider
+  { identity: "27001a", clip: "ghost-spider", allies: ["27048"] },
+  // Spider-Man (Miles Morales)
+  { identity: "27030a", clip: "miles", allies: ["13019", "27011"] },
+  // Silk
+  { identity: "52001a", clip: "silk", allies: ["27010"] },
+  { identity: "31001a", clip: "sp-dr", allies: ["30021"] },
+  { identity: "04031a", clip: "spider-woman", allies: ["01011", "27041", "52033"] },
+  // Iceman
+  { identity: "46001a", clip: "iceman", allies: ["38010"] },
+  // Scarlet Witch
+  { identity: "15001a", clip: "scarlet-witch", allies: ["14002", "58014"] },
+  // Cable
+  { identity: "40001a", clip: "cable", allies: ["44002", "45011"] },
+  // Nightcrawler
+  { identity: "48001a", clip: "nightcrawler", allies: ["32011"] },
+  // Wonder Man
+  { identity: "58001a", clip: "wonder-man", allies: ["03014"] },
+  // Bishop
+  { identity: "45001a", clip: "bishop", allies: ["37011"] },
+  // Adam Warlock
+  { identity: "21031a", clip: "adam-warlock", allies: ["17011", "53014"] },
+  // Shadowcat
+  { identity: "32030a", clip: "shadowcat", allies: ["32002", "46019"] },
+  // Jubilee
+  { identity: "47001a", clip: "jubilee", allies: ["35003", "32088b"] },
+  // Maria Hill
+  { identity: "50001a", clip: "maria-hill", allies: ["01067", "50036"] },
+  // Domino
+  { identity: "40037a", clip: "domino", allies: ["41031"] },
+  // Rocket Raccoon
+  { identity: "16029a", clip: "rocket", allies: ["16019"] },
+  // Star-Lord
+  { identity: "17001a", clip: "star-lord", allies: ["20016"] },
+  { identity: "14001a", clip: "quicksilver", allies: ["15002"] },
+  { identity: "53001a", clip: "falcon", allies: ["03011", "23014"] },
+  { identity: "42001a", clip: "angel", allies: ["33019", "41003"] },
 ];
 
 const HEROES = new Map(CHARACTERS.map((character) => [character.identity, character]));

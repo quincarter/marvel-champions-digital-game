@@ -1077,5 +1077,262 @@ export function blades(kit) {
       },
     };
   }
+  // Angel: a beat of white wings, a flash, and it is Archangel's steel he throws; one white feather comes down after
+  {
+    // A steel feather from its point `a` back along `an`: `len` long, its first `from` pixels buried, `al` seen.
+    const steel = (a, an, len, from, al) => `{
+      vec2 a_=${a};
+      float an_=${an},al_=${al},L=${fx(len)};
+      vec2 q=(p-a_)*rot(an_);
+      // the shadow it throws on what is under it
+      {
+        vec2 s_=(p-a_-vec2(7.,10.))*rot(an_);
+        float u=(s_.x-${fx(from)})/(L-${fx(from)});
+        float W=L*.105*pow(max(0.,sin(3.1416*clamp(u*.88+.04,0.,1.))),.7);
+        ov(b,vec3(.02,.02,.05),smoothstep(W+3.,W-3.,abs(s_.y))*step(0.,u)*step(u,1.)*al_*.42);
+      }
+      float u=q.x/L;
+      if(q.x>=${fx(from)}&&u<=1.04){
+        float y=q.y+sin(u*2.6)*L*.04;
+        // a long feather: a needle point, widest well back and rounded at the quill, a broad vane on one side,
+        // parted in deep notches
+        float W=L*(y>0.?.165:.105)*pow(max(0.,u),.68)*sqrt(max(0.,1.-sq(max(0.,u-.6)/.34)));
+        W*=1.-.62*smoothstep(.14,0.,abs(fract((q.x+abs(y)*1.7)/(L*.21)+(y>0.?0.:.45))-.5))*step(.42,u)
+          *smoothstep(.2,.8,abs(y)/max(W,1.));
+        float in_=smoothstep(W,W-1.3,abs(y))*step(u,.94)*step(.5,W);
+        ov(b,vec3(.02,.03,.08),smoothstep(W+2.2,W+.4,abs(y))*step(u,.94)*al_);
+        float side=clamp(y/max(W,1.),-1.,1.);
+        vec3 m=mix(vec3(.16,.27,.52),vec3(.66,.8,1.05),smoothstep(.75,-.85,side));
+        m=mix(m,vec3(.1,.13,.3),smoothstep(.15,.6,side)*.7);
+        // the barbs, cut into it
+        float barb=abs(fract((q.x-abs(y)*1.6)/7.5)-.5);
+        m*=.62+.68*smoothstep(.06,.34,barb);
+        m+=vec3(.9,.95,1.)*exp(-sq((u-.5-.34*sin(t*.006+an_*3.))*7.))*.55;
+        ov(b,m,in_*al_);
+        b+=vec3(.85,.93,1.15)*exp(-sq((abs(y)-W+1.)/1.))*step(y,0.)*step(u,.94)*al_*.75;
+        // the spine down it, and the quill it grew from
+        float spine=exp(-sq(y/(1.1+1.2*u)))*step(u,1.03);
+        ov(b,vec3(.86,.92,1.),spine*al_*.95);
+        ov(b,vec3(.05,.06,.14),exp(-sq((y-2.2-1.2*u)/.9))*step(u,.95)*al_*.6);
+        b+=vec3(1.2,1.3,1.6)*exp(-dot(q-vec2(${fx(from + 3)},0.),q-vec2(${fx(from + 3)},0.))/14.)*al_*.5;
+      }
+    }`;
+    // A white feather, its middle at `c`, lying along `an`: soft, cream at the shaft, its vane parted in places
+    const plume = (c, an, len, al) => `{
+      vec2 c_=${c};
+      float an_=${an},al_=${al},L=${fx(len)};
+      for(int sh=0;sh<2;sh++){
+        vec2 q=(p-c_-(sh==0?vec2(6.,9.):vec2(0.)))*rot(an_)+vec2(L*.5,0.);
+        float u=q.x/L;
+        if(u<-.16||u>1.)continue;
+        float y=q.y-sin(u*3.1416)*L*.07;
+        float W=L*(y>0.?.17:.13)*pow(max(0.,sin(3.1416*clamp(u*.93+.04,0.,1.))),.65)*step(0.,u);
+        float part=smoothstep(.09,0.,abs(fract((q.x+abs(y)*1.3)/(L*.27)+ns(vec2(y>0.?3.:7.,1.)))-.5))
+          *smoothstep(W*.35,W,abs(y));
+        float fray=(ns(vec2((q.x+abs(y))*.55,y*.2))-.5)*3.2;
+        float in_=smoothstep(W+1.,W-2.,abs(y)+fray)*(1.-part*.85);
+        if(sh==0){
+          ov(b,vec3(.05,.05,.09),in_*al_*.4);
+          continue;
+        }
+        ov(b,vec3(.22,.24,.36),smoothstep(W+2.6,W,abs(y)+fray)*(1.-part)*al_*.8);
+        float side=clamp(y/max(W,1.),-1.,1.);
+        vec3 m=mix(vec3(1.,.97,.9),vec3(.76,.8,.94),smoothstep(-.1,.9,side));
+        m*=.86+.22*smoothstep(.05,.3,abs(fract((q.x-abs(y)*1.6)/4.5)-.5));
+        ov(b,m,in_*al_);
+        float shaft=exp(-sq(y/(.8+1.4*(1.-clamp(u,0.,1.)))))*step(-.15,u)*step(u,.9);
+        ov(b,vec3(.72,.62,.44),shaft*al_);
+        b+=vec3(.9,.92,1.)*in_*al_*.08;
+      }
+    }`;
+    // where each sticks (from the card's middle), which way it leans back, when it lands, and where on him it grew
+    const DARTS = [
+      [28, 4, 3.45, 0, [200, 250]],
+      [-2, -64, 3.8, 50, [430, 130]],
+      [74, -50, 3.95, 95, [120, 210]],
+      [-6, 22, 3.25, 140, [560, 170]],
+      [86, 30, 3.5, 185, [60, 260]],
+      [22, -28, 3.65, 225, [500, 110]],
+      [8, 62, 3.1, 265, [240, 170]],
+      [78, 84, 3.2, 300, [470, 220]],
+    ];
+    const LEN = 102,
+      FLIGHT = 140;
+    const FALL = [430, 930],
+      REST = [6, 112];
+    const home = [405, 228];
+    const at = (q) => {
+      const u = 1 - Math.pow(1 - cl((q + 560) / 240), 3),
+        b = Math.pow(cl((q - 430) / 300), 2),
+        // the beat: down hard as the wings push, then rising on it
+        beat = Math.sin(Math.PI * cl((q + 400) / 150)),
+        flick = Math.sin(Math.PI * cl((q + 70) / 130));
+      return {
+        x: lerpA(F.x + 40, home[0], u) + flick * 14 - b * 220,
+        y: lerpA(F.y - 20, home[1], u) - Math.sin(Math.PI * u) * 40 + beat * 20 + 4 * Math.sin(q / 120) - b * 120,
+        s: lerpA(0.06, 0.22, u) * (1 - 0.35 * b),
+        r: lerpA(-0.5, 0, u) - 0.05 * beat + 0.07 * flick - 0.2 * b,
+      };
+    };
+    const al = (q) => Math.min(cl((q + 560) / 80), 1 - cl((q - 560) / 150));
+    const stuck = ([x, y, back, land]) =>
+      `if(t>=${fx(land)}){
+        float age=t-${fx(land)},fd=1.-P(1200.,1500.);
+        vec2 h=G+${at2([x, y])};
+        float an=${fx(back)}+.16*sin(age*.11)*exp(-age/150.);
+        ${steel("h", "an", LEN, 10, "fd")}
+        // the slit it opened
+        vec2 s_=(p-h-vec2(cos(an),sin(an))*13.)*rot(an+1.5708);
+        ov(b,vec3(.02,.02,.04),smoothstep(1.,.4,length(s_/vec2(13.,3.2)))*fd);
+        b+=vec3(.9,.95,1.1)*exp(-sq((length(s_/vec2(13.,3.2))-1.15)/.16))*step(0.,s_.y)*fd*.6;
+      }`;
+    // where the white one is on its way down: swinging, and slower at each end of a swing
+    const drift = `
+      float u=P(${fx(FALL[0])},${fx(FALL[1])});
+      float sw=sin(u*10.5)*(1.-u*u);
+      vec2 c=G+${at2(REST)}+vec2(sw*46.+(1.-u)*22.,-(1.-u)*(250.-16.*cos(u*21.))-5.*(1.-u));
+      float an=-.35+sw*.75;`;
+    o["angel"] = {
+      card(t) {
+        if (t < 0) return;
+        G2(
+          "angc",
+          DARTS.map(stuck).join("") +
+            `if(t>=${fx(FALL[1])}){
+              ${plume(`G+${at2(REST)}`, "-.35", 92, "1.-P(1250.,1500.)")}
+            }`,
+          t,
+        );
+      },
+      over(t) {
+        // a beat of the wings throws air down and shakes loose a few white feathers
+        if (t > -420 && t < -40)
+          G2(
+            "angw",
+            `
+              {
+                vec2 c=uQ.xy;
+                for(int i=0;i<2;i++){
+                  float e=P(-390.+float(i)*70.,-200.+float(i)*70.);
+                  if(e<=0.||e>=1.)continue;
+                  vec2 d=(p-c)/vec2(1.,.72);
+                  float r=length(d)+(ns(vec2(atan(d.y,d.x)*7.,t*.02))-.5)*14.;
+                  float down=smoothstep(-.2,.6,d.y/max(r,1.));
+                  b+=vec3(.9,.95,1.1)*exp(-sq((r-80.-eo(e)*190.)/7.))*pow(1.-e,1.5)*down*.75;
+                }
+              }
+              for(int i=0;i<10;i++){
+                float f=float(i),q=t+340.-f*6.;
+                if(q<0.||q>300.)continue;
+                float k=1.-q/300.,an=h1(f)*TAU;
+                vec2 w=uQ.xy+vec2((h1(f+.2)-.5)*330.,-40.+(h1(f+.4)-.5)*90.)+vec2(cos(an)*.18,.22+.1*h1(f+.6))*q;
+                vec2 s_=(p-w)*rot(an+q*.012);
+                float d=length(s_/vec2(11.,3.2));
+                ov(b,vec3(.96,.95,.92),smoothstep(1.,.6,d)*k);
+                ov(b,vec3(.6,.55,.45),smoothstep(1.,.4,abs(s_.y))*step(abs(s_.x),11.)*k);
+              }`,
+            t,
+            { q: [at(t).x, at(t).y, 0, 0] },
+          );
+        const turned = cl((t + 262) / 30);
+        if (turned < 1)
+          G2("angwh", SHK(8, 120) + `if(uAl>0.)figure(b,p,vec3(1.35,1.2,.9),G,.22+.9*P(-330.,-250.));`, t, {
+            art: "angelwhite",
+            pin: pin("angelwhite", 350, 330),
+            at,
+            blur: 8,
+            al: al(t) * (1 - turned),
+          });
+        if (turned > 0 && t < 720)
+          G2(
+            "angar",
+            SHK(12, 200) +
+              `
+              if(uAl>0.){
+                float e=clamp(art(p+vec2(3.,3.),NOW,1.5).a-art(p,NOW,1.).a,0.,1.);
+                float hot=exp(-max(t+240.,0.)/130.);
+                figure(b,p,vec3(.55,.85,1.4),G,.2);
+                vec4 a=artB(p);
+                float lu=dot(a.rgb,vec3(.3,.6,.1));
+                // new steel: pale blue, cooling into his own colors
+                ov(b,mix(vec3(.2,.34,.66),vec3(.9,.97,1.),smoothstep(.15,.7,lu)),a.a*uAl*hot*.9);
+                b+=a.rgb*a.a*uAl*.12;
+                b+=vec3(.45,.75,1.5)*e*uAl*(.55+hot);
+              }`,
+            t,
+            { art: "archangel", pin: pin("archangel", 330, 370), at, blur: 8, al: al(t) * turned },
+          );
+        // the change itself: a hard white-blue flash off his wings and a ring
+        if (t > -300 && t < -110)
+          G2(
+            "angf",
+            `
+              {
+                vec2 d=p-uQ.xy;
+                float k=exp(-sq((t+248.)/34.));
+                b+=vec3(.9,.96,1.2)*exp(-sq(d.x/150.)-sq((d.y+40.)/75.))*k*.9;
+                b+=flare(p,uQ.xy+vec2(0.,-20.),90.,vec3(.7,.85,1.4),k);
+                float e=P(-250.,-120.);
+                if(e>0.){
+                  float r=length(d/vec2(1.25,1.));
+                  b+=vec3(.6,.8,1.3)*exp(-sq((r-40.-eo(e)*200.)/5.))*pow(1.-e,1.6);
+                }
+              }`,
+            t,
+            { q: [at(t).x, at(t).y, 0, 0] },
+          );
+        // the feathers on their way
+        DARTS.forEach(([x, y, back, land, on], i) => {
+          const q = (t - (land - FLIGHT)) / FLIGHT;
+          if (q < 0 || q >= 1) return;
+          const from = pt("archangel", at(land - FLIGHT), pin("archangel", 330, 370), ...on),
+            to = [G.x + x, G.y + y],
+            k = Math.pow(q, 1.35);
+          const here = [lerpA(from[0], to[0], k), lerpA(from[1], to[1], k) - Math.sin(Math.PI * k) * 26];
+          // it swings round in the air to come in at the lean it will stick at
+          const along = Math.atan2(from[1] - to[1], from[0] - to[0]),
+            turn = ((((back - along) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+          G2(
+            `angd${i}`,
+            `
+              {
+                vec2 a=uQ.xy;
+                vec2 v=vec2(cos(uK1),sin(uK1));
+                vec2 g=seg(p,a+v*${fx(LEN * 0.8)},a+v*${fx(LEN * 1.6)});
+                b+=vec3(.5,.75,1.3)*(exp(-sq(g.x/(5.*(1.-g.y)+1.)))+.3*exp(-g.x/10.))*(1.-g.y)*.9;
+                ${steel("a", "uK1", LEN, 0, "cl_")}
+              }`.replace("cl_", "min(1.,uK2)"),
+            t,
+            { q: [...here, 0, 0], k1: along + turn * k * k, k2: cl(q * 6) },
+          );
+        });
+        if (t > -10 && t < 420)
+          G2(
+            "angh",
+            DARTS.map(
+              ([x, y, , land], i) => `{
+              float q=t-${fx(land)};
+              if(q>=0.&&q<170.){
+                vec2 h=G+${at2([x, y])};
+                float k=1.-q/170.;
+                b+=flare(p,h,${i ? "6." : "10."},vec3(.75,.88,1.3),exp(-q/25.)*.65);
+                b+=sparks(p,h,q/1000.,${fx(i + 4)},${i ? "170." : "280."},vec3(.8,.9,1.25),.5,300.)*k;
+              }}`,
+            ).join("") + FLASH("vec3(.2,.26,.45)"),
+            t,
+          );
+        // the one white feather, late and in no hurry
+        if (t > FALL[0] && t < FALL[1])
+          G2(
+            "angl",
+            `{
+              ${drift}
+              ${plume("c", "an", 92, `P(${fx(FALL[0])},${fx(FALL[0] + 110)})`)}
+            }`,
+            t,
+          );
+      },
+    };
+  }
   return o;
 }

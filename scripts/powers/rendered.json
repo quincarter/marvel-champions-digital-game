@@ -1,7 +1,19 @@
 {
+  "adam-warlock": {
+    "layout": "9923be1067ec",
+    "drawing": "4c00f9355c4b"
+  },
+  "angel": {
+    "layout": "2ef5c0bcc67a",
+    "drawing": "773c72214007"
+  },
   "ant-man": {
     "layout": "f3d7488e6be9",
     "drawing": "f9df75592e66"
+  },
+  "bishop": {
+    "layout": "647c74b5e137",
+    "drawing": "78752863b461"
   },
   "black-panther": {
     "layout": "264361377645",
@@ -10,6 +22,10 @@
   "black-widow": {
     "layout": "1d2a4232dd21",
     "drawing": "b5046219ea21"
+  },
+  "cable": {
+    "layout": "7ca5a54a41e1",
+    "drawing": "592e52166392"
   },
   "captain-america": {
     "layout": "a0892cb7a675",
@@ -35,6 +51,10 @@
     "layout": "ec19dfb1d7d4",
     "drawing": "0b95569098a7"
   },
+  "domino": {
+    "layout": "35ecfddb89d5",
+    "drawing": "d1b289f33b4e"
+  },
   "drax": {
     "layout": "9e0976022e43",
     "drawing": "3d37ae5bd388"
@@ -51,6 +71,10 @@
     "layout": "1da27e48c996",
     "drawing": "d5a1a171eb35"
   },
+  "falcon": {
+    "layout": "bf9d76e26e49",
+    "drawing": "07dd066e1b04"
+  },
   "gambit": {
     "layout": "76ba5ef4b21e",
     "drawing": "051908c49df3"
@@ -58,6 +82,10 @@
   "gamora": {
     "layout": "dedc33d63534",
     "drawing": "eef41c828436"
+  },
+  "ghost-spider": {
+    "layout": "25636551fe41",
+    "drawing": "37a434588ced"
   },
   "groot": {
     "layout": "5ac021e9b657",
@@ -79,6 +107,10 @@
     "layout": "73bd95dab721",
     "drawing": "24ec0eb03db5"
   },
+  "iceman": {
+    "layout": "60aca313986a",
+    "drawing": "c3adeacc175b"
+  },
   "iron-fist": {
     "layout": "c8de13a7fcb9",
     "drawing": "58ca7687ad98"
@@ -87,9 +119,17 @@
     "layout": "2766577a211a",
     "drawing": "8f7e39a45321"
   },
+  "ironheart": {
+    "layout": "110832ea217b",
+    "drawing": "8404559f74cb"
+  },
   "jessica-jones": {
     "layout": "c165b98fc097",
     "drawing": "bc5ea5a8413a"
+  },
+  "jubilee": {
+    "layout": "e4e17df3d635",
+    "drawing": "2db04cd50389"
   },
   "luke-cage": {
     "layout": "f0fba3a78c0d",
@@ -103,6 +143,14 @@
     "layout": "542f3227fef6",
     "drawing": "bb38255b8362"
   },
+  "maria-hill": {
+    "layout": "58857d9e40d7",
+    "drawing": "3b11c3834e3e"
+  },
+  "miles": {
+    "layout": "9ba143a811e9",
+    "drawing": "bef23d1bf9a7"
+  },
   "msm": {
     "layout": "9cc9f044feeb",
     "drawing": "d8db6e134758"
@@ -115,6 +163,14 @@
     "layout": "d3136fb19e0b",
     "drawing": "9c4a273696be"
   },
+  "nightcrawler": {
+    "layout": "62f4d9836018",
+    "drawing": "e768e3a618a3"
+  },
+  "nova": {
+    "layout": "deba395bd4ec",
+    "drawing": "c519f46cc247"
+  },
   "phoenix": {
     "layout": "fb930ce37262",
     "drawing": "6e563b08b56d"
@@ -123,9 +179,25 @@
     "layout": "39c6aabb4ce6",
     "drawing": "8534ff45d66b"
   },
+  "quicksilver": {
+    "layout": "e91fe201ec18",
+    "drawing": "19e173477cac"
+  },
+  "rocket": {
+    "layout": "abdf937cef39",
+    "drawing": "8bed4a437f14"
+  },
   "rogue": {
     "layout": "49c4b75e7b06",
     "drawing": "83f9619cf0d8"
+  },
+  "scarlet-witch": {
+    "layout": "6d920eac8852",
+    "drawing": "5eeea225f789"
+  },
+  "shadowcat": {
+    "layout": "1164110e4eec",
+    "drawing": "a1020e8e7384"
   },
   "she-hulk": {
     "layout": "1b52bb257387",
@@ -134,6 +206,14 @@
   "shuri": {
     "layout": "35ba08a7bb77",
     "drawing": "2218e9c078c1"
+  },
+  "silk": {
+    "layout": "8c86a6bb3859",
+    "drawing": "7f6effda3b43"
+  },
+  "sp-dr": {
+    "layout": "036cff8d37b5",
+    "drawing": "9789181f74f6"
   },
   "spectrum": {
     "layout": "eb25dadf686f",
@@ -150,6 +230,14 @@
   "spider-man-kick": {
     "layout": "e599fe224354",
     "drawing": "2eeec6d0de95"
+  },
+  "spider-woman": {
+    "layout": "225f4854be06",
+    "drawing": "1cf3bca1b62a"
+  },
+  "star-lord": {
+    "layout": "aca35ec46fa1",
+    "drawing": "ac8f8cad3e7d"
   },
   "storm": {
     "layout": "e632fa77f108",
@@ -175,6 +263,10 @@
     "layout": "e8f40af1e355",
     "drawing": "d058061aa647"
   },
+  "war-machine": {
+    "layout": "fbaf95c2bde6",
+    "drawing": "f48455e27641"
+  },
   "wasp": {
     "layout": "3008766ad494",
     "drawing": "0f7008898c11"
@@ -186,6 +278,10 @@
   "wolverine": {
     "layout": "d1bd8651e354",
     "drawing": "c701c52d80ec"
+  },
+  "wonder-man": {
+    "layout": "9f4ef4d95361",
+    "drawing": "7cc3897393a9"
   },
   "x-23": {
     "layout": "eb5b47022d99",
