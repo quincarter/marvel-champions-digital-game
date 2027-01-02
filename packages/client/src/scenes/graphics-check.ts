@@ -27,15 +27,17 @@ import { allInputHeld } from "./overlay/silenced-input.js";
 const TABLE_UP_MS = 3000;
 const LOOK_EVERY_MS = 500;
 
-/** What a press counts on. A controller presses the element that carries the stop, not the button inside it. */
+/** What a click counts on. A controller presses the element that carries the stop, not the button inside it. */
 const CONTROL = "button, [role=button], [role=link], [data-stop]";
+/** A press as the page hears it: some controls raise their own event for a key, and some are gone before the click. */
+const PRESSES = ["click", "mc-press", "mc-pressed"];
 
 /**
  * Tells the shell how far the player gets, and asks the question when it is due. Going on is another screen than the one
  * the game opened with (Title, or the one a link names), or a press on a button there, such as Settings, which is no
- * screen of its own. The first launch's download page opens by itself, behind a blank window too, and Enter or A
- * presses its main button unseen, so there it takes a click or a tap. A replay opened from a file shows its table over
- * its own screen, where the question can't come up, so that launch is left out of the count.
+ * screen of its own. The first launch's download page and a few questions open by themselves, behind a blank window too,
+ * and Enter or A presses their main button unseen, so off Title it takes a click or a tap. A replay opened from a file
+ * shows its table over its own screen, where the question can't come up, so that launch is left out of the count.
  */
 export async function watchPicture(game: Phaser.Game): Promise<void> {
   if (!runningInLinuxDesktopApp()) return;
@@ -47,17 +49,17 @@ export async function watchPicture(game: Phaser.Game): Promise<void> {
   };
   const pressed = (event: Event): void => {
     const path = event.composedPath().filter((target) => target instanceof Element);
+    if (event.type === "click" && !path.some((target) => target.matches(CONTROL))) return;
     // A key or a controller makes a click with no count of presses.
     const pointer = event instanceof MouseEvent && event.detail > 0;
-    const onDownloadPage = path.some((target) => target.localName === "mc-media-setup-route");
-    if (path.some((target) => target.matches(CONTROL)) && (pointer || !onDownloadPage)) goneOn();
+    if (pointer || path.some((target) => target.localName === "mc-title-route")) goneOn();
   };
-  document.addEventListener("click", pressed, true);
+  for (const press of PRESSES) document.addEventListener(press, pressed, true);
   const stop = appRouter().onChange(({ route }) => {
     // The deal and the intro too: the deal draws the first cards.
     if (route.kind === "table") {
       stop();
-      document.removeEventListener("click", pressed, true);
+      for (const press of PRESSES) document.removeEventListener(press, pressed, true);
       reportTableOpened();
     } else if (route.scene !== SCENES.mediaSetup) {
       first ??= route.scene;

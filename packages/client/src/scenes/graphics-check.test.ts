@@ -142,20 +142,37 @@ describe("the question about the picture", () => {
     title.remove();
   });
 
-  it("takes only a click on the download page, not its opening by itself or a key pressed unseen", async () => {
+  it("takes Enter on a control of Title that answers the key itself", async () => {
     await watchPicture(gameWith([]).game);
-    for (const scene of ["Title", "MediaSetup", "Title"]) router.hear({ route: { scene } });
-    const page = document.createElement("mc-media-setup-route");
-    const button = document.createElement("button");
-    page.append(button);
-    document.body.append(page);
-    button.click();
-    await vi.advanceTimersByTimeAsync(100);
-    expect(shell.said).toEqual([]);
-    button.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail: 1 }));
+    const title = document.createElement("mc-title-route");
+    const control = document.createElement("mc-icon-button");
+    control.action = "music";
+    title.append(control);
+    document.body.append(title);
+    await vi.advanceTimersByTimeAsync(0);
+    control.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+    control.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true, composed: true }));
     await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
-    page.remove();
+    title.remove();
   });
+
+  it.each(["mc-media-setup-route", "mc-table-choice"])(
+    "takes only a click on %s, which opens by itself, not a key pressed unseen",
+    async (tag) => {
+      await watchPicture(gameWith([]).game);
+      for (const scene of ["Title", "MediaSetup", "Title"]) router.hear({ route: { scene } });
+      const page = document.createElement(tag);
+      const button = document.createElement("button");
+      page.append(button);
+      document.body.append(page);
+      button.click();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(shell.said).toEqual([]);
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail: 1 }));
+      await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
+      page.remove();
+    },
+  );
 
   it("keeps the new way only on a yes, and a no turns it off", async () => {
     const { launch, game } = gameWith(["Board"]);
