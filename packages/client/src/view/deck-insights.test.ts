@@ -368,4 +368,16 @@ describe("games moved to a deck (#1827)", () => {
     expect(decks).toEqual({ ...plain.decks, "custom:copy": plain.decks[LOOSE] });
     expect(rest).toEqual({ heroes: plain.heroes, villains: plain.villains, together: plain.together });
   });
+
+  test("a copy carries a game on once however many of its decks were in it, and none it was played in itself", () => {
+    const seat = (deckId: string) => ({ identityCardId: "h", deck: ["c"], aspects: ["justice"], deckId });
+    const played = (...ids: string[]): SaveMeta =>
+      ({ ...noDeck, summary: undefined, config: { ...noDeck.config, players: ids.map(seat) } }) as never;
+    const at = noDeck.createdAt + 1;
+    const links = { assigned: {}, carries: { "custom:copy": { "custom:p": at, "custom:pp": at } } };
+    const gamesOf = (meta: SaveMeta) => deckInsightsOf([meta], NAMES, links).decks["custom:copy"];
+    expect(gamesOf(played("p", "pp"))!.wins).toBe(1);
+    expect(gamesOf(played("p", "copy"))!.wins).toBe(1);
+    expect(gamesOf(played("p", "copy"))).toEqual(gamesOf(played("copy")));
+  });
 });
