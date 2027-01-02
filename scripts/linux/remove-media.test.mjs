@@ -38,10 +38,19 @@ beforeEach(() => {
   program(path.join(bin, "pgrep"), "exit 1");
 });
 
-describe("linux/preremove-media.sh", () => {
+/** The shell: on Windows the one that comes with Git, wherever Git is, or null. */
+function findShell() {
+  if (!windows) return "sh";
+  const core = spawnSync("git", ["--exec-path"], { encoding: "utf8" }).stdout?.trim();
+  // <Git>/mingw64/libexec/git-core
+  const found = core && path.resolve(core, "..", "..", "..", "bin", "sh.exe");
+  return found && fs.existsSync(found) ? found : null;
+}
+const shell = findShell();
+
+describe("linux/preremove-media.sh", { skip: shell === null }, () => {
   const script = path.join(repo, "packages/client/src-tauri/linux/preremove-media.sh");
   const theGame = path.join(bin, "the-game");
-  const shell = windows ? "C:\\Program Files\\Git\\bin\\sh.exe" : "sh";
   const remove = (argument) =>
     spawnSync(
       shell,

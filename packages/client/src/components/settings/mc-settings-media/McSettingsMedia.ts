@@ -13,9 +13,9 @@ import { McSettingsMediaStyles } from "./mc-settings-media.styles.js";
  * The Downloaded media row of the installed app (#1486): a heading and detail, one line per part (the cards of the card
  * language, the English cards beside another language, the music) with whether it is installed, its size and a Download or
  * Remove button (a button that cannot be pressed now says why under the part), the download under way with a bar and
- * Cancel, the free space, the folder it is all kept in (desktop), and a notice. Stops `row:media:<part>:download`, `row:media:<part>:remove`,
- * `row:media:file`, `row:media:file:link`, `row:media:repair`, `row:media:restart`, `row:media:clear`,
- * `row:media:clear:link`, `row:media:folder`, `row:media:folder:<button>` and `row:media:cancel`.
+ * Cancel, the free space, the folder it is all kept in (desktop), and a notice. Stops `row:media:<part>:download`,
+ * `row:media:<part>:remove`, `row:media:file`, `row:media:file:link`, `row:media:repair`, `row:media:restart`,
+ * `row:media:clear`, `row:media:clear:link`, `row:media:folder`, `row:media:folder:<button>` and `row:media:cancel`.
  *
  * @element mc-settings-media
  * @prop input - `SettingsMediaInput`.
