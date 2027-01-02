@@ -332,6 +332,16 @@ describe("defendChoiceLayout: a phone held sideways (860x360, #1449)", () => {
   });
 });
 
+test("an iPhone SE held sideways, with a lesson's strip under the sheet, keeps its options readable and apart (#1753)", () => {
+  const layout = defendChoiceLayout({ x: 0, y: 40, width: 667, height: 375 - 72 - 40 }, 3, false, 2);
+  const slots = defendOptionSlots(layout, 3);
+  const rects = [layout.header, layout.summary, layout.stack, layout.waitingOn, layout.commit, ...slots];
+  rects.forEach((a, i) =>
+    rects.slice(i + 1).forEach((b, j) => expect(rectsOverlap(a, b), `rect ${i} vs ${i + 1 + j}`).toBe(false)),
+  );
+  for (const slot of slots) expect(slot.height).toBeGreaterThanOrEqual(76);
+});
+
 describe("defendChoiceLayout: four or five options on a phone held sideways (#1449 review S5)", () => {
   const viewport = { x: 0, y: 30, width: 860, height: 330 };
 
@@ -555,4 +565,15 @@ describe("the shape the layout picks holds the lines it was told of, at the phon
     expect(defendChoiceLayout(viewport, 3, false, 1).compact).toBe(false);
     expect(defendChoiceLayout(viewport, 3, false, 2).compact).toBe(true);
   });
+});
+
+test("sideways over a lesson's guide strip, Confirm and the answers stay clear of the strip (#1753)", () => {
+  // 860x360 less Classic's corner buttons and the strip.
+  const viewport = { x: 0, y: 44, width: 860, height: 246 };
+  for (const count of [2, 3]) {
+    const layout = defendChoiceLayout(viewport, count, false, 2);
+    for (const rect of [layout.commit, layout.options]) expect(rect.y + rect.height).toBeLessThanOrEqual(290);
+    expect(layout.stack.height).toBeGreaterThanOrEqual(44);
+    expect(layout.options.height).toBeGreaterThanOrEqual(70);
+  }
 });

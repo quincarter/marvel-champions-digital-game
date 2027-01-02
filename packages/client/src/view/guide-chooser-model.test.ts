@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import { CATALOGS, t } from "../i18n/translate.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { GUIDE_CHOOSER_OPTIONS, guideChooserFocusOrder, guideChooserLessonChips } from "./guide-chooser-model.js";
 
 describe("guideChooserLessonChips", () => {
-  it("numbers the tutorial's real five lessons in order", () => {
+  it("numbers the tutorial's real lessons in order", () => {
     const chips = guideChooserLessonChips();
-    expect(chips).toHaveLength(5);
+    expect(chips).toHaveLength(TUTORIAL_LESSONS.length);
     expect(chips[0]).toBe("1 · HOW TO WIN");
     expect(chips.every((c, i) => c.startsWith(`${i + 1} · `))).toBe(true);
   });
@@ -15,7 +16,7 @@ describe("guideChooserLessonChips", () => {
     useSpanish();
     try {
       expect(guideChooserLessonChips()[0]).toBe("1 · CÓMO GANAR");
-      expect(guideChooserLessonChips()[4]).toBe("5 · AMENAZA E INTERVENCIÓN");
+      expect(guideChooserLessonChips()[6]).toBe("7 · AMENAZA E INTERVENCIÓN");
     } finally {
       useEnglish();
     }

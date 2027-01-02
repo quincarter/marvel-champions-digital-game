@@ -28,6 +28,11 @@ const ROLES: Record<string, MotionRole> = {
   minion: "enemy",
   villain: "enemy",
   scheme: "scheme",
+  a: "enemy",
+  b: "enemy",
+  c: "enemy",
+  d: "enemy",
+  e: "enemy",
 };
 
 const card = (value: InstanceId): MotionCard => {
@@ -332,6 +337,53 @@ describe("loose card motion", () => {
   it("plays nothing for a villain phase or an enemy's blow", () => {
     expect(plan(events({ type: "stepChanged" }, exhausted("ally"), damage("ally", "minion")))).toBeNull();
     expect(plan(events(damage("villain", "hero")))).toBeNull();
+  });
+
+  describe("the power of whoever strikes", () => {
+    const power = () => "thor" as const;
+    const powers = (made: ReturnType<typeof plan>) => actsOf(made?.acts, "power");
+
+    it("plays for the damage of a card that first removes threat", () => {
+      const list = events(
+        played("kick"),
+        { type: "threatRemoved", sourceInstanceId: "hero", schemeInstanceId: "scheme", amount: 1 },
+        damage("hero", "villain"),
+      );
+      expect(powers(plan(list.slice(0, 2), { power }))).toEqual([]);
+      expect(powers(plan(list, { power })).map((act) => act.target)).toEqual(["villain"]);
+    });
+
+    it("leaves out one that the longest motion would cut short", () => {
+      const list = events(damage("hero", "minion"), damage("ally", "a"), damage("ally2", "b"), damage("ally3", "c"));
+      const made = plan(list, { power, dropped: id("hero") });
+      expect(actsOf(made?.acts, "lunge").map((act) => act.card)).toEqual(["hero", "ally", "ally2", "ally3"]);
+      expect(powers(made).map((act) => act.card)).toEqual(["hero", "ally", "ally2"]);
+    });
+
+    it("lands with the lunge, without moving the hit", () => {
+      const list = events(exhausted("hero"), damage("hero", "villain"));
+      const [lunge] = actsOf(plan(list)!.acts, "lunge");
+      expect(powers(plan(list, { power }))).toMatchObject([
+        { card: "hero", target: "villain", clip: "thor", hit: lunge!.hit },
+      ]);
+      expect(plan(list, { power })!.releaseAt).toBe(plan(list)!.releaseAt);
+    });
+
+    it("plays once for a blow on several, and leaves its marks on no more than four of them", () => {
+      const list = events(played("kick"), ...["a", "b", "c", "d", "e"].map((to) => damage("hero", to)));
+      const made = plan(list, { power });
+      expect(powers(made)).toMatchObject([{ target: "a", also: ["b", "c", "d"] }]);
+      expect(actsOf(made!.acts, "burst")).toHaveLength(5);
+    });
+
+    it("lands on enemies only, not on a friend the same card hurts", () => {
+      const made = plan(events(played("kick"), damage("hero", "ally"), damage("hero", "villain")), { power });
+      expect(powers(made).map((act) => act.target)).toEqual(["villain"]);
+    });
+
+    it("is not shown under reduced motion", () => {
+      expect(powers(stillPlan(plan(events(played("kick"), damage("hero", "minion")), { power })!))).toEqual([]);
+    });
   });
 
   it("under reduced motion only fades what changed, holding nothing back", () => {

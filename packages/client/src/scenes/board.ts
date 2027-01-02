@@ -280,6 +280,7 @@ import type { OptionNoticeData, OptionNoticeOverlay } from "./option-notice.js";
 import { optionNoticesOf, unofferedNoticesOf, type OptionNotice } from "../view/option-notice.js";
 import { showHoldOn } from "./hold-on.js";
 import { markAspectLessonDone, silenceWarning } from "../guide/guide-prefs.js";
+import { tutorialRecord } from "../guide/tutorial-record.js";
 import { guidePrefs, setGuidePrefs, setGuideRunLevelOverride } from "../guide/guide-store.js";
 import { aspectGuideOf } from "../guide/aspects.js";
 import { ASPECT_TRYIT_LESSONS } from "../guide/aspect-lessons.js";
@@ -376,6 +377,7 @@ import {
 } from "../view/story-bubble-model.js";
 import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
+import { wordTutorialLesson } from "../guide/tutorial-text.js";
 import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, drawPulledCard, HandScroll, shortReason } from "./board/hand.js";
 import { askerAfter, askerOf, shufflesShownOf, type Asker } from "../view/deck-shuffles.js";
@@ -396,6 +398,7 @@ import {
 import { seatOfPlayerIn } from "../live/room-state.js";
 import { BoardMotion, type OpeningTable } from "./board/motion.js";
 import type { LooseLanding } from "./board/loose/motion.js";
+import { releasePowers } from "./board/loose/power.js";
 import { VillainMotion } from "./board/loose/villain-motion.js";
 import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
 import { HAND_SORT, PlayAreaShuffle } from "../view/play-area-shuffle.js";
@@ -593,6 +596,8 @@ const beginsVillainPhase = (events: readonly GameEvent[]): boolean =>
 
 /** Above the first player token (900), under what moves over the table (990 and up). */
 const TIP_DEPTH = 950;
+/** Over the discard banner (`board/loss-callout.ts`), which would cover what the guide says to do next. */
+const GUIDE_WORDS_DEPTH = 1005;
 /** Under the card a peek shows (2000), over all else. */
 const PEEK_DEPTH = 1990;
 /** The room its Inspect button takes at the foot of the screen. */
@@ -2661,7 +2666,7 @@ export class BoardScene extends Phaser.Scene {
    * (`appSession().guidedRun` false) — most games never allocate a `BoardGuideMount` at all.
    *
    * **Which run** (guided mode G10d, `docs/guided-mode.md` §4 G10d): `appSession().guidedRunKind` tells this the
-   * five-lesson tutorial (`TUTORIAL_LESSONS`) from a one-lesson aspect "Try it" run (`ASPECT_TRYIT_LESSONS`) —
+   * tutorial (`TUTORIAL_LESSONS`) from a one-lesson aspect "Try it" run (`ASPECT_TRYIT_LESSONS`) —
    * `undefined` (every tutorial call site predates this field) reads as tutorial, same as `{ kind: "tutorial" }`.
    * An aspect run has no "How to win" pre-game lesson to mark already-done, no round debrief and no Log lock
    * (`BoardGuideMount`'s own `lockLog`/`roundDebrief` options, both `false` here), and its own completion writes
@@ -2771,7 +2776,7 @@ export class BoardScene extends Phaser.Scene {
         this,
         {
           lessons: [ASPECT_TRYIT_LESSONS[aspect]],
-          runLabel: `${label} · Try it`,
+          runLabel: () => `${label} · Try it`,
           onComplete: () => setGuidePrefs(markAspectLessonDone(guidePrefs(), aspect)),
           completeTitle: `${label} complete`,
           completeBody: "Nice work. Find the other aspects any time in How to play.",
@@ -2791,7 +2796,7 @@ export class BoardScene extends Phaser.Scene {
         this,
         {
           lessons: [MECHANIC_TRYIT_LESSONS[mechanic]],
-          runLabel: `${label} · Try it`,
+          runLabel: () => `${label} · Try it`,
           onComplete: () => setGuidePrefs(markAspectLessonDone(guidePrefs(), mechanicLessonDoneKey(mechanic))),
           completeTitle: "Try it complete",
           completeBody: "Nice work. More under New in this box, in How to play.",
@@ -2809,7 +2814,9 @@ export class BoardScene extends Phaser.Scene {
       {
         lessons: TUTORIAL_LESSONS,
         alreadyDone: appSession().guidedRunAlreadyDone ?? ["how-to-win"],
-        runLabel: "First game",
+        runLabel: () => t("lesson.firstGame"),
+        wordLesson: wordTutorialLesson,
+        ...tutorialRecord(appSession().store.state.gameId),
       },
       observation,
     );
@@ -3433,6 +3440,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.#villainReplay === null && this.#motion.loose.defer()) return false;
     this.#drawnInput = inputSignature(inputDevice());
     this.#fullAsks.clear();
+    this.#art.tableDrawing();
     const stopNoting = this.#art.noteFullAsks(this.#fullAsks);
     this.#schemeScroll.drawn = false;
     this.#leavePromptBox();
@@ -4213,7 +4221,8 @@ export class BoardScene extends Phaser.Scene {
     );
     this.#motion.renderTravels(this.#frame);
     if (layout.looseCards && !lifts) this.#motion.renderShuffles(this.#frame);
-    if (layout.looseCards && this.#drawnGame) this.#motion.loose.preload(this.#drawnGame, model.perspectiveId);
+    if (!layout.looseCards) releasePowers(this);
+    else if (this.#drawnGame) this.#motion.loose.preload(this.#drawnGame, model.perspectiveId);
     this.#motion.loose.render(this.#frame, layout.tableWindow, layout.formFactor);
     if (layout.looseCards)
       this.#villainMotion?.render(this.#frame, this.#drawnGame, layout.tableWindow, isPhoneBar(layout.formFactor));
@@ -4227,7 +4236,7 @@ export class BoardScene extends Phaser.Scene {
     // Guided mode follow-up to G7c: the band is drawn at a depth above everything else in this scene
     // (`motion.ts#drawWipeBand`'s `setDepth(1150)`), including the guide rail's own panel — a plain depth-0
     // container, so add-order alone can't put the rail back on top of it. Left full-width, the band crossed
-    // straight over the rail and hid whatever step copy was under it (found in browser verification: lesson 4's
+    // straight over the rail and hid whatever step copy was under it (found in browser verification: the lesson's
     // "WHO TAKES THE HIT?" body, at the round-1 villain phase's own band). So on a rail form factor the band's
     // own area starts after the rail instead, the same inset `boardLayout` already gave every other zone.
     const bandArea: Rect = guideRail
@@ -4320,7 +4329,14 @@ export class BoardScene extends Phaser.Scene {
     );
     // Last of all, so the guide's spotlight/tag/panel sit above everything else this draw put on the table
     // (guided mode G5c, `scenes/board/guide-mount.ts`).
-    this.#guide?.draw(layout, viewport);
+    const underGuide = this.children.length;
+    // A guide that switched tabs had the whole board drawn again, and that draw raised its own parts.
+    const guideDrawn = this.#guide?.draw(layout, viewport) ?? false;
+    // Over the first player token, which stands above the table (as the tip below).
+    if (guideDrawn)
+      for (const part of this.children.list.slice(underGuide) as Phaser.GameObjects.Graphics[])
+        if (part.depth === 0) part.setDepth(TIP_DEPTH);
+    this.#guide?.raiseWords(GUIDE_WORDS_DEPTH);
     // The opportunistic-tip toast (guided mode G10e part 2) — after the guide's own lesson surface, so a step's
     // callout (when one happens to be up, though `#tipBlocked()` normally keeps a tip from arming at all then)
     // never sits under it.
@@ -4391,6 +4407,8 @@ export class BoardScene extends Phaser.Scene {
     // The box has the keys and the glyphs: the table's own step aside, the title bar's stay.
     if (this.#askShown === "box") this.#hints.dropFrom(barBottom);
     this.#swap.drawn(this.#frame.hitRects);
+    // Last, so that all the table shows has been asked for.
+    this.#art.makeRoom(this.textures);
     if (askWasShown) unasked?.lost();
   }
 
@@ -4580,6 +4598,7 @@ export class BoardScene extends Phaser.Scene {
     const focused = this.#focus?.kind === "card" ? this.#focus.instanceId : null;
     // On loose cards the panel covers the table under the top bar, so the table's glyphs go with it: MENU's stays.
     if (ctx.looseCards) this.#hints.dropFrom(top);
+    this.#targetingScroll.openOn = this.#guide?.pickTargetId() ?? null;
     drawTargetingPanel(ctx, viewport, panel, this.#targetingHover, focused, top, this.#targetingScroll);
     return true;
   }
@@ -5724,7 +5743,7 @@ export class BoardScene extends Phaser.Scene {
     return this.#logWhole && this.#focusRegion === "board";
   }
 
-  /** A guided run keeps the log locked until its last lesson (`view/log-gate-model.ts`). */
+  /** A guided run keeps the log locked until "Threat & thwarting" (`view/log-gate-model.ts`). */
   logLocked(): boolean {
     return this.#guide?.logGate().locked === true;
   }
@@ -8106,6 +8125,16 @@ export class BoardScene extends Phaser.Scene {
     return this.#controller.sourceChoice();
   }
 
+  /** What an action being aimed right now could be aimed at, else null — read by the guide to ring its suggestion. */
+  targetChoice(): readonly InstanceId[] | null {
+    return this.#controller.targetChoice();
+  }
+
+  /** Who is aiming that action, if a character is. */
+  targetingSource(): InstanceId | null {
+    return this.#controller.targetingSource();
+  }
+
   /**
    * A read-only snapshot of what the last draw put on screen, for `view/guide-anchor.ts` to resolve a lesson
    * step's anchor against (guided mode G4c) — the same maps `BoardDrawContext.frame` hands every zone module
@@ -8816,7 +8845,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** The guide rail's own width, reserved on the left, for a scene launched *above* this one to leave clear
    * beside it (guided mode G7c: the villain-phase walkthrough and the defend choice sheet both cover the whole
-   * canvas otherwise, hiding the rail and lesson 4's copy along with it — `docs/guided-mode.md` §4 "Left for
+   * canvas otherwise, hiding the rail and the lesson's copy along with it — `docs/guided-mode.md` §4 "Left for
    * G7"). `null` off desktop/tablet landscape, or once no guided run is showing — mirrors `#guide.railOptionFor`'s
    * own contract, read fresh against the live scale since the caller isn't the one laying the board out this
    * frame. */

@@ -6,10 +6,8 @@
  * ever shows when nothing higher-priority (the gate-escape nudge) is already using that line, and it yields to
  * nothing lower-priority (the "Press G" focus-region hint) once it's the one showing.
  */
+import { t } from "../i18n/translate.js";
 import { parseTermText } from "./term-text-model.js";
-
-const POINTER_HINT = "Hover any dotted word for its rule";
-const TOUCH_HINT = "Tap any dotted word for its rule";
 
 /** True when `body`'s own `[[id]]` / `[[id|label]]` markup resolves at least one glossary term. */
 export function bodyHasGlossaryTerm(body: string): boolean {
@@ -19,7 +17,7 @@ export function bodyHasGlossaryTerm(body: string): boolean {
 /** `null` when `body` carries no glossary term; otherwise the pointer- or touch-worded hint line for `isTouch`. */
 export function dottedWordHintFor(body: string, isTouch: boolean): string | null {
   if (!bodyHasGlossaryTerm(body)) return null;
-  return isTouch ? TOUCH_HINT : POINTER_HINT;
+  return t(isTouch ? "lesson.dotted.touch" : "lesson.dotted.pointer");
 }
 
 /**

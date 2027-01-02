@@ -19,16 +19,14 @@
  * the normal `store.dispatch` path — the same commands a player would issue, so this stays replay-safe the same
  * way a save's own log-replay is. The trailing "if a choice is still pending, resolve it empty" step then does
  * double duty: with no `startAtLesson` it answers the mulligan (`TUTORIAL_SCRIPT[0]`), and with one it answers
- * whatever trivial choice a checkpoint's own prefix leaves owed (lesson 4's: the end-of-player-phase discard,
- * which is what actually flips the game into the villain phase — see `tutorial-checkpoints.ts`'s own header).
- * The lessons before `startAtLesson` are recorded on `appSession().guidedRunAlreadyDone`, for this run only —
- * nothing here writes the saved tutorial progress (`guide/guide-prefs.ts`). **Needs a one-line consumer change in
- * `scenes/board.ts`**: `#syncGuide`'s `BoardGuideMount` construction hardcodes `alreadyDone: ["how-to-win"]`; it
- * should read `alreadyDone: appSession().guidedRunAlreadyDone ?? ["how-to-win"]` instead, so a mid-tutorial start
- * opens the guide on the right lesson rather than lesson 2.
+ * whatever trivial choice a checkpoint's own prefix leaves owed (the villain phase lesson's: the end-of-player-phase
+ * discard, which is what actually flips the game into the villain phase — see `tutorial-checkpoints.ts`'s own header).
+ * The lessons before `startAtLesson` are behind the player in this game only (`appSession().guidedRunAlreadyDone` and
+ * `TutorialProgress.run`): skipping past a lesson does not credit it on the hub.
  */
 import { appSession } from "../session.js";
-import { setGuideRunLevelOverride } from "./guide-store.js";
+import { startTutorialRun } from "./guide-prefs.js";
+import { guidePrefs, setGuidePrefs, setGuideRunLevelOverride } from "./guide-store.js";
 import { tutorialCheckpointFor, tutorialLessonsDoneBefore, type TutorialLessonId } from "./tutorial-checkpoints.js";
 
 export interface StartTutorialGameOptions {
@@ -101,11 +99,12 @@ export async function startTutorialGame(options: StartTutorialGameOptions = {}):
     if (store.state.game?.pendingChoice) await store.resolveChoice([]);
     if (!mineStill() || !playable()) return giveUp();
 
+    const past = options.startAtLesson ? tutorialLessonsDoneBefore(options.startAtLesson) : undefined;
+    const { gameId } = store.state;
+    if (gameId) setGuidePrefs(startTutorialRun(guidePrefs(), gameId, past ?? ["how-to-win"]));
     appSession().guidedRun = true;
     appSession().guidedRunKind = { kind: "tutorial" };
-    appSession().guidedRunAlreadyDone = options.startAtLesson
-      ? tutorialLessonsDoneBefore(options.startAtLesson)
-      : undefined;
+    appSession().guidedRunAlreadyDone = past;
     return true;
   } catch (cause) {
     // A thrown open or command: the override does not outlive the run that took it.

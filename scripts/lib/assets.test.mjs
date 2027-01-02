@@ -598,6 +598,9 @@ describe("incoming/", () => {
       assert.equal(preview(rel).full, true, rel);
       assert.match(preview(rel).note, /^, with its media inside/);
     }
+    // A bundle the same pull request adds, with nothing of it packed yet.
+    const added = { name: "art-new", kind: "media", group: "art", dir: "art/new" };
+    assert.equal(previewMedia({ ...real, bundles: [...real.bundles, added] }, ["art/new/x.webp"]).full, true);
     const spanish = preview("assets/card-art-locales/es/bundles/cards/01001a.png");
     assert.equal(spanish.full, false);
     assert.match(spanish.note, /^, without the new Spanish card scans/);

@@ -6,7 +6,14 @@ import type { LooseMotionPlan, MotionAct } from "./loose-motion.js";
 import type { Rect } from "./layout.js";
 
 /** What only moves a copy over a table standing still: everything else reaches into the table as it is drawn. */
-const OVER_A_STILL_TABLE: ReadonlySet<MotionAct["kind"]> = new Set(["lunge", "throw", "spend", "defeat", "burst"]);
+const OVER_A_STILL_TABLE: ReadonlySet<MotionAct["kind"]> = new Set([
+  "lunge",
+  "throw",
+  "spend",
+  "defeat",
+  "power",
+  "burst",
+]);
 
 /** True for attacks, thwarts, played and discarded cards: the table changes at most once, at the hit, then piles. */
 export function fitsPictures(plan: LooseMotionPlan): boolean {
