@@ -93,6 +93,15 @@ const BLASTER_ACTION = stubAbility(
   }),
 );
 const BLASTER = stubAlly({ id: "blaster", cost: 0, atk: 1, thw: 1, hp: 3, abilities: [BLASTER_ACTION.ref] });
+/** An ally's Action: "Move 1 damage from this ally to the exhausted identity." */
+const SHIFT_ACTION = stubAbility(
+  "shift.action",
+  def({
+    trigger: { kind: "action" },
+    effects: [{ kind: "moveDamage", moveDamageFrom: { kind: "self" }, target: EXHAUSTED_IDENTITY, amount: n(1) }],
+  }),
+);
+const SHIFT = stubAlly({ id: "shift", cost: 0, atk: 1, thw: 1, hp: 3, abilities: [SHIFT_ACTION.ref] });
 /** An ally's Action: "Deal 1 damage to each character you control." */
 const SWEEP_ACTION = stubAbility(
   "sweep.action",
@@ -179,13 +188,14 @@ const PICKER_ACTION = stubAbility(
 );
 const PICKER = stubAlly({ id: "picker", cost: 0, atk: 1, thw: 1, hp: 3, abilities: [PICKER_ACTION.ref] });
 
-const CARDS = [JOIN, SWAP, TOUGHEN, DISMISS, VICTIM, BLASTER, SWEEP, RALLY, ROLL, PROBE, PICKER];
+const CARDS = [JOIN, SWAP, TOUGHEN, DISMISS, VICTIM, BLASTER, SHIFT, SWEEP, RALLY, ROLL, PROBE, PICKER];
 const deps = depsOf(
   JOIN_INTERRUPT,
   SWAP_INTERRUPT,
   TOUGHEN_INTERRUPT,
   DISMISS_INTERRUPT,
   BLASTER_ACTION,
+  SHIFT_ACTION,
   SWEEP_ACTION,
   RALLY_ACTION,
   ROLL_ACTION,
@@ -259,6 +269,17 @@ describe("issue #1177: a group target is held from its announcement to its resol
     expect(mustInstance(after, heroOf(after, P1))).toMatchObject({ exhausted: false, damage: 1 });
     expect(mustInstance(after, heroOf(after, P2))).toMatchObject({ exhausted: true, damage: 0 });
     expect(damaged(events)).toEqual([heroOf(state, P1)]);
+  });
+
+  it("a move of damage goes to the held target, not to one that joins", () => {
+    const placed = setUp(SWAP, SHIFT);
+    const mover = Object.values(placed.instances).find((i) => i.cardId === SHIFT.id)!.instanceId;
+    const state = patch(placed, mover, () => ({ damage: 2 }));
+    const { state: after, events } = use(state, SHIFT.id, SHIFT_ACTION.ref.id);
+    expect(targeted(events)).toEqual([heroOf(state, P1)]);
+    expect(mustInstance(after, heroOf(after, P1))).toMatchObject({ exhausted: false, damage: 1 });
+    expect(mustInstance(after, heroOf(after, P2)).damage).toBe(0);
+    expect(mustInstance(after, mover).damage).toBe(1);
   });
 
   it("a held target that leaves play in the window is dropped", () => {

@@ -24,17 +24,23 @@ function deckOfOptions(
     const zone = locateCard(state, option.ref.instanceId);
     let here: { readonly name: string; readonly order: readonly string[] } | null = null;
     if (zone?.kind === "encounterDeck") {
-      here = { name: "the encounter deck", order: encounterDeckOf(state, zone.deckId).deck };
+      here = { name: t("choice.lookAt.deck.encounter"), order: encounterDeckOf(state, zone.deckId).deck };
     } else if (zone?.kind === "deck") {
-      const whose = zone.playerId === perspectiveId ? "your deck" : `${seatFormName(state, zone.playerId)}'s deck`;
+      const whose =
+        zone.playerId === perspectiveId
+          ? t("choice.lookAt.deck.yours")
+          : t("choice.lookAt.deck.theirs", { name: seatFormName(state, zone.playerId) });
       here = { name: whose, order: getPlayer(state, zone.playerId)?.deck ?? [] };
     } else if (zone?.kind === "separateDeck") {
       const deck = getPlayer(state, zone.playerId)?.separateDecks[zone.name]?.deck ?? [];
-      here = { name: `the ${zone.name} deck`, order: deck };
+      here = { name: t("choice.lookAt.deck.named", { name: zone.name }), order: deck };
     } else if (zone?.kind === "scenarioDeck") {
       // Red Skull's deck is named "side-scheme deck", Crossbones' "Experimental Weapons" (#1289).
-      const deckName = /\bdeck$/i.test(zone.name) ? zone.name : `${zone.name} deck`;
-      here = { name: `the ${deckName}`, order: state.scenarioDecks[zone.name]?.deck ?? [] };
+      const deckName = zone.name.replace(/\s*\bdeck$/i, "");
+      here = {
+        name: t("choice.lookAt.deck.named", { name: deckName }),
+        order: state.scenarioDecks[zone.name]?.deck ?? [],
+      };
     }
     if (!here || (name !== null && here.name !== name)) return null;
     name = here.name;
@@ -53,12 +59,11 @@ export function lookAtTitleOf(
   const deck = deckOfOptions(state, choice, perspectiveId);
   if (deck) {
     const fromTop = [...deck.positions].sort((a, b) => a - b).every((position, index) => position === index);
-    const what = count === 1 ? "card" : `${count} cards`;
-    return fromTop
-      ? `Look at the top ${what} of ${deck.name}`
-      : `Look at ${count === 1 ? "a card" : what} in ${deck.name}`;
+    const said = { count, deck: deck.name };
+    if (fromTop) return t(count === 1 ? "choice.lookAt.title.topOne" : "choice.lookAt.title.top", said);
+    return t(count === 1 ? "choice.lookAt.title.inOne" : "choice.lookAt.title.in", said);
   }
-  return count === 1 ? "Look at this card" : "Look at these cards";
+  return t(count === 1 ? "choice.lookAt.title.one" : "choice.lookAt.title.these");
 }
 
 /** The sheet's small print under the title for a look: what the player may do with it, which is only read it. */
@@ -112,8 +117,8 @@ export function lookAtGateOf(
   if (state.players.length < 2) return null;
   if (choice.prompt.kind !== "lookAt" && !revealsDeckCards(state, choice)) return null;
   const looker = seatFormName(state, choice.playerId);
-  const headline = `Only ${looker} may look.`;
-  return { looker, headline, coverLabel: `${headline} Tap to reveal` };
+  const headline = t("choice.lookAt.gate", { name: looker });
+  return { looker, headline, coverLabel: `${headline} ${t("choice.lookAt.tapToReveal")}` };
 }
 
 /** The sheet's small print for a look: names the looking seat on a shared screen, where "you" would be anyone. */

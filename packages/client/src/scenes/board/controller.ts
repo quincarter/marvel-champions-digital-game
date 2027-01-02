@@ -170,7 +170,9 @@ import {
   needsPlayAim,
   paymentAimOf,
   playAimPrompt,
+  searchedDecisionOf,
   searchedPickFor,
+  type SearchedDecision,
   type SearchedPickView,
 } from "../../view/play-aim.js";
 import { actionAbilityCost } from "../../view/cost-choice-model.js";
@@ -1909,6 +1911,22 @@ export class BoardController {
     }
     this.#selection = { kind: "idle" };
     await this.#playAs(entry, controllerId, confirmFree, instanceId);
+  }
+
+  /** The same pick as a decision for the choice screen, as a table of loose cards asks it. */
+  searchedDecision(): SearchedDecision | null {
+    const { game } = appSession().store.state;
+    if (this.#selection.kind !== "choosingSearched" || !game || game.pendingChoice) return null;
+    return searchedDecisionOf(game, gameDeps(), this.#selection.entry, this.#selection.pick);
+  }
+
+  async answerSearched(instanceId: InstanceId): Promise<boolean> {
+    if (this.#readOnly || this.#selection.kind !== "choosingSearched") return false;
+    const { entry, pick, controllerId, confirmFree } = this.#selection;
+    if (!pick.options.some((option) => option.available && option.instanceId === instanceId)) return false;
+    this.#selection = { kind: "idle" };
+    await this.#playAs(entry, controllerId, confirmFree, instanceId);
+    return true;
   }
 
   /** Confirm on a list that waits for it (Make the Call): the play goes on with the selected ally, to its payment. */

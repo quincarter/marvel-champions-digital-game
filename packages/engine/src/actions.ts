@@ -251,6 +251,7 @@ import {
   abilityLacksValidTarget,
   abilityTargetFault,
   attackPiercesTough,
+  pickedToMoveDamage,
   TARGET_FAULT_MESSAGE,
 } from "./resolve/target-validity.js";
 import { moveCardsTo } from "./resolve/cards.js";
@@ -5739,9 +5740,13 @@ function eligibleForInPlayPick(
   pick: InPlayCostPick,
   mode: InPlayCostMode,
 ): readonly InstanceId[] {
-  return ELIGIBLE_FOR_PICK.read(state, deps, `${sourceId}|${playerId}|${mode}|${pickIdOf(pick)}`, () =>
-    Object.freeze([...readEligibleForInPlayPick(state, deps, sourceId, playerId, pick, mode)]),
-  );
+  return ELIGIBLE_FOR_PICK.read(state, deps, `${sourceId}|${playerId}|${mode}|${pickIdOf(pick)}`, () => {
+    const matching = readEligibleForInPlayPick(state, deps, sourceId, playerId, pick, mode);
+    // "Exhaust each …" leaves nobody out.
+    if (pick.each) return Object.freeze([...matching]);
+    const canPay = (id: InstanceId): boolean => canPayInPlayPick(state, deps, sourceId, id, mode, pick);
+    return Object.freeze([...pickedToMoveDamage(state, deps, sourceId, playerId, pick, matching, canPay)]);
+  });
 }
 
 function readEligibleForInPlayPick(

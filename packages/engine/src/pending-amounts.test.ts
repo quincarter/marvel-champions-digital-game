@@ -59,6 +59,15 @@ describe("pendingTargetAmount", () => {
     expect(statedAndDealt(damage(1), damage(2))).toEqual({ stated: null, dealt: 3 });
   });
 
+  it("states nothing when damage is moved to the pick too, or is all that reaches it", () => {
+    // The source is the robot's controller, hurt first so there is damage to move.
+    const hero = { kind: "identityOf", player: { kind: "controller" } };
+    const hurt = { kind: "dealDamage", amount: n(1), target: hero } as unknown as EffectSpec;
+    const move = { kind: "moveDamage", moveDamageFrom: hero, target: slot, amount: n(1) } as unknown as EffectSpec;
+    expect(statedAndDealt(damage(2), hurt, move)).toEqual({ stated: null, dealt: 3 });
+    expect(statedAndDealt(hurt, move)).toEqual({ stated: null, dealt: 1 });
+  });
+
   it("states nothing for damage inside a branch", () => {
     const branch = {
       kind: "if",
