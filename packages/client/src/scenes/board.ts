@@ -5377,7 +5377,7 @@ export class BoardScene extends Phaser.Scene {
       // Over the targeting panel a target's ring goes on its tile, and only on the part of it on screen: a tile scrolled
       // out of the list keeps a focus stop past the list's edge, which is no place for a ring (PR #992).
       const found = this.#targetingPanelUp ? this.#frame.hitRects.get(target) : this.#cardRect(target);
-      if (!found) continue;
+      if (!found || this.#onButton.has(found)) continue;
       const rect = this.#tableTargets ? aboveBox(found, this.#frame.promptBox) : found;
       if (!rect) continue;
       // A target scrolled under the chrome or the hand has no ring: it would be drawn over them.
@@ -5407,6 +5407,7 @@ export class BoardScene extends Phaser.Scene {
   #refreshRings(): void {
     this.#drawVillainMarks();
     this.#drawTargetRings();
+    this.#seatHiddenSources();
     this.#drawFocusRing();
     this.#aim?.render();
     this.#pull?.render();
@@ -6762,7 +6763,9 @@ export class BoardScene extends Phaser.Scene {
     const route = this.#controller.focusOrder((id) => this.#scrollRowOf(id) !== null);
     for (let at = row.neighbor(focus.instanceId, step); at !== null;) {
       const target: FocusTarget = { kind: "card", instanceId: at };
-      const there = inRow(at);
+      const rect = this.#frame.focusRects.get(focusKey(target));
+      // Off the row with its stop on a button in the bar: it is still the row's to scroll in.
+      const there = rect && this.#onButton.has(rect) ? null : inRow(at);
       if (there !== false && route.some((stop) => sameTarget(stop, target))) {
         if (there) return false;
         // Scrolled in before the focus moves, so the card has its rect (and a place on the route) in the draw that

@@ -4,7 +4,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, focusRect, settle, trackPageErrors, waitFor } from "../helpers.js";
-import { installPad, PAD, padTap, padWake } from "../pad-e2e-helpers.js";
+import { installPad, PAD, padTap, padWake, setAxis } from "../pad-e2e-helpers.js";
 import { gameFacts, openApp } from "../wave6-helpers-b.js";
 import { installWave6Helpers } from "../wave6-helpers-a.js";
 import type { Layout } from "./asked-box.js";
@@ -14,11 +14,14 @@ interface Hook {
   __mcFocusState: Record<string, (() => { focus: string | null }) | undefined>;
   __mcBoardDebug: {
     focusRingShown(): boolean;
+    setBoardPad(pad: { playArea: number }): void;
     selectionKind(): string;
     paymentView(): { sources: { optionId: string }[] } | null;
   };
   __mcChoiceDebug: { focusKey(): string | null; ringShown(): boolean };
 }
+
+const RIGHT_STICK_X = 2;
 
 /** What a question on the table opens with the ring on, by the dev table that asks it. */
 const QUESTIONS = [
@@ -301,7 +304,7 @@ export function tableRingTests(layout: Layout): void {
 }
 
 /** On a phone with tabs, whose cards in play are all on one of them. */
-export function hiddenAttackerTest(layout: Layout): void {
+export function hiddenAttackerTests(layout: Layout): void {
   test("with the attackers on another tab, the ring is on one of their buttons, not on Cancel", async ({ page }) => {
     test.setTimeout(150_000);
     await open(page, layout, "attackers");
@@ -324,5 +327,28 @@ export function hiddenAttackerTest(layout: Layout): void {
       "(s) => Object.values(s.game.instances).filter((c) => c.exhausted).length",
     );
     expect((await selection(page)) === "targeting" || acting > 0, "the attack goes on").toBe(true);
+  });
+
+  test("an attacker scrolled off a long row is stepped to on the row, not passed over", async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, layout, "attackers");
+    await page.evaluate(() => (window as unknown as Hook).__mcBoardDebug.setBoardPad({ playArea: 13 }));
+    await settle(page);
+    await padTo(page, "basic:attack");
+    await padTap(page, PAD.a);
+    await waitFor(async () => (await selection(page)) === "choosingSource" || null, "the attackers");
+    const [first, second] = await gameFacts<string[]>(page, "(s) => s.game.players[0].playArea");
+    await padTo(page, `card:${second}`);
+    // The stick, until the first is on its button in the bar.
+    const place = async (key: string) => JSON.stringify(await focusRect(page, key));
+    await setAxis(page, RIGHT_STICK_X, 1);
+    await waitFor(async () => (await place(`card:${first}`)) === (await place(`source:${first}`)) || null, "it is off");
+    await setAxis(page, RIGHT_STICK_X, 0);
+    await settle(page);
+    expect(await onBoard(page)).toEqual({ at: `card:${second}`, ring: true });
+    await padTap(page, PAD.left);
+    await settle(page);
+    expect(await onBoard(page)).toEqual({ at: `card:${first}`, ring: true });
+    expect(await place(`card:${first}`), "on the card").not.toBe(await place(`source:${first}`));
   });
 }
