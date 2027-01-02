@@ -2,6 +2,7 @@ import type { AbilityId } from "@mc/content";
 import type { ChoiceId, GroupId, InstanceId, PlayerId } from "./ids.js";
 import type { PodInboundEvent, RemotePower } from "./pod.js";
 import type { ResourceType } from "./resources.js";
+import type { StatusName } from "./spec.js";
 
 /**
  * One source of resources toward a cost: a card discarded from hand, or a
@@ -382,7 +383,7 @@ export const isAuthorityCommand = (command: Command): boolean =>
 export type CommandType = Command["type"];
 
 /** A status card a manual adjustment gives or removes. */
-export type AdjustableStatus = "stunned" | "confused" | "tough";
+export type AdjustableStatus = StatusName;
 
 /**
  * What one manual adjustment (`Command adjust`) does. Amounts are whole numbers and never 0: a positive amount places,

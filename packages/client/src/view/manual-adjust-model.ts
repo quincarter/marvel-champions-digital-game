@@ -8,6 +8,7 @@
  * so the screen does not offer to remove what is not there. A refusal comes back as the engine's own text.
  */
 import { shownCounterName } from "./grid-space-name.js";
+import { gameDeps } from "../content/game-deps.js";
 import {
   cardOf,
   categoriesOf,
@@ -17,6 +18,10 @@ import {
   heldStatusCapacity,
   heroFacesOf,
   playerOrder,
+  STATUS_NAMES,
+  STATUS_RULES,
+  statusesHeld,
+  type EngineDeps,
   type Adjustment,
   type AdjustableStatus,
   type Command,
@@ -61,7 +66,66 @@ export interface AdjustModel {
   readonly groups: readonly AdjustGroup[];
 }
 
-const STATUSES: readonly AdjustableStatus[] = ["stunned", "confused", "tough"];
+const STATUSES: readonly AdjustableStatus[] = STATUS_NAMES;
+
+/**
+ * What each card's abilities, and each game's scenario rules, can give, per registry: by card, so a card that joins the
+ * game later is read too.
+ */
+const givenBySource = new WeakMap<object, WeakMap<object, readonly AdjustableStatus[]>>();
+
+/** The preview statuses these rules, effects and costs give: by an effect, a cost or a division of status cards. */
+function previewGivesOf(parts: readonly unknown[]): readonly AdjustableStatus[] {
+  const found = new Set<AdjustableStatus>();
+  const preview = (status: unknown): void => {
+    const name = STATUS_NAMES.find((each) => each === status);
+    if (name && STATUS_RULES[name].preview) found.add(name);
+  };
+  const readGives = (value: unknown): void => {
+    if (typeof value !== "object" || value === null) return;
+    const node = value as Record<string, unknown>;
+    if (node.kind === "giveStatus" || node.kind === "keepsGivingStatus") preview(node.status);
+    // "Deal 2 status cards, divided as you choose" names the status as what is divided.
+    if (node.kind === "divide") preview(node.what);
+    const costs = [node.giveStatus, node.giveStatuses].flat();
+    for (const cost of costs) preview((cost as { status?: unknown } | undefined)?.status);
+    Object.values(node).forEach(readGives);
+  };
+  parts.forEach(readGives);
+  return [...found];
+}
+
+/** The abilities a card names, on any of its faces or stages. */
+function abilitiesOf(card: unknown, deps: EngineDeps): readonly unknown[] {
+  if (typeof card !== "object" || card === null) return [];
+  return Object.entries(card).flatMap(([key, child]) =>
+    key === "abilities" && Array.isArray(child)
+      ? child.map((ref) => deps.abilities[(ref as { id: string }).id])
+      : abilitiesOf(child, deps),
+  );
+}
+
+/**
+ * The preview statuses (#1827) a card of this game, or its scenario, can give: only a pack's can, so a game without one
+ * is not offered them. The official cards that name them only count or discard them, so this looks for a give.
+ */
+export function previewStatusesOf(game: GameState, deps: EngineDeps): ReadonlySet<AdjustableStatus> {
+  let bySource = givenBySource.get(deps.abilities);
+  if (!bySource) givenBySource.set(deps.abilities, (bySource = new WeakMap()));
+  const found = new Set<AdjustableStatus>();
+  const read = (source: object, parts: () => readonly unknown[]): void => {
+    let gives = bySource.get(source);
+    if (!gives) bySource.set(source, (gives = previewGivesOf(parts())));
+    for (const status of gives) found.add(status);
+  };
+  const { rules, setupInstructions, setupOptions } = game.scenarioRules;
+  read(game.scenarioRules, () => [rules, setupInstructions, setupOptions]);
+  for (const cardId of new Set(Object.values(game.instances).map((instance) => instance.cardId))) {
+    const card = game.cardPool[cardId];
+    if (card) read(card, () => abilitiesOf(card, deps));
+  }
+  return found;
+}
 
 /** Why a manual adjustment cannot be made now, or null: a game that is over, a choice still open, a seat that is out. */
 export function adjustUnavailableReason(game: GameState, seat: PlayerId | null): string | null {
@@ -163,7 +227,7 @@ function detailOf(game: GameState, id: InstanceId): string {
   if (categories.includes("character") && instance.damage > 0)
     parts.push(t("adjust.damage", { amount: instance.damage }));
   if (categories.includes("scheme")) parts.push(t("adjust.threat", { amount: instance.threat }));
-  for (const status of STATUSES) if (instance.statuses[status] > 0) parts.push(t(`log.status.${status}`));
+  for (const status of STATUSES) if (statusesHeld(instance.statuses, status) > 0) parts.push(t(`log.status.${status}`));
   for (const kind of Object.keys(instance.counters).sort())
     if (instance.counters[kind]! > 0)
       parts.push(t("adjust.counter", { amount: instance.counters[kind]!, type: shownCounterName(kind) }));
@@ -172,7 +236,12 @@ function detailOf(game: GameState, id: InstanceId): string {
 }
 
 /** The corrections for one card in play. */
-function playChoices(game: GameState, seat: PlayerId, id: InstanceId): readonly AdjustChoice[] {
+function playChoices(
+  game: GameState,
+  seat: PlayerId,
+  id: InstanceId,
+  previews: ReadonlySet<AdjustableStatus>,
+): readonly AdjustChoice[] {
   const instance = getInstance(game, id)!;
   const categories = categoriesOf(game, id);
   const out: AdjustChoice[] = [];
@@ -188,8 +257,9 @@ function playChoices(game: GameState, seat: PlayerId, id: InstanceId): readonly 
     // Give while the character has room for another (Steady holds two stunned and two confused), remove while it
     // holds one: both can show at once.
     for (const status of STATUSES) {
-      const held = instance.statuses[status];
-      if (held < heldStatusCapacity(game, id, status)) {
+      const held = statusesHeld(instance.statuses, status);
+      const offered = !STATUS_RULES[status].preview || previews.has(status);
+      if (offered && held < heldStatusCapacity(game, id, status)) {
         out.push(choice(seat, { kind: "status", instanceId: id, status, present: true }));
       }
       if (held > 0) out.push(choice(seat, { kind: "status", instanceId: id, status, present: false }));
@@ -235,7 +305,7 @@ function seatChoices(game: GameState, seat: PlayerId, playerId: PlayerId): reado
  * Everything on the table that can be corrected, grouped, with `seat`'s own hero first. `seat` issues every command: the
  * one who acts now.
  */
-export function manualAdjustModel(game: GameState, seat: PlayerId | null): AdjustModel {
+export function manualAdjustModel(game: GameState, seat: PlayerId | null, deps: EngineDeps = gameDeps()): AdjustModel {
   const unavailable = adjustUnavailableReason(game, seat);
   if (unavailable || !seat) return { unavailable: unavailable ?? t("adjust.noSeat"), groups: [] };
 
@@ -247,6 +317,7 @@ export function manualAdjustModel(game: GameState, seat: PlayerId | null): Adjus
     instanceId: id,
     choices,
   });
+  const previews = previewStatusesOf(game, deps);
   const discardFromPlay = (id: InstanceId): AdjustChoice => choice(seat, { kind: "discardFromPlay", instanceId: id });
 
   // A seat's hero, for a heading: the printed hero name in the app language.
@@ -274,7 +345,7 @@ export function manualAdjustModel(game: GameState, seat: PlayerId | null): Adjus
       const name = identityNameOf(game, id) === null ? heroName(player.playerId) : cardName(game, id);
       return cardTarget(
         id,
-        [...playChoices(game, seat, id), ...seatChoices(game, seat, player.playerId)],
+        [...playChoices(game, seat, id, previews), ...seatChoices(game, seat, player.playerId)],
         player.playerId === seat ? t("adjust.you", { name }) : name,
       );
     }),
@@ -292,7 +363,7 @@ export function manualAdjustModel(game: GameState, seat: PlayerId | null): Adjus
     if (!instance) continue;
     const categories = categoriesOf(game, id);
     const removable = !categories.includes("villain") && !categories.includes("mainScheme");
-    const choices = [...playChoices(game, seat, id), ...(removable ? [discardFromPlay(id)] : [])];
+    const choices = [...playChoices(game, seat, id, previews), ...(removable ? [discardFromPlay(id)] : [])];
     const target = cardTarget(id, choices);
     if (categories.includes("villain")) put("villain", target);
     else if (categories.includes("minion")) put("minions", target);

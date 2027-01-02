@@ -56,13 +56,15 @@ import {
   uncontrolledYouOf,
   isCaptiveAlly,
   isPlayerCard,
+  traitStatusesOn,
 } from "../select.js";
 import type { TargetQuery } from "../spec.js";
 import { snapshotTitledAs } from "../titles.js";
 import { withLabeledPowerCost } from "../labeled-power-cost.js";
 import { candidateOf, type TriggerCandidate, type WindowTiming } from "../stack.js";
 import type { LastingEffect } from "../lasting.js";
-import { STATUS_NAMES, type Form, type GameState } from "../state.js";
+import type { Form, GameState } from "../state.js";
+import { STATUS_NAMES, statusesHeld } from "../statuses.js";
 import {
   carriedByEvent,
   DEFEATED_ATTACHMENT_PREFIX,
@@ -704,7 +706,7 @@ function matchesRest(
       // The card the snapshot was taken of: an "(attack)" ability's attack may since have named another target.
       const id = was.instanceId ?? event.targetInstanceId;
       const asDamaged = (): boolean => {
-        const { name, titled, hasStatus, hasAnyStatus, ...afterStatuses } = query;
+        const { name, titled, hasStatus, hasAnyStatus, hasStatusTrait, ...afterStatuses } = query;
         if (name !== undefined && was.name !== name) return false;
         if (
           titled !== undefined &&
@@ -713,8 +715,17 @@ function matchesRest(
           return false;
         const held = was.statuses;
         if (held !== undefined) {
-          if (hasStatus !== undefined && held[hasStatus] <= 0) return false;
-          if (hasAnyStatus !== undefined && STATUS_NAMES.some((status) => held[status] > 0) !== hasAnyStatus)
+          if (hasStatus !== undefined && statusesHeld(held, hasStatus) <= 0) return false;
+          if (
+            hasStatusTrait !== undefined &&
+            traitStatusesOn(state, context, id, hasStatusTrait, { statuses: held, counters: was.counters ?? {} })
+              .length === 0
+          )
+            return false;
+          if (
+            hasAnyStatus !== undefined &&
+            STATUS_NAMES.some((status) => statusesHeld(held, status) > 0) !== hasAnyStatus
+          )
             return false;
         }
         // "After your hero attacks and defeats a minion" when the attack defeated a facedown Drone (issue #228): what
@@ -738,6 +749,7 @@ function matchesRest(
                 ...live,
                 ...(hasStatus !== undefined ? { hasStatus } : {}),
                 ...(hasAnyStatus !== undefined ? { hasAnyStatus } : {}),
+                ...(hasStatusTrait !== undefined ? { hasStatusTrait } : {}),
               };
         return matchesQuery(state, id, rest, context);
       };

@@ -74,5 +74,7 @@ export const tableLogWords = (close: string): TableLogWords => ({
     stunned: t("log.status.stunned"),
     confused: t("log.status.confused"),
     tough: t("log.status.tough"),
+    weakened: t("log.status.weakened"),
+    empowered: t("log.status.empowered"),
   },
 });

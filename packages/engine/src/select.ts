@@ -174,9 +174,12 @@ import type {
   AbilityTimingWord,
   StatComparison,
   RankedBy,
+  StatusName,
+  StatusTrait,
 } from "./spec.js";
 import { characterTitledAs, identityCardTitledAs, sharesTitleWithAny } from "./titles.js";
-import { STATUS_NAMES, type Form, type GameAreaState, type GameState, type ZoneId } from "./state.js";
+import type { Form, GameAreaState, GameState, StatusCounts, ZoneId } from "./state.js";
+import { STATUS_NAMES, statusesHeld, statusesWithTrait } from "./statuses.js";
 import type { TriggerEvent } from "./trigger-events.js";
 import { COUNTED_AWAY_SUFFIX, damageTakenKey, eventSubjects, triggerEventPlayerOf } from "./trigger-events.js";
 
@@ -336,7 +339,9 @@ export interface LastKnownCard {
   /** Absent: not recorded, so `hasAttachment` reads the live card. */
   readonly attachments?: readonly InstanceId[];
   /** Absent: not recorded, so `hasStatus` / `hasAnyStatus` read the live card. */
-  readonly statuses?: Readonly<Record<"stunned" | "confused" | "tough", number>>;
+  readonly statuses?: StatusCounts;
+  /** Absent: not recorded, so `hasStatusTrait` reads the live card's counters for a pack's own status. */
+  readonly counters?: Readonly<Record<string, number>>;
   /** The player it was engaged with (null: no one). Absent: not recorded, so the engagement clauses read it live. */
   readonly engagedWith?: PlayerId | null;
 }
@@ -1846,16 +1851,24 @@ export function explainQuery(
   if (query.hasAccelerationToken && accelerationTokensOnCard(state, id) <= 0) return "missingCounter";
   if (query.damaged !== undefined && instance.damage > 0 !== query.damaged)
     return query.damaged ? "notDamaged" : "damaged";
-  // The status cards of a card that has left play are its last known ones (`EffectContext.lastKnown`).
-  const statuses =
-    query.hasStatus || query.hasAnyStatus !== undefined
-      ? (lastKnownOf(state, id, context)?.statuses ?? instance.statuses)
-      : instance.statuses;
-  if (query.hasStatus && statuses[query.hasStatus] <= 0) return "missingStatus";
+  // The statuses of a card that has left play are its last known ones (`EffectContext.lastKnown`).
+  const was =
+    query.hasStatus || query.hasStatusTrait || query.hasAnyStatus !== undefined
+      ? lastKnownOf(state, id, context)
+      : undefined;
+  const statuses = was?.statuses ?? instance.statuses;
+  const counters = was?.counters ?? instance.counters;
+  if (query.hasStatus && statusesHeld(statuses, query.hasStatus) <= 0) return "missingStatus";
+  if (
+    query.hasStatusTrait &&
+    traitStatusesOn(state, context, id, query.hasStatusTrait, { statuses, counters }).length === 0
+  )
+    return "missingStatus";
   // "A status card in play": a character carrying at least one of any type (RRG 1.8 "Status Cards", p. 42 lists
-  // exactly three). Counts the cards present, so a steady character's second stunned card still reads as "has one".
+  // three; the preview ones of `statuses.ts` count too). Counts the cards present, so a steady character's second
+  // stunned card still reads as "has one".
   if (query.hasAnyStatus !== undefined) {
-    const any = STATUS_NAMES.some((status) => statuses[status] > 0);
+    const any = STATUS_NAMES.some((status) => statusesHeld(statuses, status) > 0);
     if (any !== query.hasAnyStatus) return query.hasAnyStatus ? "missingStatus" : "hasStatus";
   }
   // Room for a status card of that type, by the check `giveStatus` itself makes (RRG 1.8 "Status Cards", p. 41).
@@ -2428,6 +2441,43 @@ export function activeRules<K extends RuleSpec["kind"]>(
 
 /** Per state and registry, by rule kind: `activeRules` with no `only` filter (`state-memo.ts`). */
 const ACTIVE_RULES = stateMemo<RuleSpec["kind"], readonly unknown[]>();
+
+/**
+ * A status with a trait on a character: a status card, or a pack's own status carried as counters (`statusCounter`).
+ */
+export type TraitStatus =
+  | { readonly kind: "status"; readonly status: StatusName; readonly cards: number }
+  | { readonly kind: "counter"; readonly counterType: string; readonly name: string; readonly cards: number };
+
+const capitalized = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
+
+/**
+ * The different statuses with `trait` on `id` (#1827 §5.5): status cards in `STATUS_NAMES` order, then the counters a
+ * `statusCounter` rule in play calls one, each counter type once. `held`: what to read instead of what is on it now (a
+ * card that left play, as it was last known; the target of an attack, as it was damaged).
+ */
+export function traitStatusesOn(
+  state: GameState,
+  context: EffectContext,
+  id: InstanceId,
+  trait: StatusTrait,
+  held:
+    | { readonly statuses?: StatusCounts; readonly counters?: Readonly<Record<string, number>> }
+    | undefined = getInstance(state, id),
+): readonly TraitStatus[] {
+  const cards = statusesWithTrait(trait).flatMap((status): TraitStatus[] => {
+    const count = statusesHeld(held?.statuses, status);
+    return count > 0 ? [{ kind: "status", status, cards: count }] : [];
+  });
+  const counters = new Map<string, TraitStatus>();
+  for (const { rule } of activeRules(state, context.deps ?? DEFAULT_DEPS, "statusCounter")) {
+    const count = held?.counters?.[rule.counterType] ?? 0;
+    if (rule.trait !== trait || count <= 0 || counters.has(rule.counterType)) continue;
+    const name = rule.name ?? capitalized(rule.counterType);
+    counters.set(rule.counterType, { kind: "counter", counterType: rule.counterType, name, cards: count });
+  }
+  return [...cards, ...counters.values()];
+}
 
 function readActiveRules<K extends RuleSpec["kind"]>(
   state: GameState,
@@ -3619,6 +3669,13 @@ export function resolveValue(
           total + (cardsInPlay(state).includes(id) ? (getInstance(state, id)?.statuses[value.status] ?? 0) : 0),
         0,
       );
+    case "statusTraitCount": {
+      const inPlay = cardsInPlay(state);
+      return [...new Set(resolveRef(state, value.of, { ...context, deps }))]
+        .filter((id) => inPlay.includes(id))
+        .flatMap((id) => traitStatusesOn(state, { ...context, deps }, id, value.trait))
+        .reduce((total, held) => total + (value.cards ? held.cards : 1), 0);
+    }
     case "countInRef": {
       const withDeps = { ...context, deps };
       return resolveRef(state, value.cards, withDeps).filter((id) => matchesQuery(state, id, value.query, withDeps))

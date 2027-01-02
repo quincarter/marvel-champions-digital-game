@@ -3,6 +3,7 @@
  * the search and the tab. It also returns what a card tile's key does (open Inspect on that card), so the scene needs no
  * second walk over the entries to answer a tap. No Phaser here.
  */
+import { STATUS_NAMES, type StatusName } from "@mc/engine";
 import type { AnyCard } from "@mc/content";
 import { getInstance, type GameState, type InstanceId } from "@mc/engine";
 import type { HintGlyph, PictureSource } from "@mc/ui";
@@ -60,7 +61,7 @@ export interface RulesModelResult {
   readonly byCard: ReadonlyMap<string, () => void>;
 }
 
-const STATUSES = new Set(["stunned", "confused", "tough"]);
+const STATUSES: ReadonlySet<string> = new Set(STATUS_NAMES);
 
 export function rulesPageModelOf(input: RulesModelInput): RulesModelResult {
   const { game, tab } = input;
@@ -99,7 +100,7 @@ export function rulesPageModelOf(input: RulesModelInput): RulesModelResult {
       ...(entry.originNote
         ? { origin: { text: entry.originNote, boxId: game === null ? (entry.originBoxId ?? null) : null } }
         : {}),
-      ...(STATUSES.has(entry.id) ? { status: entry.id as "stunned" | "confused" | "tough" } : {}),
+      ...(STATUSES.has(entry.id) ? { status: entry.id as StatusName } : {}),
       tiles: shown.map((ref) => tileOf(ref, `row:entry:${entry.id}:card:${ref.cardId}`)),
       more: entry.cardRefs.length - shown.length,
     };

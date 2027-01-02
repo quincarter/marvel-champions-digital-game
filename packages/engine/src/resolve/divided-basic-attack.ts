@@ -358,7 +358,8 @@ export function passFirstShareOn(ctx: Ctx, frame: Frame<"event">): boolean {
   );
   if (next === undefined || next.event.kind !== "attack") return false;
   const { dividedFollower: _first, ...event } = next.event;
-  setFrame(ctx, { ...next, event });
+  // The shares are one activation: what this one recorded of its turn for the status cards holds for the next.
+  setFrame(ctx, { ...next, event, ...(frame.activationStatusWaits ? { activationStatusWaits: true as const } : {}) });
   // This share is passed over from here on, so it is never passed on twice.
   updateFrame(ctx, frame.frameId, (f) =>
     f.kind === "event" && f.event.kind === "attack" ? { ...f, event: { ...f.event, dividedFollower: true } } : f,

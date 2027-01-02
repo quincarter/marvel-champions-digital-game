@@ -212,6 +212,20 @@ const GUARDING = stubAbility(
 const EASER = stubSupport({ id: "easer", cost: 0, abilities: [EASING.ref] });
 const GUARDER = stubSupport({ id: "guarder", cost: 0, abilities: [GUARDING.ref] });
 
+/** Once: "After your ally attacks, ready it. Make a basic attack with a character you control." */
+const ENCORE = stubAbility(
+  "encore.response",
+  def({
+    trigger: { kind: "response", forced: true, on: { on: "attack", sourceIs: yourAllies } },
+    limit: { count: 1, period: "round" },
+    effects: [
+      { kind: "ready", target: { kind: "each", query: yourAllies } },
+      { kind: "basicPowerBy", player: { kind: "controller" }, powers: ["attack"] },
+    ],
+  }),
+);
+const ENCORER = stubSupport({ id: "encorer", cost: 0, abilities: [ENCORE.ref] });
+
 const PHONE = stubSupport({ id: "phone", cost: 0, abilities: [CALL.ref] });
 const SPLITTER = stubAlly({ id: "splitter", cost: 0, atk: 2, thw: 1, hp: 3, abilities: [SPLIT.ref] });
 /** An ally whose two consequential damage columns differ. */
@@ -299,6 +313,7 @@ const deps: EngineDeps = depsOf(
   SCOPING,
   BURSTING,
   SHIELDING,
+  ENCORE,
 );
 
 interface Setup {
@@ -351,6 +366,7 @@ function setup(): Setup {
       SCOPE,
       BURSTER,
       SHIELDED,
+      ENCORER,
     ],
     deps,
     deck: [
@@ -370,6 +386,7 @@ function setup(): Setup {
       ARCHER.id,
       SCOPE.id,
       BURSTER.id,
+      ENCORER.id,
     ],
     encounter: [
       BODYGUARD.id,
@@ -450,6 +467,15 @@ const optionIds = (choice: NonNullable<GameState["pendingChoice"]> | undefined) 
   (choice?.options ?? []).map((o) => o.optionId);
 
 describe("basicPowerBy — 'that player makes a basic attack or thwart with a character they control' (§3.64)", () => {
+  it("'+1 ATK for this use' is not for another basic attack made in response to it (#1827)", () => {
+    const s = setup();
+    const encore = playerCardIntoPlay(s.state, ENCORER.id, P2);
+    const plan = { player: P2, power: `attack:${s.ally}`, target: s.villain };
+    const { state } = run(encore.state, plan, use(s.phone, CALL));
+    // ATK 2 + 1, then ATK 2.
+    expect(mustInstance(state, s.villain).damage).toBe(5);
+  });
+
   it("the chosen player picks character, power and target; the ally exhausts, deals ATK 2 + 1 and takes 1", () => {
     const s = setup();
     const { state, events, seen } = run(
