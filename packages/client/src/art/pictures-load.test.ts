@@ -48,6 +48,7 @@ class FakeTextures {
   exists(key: string): boolean {
     return this.shared.has(key);
   }
+  get = (_key: string): { getSourceImage(): object } => ({ getSourceImage: () => ({}) });
   addImage(key: string): void {
     this.added.push(key);
     this.shared.add(key);
@@ -367,6 +368,23 @@ describe("releasePicture", () => {
     await settled();
     expect(textures.added).toEqual([]);
     expect(ready).toBe(0);
+  });
+
+  test("its canvas is emptied as it goes, not whenever it is collected", () => {
+    class Canvas {
+      width = 2048;
+      height = 2048;
+    }
+    vi.stubGlobal("HTMLCanvasElement", Canvas);
+    const textures = new FakeTextures();
+    const [a] = table(textures, []);
+    const canvas = new Canvas();
+    textures.shared.add(PIC.key);
+    textures.get = () => ({ getSourceImage: () => canvas });
+    releasePicture(a!.asScene, PIC.key);
+    expect(canvas).toMatchObject({ width: 0, height: 0 });
+    vi.unstubAllGlobals();
+    vi.stubGlobal("Image", FakeImage);
   });
 
   test("a loaded texture goes, unless another scene draws it", () => {
