@@ -88,6 +88,21 @@ test("turning it off on a saved deck is an unsaved change", () => {
   expect(state.isDirty()).toBe(true);
 });
 
+test("giving the answer the count gives already is an unsaved change, and holds past later ones", async () => {
+  const { state, host } = hostOf(copyOf(2));
+  state.savedDeck = state.deck;
+  state.identity = {} as never;
+  const actions = new BuilderActions(host);
+  actions.handle({ type: "keep-record", keep: false });
+  actions.handle({ type: "keep-record", keep: true });
+  expect(state.isDirty()).toBe(true);
+  await saveDeck(host);
+  expect(state.isDirty()).toBe(false);
+  state.deck = { ...copyOf(8), lineage: state.savedDeck!.lineage! };
+  await saveDeck(host);
+  expect(put.mock.calls[1]![0].lineage!.keep).toBe(true);
+});
+
 test("a Save pressed before the games are read waits for them", async () => {
   const { state, host } = hostOf(copyOf(8), null);
   state.recordFactsRead = Promise.resolve().then(() => void (state.recordFacts = { ...FACTS, parentNewestStart: 500 }));

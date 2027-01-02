@@ -816,6 +816,8 @@ export function hasUnsavedChanges(deck: Deck, saved: Deck | null): boolean {
     deck.name !== saved.name ||
     (deckHoldsCameo(deck) && deck.cameoAlly !== saved.cameoAlly) ||
     deck.lineage?.keep !== saved.lineage?.keep ||
+    // An answer the player gave holds past later changes, so giving one is a change even where `keep` stays the same.
+    deck.lineage?.chosen !== saved.lineage?.chosen ||
     deck.aspects.length !== saved.aspects.length ||
     deck.aspects.some((aspect, at) => saved.aspects[at] !== aspect) ||
     !sameCards(deck.cards, saved.cards)
