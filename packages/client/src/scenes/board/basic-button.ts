@@ -324,7 +324,8 @@ export function drawWhyLine(
   shown: string | null,
   room?: WhyRoom,
 ): Phaser.GameObjects.Container {
-  const container = scene.add.container(0, 0).setDepth(900).setName(WHY_LINE);
+  // Over a lesson's dimmed table (950, `scenes/board.ts`), under the lesson's own words.
+  const container = scene.add.container(0, 0).setDepth(960).setName(WHY_LINE);
   const line = shown ?? reason;
   if (!line) return container;
   const maxWidth = Math.min(room ? room.width : bar.width - 16, 320);

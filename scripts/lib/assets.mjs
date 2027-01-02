@@ -236,8 +236,10 @@ export function allMediaBundles(manifest, lang) {
  */
 export function previewMedia(manifest, rels) {
   const { files } = mapIncoming(manifest, rels);
-  const downloaded = allMediaBundles(manifest, "en");
-  const full = files.some(({ bundle }) => downloaded.includes(bundle));
+  // A bundle this pull request adds has no sha256 yet, and is downloaded like its group's others once packed.
+  const packed = manifest.bundles.map((b) => ({ ...b, sha256: b.sha256 ?? "new" }));
+  const downloaded = new Set(allMediaBundles({ ...manifest, bundles: packed }, "en").map((b) => b.name));
+  const full = files.some(({ bundle }) => downloaded.has(bundle.name));
   const translated = files.some(({ bundle }) => /^card-art-[a-z]{2}$/.test(bundle.group));
   const v2 = files.some(({ bundle }) => bundle.group === "card-art-es-v2" || (!full && bundle.group === "card-art-v2"));
   const notes = [

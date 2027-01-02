@@ -16,14 +16,14 @@
  * store update, whatever it is), and never draw it while `blocked()` says an overlay or a lesson step already owns
  * the screen.
  *
- * **The tutorial's own suppressed ids** (`TUTORIAL_SUPPRESSED_TIP_IDS`): while a guided run is active, three
- * opportunistic-tip ids duplicate content the scripted lessons already teach on their own schedule — lesson 2
- * ("Hero & alter-ego") covers hand size differing by form, and lesson 4 ("The villain phase") covers both a boost
- * card flipping during an enemy's activation and a Spider-Sense-style draw on being attacked. The brief also names
+ * **The tutorial's own suppressed ids** (`TUTORIAL_SUPPRESSED_TIP_IDS`): while a guided run is active, four
+ * opportunistic-tip ids duplicate content the scripted lessons already teach on their own schedule — "Back to
+ * Peter" covers hand size differing by form, "Acting on his turn" a boost card flipping during an enemy's activation,
+ * "The villain phase" a Spider-Sense-style draw on being attacked, and "Minions & allies" an engaged minion. The brief also names
  * "flip", "paying" and "thwart" as lesson content, but no opportunistic tip exists for any of those today (`flip`,
  * `resource`/`cost` and `thwart` are basic-concept glossary ids, never emitted by `tipsFor`'s own glossary catch-all,
  * which only surfaces keywords/statuses — `guide-tips.ts`'s own `glossaryTips` calls `rulesGlossaryOf` without
- * `includeConcepts`) — there's nothing to suppress for those, so this list only names the three that actually fire.
+ * `includeConcepts`) — there's nothing to suppress for those, so this list only names the four that actually fire.
  */
 import { appSession } from "../../session.js";
 import { guideHintText, guideKeyLabel, phoneGuideHintText } from "../../view/guide-hint.js";
@@ -39,11 +39,12 @@ import { advance, initialTipScheduleState, type TipScheduleState } from "../../v
 import { McTipToast, type McTipToastContent } from "../../ui/tip-toast.js";
 import type { BoardScene } from "../board.js";
 
-/** See this module's own header — the three opportunistic-tip ids the scripted tutorial already covers. */
+/** See this module's own header — the opportunistic-tip ids the scripted tutorial already covers. */
 export const TUTORIAL_SUPPRESSED_TIP_IDS: readonly string[] = [
   "situation:handSizeDiffers",
   "situation:boostFlip",
   "situation:drawOnAttack",
+  "situation:minionEngaged",
 ];
 
 const NO_SUPPRESS: readonly string[] = [];

@@ -134,3 +134,18 @@ export async function finger(page: Page) {
   };
   return { swipe, tap };
 }
+
+export interface Flight {
+  readonly running: boolean;
+  /** Ms into the motion, null with none. */
+  readonly at: number | null;
+}
+
+/** Where the cards' motion stands (`scenes/board/loose/motion.ts`). */
+export const flight = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { __mcBoardDebug: { looseMotion(): Flight } }).__mcBoardDebug.looseMotion(),
+  ) as Promise<Flight>;
+
+export const landed = (page: Page) =>
+  waitFor(async () => ((await flight(page)).running ? null : true), "the cards have landed", 15_000);

@@ -177,6 +177,7 @@ function ensureTextureLoaded(
     loads.delete(key);
     // Every scene that asked has let it go (`releasePicture`): nothing is uploaded.
     if (source && waiters.length > 0 && !textures.exists(key)) textures.addImage(key, source as HTMLImageElement);
+    else letGo(source);
     notify(textures, loads, source ? waiters : []);
     if (!source) for (const listener of [...failureListeners]) listener(key);
   };
@@ -195,16 +196,29 @@ export function releasePicture(scene: Phaser.Scene, key: string): void {
     return;
   }
   if (!scene.textures.exists(key)) return;
-  interface Drawn {
-    readonly texture?: { readonly key: string };
-    readonly list?: readonly unknown[];
-  }
-  const draws = (object: unknown): boolean => {
-    const { texture, list } = object as Drawn;
-    return texture?.key === key || (list?.some(draws) ?? false);
-  };
-  if (scene.game.scene.scenes.some((other) => other !== scene && (other.children?.list.some(draws) ?? false))) return;
+  if (texturesDrawn(scene.game.scene.scenes.filter((other) => other !== scene)).has(key)) return;
+  const source = scene.textures.get(key).getSourceImage();
   scene.textures.remove(key);
+  letGo(source);
+}
+
+/** The keys of the textures that objects in `scenes` draw, those inside containers too. */
+export function texturesDrawn(scenes: readonly Phaser.Scene[]): ReadonlySet<string> {
+  const keys = new Set<string>();
+  const note = (object: unknown): void => {
+    const { texture, list } = object as { texture?: { key: string }; list?: readonly unknown[] };
+    if (texture) keys.add(texture.key);
+    list?.forEach(note);
+  };
+  for (const scene of scenes) scene.children?.list.forEach(note);
+  return keys;
+}
+
+/** Frees a canvas's pixels now: the WebKit apps otherwise keep them until the collector gets to it. */
+function letGo(source: unknown): void {
+  if (typeof HTMLCanvasElement === "undefined" || !(source instanceof HTMLCanvasElement)) return;
+  source.width = 0;
+  source.height = 0;
 }
 
 /** How long arrived pictures wait for the rest of their batch before their scenes are told anyway. */

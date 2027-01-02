@@ -42,6 +42,14 @@ export type StatsEventDetail =
   | { readonly type: "open-game"; readonly gameId: string }
   /** A deck's Showcase, by its key on the Decks tab (`DeckView.id`). */
   | { readonly type: "showcase"; readonly deckKey: string }
+  /** "These games belong to a deck" (#1827): opens the deck picker for the row's games, or goes back to it. */
+  | { readonly type: "assign"; readonly deckKey: string }
+  /** A deck picked in it, then the answer to its question. */
+  | { readonly type: "assign-pick"; readonly deckKey: string }
+  | { readonly type: "assign-confirm" }
+  | { readonly type: "assign-cancel" }
+  /** Undoes a move, by the key the games were recorded under. */
+  | { readonly type: "unassign"; readonly deckKey: string }
   /** A card the stats name, to read large in Inspect (a hold, the route's Inspect, A on its row), by the face shown. */
   | { readonly type: "card"; readonly cardId: string; readonly face?: OtherIdentityFace };
 

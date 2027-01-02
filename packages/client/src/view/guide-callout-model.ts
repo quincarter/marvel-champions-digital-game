@@ -7,7 +7,8 @@
  * side of the anchor (`preferredSide`), flips to the other when the preferred side doesn't fit inside
  * `viewport` shrunk by `gutter`, and centers on the anchor horizontally, clamped so the whole box stays
  * inside the gutter. The arrow tip tracks the anchor's own center, clamped so it never draws past the
- * callout's rounded corners (`arrowMargin` in from each edge).
+ * callout's rounded corners (`arrowMargin` in from each edge). On a screen too low for either side (a phone held
+ * sideways) it stands beside the anchor instead, so it never covers the card or button it points at.
  *
  * **No anchor** (an opportunistic tip with nothing specific on the board to point at, or the very first
  * lesson step before anything is drawn): the callout centers horizontally and sits near the bottom of the
@@ -16,7 +17,7 @@
 import { hit } from "../tokens.js";
 import type { Rect } from "./layout.js";
 
-export type GuideCalloutSide = "above" | "below" | "center";
+export type GuideCalloutSide = "above" | "below" | "left" | "right" | "center";
 
 export interface GuideCalloutLayoutInput {
   readonly viewport: Rect;
@@ -38,8 +39,10 @@ export interface GuideCalloutLayoutInput {
 export interface GuideCalloutLayout {
   readonly rect: Rect;
   readonly side: GuideCalloutSide;
-  /** The arrow tip's x, in the same coordinate space as `rect` — `null` when `side === "center"`. */
+  /** The arrow tip's x, in the same coordinate space as `rect` — only when the callout is above or below its anchor. */
   readonly arrowX: number | null;
+  /** The arrow tip's y, only when the callout stands beside its anchor. */
+  readonly arrowY: number | null;
 }
 
 const DEFAULT_GUTTER = 16;
@@ -66,7 +69,7 @@ export function guideCalloutLayoutOf(input: GuideCalloutLayoutInput): GuideCallo
       viewport.y + gutter,
       viewport.y + viewport.height - height - gutter,
     );
-    return { rect: { x, y, width, height }, side: "center", arrowX: null };
+    return { rect: { x, y, width, height }, side: "center", arrowX: null, arrowY: null };
   }
 
   const anchor = input.anchor;
@@ -74,6 +77,21 @@ export function guideCalloutLayoutOf(input: GuideCalloutLayoutInput): GuideCallo
 
   const fitsBelow = anchor.y + anchor.height + clearance + height <= viewport.y + viewport.height - gutter;
   const fitsAbove = anchor.y - clearance - height >= viewport.y + gutter;
+
+  if (!fitsBelow && !fitsAbove) {
+    const right = anchor.x + anchor.width + arrowSize;
+    const left = anchor.x - arrowSize - width;
+    // Near the middle neither side has quite the room: the side that hides less of it, while most of it still shows.
+    const over = { right: Math.max(0, right - maxX), left: Math.max(0, minX - left) };
+    const beside = over.right <= over.left ? "right" : "left";
+    if (over[beside] <= arrowSize + anchor.width / 3) {
+      const x = beside === "right" ? Math.min(right + gap, maxX) : Math.max(left - gap, minX);
+      const centerY = anchor.y + anchor.height / 2;
+      const y = clamp(centerY - height / 2, viewport.y + gutter, viewport.y + viewport.height - gutter - height);
+      const arrowY = clamp(centerY, y + ARROW_MARGIN, y + height - ARROW_MARGIN);
+      return { rect: { x, y, width, height }, side: beside, arrowX: null, arrowY };
+    }
+  }
 
   let side: "above" | "below" = input.preferredSide;
   if (side === "below" && !fitsBelow && fitsAbove) side = "above";
@@ -89,7 +107,7 @@ export function guideCalloutLayoutOf(input: GuideCalloutLayoutInput): GuideCallo
 
   const arrowX = clamp(anchorCenterX, x + ARROW_MARGIN, x + width - ARROW_MARGIN);
 
-  return { rect: { x, y, width, height }, side, arrowX };
+  return { rect: { x, y, width, height }, side, arrowX, arrowY: null };
 }
 
 /** Gap between the two exit controls, right-aligned in the callout's own top row. */

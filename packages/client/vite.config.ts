@@ -9,7 +9,12 @@ import { marvelcdbImportPlugin } from "./vite-marvelcdb-import.js";
 import { releaseHistoryPlugin } from "./vite-release-history.js";
 import { RULES_ROOTS, rulesFingerprintOf } from "./src/rules-fingerprint.js";
 import { BOOT_LINES } from "./src/ui/boot-lines.js";
-import { checkMediaChecksums, musicFolderHasTracks, strictMediaChecksums } from "./src/media-build-checks.js";
+import {
+  checkMediaChecksums,
+  checkPowerSheets,
+  musicFolderHasTracks,
+  strictMediaChecksums,
+} from "./src/media-build-checks.js";
 import mediaManifest from "../../assets/manifest.json" with { type: "json" };
 
 /**
@@ -116,6 +121,7 @@ export default defineConfig(({ command, mode }) => {
   // (the release checks, the perf build) only warn.
   checkMediaChecksums(mediaManifest.bundles, strictMediaChecksums(shipped && !cardsBundled));
   const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
+  if (command === "build") checkPowerSheets(repoRoot);
   return {
     // `__CARD_LANG__`: the build language of the card scans (`MC_CARD_LANG`, `src/art/card-language.ts`).
     // `__CARD_LANGS__`: every language the bundle carries (`MC_CARD_LANGS`), or in dev (and the e2e build, which

@@ -88,7 +88,7 @@ export const SCENES = {
    * before the game starts. Reached from the chooser's "Learn as you play", Settings' "Play the tutorial", or
    * `?screen=howtowin`. */
   howToWin: "HowToWin",
-  /** The "How to play" learning hub (guided mode G6c, `docs/guided-mode.md` §4): the five tutorial lessons, the
+  /** The "How to play" learning hub (guided mode G6c, `docs/guided-mode.md` §4): the tutorial lessons, the
    * four aspect lessons (G10c) and the rules reference, each showing done/next. Reached from Title's own menu
    * button, Settings' "Play the tutorial", the round debrief's "Replay a lesson", or `?screen=howtoplay`. */
   howToPlay: "HowToPlay",

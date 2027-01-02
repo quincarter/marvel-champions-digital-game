@@ -6,7 +6,7 @@
  *
  * Content is real, not the design tiles' placeholder Crossbones/Spider-Woman matchup (`docs/guided-mode.md` §1):
  * the tutorial is Core Set Rhino with Spider-Man (§3.1), and the lesson chips shown on wide layouts come straight
- * from `guide/tutorial-lessons.ts`'s own five lessons, in their real order — never a second, hand-copied list that
+ * from `guide/tutorial-lessons.ts`'s own lessons, in their real order — never a second, hand-copied list that
  * could drift from what the tutorial actually teaches.
  */
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
@@ -44,7 +44,7 @@ export const GUIDE_CHOOSER_OPTIONS: readonly GuideChooserOptionInfo[] = [
   },
 ] as const;
 
-/** "1 · HOW TO WIN", "2 · HERO & ALTER-EGO", … — the tutorial's real five lessons, in their real order (§3.4), for the "Learn as you play" card's chip row on wide layouts. */
+/** "1 · HOW TO WIN", "2 · HERO & ALTER-EGO", … — the tutorial's real lessons, in their real order (§3.4), for the "Learn as you play" card's chip row on wide layouts. */
 export function guideChooserLessonChips(): readonly string[] {
   return TUTORIAL_LESSONS.map((lesson, index) =>
     `${index + 1} · ${t(`howToPlay.lesson.${lesson.id}` as MessageKey)}`.toLocaleUpperCase(),
