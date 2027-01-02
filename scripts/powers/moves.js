@@ -184,14 +184,17 @@ export function moves(kit) {
               ? cut(slash, hit, 1.5, { col, w: hit.w ?? 7 })
               : RING(hit.q, `(G+${at2(hit.at)})`, col, 190, 5, 420),
             SPARKS(hit.q, i + 1, spark, 250, middle(hit)),
+            FLASH(spark, `(G+${at2(middle(hit))})`, `(t-${fx(hit.q)})`),
           ].join(""),
         );
-        G2(name + "o", SHK(...shake) + behind + (figure ?? lit(col, hits)) + air.join("") + front + FLASH(spark), t, {
+        const A = at(t);
+        G2(name + "o", SHK(...shake) + behind + (figure ?? lit(col, hits)) + air.join("") + front, t, {
           art,
           pin: pin(art, ...px),
           at,
           blur: smear(),
           al: path.al(t),
+          q: [A.x, A.y, 0, 0],
         });
       },
       ...more,
@@ -375,6 +378,7 @@ export function moves(kit) {
           at: S.at,
           blur: smear(),
           al: S.al(t),
+          q: [...held(t), 0, 0],
         });
         G2(
           name + "t",
@@ -430,6 +434,7 @@ export function moves(kit) {
     // `from` is where its clip has it stand (`stands: { x: 250, y: 175 }`), which the table puts on the card
     const from = [287, -253];
     const path = leap({ from, arc: 120, pace: 2.8, off: 330, to: [0, 10], s: [0.05, 0.33], r: [-0.9, 0], ...way });
+    const at = (q) => turn(q, path.at(q));
     return {
       mat(t) {
         if (t > 0)
@@ -444,6 +449,7 @@ export function moves(kit) {
         if (t > 0) G2(name + "c", `dent(b,p,G+vec2(0.,20.),${fx(hole)}*eo(P(0.,60.)),5.,${ON});` + marks, t);
       },
       over(t) {
+        const A = at(t);
         G2(
           name + "o",
           SHK(...shake) +
@@ -455,7 +461,7 @@ export function moves(kit) {
             front +
             FLASH("vec3(1.4,1.2,1.)"),
           t,
-          { art, pin: pin(art, ...px), at: (q) => turn(q, path.at(q)), blur: smear(), al: path.al(t) },
+          { art, pin: pin(art, ...px), at, blur: smear(), al: path.al(t), q: [A.x, A.y, 0, 0] },
         );
       },
       ...more,

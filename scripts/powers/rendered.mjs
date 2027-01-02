@@ -5,7 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { CLIPS, frameTimes, powerAfterMs, sheetsOf } from "../../packages/client/src/view/power-clips.ts";
+import { CLIPS, frameTimes, powerAfterMs, SHEET, sheetsOf } from "../../packages/client/src/view/power-clips.ts";
 
 export const RENDERED = fileURLToPath(new URL("rendered.json", import.meta.url));
 
@@ -19,7 +19,7 @@ export const mark = (...parts) => {
 const sheets = (name) => sheetsOf(name).map(({ name: file, layer, share }) => [file, layer, share]);
 /** All that `render.mjs` takes from `CLIPS` for one power. */
 export const layoutOf = (name) =>
-  mark(JSON.stringify([frameTimes(name), powerAfterMs(name), sheets(name), CLIPS[name].prints !== undefined]));
+  mark(JSON.stringify([SHEET, frameTimes(name), powerAfterMs(name), sheets(name), CLIPS[name].prints !== undefined]));
 
 /**
  * The part of a shader `library` that `code` reaches: its functions, those that they call in turn, and all that is no

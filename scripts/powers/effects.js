@@ -824,7 +824,9 @@ const WAVE = [
 ];
 /** Every shader function a power may use, and what is round each power's own code. */
 export const LIBRARY = LIB + LIB2;
-export const AROUND = [VS, ...MAIN, ...MAIN2, ...WAVE].join(" ");
+export const AROUND = [VS, ...MAIN, ...MAIN2, ...WAVE, BLUR, prog, prog2, gpu, G2, loadArt]
+  .join("\n")
+  .replace(/\/\/.*$/gm, "");
 const LIBX = LIB.replace(WAVE[0], WAVE[1]).replace(
   "uniform float uAl,uK1,uK2;",
   "uniform float uAl,uK1,uK2;uniform vec4 uQ;uniform float uWv;",

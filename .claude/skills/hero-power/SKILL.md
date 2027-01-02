@@ -97,7 +97,7 @@ hero another way, as a ghost say), with the parts at the top of
 
 - `p` is the pixel, `b` the color so far, `t` the time, `P(a,b)` goes from 0 to 1 between two times (`eo` and
   `ei` ease it);
-- `uQ.xy` is the pin (the hand, the gem), `G` what is hit, `uAl` how much of the hero is there;
+- `uQ.xy` is the pin (the hand, the gem), `G` what is hit, `uAl` how much of the hero is there (both are 0 in `marks`);
 - `artB(p)` is the hero, blurred, and `art(p,NOW,1.)` not; `ov(b,color,alpha)` paints over, `b+=` lights up;
 - `ns` and `fbm` are noise, `seg` and `length` distances.
 
@@ -116,7 +116,7 @@ seconds: go round until it looks right there before rendering.
 - **A straight edge at the card.** What `card` draws is cut off at a card's edges, and `mat` leaves the card out. On a
   villain who fills a side of the table there is no card there, so a glow cut off shows as a box. Let it fade out inside.
 - **Off the card.** What touches the card goes in `card`, and is turned with the figure by `prints`. Left in `over`, it
-  hangs in the air when a beaten card lifts off, 620 ms after the hit. Nothing in `over` may seem fixed to the card later
+  hangs in the air when a beaten card lifts off, 560 ms after the hit. Nothing in `over` may seem fixed to the card later
   than that.
 - **Popping up.** The first frame is at -560: nothing may be there yet. They go as a whole, with what they hold.
 - **Shader numbers.** Put every number through `fx()` and point through `at2()`: `t--290.` does not compile. `out` is a

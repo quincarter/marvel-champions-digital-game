@@ -69,6 +69,7 @@ def card_edge(alpha):
 
 
 def check(name):
+    """One sheet: a power's own, or its weather (`<name>-sky`)."""
     figure = frames(name)
     small = [f.resize((330, 219), Image.BOX) for f in figure]
     alpha = [f.split()[3] for f in small]
@@ -102,3 +103,5 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     for name in sys.argv[1].split(","):
         check(name)
+        if os.path.exists(f"{FROM}/{name}-sky.webp"):
+            check(f"{name}-sky")
