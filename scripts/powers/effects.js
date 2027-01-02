@@ -856,6 +856,7 @@ function G2(k, body, t, o = {}) {
 }
 const pin = (n, X, Y) => {
   const m = META[n];
+  if (!m) throw new Error(`no cut-out of ${n}: run scripts/powers/cut.py`);
   let a = ((X - m.x0) * m.k) / m.w;
   if (m.flip) a = 1 - a;
   return [a, ((Y - m.y0) * m.k) / m.h];

@@ -24,12 +24,13 @@ Work from the repository's root. Node runs as the machine has it (on the owner's
 
 ```bash
 pnpm assets:fetch                                          # the scans, once
+python scripts/powers/cut.py                               # everyone cut so far, once
 python scripts/powers/outline.py --cards "Thor"            # every painting of them, side by side
 python scripts/powers/outline.py 06012                     # the scan under a grid
 python scripts/powers/outline.py 06012 "115 165 185 160 …" # the outline through your points, and a picture of the cut
 ```
 
-1. Look at `--cards`, and pick the painting with the most of the figure in it, moving, with nothing in front. It is often
+1. Look at `--cards` (by who they are where two share a name: "Miles Morales"), and pick the painting with the most of the figure in it, moving, with nothing in front. It is often
    an event, an ally or a villain from another box: Vision's is his leader card from Civil War.
 2. Read about 50 points off the grid picture, once round the figure, one wherever it turns. The script follows the
    painting's edges between them, and the same points always give the same outline.
@@ -47,12 +48,12 @@ python scripts/powers/outline.py 06012 "115 165 185 160 …" # the outline throu
 `scripts/powers/moves.js` has the moves. See them all with `node scripts/powers/render.mjs --look` and
 `.media/powers/look/moves.jpg`.
 
-| Move     | What it is                                             | In `SPECS` (`power-clips.ts`)                                                                              |
-| -------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `strike` | leaps out, cuts or punches one or more times           | `{ marks: true, prints: "figure", dash: LEAP }`, `pace: BUSY` with several blows                           |
-| `shoot`  | leans out, aims, fires a `beam`, `bullet`s or a `bolt` | `{ marks: true }`                                                                                          |
-| `toss`   | throws a thing that bounces and may come back          | `{ marks: true, prints: "figure" }`                                                                        |
-| `slam`   | comes down on it, and the table cracks                 | `{ marks: true, upright: true, stands: { x: 250, y: 175 }, dash: LEAP }`, and `way: { from: [287, -253] }` |
+| Move     | What it is                                             | In `SPECS` (`power-clips.ts`)                                                                                                             |
+| -------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `strike` | leaps out, cuts or punches one or more times           | `{ marks: true, prints: "figure", dash: LEAP }`, `pace: BUSY` with several blows                                                          |
+| `shoot`  | leans out, aims, fires a `beam`, `bullet`s or a `bolt` | `{ marks: true }`                                                                                                                         |
+| `toss`   | throws a thing that bounces and may come back          | `{ marks: true, prints: "figure" }`                                                                                                       |
+| `slam`   | comes down on it, and the table cracks                 | `{ marks: true, upright: true, stands: { x: 250, y: 175 }, dash: LEAP }`, and `way: { from: [287, -253], s: [0.05, 0.33], r: [-0.9, 0] }` |
 
 Put the power in the file of its kind: `strength.js`, `blades.js`, or a new one such as `webs.js` or `energy.js`.
 

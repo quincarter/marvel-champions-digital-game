@@ -31,21 +31,22 @@ def scan(card):
 
 
 def cards(name):
-    """Every card with `name` in its own name, heroes, allies, villains and minions alike, and the whole set of a hero
-    called that."""
+    """Every card with `name` in its name, as a hero or as who they are underneath, heroes, allies, villains and minions
+    alike, and the whole set of a hero called that."""
     data = "packages/content/src/data"
     read = lambda file: "".join(open(f, encoding="utf8").read() for f in glob.glob(f"{data}/*/{file}"))
     named, heroes = set(), set()
-    for card, kind, title in re.findall(r'id: cardId\("(\w+)"\),\s*type: "(\w+)",\s*name: "([^"]*)"', read("cards.ts")):
-        if name.lower() in title.lower():
-            named.add(card)
-        if kind == "hero_identity" and name.lower() in title.lower():
-            heroes.add(card)
+    for block in read("cards.ts").split("\n    id: cardId(")[1:]:
+        card, kind = re.match(r'"(\w+)"\),\s*type: "(\w+)"', block).groups()
+        titles = re.findall(r'\n *(?:name|subtitle|faceName): "([^"]*)"', block)
+        if any(name.lower() in title.lower() for title in titles):
+            (heroes if kind == "hero_identity" else named).add(card)
     made = re.findall(
         r'cardId: cardId\("(\w+)"\),\s*cardSetCode: "(\w+)",\s*marvelcdbCodes: \[([^\]]*)\]', read("provenance.ts")
     )
     sets = {code for card, code, _ in made if card in heroes}
-    return sorted({c for card, code, codes in made if card in named or code in sets for c in re.findall(r"\w+", codes)})
+    theirs = [codes for card, code, codes in made if card in named | heroes or code in sets]
+    return sorted({card for codes in theirs for card in re.findall(r"\w+", codes)})
 
 
 def side_by_side(name):
@@ -162,9 +163,15 @@ if __name__ == "__main__":
     a = scan(card)
     if len(sys.argv) < 3:
         grid(a).save(f"{OUT}/{card}-grid.jpg", quality=88)
-        sys.exit(f"{OUT}/{card}-grid.jpg")
+        print(f"{OUT}/{card}-grid.jpg")
+        sys.exit()
     words = sys.argv[2].replace(",", " ").split()
     straight = {i // 2 for i, v in enumerate(words) if v.endswith("!")}
+    wrong = [w for w in words if not re.fullmatch(r"\d+!?", w)]
+    if wrong:
+        sys.exit(f"not a number (a `!` goes straight after the point's `y`): {' '.join(wrong)}")
+    if len(words) % 2:
+        sys.exit(f"{len(words)} numbers: one point has no `x` or no `y`")
     v = [int(w.rstrip("!")) for w in words]
     points = [(min(x, a.width - 1), min(y, a.height - 1)) for x, y in zip(v[::2], v[1::2])]
     found = outline(a, points, straight, int(sys.argv[3]) if len(sys.argv) > 3 else 12)

@@ -23,6 +23,7 @@
 import fs from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
+import { parseArgs } from "node:util";
 import { CLIPS, frameTimes, HIT, powerAfterMs, sheetsOf, SHEET } from "../../packages/client/src/view/power-clips.ts";
 import { launch } from "../lib/table-shots.mjs";
 import { madeFor, RENDERED } from "./rendered.mjs";
@@ -188,8 +189,13 @@ async function look(names) {
   return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
 }
 
-const flags = new Set(process.argv.slice(2).filter((word) => word.startsWith("--")));
-const named = process.argv.slice(2).find((word) => !word.startsWith("--"));
+const { values: flags, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { look: { type: "boolean", default: false }, put: { type: "boolean", default: false } },
+});
+if (positionals.length > 1) throw new Error("name the powers with commas and no spaces: thor,storm");
+if (flags.look && flags.put) throw new Error("--look only looks: leave it out to render and --put");
+const [named] = positionals;
 const browser = await launch();
 try {
   const first = await browser.newPage();
@@ -202,10 +208,10 @@ try {
   // The sheets' layout says where the hit is: the effects have to agree.
   if (Math.hypot(hit.x - HIT.x / SHEET.frameWidth, hit.y - HIT.y / SHEET.frameWidth) > 0.001)
     throw new Error("effects.js and power-clips.ts put the hit in different places");
-  const wanted = named?.split(",") ?? (flags.has("--look") ? [] : names);
+  const wanted = named?.split(",") ?? (flags.look ? [] : names);
   const unknown = wanted.filter((name) => !names.includes(name));
   if (unknown.length > 0) throw new Error(`no such power: ${unknown.join(", ")} (there are ${names.join(", ")})`);
-  if (flags.has("--look")) {
+  if (flags.look) {
     const page = await browser.newPage();
     await page.goto(origin);
     const picture = path.join(out, "look", `${named ?? "moves"}.jpg`);
@@ -245,7 +251,7 @@ try {
     }
   };
   await Promise.all(Array.from({ length: 4 }, worker));
-  if (flags.has("--put") && wanted.length > 0) {
+  if (flags.put && wanted.length > 0) {
     const rendered = JSON.parse(await fs.readFile(RENDERED, "utf8"));
     for (const name of wanted) {
       for (const { name: sheet } of sheetsOf(name))

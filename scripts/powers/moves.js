@@ -370,7 +370,7 @@ export function moves(kit) {
     name,
     art,
     px,
-    way,
+    way = {},
     turn = (_, a) => a,
     col = "vec3(1.,.75,.45)",
     glow = col,

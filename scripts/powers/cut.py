@@ -115,6 +115,8 @@ def keyed(name, picture, mask):
     return ImageChops.multiply(mask, key)
 
 
+if len(sys.argv) > 2:
+    sys.exit("name them with commas and no spaces: thor,storm")
 names = sys.argv[1].split(",") if len(sys.argv) > 1 else list(C)
 unknown = [n for n in names if n not in C]
 if unknown:
