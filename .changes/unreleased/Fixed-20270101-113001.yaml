@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Animations on the table cost less: while something moves, the game no longer works out on every frame whether it needs drawing.'
-time: 2027-01-01T11:30:01.0000000-05:00

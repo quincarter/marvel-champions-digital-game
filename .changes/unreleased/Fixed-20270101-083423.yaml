@@ -1,3 +1,0 @@
-kind: Fixed
-body: The game log now says when a card's ability readies a character, when a card you discarded from your deck comes back to your hand out of the reshuffled deck, and when a thwart removes no threat. "We Are Groot" reports only the growth counters it really removed (#1827, reported by @bluefireF5ran).
-time: 2027-01-01T08:34:23.5958507-05:00

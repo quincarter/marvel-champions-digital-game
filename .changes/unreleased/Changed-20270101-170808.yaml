@@ -1,3 +1,0 @@
-kind: Changed
-body: 'For pack authors: an attack that moves its damage (`attack` with `moveDamageFrom`) must name one character to move it from and one enemy, and can''t be written as a cost (`costEffects`). `validatePack` refuses a pack that breaks either rule, and the game doesn''t load it (#1827).'
-time: 2027-01-01T17:08:08.040036-05:00
