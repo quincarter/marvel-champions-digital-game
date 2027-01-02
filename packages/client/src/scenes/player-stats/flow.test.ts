@@ -759,6 +759,48 @@ describe("PlayerStatsFlow: a deck's History (#1827)", () => {
     expect(refused.reads).toHaveLength(1);
   });
 
+  it("keeps the answer on screen whatever was being read or counted as it was given", async () => {
+    const answers: ((read: never) => void)[] = [];
+    const reads: ((decks: StatsDecks) => void)[] = [];
+    let stored = copy;
+    const now = () => Object.assign(new Map([["custom:d1", stored]]), { saved: [stored] }) as unknown as StatsDecks;
+    const s = setup({}, ["history:custom:d1"], () => new Promise((resolve) => reads.push(resolve)), {
+      history: () => new Promise((resolve) => answers.push(resolve as never)),
+      keepRecord: async (_id, keep) => (stored = { ...copy, lineage: { ...copy.lineage, keep } }) as never,
+    });
+    const checked = () => modelOf(s)?.keep?.checked;
+    void s.flow.load();
+    s.reads[0]!.resolve(stats({ decks: [row] as never }));
+    reads[0]!(now());
+    await flush();
+    s.flow.heard({ type: "history", deckKey: "custom:d1" });
+    answers[0]!(counted(3));
+    await flush();
+    // Counting again, and the decks being read again, as the player answers.
+    void s.flow.load();
+    reads[1]!(now());
+    await flush();
+    void s.flow.load();
+    const before = now();
+    s.flow.heard({ type: "history-keep", keep: false });
+    await flush();
+    expect(checked()).toBe(false);
+    answers[1]!(counted(3));
+    await flush();
+    expect(checked()).toBe(false);
+    reads[2]!(before);
+    await flush();
+    answers[2]!(counted(3));
+    await flush();
+    expect(checked()).toBe(false);
+    reads[3]!(now());
+    await flush();
+    answers[3]!(counted(4));
+    await flush();
+    expect(checked()).toBe(false);
+    expect(modelOf(s)?.total).toContain("4 games");
+  });
+
   it("opens a version's Showcase under its name, with its own games", async () => {
     const s = await opened({ history: async () => counted(3) });
     await flush();

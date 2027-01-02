@@ -100,6 +100,8 @@ export class PlayerStatsFlow {
   /** The strip whose "Show more" popup is open; the page builds only its list. */
   #moreId: string | null = null;
   #decks: StatsDecks = new Map();
+  /** How many times a deck was saved here: a read of the decks begun before it is out of date. */
+  #saves = 0;
   /** "These games belong to a deck", while it is up. */
   #assign: AssignState | null = null;
   /** A deck's History, while it is up, and its latest count: an older one that answers last is dropped. */
@@ -171,8 +173,9 @@ export class PlayerStatsFlow {
 
   /** Reads the decks, for their names and Showcase buttons; a read that fails keeps the ones already known. */
   async #loadDecks(): Promise<void> {
+    const saves = this.#saves;
     const decks = await this.#deps.decks?.().catch(() => null);
-    if (!decks || !this.#deps.alive()) return;
+    if (!decks || !this.#deps.alive() || saves !== this.#saves) return;
     this.#decks = decks;
     this.#changed();
     // Once the startup packs are in, their precons are decks too.
@@ -626,6 +629,13 @@ export class PlayerStatsFlow {
     if (!open?.deck) return;
     const saved = await (this.#deps.keepRecord ?? saveRecordKept)(open.deck.id as string, keep).catch(() => null);
     if (!this.#deps.alive()) return;
+    if (saved) {
+      // The reads and counts under way have the answer before this one.
+      this.#saves++;
+      this.#counts++;
+      const all = this.#decks.saved?.map((deck) => (deck.id === saved.id ? saved : deck));
+      this.#decks = Object.assign(new Map(this.#decks).set(open.view.id, saved), all ? { saved: all } : {});
+    }
     if (this.#history?.view.id === open.view.id)
       this.#history = { ...this.#history, deck: saved ?? open.deck, saveFailed: saved === null };
     this.#changed();
