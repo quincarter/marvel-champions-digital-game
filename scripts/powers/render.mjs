@@ -4,6 +4,11 @@
  *
  *   python scripts/powers/cut.py
  *   node scripts/powers/render.mjs [names, thor,storm]
+ *   node scripts/powers/render.mjs --look [names]
+ *   node scripts/powers/render.mjs --put <names>
+ *
+ * `--look` only takes one picture of a few moments, to `.media/powers/look/`: quick, and of a power with no clip yet
+ * too. Without a name it shows the ready-made moves (`moves.js`).
  *
  * An effect has up to three layers: `over` (the figure and its power), `sky` (weather over the whole table) and
  * `mat` and `card` (the marks it leaves). It can say how far in from the frame's edge a layer fades out (`fade`,
@@ -11,13 +16,16 @@
  * see at 0.62).
  *
  * Each frame is drawn over black and over white, and what the two differ by is how see-through it is. The sheets go to
- * `.media/powers/`; copy them to `incoming/art/powers/` for a pull request.
+ * `.media/powers/`; `--put` also takes them to `art/powers/` (the game here) and `incoming/art/powers/` (the pull
+ * request), and notes in `rendered.json` what each was made for, which `render.test.mjs` holds against
+ * the powers as they are.
  */
 import fs from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import { CLIPS, frameTimes, HIT, powerAfterMs, sheetsOf, SHEET } from "../../packages/client/src/view/power-clips.ts";
 import { launch } from "../lib/table-shots.mjs";
+import { madeFor, RENDERED } from "./rendered.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const out = path.join(root, ".media/powers");
@@ -59,7 +67,7 @@ await fs.mkdir(out, { recursive: true });
 
 /** In the page: one layer of an effect as a WebP sheet, and whether solid paint reaches the edge of a frame. */
 async function renderLayer({ name, layer, times, after, sheet, share, turned }) {
-  const { c, x, W, H, G, FX3, loadArt } = await import("/effects.js");
+  const { c, x, W, H, G, FX3, frame: now, loadArt } = await import("/effects.js");
   window.loaded ??= fetch("/cut/meta.json")
     .then((reply) => reply.json())
     .then((meta) => loadArt("", Object.keys(meta)));
@@ -105,6 +113,7 @@ async function renderLayer({ name, layer, times, after, sheet, share, turned }) 
   let empty = true;
   let cut = 0;
   for (const [frame, t] of times.entries()) {
+    now.gap = t - (times[frame - 1] ?? t - 18);
     const black = shot("#000", t);
     const white = shot("#fff", t);
     const image = new ImageData(W, H);
@@ -136,6 +145,45 @@ async function renderLayer({ name, layer, times, after, sheet, share, turned }) 
   return { data: url.slice(url.indexOf(",") + 1), cut };
 }
 
+/** In the page: a few moments of each effect over a plain table, with the two cards it goes between. */
+async function look(names) {
+  const { c, x, W, H, G, F, FX3, SAMPLES, frame, loadArt } = await import("/effects.js");
+  const meta = await fetch("/cut/meta.json").then((reply) => reply.json());
+  await loadArt("", Object.keys(meta));
+  const times = [-430, -300, -180, -80, 0, 60, 160, 300, 520, 800];
+  const effects = names.length > 0 ? FX3 : SAMPLES;
+  const wanted = names.length > 0 ? names : Object.keys(SAMPLES);
+  const canvas = new OffscreenCanvas(5 * W * 0.4, wanted.length * 2 * H * 0.4);
+  const pen = canvas.getContext("2d");
+  pen.imageSmoothingQuality = "high";
+  frame.gap = 40;
+  for (const [row, name] of wanted.entries()) {
+    if (!effects[name]) throw new Error(`no such power: ${name}`);
+    for (const [i, t] of times.entries()) {
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      x.globalAlpha = 1;
+      x.fillStyle = "#3b4356";
+      x.fillRect(0, 0, W, H);
+      effects[name].mat?.(t);
+      x.fillStyle = "#77809a";
+      for (const at of [F, G]) x.fillRect(at.x - 104, at.y - 145, 208, 290);
+      effects[name].card?.(t);
+      effects[name].sky?.(t);
+      effects[name].over(t);
+      const left = (i % 5) * W * 0.4;
+      const top = (row * 2 + Math.floor(i / 5)) * H * 0.4;
+      pen.drawImage(c, left, top, W * 0.4, H * 0.4);
+      pen.fillStyle = "#fff";
+      pen.font = "15px sans-serif";
+      pen.fillText(`${i === 0 ? `${name}  ` : ""}${t}`, left + 8, top + 20);
+    }
+  }
+  const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: "image/jpeg", quality: 0.9 })).arrayBuffer());
+  return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
+}
+
+const flags = new Set(process.argv.slice(2).filter((word) => word.startsWith("--")));
+const named = process.argv.slice(2).find((word) => !word.startsWith("--"));
 const browser = await launch();
 try {
   const first = await browser.newPage();
@@ -148,9 +196,18 @@ try {
   // The sheets' layout says where the hit is: the effects have to agree.
   if (Math.hypot(hit.x - HIT.x / SHEET.frameWidth, hit.y - HIT.y / SHEET.frameWidth) > 0.001)
     throw new Error("effects.js and power-clips.ts put the hit in different places");
-  const wanted = process.argv[2]?.split(",") ?? names;
+  const wanted = named?.split(",") ?? (flags.has("--look") ? [] : names);
   const unknown = wanted.filter((name) => !names.includes(name));
   if (unknown.length > 0) throw new Error(`no such power: ${unknown.join(", ")} (there are ${names.join(", ")})`);
+  if (flags.has("--look")) {
+    const page = await browser.newPage();
+    await page.goto(origin);
+    const picture = path.join(out, "look", `${named ?? "moves"}.jpg`);
+    await fs.mkdir(path.dirname(picture), { recursive: true });
+    await fs.writeFile(picture, Buffer.from(await page.evaluate(look, wanted), "base64"));
+    console.log(path.relative(root, picture));
+    wanted.length = 0;
+  }
   const queue = [...wanted];
   const worker = async () => {
     const page = await browser.newPage();
@@ -181,6 +238,19 @@ try {
     }
   };
   await Promise.all(Array.from({ length: 4 }, worker));
+  if (flags.has("--put") && wanted.length > 0) {
+    const rendered = JSON.parse(await fs.readFile(RENDERED, "utf8"));
+    for (const name of wanted) {
+      for (const { name: sheet } of sheetsOf(name))
+        for (const folder of ["art/powers", "incoming/art/powers"]) {
+          await fs.mkdir(path.join(root, folder), { recursive: true });
+          await fs.copyFile(path.join(out, `${sheet}.webp`), path.join(root, folder, `${sheet}.webp`));
+        }
+      rendered[name] = madeFor(name);
+    }
+    const sorted = Object.fromEntries(Object.entries(rendered).sort(([a], [b]) => (a < b ? -1 : 1)));
+    await fs.writeFile(RENDERED, `${JSON.stringify(sorted, null, 2)}\n`);
+  }
 } finally {
   await browser.close();
   server.close();

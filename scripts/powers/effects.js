@@ -4,6 +4,7 @@
  * the power, `card` what it leaves on the card it hits and `mat` what it leaves on the table, at `t` ms from the hit.
  */
 import { blades } from "./blades.js";
+import { parts, samples } from "./moves.js";
 import { strength } from "./strength.js";
 
 export const W = 1100,
@@ -2027,5 +2028,9 @@ Object.assign(
     return o;
   })(),
 );
-const KIT = { G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, stand };
+/** How long after the one before it the frame being drawn is, in ms: `render.mjs` says so. */
+export const frame = { gap: 18 };
+const KIT = parts({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, stand, frame });
 Object.assign(FX3, strength(KIT), blades(KIT));
+/** The ready-made moves as they come, to be looked at. */
+export const SAMPLES = samples(KIT);
