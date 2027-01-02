@@ -6,8 +6,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
   const fx = (v) => (v < 0 ? `(${v.toFixed(3)})` : v.toFixed(3));
   const at2 = ([x, y]) => `vec2(${fx(x)},${fx(y)})`;
   const ON = "(1.-P(900.,1400.))";
-  /** One who goes back at `out`, when frames are few, is blurred over all the time between two, or would show twice. */
-  const leaving = (t, out) => (t > out ? 77 : undefined);
+  /** While frames are few (until `way`, and from `out`) a figure is blurred over all the time between two of them. */
+  const between = (t, out, way = -999) => (t > out || t < way ? 77 : undefined);
 
   /** A leap from the card that lands with its `px` on `to` at 0, hangs there and springs back at `off`. */
   const leap = ({ from = [60, -40], to, s, r, arc = 80, lead = -440, pace = 2.4, off = 300, back = [-170, 110] }) => ({
@@ -123,7 +123,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             SPARKS(410, 3, "vec3(1.,.8,.5)", 290) +
             FLASH("vec3(1.2,1.3,1.5)"),
           t,
-          { art: "laura", pin: pin("laura", 380, 330), at, al: way.al(t) },
+          { art: "laura", pin: pin("laura", 380, 330), at, blur: between(t, 580, -250), al: way.al(t) },
         );
       },
     };
@@ -261,7 +261,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             `{float r=length(p-G);
               b+=${BLUE}*exp(-r/80.)*(exp(-max(t,0.)/110.)*step(0.,t)+.7*exp(-abs(t-220.)/60.))*.6;}`,
           t,
-          { art: "shuri", pin: pn, at: S.at, al: S.al(t), q: [...hand, 0, 0] },
+          { art: "shuri", pin: pn, at: S.at, blur: between(t, 690), al: S.al(t), q: [...hand, 0, 0] },
         );
       },
     };
@@ -337,6 +337,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             art: "tigra",
             pin: pn,
             at,
+            blur: between(t, 690, -250),
             al: way.al(t),
             q: tail(t),
             was: tail(t - 25),
@@ -488,7 +489,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             SPARKS(0, 2, "vec3(1.,.45,.35)", 240, [0, 60]) +
             FLASH("vec3(1.4,1.2,1.)"),
           t,
-          { art: "drax", pin: pin("drax", 330, 420), at: way.at, al: way.al(t) },
+          { art: "drax", pin: pin("drax", 330, 420), at: way.at, blur: between(t, 330), al: way.al(t) },
         );
       },
     };
@@ -609,6 +610,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
           art: "elektra",
           pin: pn,
           at: S.at,
+          blur: between(t, 690),
           al: S.al(t),
         });
         for (const [i, { q: hit, to, lean }] of SAIS.entries()) {
@@ -744,8 +746,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
       over(t) {
         const pn = pin("magik", 290, 320),
           A = S.at(t),
-          hilt = pt("magik", A, pn, 248, 142),
-          end = pt("magik", A, pn, 500, 300),
+          blade = (q) => [...pt("magik", S.at(q), pn, 248, 142), ...pt("magik", S.at(q), pn, 500, 300)],
           feet = pt("magik", A, pn, 285, 515);
         G2("mago", SHK(24, 440) + DISC("uQ.xy", 92, ".36", "uK1"), t, {
           art: "magik",
@@ -753,24 +754,30 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
           at: S.at,
           al: S.al(t),
           q: [...feet, 0, 0],
-          k1: cl((t + 540) / 200) * (1 - cl((t - 620) / 220)),
+          k1: cl((t + 540) / 200) * (1 - cl((t - 440) / 120)),
         });
         G2(
           "magb",
           `
             {
-              // her own blade, behind her
-              vec2 g=seg(p,uQ.xy,uQ.zw);
-              float w=(7.5-5.5*g.y*g.y),fl=fbm(vec2(g.y*5.-t*.004,g.x*.07))*18.;
-              b+=(vec3(1.25)*smoothstep(w,w-3.,g.x)+${SOUL}*(exp(-max(g.x-w,0.)/(5.+fl))*.8))*uK2;
+              // her own blade, behind her and blurred as she is
+              vec3 c=vec3(0);
+              for(int i=0;i<=NOW;i++){
+                vec4 e=mix(uWas,uQ,float(i)/float(NOW));
+                vec2 g=seg(p,e.xy,e.zw);
+                float w=(7.5-5.5*g.y*g.y),fl=fbm(vec2(g.y*5.-t*.004,g.x*.07))*18.;
+                c+=vec3(1.25)*smoothstep(w,w-3.,g.x)+${SOUL}*(exp(-max(g.x-w,0.)/(5.+fl))*.8);
+              }
+              b+=c/float(NOW+1)*uK2;
             }`,
           t,
-          { q: [...hilt, ...end], k2: S.al(t) * cl((t + 420) / 160) },
+          { q: blade(t), was: blade(t - (between(t, 480) ?? 18)), k2: S.al(t) * cl((t + 420) / 160) },
         );
         G2("magf", FIG("vec3(.7,.85,1.3)", ".16+.35*exp(-abs(t)/140.)"), t, {
           art: "magik",
           pin: pn,
           at: S.at,
+          blur: between(t, 480),
           al: S.al(t),
         });
         if (t > -30)
@@ -835,7 +842,15 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             FIG("vec3(1.2,.5,1.05)", ".2+.6*exp(-max(t,0.)/220.)*P(-300.,0.)"),
 
           t,
-          { art: "psy", pin: pn, at: way.at, al: way.al(t), q: [...head, ...wrist], k1: cl((t + 380) / 240) },
+          {
+            art: "psy",
+            pin: pn,
+            at: way.at,
+            blur: between(t, 330),
+            al: way.al(t),
+            q: [...head, ...wrist],
+            k1: cl((t + 380) / 240),
+          },
         );
         G2(
           "psyb",
@@ -914,7 +929,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
               .join("") +
             FIG("vec3(1.,.5,.45)", ".15+.2*exp(-max(t,0.)/200.)*step(0.,t)"),
           t,
-          { art: "dd", pin: pn, at: S.at, blur: leaving(t, 640), al: S.al(t), q: [0, 0, hand[0] - 90, hand[1] - 40] },
+          { art: "dd", pin: pn, at: S.at, blur: between(t, 640), al: S.al(t), q: [0, 0, hand[0] - 90, hand[1] - 40] },
         );
         G2(
           "ddb",
@@ -953,7 +968,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             art: "dd",
             pin: pn,
             al: 0,
-            blur: leaving(t, 640),
+            blur: between(t, 640),
             at: (q) => {
               const [x, y] = club(q);
               // as large as he is, once he has it back
@@ -1046,7 +1061,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             STINGS.map((c, i) => SPARKS(360 + i * 60, i + 2, BITE, 230, c)).join("") +
             FLASH("vec3(1.2,1.2,1.3)"),
           t,
-          { art: "widow", pin: pn, at, al: way.al(t), q: [...fist, ...two], k1: A.r },
+          { art: "widow", pin: pn, at, blur: between(t, 690, -250), al: way.al(t), q: [...fist, ...two], k1: A.r },
         );
       },
     };
@@ -1085,7 +1100,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
           art: "steve",
           pin: pn,
           at: S.at,
-          blur: leaving(t, 820),
+          blur: between(t, 820),
           al: S.al(t),
         });
         const A = at(t),
@@ -1125,7 +1140,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
           {
             art: "shield",
             pin: pin("shield", 268.5, 208),
-            blur: leaving(t, 820) ?? 30,
+            blur: between(t, 820) ?? 30,
             at,
             al: S.al(t),
             q: [A.x, A.y, B.x, B.y],

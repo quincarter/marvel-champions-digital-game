@@ -229,7 +229,7 @@ describe("where a clip lies", () => {
   });
 
   it("opens Magik's portal round a card, and no wider than any other marks on a side of the table", () => {
-    // A villain's part of Face-off's side on a laptop, when two share it, has the shape of a card.
+    // On a laptop, a villain's part of a side two of them share has the shape of a card.
     const part = { x: 1000, y: 60, width: 338, height: 514 };
     const scale = (clip: PowerClip, side: boolean) => placeMarks(clip, { x: 60, y: 700 }, part, table, side).scale;
     expect(scale("magik", false)).toBeCloseTo(514 / 174);

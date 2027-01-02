@@ -1475,16 +1475,12 @@ export class LooseMotion {
    * Where a hit lands: where its target stood, whatever the blow did to the rows. A villain who has lost their side to
    * it is hit in the place they now have, or the hit would lie on the villain who has the side instead.
    */
-  #struck(id: InstanceId): Rect | undefined {
+  #struck(id: InstanceId): { rect: Rect; side: boolean } | undefined {
     const now = this.#frame;
-    const offSide = this.#sided.has(id) && now && !now.sideShapes.has(id) ? now.hitRects.get(id) : undefined;
-    return offSide ?? this.#rects.get(id);
-  }
-
-  /** Whether `#struck` gives a side of the table: one the blow took off the table is still hit on the side they had. */
-  #struckSide(id: InstanceId): boolean {
-    const now = this.#frame;
-    return now?.hitRects.has(id) ? now.sideShapes.has(id) : this.#sided.has(id);
+    const sided = this.#sided.has(id);
+    const offSide = sided && now && !now.sideShapes.has(id) ? now.hitRects.get(id) : undefined;
+    const rect = offSide ?? this.#rects.get(id);
+    return rect && { rect, side: sided && !offSide };
   }
 
   /** It is being played, or its sheet is ready for when it is. */
@@ -1513,7 +1509,7 @@ export class LooseMotion {
   /** Where a power sets out from and what it hits, settled as it is first drawn: the blow may move any of them. */
   #course(act: Extract<MotionAct, { kind: "power" }>): { from: Point; target: Rect; marked: readonly Marked[] } | null {
     const main = this.#mainTarget(act);
-    const target = main && this.#struck(main);
+    const target = main && this.#struck(main)?.rect;
     const thrown = this.#plan!.acts.find((each) => each.kind === "throw" && each.card === act.card);
     // Where the card is when its power gathers: held up over the table, or setting out from its place.
     const source =
@@ -1523,10 +1519,10 @@ export class LooseMotion {
     if (!target || !source) return null;
     // What it leaves on a card goes as that card lifts off in defeat.
     const marked = [act.target, ...act.also].flatMap((id) => {
-      const rect = this.#struck(id);
+      const struck = this.#struck(id);
       const falls = this.#plan!.acts.find((each) => each.kind === "defeat" && each.card === id);
       const until = falls?.kind === "defeat" ? falls.lift - act.hit : null;
-      return rect ? [{ rect, until, side: this.#struckSide(id) }] : [];
+      return struck ? [{ ...struck, until }] : [];
     });
     return { from: centerOf(source), target, marked };
   }
@@ -1548,7 +1544,7 @@ export class LooseMotion {
   }
 
   #burst(act: Extract<MotionAct, { kind: "burst" }>, still: boolean): void {
-    const rect = this.#struck(act.target);
+    const rect = this.#struck(act.target)?.rect;
     if (!rect) return;
     const scene = this.#scene;
     const radius = Math.max(30, Math.min(74, Math.min(rect.width, rect.height) * 0.4));
