@@ -380,7 +380,8 @@ export function bindGamepad(scene: Phaser.Scene, binding: IntentBinding): void {
     const identity = identityOf(pad);
     notePadInput(identity);
     if (systemChordHeld(pad)) return;
-    if (GAMEPAD_BUTTON.a === meaningOfButton(pad, button)) notePadActivate();
+    const meaning = meaningOfButton(pad, button);
+    if (meaning === GAMEPAD_BUTTON.a) notePadActivate();
     // The D-pad is polled below, so a press isn't delivered twice.
     if (DPAD_INDICES.has(button.index)) return;
     const frame = scene.game.loop.frame;
@@ -390,13 +391,6 @@ export function bindGamepad(scene: Phaser.Scene, binding: IntentBinding): void {
     }
     // A press that began while something owned the pad (this plugin was not polling then) is that owner's, not ours.
     if (!pressGuard.allows(frame, button.index)) return;
-    const settings = appSession().settings;
-    const swap = usesNintendoSwap(
-      resolvePadFamily(settings.padGlyphFamily, identity),
-      settings.nintendoLayout,
-      identity,
-    );
-    const meaning = physicalIndexOf(button.index, swap);
     if (binding.onLayerView && meaning === VIEW_BUTTON) {
       const layer = syncLayer(false);
       if (layer !== null && binding.onLayerView(layer)) return;

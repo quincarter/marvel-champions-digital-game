@@ -1251,7 +1251,7 @@ export class BoardScene extends Phaser.Scene {
       else {
         // The banner has the keys and the pad: the table's ring goes while it is up.
         this.#drawnPeeking = choicePeeking();
-        this.#drawFocusRing();
+        this.#drawFocusRing(this.#ringAnchor?.active ? this.#ringAnchor : undefined);
       }
     }
     this.#swap.update();
@@ -3342,10 +3342,7 @@ export class BoardScene extends Phaser.Scene {
     if (outcome === "hold") return;
     if (outcome === "sent" || outcome === "wait") {
       // The sheet of an earlier choice may still be up: close it rather than flash a one-option sheet.
-      if (this.#choiceOpen) {
-        this.#choiceOpen = false;
-        this.scene.stop(SCENES.choice);
-      }
+      if (this.#choiceOpen) this.#closeChoice();
       return;
     }
     // A decision addressed to another seat is theirs: its sheet does not open here (#881). The sheet also asks the Board's
@@ -3358,12 +3355,14 @@ export class BoardScene extends Phaser.Scene {
       this.scene.launch(SCENES.choice);
       // A table of loose cards looks at what it drew, with this choice up, to see whether it shows every answer.
       if (this.#layout?.looseCards) this.#scrollDirty = true;
-    } else if (!open && this.#choiceOpen) {
-      this.#choiceOpen = false;
-      // The ring may have moved while the question was open: the A that answered it, doubled, is not for its stop.
-      this.#questionRing.uncovered(Date.now());
-      this.scene.stop(SCENES.choice);
-    }
+    } else if (!open && this.#choiceOpen) this.#closeChoice();
+  }
+
+  #closeChoice(): void {
+    this.#choiceOpen = false;
+    // The ring may have moved while the question was open: the A that answered it, doubled, is not for its stop.
+    this.#questionRing.uncovered(Date.now());
+    this.scene.stop(SCENES.choice);
   }
 
   /**

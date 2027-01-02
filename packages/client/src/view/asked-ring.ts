@@ -19,8 +19,10 @@ export class AskedRing {
   #before: ChoiceFocusTarget | null = null;
   /** When a press that could answer the question, doubled, was made to end the look. */
   #pressedBackAt = -Infinity;
-  /** When a press brought the question back from there, or from under another screen: doubled, it is not for it. */
-  #backAt: number | null = null;
+  /** When that press brought the question back: doubled, it is not for it. */
+  #backAt = -Infinity;
+  /** When a press of A closed what was over the question: a second A is not for it, where B is free. */
+  #uncoveredAt = -Infinity;
 
   /** A new question. */
   reset(): void {
@@ -50,7 +52,7 @@ export class AskedRing {
   uncovered(activatedAt: number, now: number): void {
     if (now - activatedAt >= INLINE_ARM_MS) return;
     if (this.placed) this.place(now);
-    else this.#backAt = now;
+    else this.#uncoveredAt = now;
   }
 
   /** The question stepped aside to its banner, with the ring on `focus`, one of its own stops or nothing. */
@@ -78,17 +80,18 @@ export class AskedRing {
   /** The player moved the ring. */
   stepped(): void {
     this.place(null);
-    this.#backAt = null;
+    this.#backAt = -Infinity;
+    this.#uncoveredAt = -Infinity;
   }
 
   /** True just after a press brought the question back: a doubled B on the banner is not for the question either. */
   justBack(now: number): boolean {
-    return this.#backAt !== null && now - this.#backAt < INLINE_ARM_MS;
+    return now - this.#backAt < INLINE_ARM_MS;
   }
 
   /** A press of A or Enter at `now`. */
   press(now: number): AskedPress {
-    const soon = now - (this.#placedAt ?? this.#backAt ?? -Infinity) < INLINE_ARM_MS;
+    const soon = now - (this.#placedAt ?? Math.max(this.#backAt, this.#uncoveredAt)) < INLINE_ARM_MS;
     if (soon && !this.#pickedUp) return "none";
     this.stepped();
     return soon ? "unfocused" : "stop";

@@ -33,6 +33,7 @@ describe("the ring of a question asked on the table", () => {
     expect(ring.press(5001)).toBe("none");
     ring.stepped();
     ring.uncovered(4900, 5000);
+    expect(ring.justBack(5001), "B is free").toBe(false);
     expect(ring.press(5001)).toBe("none");
   });
 
