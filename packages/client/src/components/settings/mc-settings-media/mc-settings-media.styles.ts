@@ -45,10 +45,17 @@ export const McSettingsMediaStyles = [
       line-height: 1.3;
       opacity: 0.75;
     }
+    .path,
+    .status {
+      overflow-wrap: anywhere;
+    }
     .path {
       font-size: 14px;
       font-weight: 700;
-      overflow-wrap: anywhere;
+    }
+    /* A path and up to three buttons: these go under it before it gets narrow. */
+    .part[data-part="folder"] .text {
+      flex-basis: 340px;
     }
     .status {
       font-size: 14px;
