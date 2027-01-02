@@ -57,12 +57,12 @@ const game = (turn: string): GameState =>
   }) as unknown as GameState;
 const p1 = "p1" as PlayerId;
 
-it("lifts a card with Jessica Jones only where there is one, however large it is", () => {
+it.each(["jessica-jones", "magik"] as const)("leaves the marks of %s only on a card, however large", (clip) => {
   const at = { x: 400, y: 60 };
   const card = { ...at, width: 325, height: 455 };
   const side = { ...at, width: 260, height: 900 };
   const tile = { ...at, width: 245, height: 129 };
-  expect([card, side, tile].map((rect) => marksFit("jessica-jones", rect))).toEqual([true, false, false]);
+  expect([card, side, tile].map((rect) => marksFit(clip, rect))).toEqual([true, false, false]);
   expect(marksFit("iron-man", side)).toBe(true);
 });
 

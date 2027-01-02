@@ -39,9 +39,9 @@ describe("the clip of a power", () => {
         expect(ally?.type, id).toBe("ally");
         expect(JSON.stringify(hero), id).toContain(`"${ally?.name}"`);
         const person = (ally as { subtitle?: string } | undefined)?.subtitle;
-        // The Venom on the hero's own card is an alien that more than one person has worn, and one of Tigra's cards
-        // leaves out her maiden name.
-        if (person && !["20001a", "56001a"].includes(identity))
+        // The Venom on the hero's own card is an alien that more than one person has worn, and this ally of Tigra's has
+        // her maiden name as well.
+        if (person && identity !== "20001a" && id !== "01051")
           expect(JSON.stringify(hero), id).toContain(`"${person}"`);
       }
       for (const id of Object.keys(cards))

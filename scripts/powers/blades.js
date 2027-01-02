@@ -91,11 +91,12 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
         [34, -132],
       ],
       steel = { col: "vec3(.8,.9,1.)" };
-    const way = leap({ to: [-78, 62], s: [0.05, 0.2], r: [-0.7, 0.16], arc: 90, off: 560 });
+    const way = leap({ to: [-78, 62], s: [0.05, 0.2], r: [-0.7, 0.16], arc: 90, off: 580 });
     const at = (q) => {
       const a = way.at(q),
         two = Math.sin(Math.PI * cl((q - 50) / 170)),
-        flip = ease((q - 210) / 260) * Math.PI * 2;
+        u = cl((q - 210) / 360),
+        flip = u * u * (3 - 2 * u) * Math.PI * 2;
       return { ...a, x: a.x + two * 34, y: a.y - two * 46, r: a.r + two * 0.34 - flip };
     };
     o["x-23"] = {
@@ -224,7 +225,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             `
               {
                 float on=P(-430.,-90.)*(1.-P(230.,380.));
-                b+=gather(p,uQ.xy,P(-460.,-80.)*.99,${BLUE});
+                b+=gather(p,uQ.xy,P(-460.,-80.)*.99,${BLUE})*on;
                 b+=flare(p,uQ.xy,20.+16.*on,${BLUE},on*.95);
                 for(int i=0;i<3;i++)b+=bolt(p,uQ.xy,uQ.xy+vec2(cos(float(i)*2.1+floor(t/50.)),sin(float(i)*2.1+floor(t/50.)))*46.,
                   float(i)*3.,16.,1.,${BLUE})*on*.4;
@@ -345,8 +346,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
         i = CUTS.findLastIndex(([z]) => q >= z - 60),
         [dx, dy, dr] = [
           [0, 0, 0],
-          [36, -78, 0.55],
-          [84, -104, 0.95],
+          [30, -34, 0.45],
+          [66, -38, 0.75],
         ][Math.max(0, i)],
         jab = i >= 0 ? Math.exp(-Math.abs(q - CUTS[i][0]) / 45) * 26 : 0;
       return {
@@ -533,7 +534,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
           "valt",
           `
             if(uAl>0.){
-              b+=vec3(1.,.9,.6)*art(p,7,5.).a*.35*uAl;
+              b+=vec3(1.,.9,.6)*art(p,NOW,5.).a*.35*uAl;
               figure(b,p,vec3(1.,.95,.8),G,.25);
             }` +
             slash(0, [-190, 150], [180, -152], { col: "vec3(1.,.85,.5)", w: 15, bow: -52, quick: 95 }) +
@@ -605,8 +606,9 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
               r: way - POINTS + lean * k + shiver,
             };
           };
+          // A beaten card lifts off at 620, and nothing stays hanging where it was
           const A = at(t),
-            al = cl((t - hit + 190) / 40) * (1 - cl((t - 1000) / 220)),
+            al = cl((t - hit + 190) / 40) * (1 - cl((t - 460) / 160)),
             butt = pt("sai", A, pin("sai", 170, 146), 368, 412);
           G2(
             "elks",
@@ -655,7 +657,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
         float on=${on};
         vec2 d=(p-${c})/vec2(1.,${sq});
         float an=atan(d.y,d.x),r=length(d),R=${R}.*eo(on);
-        float fl=fbm(vec2(an*2.2+sin(an)*2.,r*.018-t*.0032)),n=fbm(d*.018+vec2(cos(t*.0012),sin(t*.0012))*2.+fl);
+        float fl=fbm(vec2(cos(an),sin(an))*2.+vec2(0.,r*.018-t*.0032)),n=fbm(d*.018+vec2(cos(t*.0012),sin(t*.0012))*2.+fl);
         float in_=smoothstep(R+34.*fl,R*.55,r)*step(.01,on);
         vec3 f=mix(vec3(1.,.36,.03),vec3(1.,.86,.38),smoothstep(.3,.75,n+.35*smoothstep(R,0.,r)));
         ov(b,f*(.62+.75*n),in_*.94*min(1.,on*3.));
@@ -837,7 +839,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
     };
   }
 
-  // He hears where it will be: the club goes off two edges before it lands, and comes back to his hand
+  // He hears where it will be: the club goes off the table twice before it lands, and comes back to his hand
   {
     const RED = "vec3(1.3,.16,.14)",
       S = stand(322, 398, 0.185, { in: -600, d: 180, out: 640 });
@@ -914,12 +916,20 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
         [-34, -40],
         [36, -14],
       ];
-    const way = leap({ to: [0, 4], s: [0.05, 0.2], r: [0.5, -0.35], arc: 110, pace: 2.2, off: 520, back: [-210, -20] });
+    const way = leap({
+      to: [0, 8],
+      s: [0.05, 0.17],
+      r: [0.5, -0.35],
+      arc: 110,
+      pace: 2.2,
+      off: 520,
+      back: [-210, -20],
+    });
     const at = (q) => {
       const a = way.at(q),
         u = cl((q - 20) / 430),
         turn = u * u * (3 - 2 * u);
-      return { ...a, r: a.r - turn * Math.PI * 2, y: a.y - Math.sin(Math.PI * u) * 22 };
+      return { ...a, r: a.r - turn * Math.PI * 2, y: a.y + Math.sin(Math.PI * u) * 42 };
     };
     o["black-widow"] = {
       card(t) {
@@ -983,13 +993,13 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
     };
   }
 
-  // Off the card, off the table, off its edge, and home
+  // Off the card, twice off the table, and home
   {
     const S = stand(318, 388, 0.19, { in: -560, d: 220, out: 820 });
     const PATH = (hand) => [
       [-230, hand],
       [0, [G.x - 16, G.y + 6]],
-      [190, [520, 92]],
+      [190, [520, 118]],
       [400, [935, 440]],
       [680, hand],
     ];
@@ -1010,7 +1020,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
           home = (q) => cl((q - 400) / 280),
           at = (q) => {
             const [x, y] = along(q, path, -50);
-            return { x, y, s: lerpA(0.19, 0.145, home(q)), r: q / 62 };
+            return { x, y, s: lerpA(0.19, 0.145, home(q)), r: Math.min(680, Math.max(-230, q)) / 62 };
           };
         G2("capo", SHK(40, 540) + FIG("vec3(.9,.9,1.1)", ".14+.3*exp(-abs(t+200.)/80.)+.3*exp(-abs(t-680.)/90.)"), t, {
           art: "steve",
@@ -1021,7 +1031,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
         const A = at(t),
           B = at(t - 44),
           flat = lerpA(0.5, 0.78, home(t));
-        const on = cl((t + 250) / 40) * (1 - cl((t - 800) / 180));
+        const on = S.al(t) * (1 - cl((t - 800) / 180));
         G2(
           "caps",
           `
@@ -1040,7 +1050,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             }` +
             [
               [0, [-16, 6], 1],
-              [190, [520 - G.x, 92 - G.y], 0.6],
+              [190, [520 - G.x, 118 - G.y], 0.6],
               [400, [935 - G.x, 440 - G.y], 0.6],
             ]
               .map(

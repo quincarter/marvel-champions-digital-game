@@ -27,7 +27,9 @@ out vec4 O;
 uniform sampler2D uB,uA;
 uniform float t;
 uniform vec2 F,G;
-uniform vec4 uX[8];
+// where the figure was at each moment the blur mixes, the last of them now
+const int NOW=23;
+uniform vec4 uX[NOW+1];
 uniform vec2 uS;
 uniform vec2 uP;
 uniform float uAl,uK1,uK2;
@@ -154,13 +156,13 @@ vec4 art(vec2 p,int i,float lod){
   a.rgb*=a.a;
   return a;
 }
-vec4 artB(vec2 p){vec4 s=vec4(0);for(int i=0;i<8;i++)s+=art(p,i,1.0);return s/8.;}
+vec4 artB(vec2 p){vec4 s=vec4(0);for(int i=0;i<=NOW;i++)s+=art(p,i,1.0);return s/float(NOW+1);}
 void figure(inout vec3 b,vec2 p,vec3 lit,vec2 lp,float k){
-  float sh=art(p-vec2(16.,26.),7,5.).a;
+  float sh=art(p-vec2(16.,26.),NOW,5.).a;
   ov(b,vec3(.01,.01,.03),sh*.5*uAl);
   vec4 a=artB(p);
   vec2 d=normalize(lp-p+.01);
-  float rim=clamp(a.a-art(p+d*7.,7,3.).a,0.,1.);
+  float rim=clamp(a.a-art(p+d*7.,NOW,3.).a,0.,1.);
   float fall=exp(-length(lp-p)/260.);
   vec3 c=a.rgb*(1.+lit*fall*k*1.2)+lit*rim*k*(.35+1.4*fall)*a.a;
   b=b*(1.-a.a*uAl)+c*uAl;
@@ -323,8 +325,8 @@ function gpu(k, body, t, o = {}) {
     gl.uniform2f(u("uP"), o.pin[0], o.pin[1]);
     gl.uniform1f(u("uAl"), o.al);
     const v = [];
-    for (let i = 0; i < 8; i++) {
-      const q = o.at(t - 18 + (18 * i) / 7);
+    for (let i = 0; i < 24; i++) {
+      const q = o.at(t - 18 + (18 * i) / 23);
       v.push(q.x, q.y, q.s, q.r);
     }
     gl.uniform4fv(u("uX[0]"), v);
@@ -601,12 +603,12 @@ export const FX3 = {
             }` +
           `
             {
-              vec2 pv=uX[7].xy;
+              vec2 pv=uX[NOW].xy;
               float n=fbm(p*.021+vec2(0.,t*.0006))*1.15+.25*ns(p*.09)-.15;
               float th=uK1*1.15;
               float keep=smoothstep(th,th+.05,n);
               float edge=(1.-smoothstep(th+.03,th+.2,n))*step(.001,uK1);
-              float sh=art(p-vec2(18.,30.),7,5.).a;
+              float sh=art(p-vec2(18.,30.),NOW,5.).a;
               ov(b,vec3(0.,0.,.02),sh*.55*keep);
               vec4 a=artB(p);
               float lum=dot(a.rgb,vec3(.33));
@@ -615,7 +617,7 @@ export const FX3 = {
               vec3 goo=vec3(.01,.012,.022)+vec3(.5,.62,.9)*g;
               vec3 cc=a.rgb*1.16;
               vec2 d=normalize(G-p+.01);
-              float rim=clamp(a.a-art(p+d*7.,7,3.).a,0.,1.);
+              float rim=clamp(a.a-art(p+d*7.,NOW,3.).a,0.,1.);
               cc+=vec3(.9,.35,.45)*rim*exp(-max(t,0.)/160.)*step(-40.,t)*a.a;
               cc=mix(cc,goo*a.a,edge);
               b=b*(1.-a.a*keep)+cc*keep;
@@ -1327,7 +1329,7 @@ Object.assign(
             `
               {
                 float u=uQ.x;
-                vec2 c=uX[7].xy;
+                vec2 c=uX[NOW].xy;
                 if(u<0.){
                   vec2 a=vec2(uK1,uK2),d=uQ.zw;
                   for(int j=0;j<2;j++){
@@ -1343,16 +1345,16 @@ Object.assign(
               }` +
               `
                 if(uAl>0.){
-                  ov(b,vec3(.12,0.,.06),smoothstep(70.,20.,length(p-uX[7].xy))*.5);
-                  figure(b,p,vec3(.5,.1,.25),uX[7].xy,.1);
-                  float r=length(p-uX[7].xy);
+                  ov(b,vec3(.12,0.,.06),smoothstep(70.,20.,length(p-uX[NOW].xy))*.5);
+                  figure(b,p,vec3(.5,.1,.25),uX[NOW].xy,.1);
+                  float r=length(p-uX[NOW].xy);
                   float n=fbm(p*.05+vec2(0.,t*.01));
                   b+=tint(smoothstep(46.,74.,r)*exp(-(r-56.)/24.)*n*1.1,vec3(1.,.14,.5))*.8;
                 }` +
               `
                 {
                   float z=uQ.x/1000.;
-                  vec2 c=uX[7].xy;
+                  vec2 c=uX[NOW].xy;
                   li=boom(p,c,z,105.,vec3(1.,.14,.52),false,sm,sd);
                   ov(b,mix(vec3(.07,.02,.05),vec3(.5,.38,.44),sd),sm*.55);
                   b+=li*.85;
@@ -1833,7 +1835,7 @@ Object.assign(
               {
                 float u=uQ.x;
                 if(u<0.){
-                  vec2 e=seg(p,uX[7].xy,uX[7].xy-normalize(vec2(uK1,uK2)-vec2(435.,385.))*190.);
+                  vec2 e=seg(p,uX[NOW].xy,uX[NOW].xy-normalize(vec2(uK1,uK2)-vec2(435.,385.))*190.);
                   b+=vec3(.8,.9,1.)*exp(-e.x*e.x/14.)*(1.-e.y)*.55;
                 }
                 if(u>0.){

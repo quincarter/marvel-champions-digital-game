@@ -660,7 +660,7 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
       LIT("vec3(.7,.9,1.2)", 0.1) +
       `
         {
-          vec4 a=art(p,7,1.);
+          vec4 a=art(p,NOW,1.);
           float w=P(-470.,-200.),x=dot(p-uQ.xy,normalize(vec2(1.,-.25)));
           b+=vec3(.7,.9,1.3)*a.a*exp(-sq((x+330.-360.*w)/13.))*step(t,-190.)*step(-470.,t)*1.1;
         }`,

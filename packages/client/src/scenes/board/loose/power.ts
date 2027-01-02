@@ -201,9 +201,10 @@ interface Shown {
   alpha: number;
 }
 
-/** Whether what a clip leaves fits `target`: one that lifts a card needs a card's shape, not a side or a wide tile. */
+/** Whether what a clip leaves fits `target`: one that lifts a card or opens under it needs a card's shape, not a side or a tile. */
 export function marksFit(clip: PowerClip, { width, height }: Rect): boolean {
-  return !CLIPS[clip].onCard || Math.abs(width / height / CARD_ASPECT - 1) < 0.15;
+  const { onCard, under } = CLIPS[clip];
+  return !(onCard || under) || Math.abs(width / height / CARD_ASPECT - 1) < 0.15;
 }
 
 /** What draws the clip, lowest first, and what sets it to `t` ms from the hit; null while it is not loaded. */

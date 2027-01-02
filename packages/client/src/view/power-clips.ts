@@ -25,6 +25,13 @@ const PACE: Pace = [
   { until: 260, fps: 60 },
   { until: USUAL_AFTER_MS, fps: 17 },
 ];
+/** For one whose blows or weapon are still on the move long after the hit: two frames far apart blend into two ghosts. */
+const BUSY: Pace = [
+  { until: -250, fps: 16 },
+  { until: 60, fps: 50 },
+  { until: 690, fps: 40 },
+  { until: USUAL_AFTER_MS, fps: 15 },
+];
 /** In a frame's own pixels: the middle of what is hit, how tall that is, and where the figure stands. */
 export const HIT = { x: 456.6, y: 130.8, height: 174 } as const;
 const FIGURE = { x: 120, y: 250 } as const;
@@ -42,6 +49,8 @@ interface ClipSpec {
    * however large. The figure has hold of that card, so it lies upright beside it, as one who `draws` does.
    */
   readonly onCard?: true;
+  /** What it leaves opens from under a card, with that card's shape left out of it: it too is left only on one. */
+  readonly under?: true;
   /** It has weather over what it hits: a sheet of its own, `<name>-sky`. */
   readonly sky?: true;
   /** It comes down from above, so it is never turned. */
@@ -70,13 +79,14 @@ interface ClipSpec {
 const SPECS = {
   "ant-man": { marks: true, prints: "card" },
   "black-panther": { marks: true },
-  "black-widow": { marks: true },
-  "captain-america": { marks: true },
+  "black-widow": { marks: true, pace: BUSY },
+  "captain-america": { marks: true, pace: BUSY },
   "captain-marvel": { marks: true },
   // The plates close over his card before anything leaves it.
   colossus: { marks: true, dash: [-290, -40] },
   cyclops: { marks: true },
-  daredevil: { marks: true },
+  // The club leaves his hand then, and what it bounces off holds still.
+  daredevil: { marks: true, dash: [-POWER_LEAD_MS, -430] },
   // He takes his time over a drawing, which then stays up long enough to be read.
   deadpool: {
     marks: true,
@@ -106,10 +116,10 @@ const SPECS = {
   "jessica-jones": { marks: true, onCard: true, dash: [-POWER_LEAD_MS, -340], marksFrom: -310 },
   "luke-cage": { marks: true },
   // Her portal opens under the card before her sword comes up through it.
-  magik: { marks: true, marksFrom: -250 },
+  magik: { marks: true, under: true, marksFrom: -250 },
   magneto: {},
   msm: {},
-  nebula: { marks: true },
+  nebula: { marks: true, pace: BUSY },
   "nick-fury": { marks: true },
   phoenix: { marks: true },
   psylocke: {},
@@ -123,14 +133,14 @@ const SPECS = {
   storm: { marks: true, sky: true, upright: true, stays: true },
   // His hammer is raised over his card, and only then crosses the table.
   thor: { marks: true, upright: true, stands: { x: 207, y: 185 }, dash: [-260, -40] },
-  tigra: { marks: true },
+  tigra: { marks: true, pace: BUSY },
   valkyrie: { marks: true },
   venom: {},
   // Her first sting lands well before the hit.
   wasp: { marks: true, prints: "figure", dash: [-POWER_LEAD_MS, -300], marksFrom: -300 },
   "winter-soldier": { marks: true },
   wolverine: { marks: true },
-  "x-23": { marks: true },
+  "x-23": { marks: true, pace: BUSY },
 } satisfies Record<string, ClipSpec>;
 export type PowerClip = keyof typeof SPECS;
 export const CLIPS: Readonly<Record<PowerClip, ClipSpec>> = SPECS;
