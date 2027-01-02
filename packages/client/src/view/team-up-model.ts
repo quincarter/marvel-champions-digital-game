@@ -104,6 +104,8 @@ export interface TeamUpState {
   readonly pair: TeamUpPair;
   /** The engine's own condition: both characters showing the title the keyword names (an identity's hero side up). */
   readonly playable: boolean;
+  /** The pair's names whose character is not showing the title, so still needs hero form. Empty when playable. */
+  readonly missing: readonly string[];
 }
 
 /**
@@ -116,14 +118,15 @@ export function presentTeamUps(game: GameState, pairs: readonly TeamUpPair[]): r
   return pairs.flatMap((pair) => {
     if (!pair.names.some((name) => nameInGame(game, name))) return [];
     if (!pair.names.every((name) => friendly.some((id) => characterPresentAs(game, id, name)))) return [];
-    const playable = pair.names.every((name) => friendly.some((id) => characterTitledAs(game, id, name)));
-    return [{ pair, playable }];
+    const missing = pair.names.filter((name) => !friendly.some((id) => characterTitledAs(game, id, name)));
+    return [{ pair, playable: missing.length === 0, missing }];
   });
 }
 
-/** The ring's hover label: "Team-Up active: ..." when playable, else the pair and that it waits on a hero form. */
-export function ringLabel(badge: { readonly label: string; readonly playable: boolean }): string {
-  return t(badge.playable ? "teamUp.ringActive" : "teamUp.ringWaiting", { pair: badge.label });
+/** The ring's hover label: "Team-Up active: ..." when playable, else the pair and who still needs hero form. */
+export function ringLabel(badge: { readonly label: string; readonly missing: readonly string[] }): string {
+  if (badge.missing.length === 0) return t("teamUp.ringActive", { pair: badge.label });
+  return t("teamUp.ringWaiting", { pair: badge.label, form: shownNames(badge.missing) });
 }
 
 /** The banner over the splash picture: "TEAM-UP: GAMBIT AND ROGUE", in the language that is on. */

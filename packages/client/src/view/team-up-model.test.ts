@@ -531,10 +531,10 @@ describe("which panels carry the yellow 'needs hero form' blurb", () => {
     expect(waiting(mixedWithRogue)).toEqual([0]);
   });
 
-  test("the hover label names only the pair", () => {
+  test("the hover label names who still needs hero form", () => {
     const base = { label: "Gambit and Rogue" };
-    expect(ringLabel({ ...base, playable: false })).toBe("Team-Up: Gambit and Rogue (needs hero form)");
-    expect(ringLabel({ ...base, playable: true })).toBe("Team-Up active: Gambit and Rogue");
+    expect(ringLabel({ ...base, missing: ["Rogue"] })).toBe("Team-Up: Gambit and Rogue (needs Rogue in hero form)");
+    expect(ringLabel({ ...base, missing: [] })).toBe("Team-Up active: Gambit and Rogue");
   });
 });
 

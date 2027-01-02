@@ -2,7 +2,7 @@
  * The Team-Up ring: the pair's closeup in a circle with an accent ring, on the hero panel of each seat providing one
  * of the pair's characters while the Team-Up is present (both in play in any form). Solid when Team-Up cards can be
  * played (both showing the hero side), quiet (dashed, desaturated, same size and place) when not. Hovering shows
- * "Team-Up active: Gambit and Rogue" (or "Team-Up: Gambit and Rogue (needs hero form)") under it; a
+ * "Team-Up active: Gambit and Rogue" (or "Team-Up: Gambit and Rogue (needs Rogue in hero form)") under it; a
  * click or tap opens the Team-Up panel (`scenes/team-up-info.ts`), and so does the Board's T key (`scenes/board.ts`),
  * the keyboard route to it.
  *
@@ -25,8 +25,8 @@ export interface TeamUpBadge {
   /** "Gambit and Rogue". */
   readonly label: string;
   readonly picture: Picture;
-  /** Both characters show the hero side: the engine lets Team-Up cards be played. False draws the quiet ring. */
-  readonly playable: boolean;
+  /** Who of the pair still needs hero form. Nobody: the engine lets Team-Up cards be played. Anyone: a quiet ring. */
+  readonly missing: readonly string[];
 }
 
 /** What every ring on a draw shares; `hoverId` is a ring's slot key (a pair on a panel), `onOpen` gets the pair's key. */
@@ -154,7 +154,7 @@ const rowBlurbText = (scene: Phaser.Scene, dim: number): Phaser.GameObjects.Text
  */
 export function drawTeamUpRing(scene: Phaser.Scene, slot: BadgeSlot, badge: TeamUpBadge, options: RingOptions): void {
   const viewport = scene.scale.gameSize;
-  drawRingImage(scene, slot, badge.picture, options.onReady, !badge.playable);
+  drawRingImage(scene, slot, badge.picture, options.onReady, badge.missing.length > 0);
   const text = scene.add
     .text(0, 0, ringLabel(badge), textStyle(typeRole.label, surface.paper.hex))
     .setPadding(8, 5, 8, 5)

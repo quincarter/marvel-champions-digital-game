@@ -170,8 +170,8 @@ test.describe("Team-Up: Gambit and Rogue", () => {
     await page.mouse.move(quietRing.x + quietRing.width / 2, quietRing.y + quietRing.height / 2);
     await waitFor(async () => ((await teamUpRings(page)).some((r) => r.labelShown) ? true : null), "quiet label", 4000);
     expect(
-      await findVisibleText(page, "Team-Up: Gambit and Rogue", "Board"),
-      "the quiet label names only the pair",
+      await findVisibleText(page, "Team-Up: Gambit and Rogue (needs Gambit and Rogue in hero form)", "Board"),
+      "the quiet label names who still needs hero form",
     ).not.toHaveLength(0);
     expect(await findVisibleText(page, "Team-Up active", "Board"), "no active label while quiet").toEqual([]);
     await page.mouse.move(720, 450);

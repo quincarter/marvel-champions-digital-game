@@ -635,7 +635,7 @@ export class BoardScene extends Phaser.Scene {
   /** Team-Ups present in the latest state (relevant to this game, both characters in play in any form). */
   #teamUps: readonly TeamUpPair[] = [];
   /** Keys of the present pairs the engine lets a player play cards for now (both showing the hero side). */
-  #teamUpPlayable: ReadonlySet<string> = new Set();
+  #teamUpMissing: ReadonlyMap<string, readonly string[]> = new Map();
   /** Seats showing an alter-ego that holds a present pair up (they carry the yellow blurb). */
   #teamUpWaiting: ReadonlySet<string> = new Set();
   /** Which Team-Up pairs have had their splash this game (`view/team-up-model.ts#observeTeamUps`). Null before the first state. */
@@ -1495,7 +1495,7 @@ export class BoardScene extends Phaser.Scene {
     this.#saveFailureAnnounced = false;
     this.#pendingCampaignBeat = null;
     this.#teamUps = [];
-    this.#teamUpPlayable = new Set();
+    this.#teamUpMissing = new Map();
     this.#teamUpWaiting = new Set();
     this.#teamUpWatch = null;
     this.#pendingSplashes = [];
@@ -2536,7 +2536,7 @@ export class BoardScene extends Phaser.Scene {
     this.#focusTurnStart(turnKeyOf(state.game));
     const present = presentTeamUps(state.game, TEAM_UP_PAIRS);
     this.#teamUps = present.map((entry) => entry.pair);
-    this.#teamUpPlayable = new Set(present.filter((entry) => entry.playable).map((entry) => entry.pair.key));
+    this.#teamUpMissing = new Map(present.map((entry) => [entry.pair.key, entry.missing]));
     this.#teamUpWaiting = teamUpWaitingSeats(state.game, present);
     const seen = observeTeamUps(this.#teamUpWatch, this.#teamUps, { resumed: resumedGame(state) });
     this.#teamUpWatch = seen.watch;
@@ -3076,7 +3076,7 @@ export class BoardScene extends Phaser.Scene {
             key: pair.key,
             label: pair.label,
             picture,
-            playable: this.#teamUpPlayable.has(pair.key),
+            missing: this.#teamUpMissing.get(pair.key) ?? [],
           },
         ]);
       }
@@ -4530,7 +4530,9 @@ export class BoardScene extends Phaser.Scene {
           return tokenSpots.get(model.me.instanceId) ?? hitRects.get(model.me.instanceId) ?? null;
         }
         const seat = model.team.find((row) => row.playerId === playerId);
-        return seat ? (this.#frame.hitRects.get(seat.identityInstanceId) ?? null) : null;
+        if (!seat) return null;
+        const { hitRects, tokenSpots } = this.#frame;
+        return tokenSpots.get(seat.identityInstanceId) ?? hitRects.get(seat.identityInstanceId) ?? null;
       },
       fallback,
       this.#tokenCovered(),
