@@ -13,6 +13,7 @@ import { CardLift, cardSlot, type Slot } from "../card-lift.js";
 import Phaser from "phaser";
 import {
   cardOf,
+  cardsInPlay,
   currentName,
   getInstance,
   traitsOf,
@@ -484,6 +485,10 @@ export class LooseMotion {
       },
       onSide: (id) => landing.frame.sideShapes.has(id),
       seat: landing.model?.perspectiveId ?? null,
+      // A defeated villain's place is drawn as an empty one even while he is still in play.
+      inPlay: (id) =>
+        cardsInPlay(game).includes(id) &&
+        !game.villains.some((villain) => villain.instanceId === id && villain.defeated),
       deckOf: (id) => {
         const home = getInstance(game, id)?.home;
         return home?.kind === "separateDeck" ? home.name : null;

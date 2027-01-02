@@ -728,6 +728,37 @@ describe("a second deck's card in flight", () => {
       }
     });
 
+    it("draws with Deadpool on a minion whose When Defeated asks something, and not on one gone from the table", () => {
+      powers.powerReady.mockReturnValue(true);
+      const beaten = [...events, { type: "characterDefeated", instanceId: "minion" }] as unknown as GameEvent[];
+      const deadpool = (playArea: string[], villains: object[] = []): GameState =>
+        ({
+          ...game,
+          instances: { ...game.instances, ally: { ...game.instances["ally" as InstanceId], cardId: "40024" } },
+          cardPool: { ...game.cardPool, "40024": { type: "ally" } },
+          villains,
+          mainScheme: { instanceId: "scheme" },
+          gameAreas: [],
+          villainArea: [],
+          players: [{ ...game.players[0], playArea }],
+        }) as unknown as GameState;
+      // A defeated villain's place is drawn as an empty one while his own question is open.
+      const villain = { instanceId: "minion", defeated: true, leavesAfterWhenDefeated: true };
+      const after = [deadpool(["ally", "minion"]), deadpool(["ally"]), deadpool(["ally"], [villain])];
+      const drawn = after.map((now) => {
+        const { motion } = table();
+        motion.land(beaten, now, {
+          frame: attacking(art()),
+          model: before,
+          game: deadpool(["ally", "minion"]),
+        });
+        const acts = motion.lastPlan!.acts.filter((act) => act.kind === "power");
+        motion.finish();
+        return acts.length;
+      });
+      expect(drawn).toEqual([1, 0, 0]);
+    });
+
     it("keeps its power on the place it set out for, though the blow costs the villain their side of the table", () => {
       powers.playPower.mockClear();
       powers.readyPowers.mockClear();

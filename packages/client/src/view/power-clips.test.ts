@@ -11,7 +11,6 @@ import {
   framesAt,
   placeClip,
   HIT,
-  marksFit,
   placeMarks,
   powerAfterMs,
   POWER_LEAD_MS,
@@ -215,13 +214,8 @@ describe("where a clip lies", () => {
     expect(beside(270)).toBe(true);
   });
 
-  it("lifts a card with Jessica Jones only where there is one, however large it is", () => {
-    const at = { x: 400, y: 60 };
-    const card = { ...at, width: 325, height: 455 };
-    const side = { ...at, width: 260, height: table.height };
-    const tile = { ...at, width: 245, height: 129 };
-    expect([card, side, tile].map((rect) => marksFit("jessica-jones", rect))).toEqual([true, false, false]);
-    expect(marksFit("iron-man", side)).toBe(true);
+  it("sizes the marks that lift a card to that card, however large it is", () => {
+    const card = { x: 400, y: 60, width: 325, height: 455 };
     expect(placeMarks("jessica-jones", { x: 60, y: 700 }, card, table).scale * HIT.height).toBeCloseTo(card.height);
   });
 

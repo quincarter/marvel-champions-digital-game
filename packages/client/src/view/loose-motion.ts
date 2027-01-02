@@ -172,6 +172,8 @@ export interface LooseMotionInput {
   /** The character just dropped on its target: it strikes at once, since the arrow has shown where it goes. */
   readonly dropped?: InstanceId | null;
   readonly seat?: SpecialInput["seat"];
+  /** Still in play after this command, though it may be defeated: a question holds it there, for one. */
+  readonly inPlay?: (id: InstanceId) => boolean;
   /** What a campaign box's cards did in this command (`loose-campaign-changes.ts`). */
   readonly campaign?: readonly CampaignChange[];
 }
@@ -351,19 +353,27 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
   let start = 0;
   /** When the motion is over at the latest: later with a power that takes longer than most. */
   let cap = LOOSE_MOTION_CAP_MS;
+  const movedTo = (id: InstanceId) =>
+    events.flatMap((event) => (event.type === "cardMoved" && event.instanceId === id ? [event.to] : []))[0] ?? null;
   /** The pile the table shows that a defeated card is on its way to, if it goes to one. */
   const pileOf = (id: InstanceId) => {
-    const moved = events.find((event) => event.type === "cardMoved" && event.instanceId === id);
-    const to = moved?.type === "cardMoved" ? moved.to : null;
+    const to = movedTo(id);
     return to?.kind === "discard" || to?.kind === "encounterDiscard" || to?.kind === "victoryDisplay" ? to : null;
   };
   // Who is gone from their place at the blow that beats them, for the next one to take. One on its way to a pile is
-  // held there first, and the last of them stays as the game ends. A villain's own next stage is still that villain.
+  // held there first, one whose When Defeated asks something has yet to leave, and the last of them stays as the game
+  // ends. A villain's own next stage is still that villain.
   const ended = events.some((event) => event.type === "gameEnded");
   const gone = new Set([
     ...(input.campaign ?? []).flatMap((change) => (change.kind === "activated" ? [change.old] : [])),
     ...events.flatMap((event) =>
-      event.type === "characterDefeated" && !ended && !pileOf(event.instanceId) ? [event.instanceId] : [],
+      event.type === "characterDefeated" &&
+      !ended &&
+      !pileOf(event.instanceId) &&
+      // One that moved within play, as onto an ally it attaches to, has left its place too.
+      (movedTo(event.instanceId) || !input.inPlay?.(event.instanceId))
+        ? [event.instanceId]
+        : [],
     ),
   ]);
   const hitTimes = new Map<InstanceId, number>();

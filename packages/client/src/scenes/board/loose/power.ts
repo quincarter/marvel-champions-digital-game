@@ -13,7 +13,7 @@ import {
   type WhenStill,
 } from "../../../art/pictures.js";
 import { POWER_ART } from "../../../art/power-art.js";
-import type { Rect } from "../../../view/layout.js";
+import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import {
   CLIPS,
   clipsOf,
@@ -23,7 +23,6 @@ import {
   hasOwnClip,
   HIT,
   placeClip,
-  marksFit,
   placeMarks,
   powerAfterMs,
   SHEET,
@@ -200,6 +199,11 @@ export interface Marked {
 interface Shown {
   frames: ReturnType<typeof framesAt>;
   alpha: number;
+}
+
+/** Whether what a clip leaves fits `target`: one that lifts a card needs a card's shape, not a side or a wide tile. */
+export function marksFit(clip: PowerClip, { width, height }: Rect): boolean {
+  return !CLIPS[clip].onCard || Math.abs(width / height / CARD_ASPECT - 1) < 0.15;
 }
 
 /** What draws the clip, lowest first, and what sets it to `t` ms from the hit; null while it is not loaded. */

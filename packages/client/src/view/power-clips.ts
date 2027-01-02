@@ -2,8 +2,9 @@
  * Which clip a power is, and how it lies between the card that used it and what it hits. A clip is a sheet of
  * ready-made transparent frames (`art/powers/`), so playing one costs the table a textured sprite however rich the
  * picture is. `scenes/board/loose/power.ts` plays them; what one does its own way is said in `CLIPS`.
+ * `scripts/powers/render.mjs` reads this file with Node, so it imports nothing but types.
  */
-import { CARD_ASPECT, type Rect } from "./layout.js";
+import type { Rect } from "./layout.js";
 import type { MotionRole } from "./loose-motion.js";
 
 /** Every sheet is laid out the same way, so a clip needs no data of its own beside its picture. */
@@ -36,7 +37,10 @@ export interface Point {
 interface ClipSpec {
   /** It leaves marks on what it hits: a sheet of their own, `<name>-marks`. */
   readonly marks?: true;
-  /** Its marks are the shape of a card: they are left only on one (`marksFit`), at just its size, however large. */
+  /**
+   * Its marks are the shape of a card: they are left only on one (`marksFit` in `loose/power.ts`), at just its size,
+   * however large.
+   */
   readonly onCard?: true;
   /** It has weather over what it hits: a sheet of its own, `<name>-sky`. */
   readonly sky?: true;
@@ -382,11 +386,6 @@ export function placeClip(
     sky,
     dash: { x: from.x - stands.x, y: from.y - stands.y },
   };
-}
-
-/** Whether what a clip leaves fits `target`: one that lifts a card needs a card's shape, not a side or a wide tile. */
-export function marksFit(clip: PowerClip, { width, height }: Rect): boolean {
-  return !CLIPS[clip].onCard || Math.abs(width / height / CARD_ASPECT - 1) < 0.15;
 }
 
 /** Lays what a clip leaves on `target`, one of those it hit: upright, or as the figure that printed it. */

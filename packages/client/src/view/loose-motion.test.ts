@@ -402,6 +402,12 @@ describe("loose card motion", () => {
         to: { kind: "encounterDeck" },
       };
       expect(powers(plan([...beaten, ...events(shuffled)], draws))).toEqual([]);
+      // One whose When Defeated asks something is there until it is answered.
+      const asking = plan(beaten, { ...draws, choicePending: true, inPlay: () => true });
+      expect(powers(asking)).toHaveLength(1);
+      // Malice stays in play, but on the ally she attaches to.
+      const attached = events(moved("minion", { kind: "attachment", hostInstanceId: "ally" }));
+      expect(powers(plan([...beaten, ...attached], { ...draws, inPlay: () => true }))).toEqual([]);
       // Another villain takes the place of one who stays in play.
       const campaign = [{ kind: "activated" as const, card: id("villain"), old: id("minion") }];
       expect(powers(plan(beaten.slice(0, 1), { ...draws, campaign }))).toEqual([]);

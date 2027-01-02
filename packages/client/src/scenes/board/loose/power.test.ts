@@ -35,7 +35,7 @@ vi.mock("../../../art/power-art.js", () => ({
 
 const { setInstalledArt } = await import("../../../art/art-url.js");
 const { cardArtGives } = await import("../../../art/memory-budget.js");
-const { playPower, powerReady, readyPowers: ready, releasePowers } = await import("./power.js");
+const { marksFit, playPower, powerReady, readyPowers: ready, releasePowers } = await import("./power.js");
 type Ready = Parameters<typeof ready>;
 const atOnce: Ready[4] = (go) => (go(), () => undefined);
 const readyPowers = (scene: Ready[0], game: Ready[1], seat: Ready[2], playing: Ready[3] = [], whenStill = atOnce) =>
@@ -56,6 +56,15 @@ const game = (turn: string): GameState =>
     instances: { one: { cardId: "06001a" }, two: { cardId: "01029a" }, ally: { cardId: "32041" } },
   }) as unknown as GameState;
 const p1 = "p1" as PlayerId;
+
+it("lifts a card with Jessica Jones only where there is one, however large it is", () => {
+  const at = { x: 400, y: 60 };
+  const card = { ...at, width: 325, height: 455 };
+  const side = { ...at, width: 260, height: 900 };
+  const tile = { ...at, width: 245, height: 129 };
+  expect([card, side, tile].map((rect) => marksFit("jessica-jones", rect))).toEqual([true, false, false]);
+  expect(marksFit("iron-man", side)).toBe(true);
+});
 
 describe("the sheets of the powers", () => {
   const scene = { renderer: { gl: {} }, textures: { exists: () => false } } as never;

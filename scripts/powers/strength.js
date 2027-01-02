@@ -358,9 +358,8 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
                     vec2 w=c+R*vec2(cos(th),sin(th));
                     for(int k=0;k<2;k++){
                       float li,an=th+g*(1.5708+(k==0?.55:-.5));
-                      float cv=leaf(p,w,an,42.*sz,9.5*sz,li);
                       ov(b,vec3(.16,.09,.02),leaf(p,w+vec2(1.5,2.5),an,44.*sz,11.5*sz,li)*al*.8);
-                      cv=leaf(p,w,an,42.*sz,9.5*sz,li);
+                      float cv=leaf(p,w,an,42.*sz,9.5*sz,li);
                       float gl=exp(-sq((w.x-c.x)/40.+3.-6.*P(300.,760.))*2.);
                       ov(b,vec3(1.,.74,.24)*li+vec3(1.,.9,.6)*gl*.6,cv*al);
                     }
@@ -734,7 +733,6 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
               ov(b,wd,smoothstep(0.,-1.5,e)*uK2);
               // the head
               vec2 h=q-vec2(385.,0.);
-              float cap=sqrt(max(0.,1.-sq(h.x/80.)));
               float L=128.;
               float d=max(abs(h.x)-80.,abs(h.y)-L)*gr;
               float face=(length(vec2(h.x/80.,(h.y-L)/26.))-1.)*26.*gr;
@@ -743,7 +741,7 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
               float gn=fbm(vec2(h.x*.28,h.y*.018)),gn2=rdg(vec2(h.x*.1+gn,h.y*.012));
               float x=h.x/80.;
               vec3 m=vec3(.74,.50,.27)*(1.12-.62*x*x-.28*x)*(.62+.7*gn)*(1.-.35*pow(clamp(gn2,0.,1.),5.));
-              float band=smoothstep(15.,13.,abs(abs(h.y-4.*cap*0.)-92.));
+              float band=smoothstep(15.,13.,abs(abs(h.y)-92.));
               m=mix(m,vec3(.78,.16,.14)*(1.15-.7*x*x-.25*x)+vec3(.5)*exp(-sq((x+.45)*6.)),band);
               float f=smoothstep(0.,-1.5,face);
               vec2 fc=vec2(h.x/80.,(h.y-L)/26.);
