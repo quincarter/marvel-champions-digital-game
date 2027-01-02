@@ -9,7 +9,7 @@ They are saved and not drawn live because of what they cost: each pixel of an ef
 
 ## Making one
 
-1. Add the figure's outline to `scripts/powers/cut.py`, the power to `scripts/powers/effects.js`, and its layers to `SPECS` in `packages/client/src/view/power-clips.ts`.
+1. Add the figure's outline to `scripts/powers/cut.py`, the power to `scripts/powers/effects.js` (or a file it takes in, such as `strength.js`), and its layers to `SPECS` in `packages/client/src/view/power-clips.ts`.
 2. Render it, on a computer with a graphics card:
 
    ```bash

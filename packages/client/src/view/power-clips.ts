@@ -50,14 +50,24 @@ interface ClipSpec {
 
 /** Every power there is, by the name of its sheet in `art/powers/`. */
 const SPECS = {
+  "ant-man": { marks: true },
   "captain-marvel": { marks: true },
+  colossus: { marks: true },
   cyclops: { marks: true },
+  deadpool: { marks: true },
   drs: {},
+  echo: { marks: true },
   gambit: { marks: true },
   gamora: { marks: true },
   groot: {},
   hawkeye: {},
+  hercules: { marks: true },
+  hulk: { marks: true },
+  hulkling: { marks: true },
+  "iron-fist": { marks: true },
   "iron-man": { marks: true },
+  "jessica-jones": { marks: true },
+  "luke-cage": { marks: true },
   magneto: {},
   msm: {},
   "nick-fury": { marks: true },
@@ -65,12 +75,15 @@ const SPECS = {
   rogue: { marks: true },
   "she-hulk": { marks: true },
   spectrum: { marks: true },
+  "spider-ham": {},
   "spider-man": { marks: true },
   "spider-man-kick": {},
   storm: { marks: true, sky: true, upright: true, stays: true },
   // His hammer is raised over his card, and only then crosses the table.
   thor: { marks: true, upright: true, stands: { x: 207, y: 185 }, dash: [-260, -40] },
   venom: {},
+  wasp: { marks: true },
+  "winter-soldier": { marks: true },
   wolverine: { marks: true },
 } satisfies Record<string, ClipSpec>;
 export type PowerClip = keyof typeof SPECS;
@@ -126,6 +139,12 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "06001a", clip: "thor", allies: ["25013", "59020"] },
   // Doctor Strange
   { identity: "09001a", clip: "drs" },
+  // Hulk
+  { identity: "10001a", clip: "hulk", allies: ["01050", "62020"] },
+  // Ant-Man (Scott Lang)
+  { identity: "12001a", clip: "ant-man", allies: ["13002"] },
+  // Wasp (Nadia Van Dyne)
+  { identity: "13001a", clip: "wasp", allies: ["12002", "29034"] },
   // Groot
   { identity: "16001a", clip: "groot", allies: ["16047"] },
   // Gamora
@@ -134,6 +153,10 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "20001a", clip: "venom", allies: ["22013", "27190"] },
   // Spectrum
   { identity: "21001a", clip: "spectrum", allies: ["53018"] },
+  // Spider-Ham
+  { identity: "30001a", clip: "spider-ham", allies: ["31021"] },
+  // Colossus
+  { identity: "32001a", clip: "colossus", allies: ["32048", "35021", "45031"] },
   // Cyclops
   { identity: "33001a", clip: "cyclops", allies: ["34003", "49015"] },
   // Phoenix
@@ -146,10 +169,26 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "37001a", clip: "gambit", allies: ["38003", "48021"] },
   // Rogue
   { identity: "38001a", clip: "rogue", allies: ["37002", "48012"] },
+  // Deadpool
+  { identity: "44001a", clip: "deadpool", allies: ["40024"] },
   // Magneto
   { identity: "49001a", clip: "magneto", allies: ["32172b"] },
   // Nick Fury
   { identity: "50034a", clip: "nick-fury", allies: ["01084", "08019", "50002"] },
+  // Winter Soldier
+  { identity: "54001a", clip: "winter-soldier", allies: ["08002", "53035"] },
+  // Hulkling
+  { identity: "56029a", clip: "hulkling" },
+  // Hercules
+  { identity: "59001a", clip: "hercules", allies: ["06011"] },
+  // Echo
+  { identity: "60037a", clip: "echo", allies: ["61038"] },
+  // Jessica Jones
+  { identity: "61001a", clip: "jessica-jones", allies: ["01059", "62002"] },
+  // Luke Cage
+  { identity: "62001a", clip: "luke-cage", allies: ["01076", "61003", "64022"] },
+  // Iron Fist (Danny Rand)
+  { identity: "64001a", clip: "iron-fist", allies: ["09014", "62012"] },
 ];
 
 const HEROES = new Map(CHARACTERS.map((character) => [character.identity, character]));

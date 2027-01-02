@@ -43,7 +43,7 @@ const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, "http://localhost").pathname;
   const file = url.startsWith("/cut/")
     ? path.join(out, "cut", path.basename(url))
-    : path.join(import.meta.dirname, "effects.js");
+    : path.join(import.meta.dirname, path.basename(url) || "effects.js");
   response.setHeader("content-type", url === "/" ? TYPES[".html"] : (TYPES[path.extname(file)] ?? "text/plain"));
   if (url === "/") return response.end("<!doctype html>");
   try {
