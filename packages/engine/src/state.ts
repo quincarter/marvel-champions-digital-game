@@ -31,12 +31,12 @@ export interface StatusCounts {
   readonly stunned: number;
   readonly confused: number;
   readonly tough: number;
+  /** Preview Core 2 statuses (`statuses.ts`, #1827): absent until the card is first given one, so older saves load. */
+  readonly weakened?: number;
+  readonly empowered?: number;
 }
 
 export const NO_STATUSES: StatusCounts = { stunned: 0, confused: 0, tough: 0 };
-
-/** Every status card type in the game, in RRG 1.8 "Status Cards" (p. 41) order. */
-export const STATUS_NAMES = ["confused", "stunned", "tough"] as const satisfies readonly (keyof StatusCounts)[];
 
 /**
  * Every zone a card instance can occupy, as data. `attachment` and `boost` are
@@ -1382,6 +1382,11 @@ export interface GameState {
    * until one is first placed. docs/phase7-wave7.md §3.27.
    */
   readonly pendingStatusPlaced?: readonly StatusPlaced[];
+  /**
+   * Characters a `keepsGivingStatus` rule is keeping weakened or empowered, with which: a second rule keeping the
+   * opposite gives nothing while the first still applies (`applyKeptStatuses`, #1827). Absent with no such rule.
+   */
+  readonly keptOpposedStatuses?: Readonly<Record<InstanceId, StatusName>>;
   /**
    * Cards discarded from a player's deck since the flow last looked, oldest first, recorded by `recordDeckDiscard` only
    * when some ability in the registry triggers on it: the flow announces them as `cardDiscardedFromDeck` between
