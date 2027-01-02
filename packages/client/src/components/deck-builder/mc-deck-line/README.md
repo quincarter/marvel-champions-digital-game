@@ -6,9 +6,9 @@ One line of Your deck: the card name, its copies and its own minus. A hold or ri
 <mc-deck-line></mc-deck-line>
 ```
 
-| Property | Type          | Notes                                                |
-| -------- | ------------- | ---------------------------------------------------- |
-| model    | DeckLineModel | cardId, name, quantity, note, minus, openOnTap, face |
+| Property | Type          | Notes                                                      |
+| -------- | ------------- | ---------------------------------------------------------- |
+| model    | DeckLineModel | cardId, name, quantity, note, need, minus, openOnTap, face |
 
 | Event           | Detail       |
 | --------------- | ------------ |
