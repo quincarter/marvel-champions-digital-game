@@ -237,7 +237,7 @@ export function teamUpWaitingSeats(
   const seats = new Map<PlayerId, TeamUpWaiting>();
   for (const { pair, needs } of states) {
     for (const player of playerOrder(game)) {
-      const need = needs.find(({ name }) => needOf(game, player, name) !== null);
+      const need = needs.map(({ name }) => needOf(game, player, name)).find((needed) => needed !== null);
       if (!need) continue;
       const before = seats.get(player.playerId);
       if (before && (before.name !== need.name || before.form !== need.form)) continue;
@@ -493,7 +493,7 @@ function cardNamed(card: AnyCard, name: string): boolean {
  * What a card in hand has to do with Team-Up, for the tag on it and its Inspect notice:
  * - `teamUpCard`: it carries the keyword; `active` says whether both characters are in play (the engine's own test).
  * - `completesPair`: an ally named by one of a pair's two names, not in play yet, whose partner IS in play, so
- *   playing it makes the Team-Up active.
+ *   playing it brings the pair together (the partner may still have to change form).
  * - `needsPartner`: the same ally with the partner absent; playing it would not complete the pair.
  * Null for everything else, including an ally already in play (its ring says it).
  */
@@ -566,6 +566,10 @@ const absentNames = (game: GameState, pair: TeamUpPair, seat: PlayerId | null): 
   const friendly = friendlyCharacters(game, seat);
   return pair.names.filter((name) => !friendly.some((id) => characterPresentAs(game, id, name)));
 };
+
+/** The notice's second line while an identity of the pair must change form as well; none when nobody must. */
+const alsoFormLines = (needs: readonly TeamUpNeed[]): readonly string[] =>
+  needs.length > 0 ? [t("teamUp.notice.alsoForm", { form: needWords(needs) })] : [];
 
 /** "Team-Up needs Shadowcat in hero form", "... and Colossus in play": what each character still lacks. */
 function lackWords(needs: readonly TeamUpNeed[], absent: readonly string[]): string {
@@ -654,7 +658,7 @@ export function teamUpNoticeFor(
       kind: "needs",
       heading: t("teamUp.word"),
       text: t("teamUp.notice.missing", { pair: role.pair.label, names: shownNames(missing) }),
-      lines: [],
+      lines: alsoFormLines(teamUpNeeds(game, role.pair, seatOfCard(game, id))),
     };
   }
   if (role.kind === "needsPartner") {
@@ -675,6 +679,6 @@ export function teamUpNoticeFor(
       pair: role.pair.label,
       cards: cards.join(", "),
     }),
-    lines: [],
+    lines: alsoFormLines(teamUpNeeds(game, role.pair, seatOfCard(game, id))),
   };
 }

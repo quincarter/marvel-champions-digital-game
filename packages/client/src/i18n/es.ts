@@ -4054,6 +4054,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "teamUp.notice.needsBoth": "Equipo: necesita a {pair} en juego.",
   "teamUp.notice.needsForm": "Equipo: necesita {form}.",
   "teamUp.notice.missing": "Equipo: necesita a {pair} en juego. Aún sin entrar en juego: {names}.",
+  "teamUp.notice.alsoForm": "También necesita {form}.",
   "teamUp.notice.active": "Equipo activo: {pair} están en juego, así que esta carta se puede jugar.",
   "teamUp.notice.waiting": "Equipo con {partner}: necesita a ambos en juego.",
   "teamUp.notice.completes": "Equipo: al jugar a {name} se reúnen {pair}.",

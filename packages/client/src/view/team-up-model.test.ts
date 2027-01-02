@@ -415,6 +415,9 @@ describe("Team-Up roles, tags and the Inspect notice", () => {
       kind: "completesPair",
       partner: "Gambit",
     });
+    expect(teamUpNoticeFor(alterEgo.game, card(alterEgo.game, alterEgo.id), alterEgo.id, PAIRS)!.lines).toEqual([
+      "It also needs Gambit in hero form.",
+    ]);
   });
 
   test("an ally whose partner is not in play either gets no tag and the neutral line", async () => {
@@ -612,6 +615,10 @@ describe("which panels carry the yellow 'needs ... form' blurb", () => {
     expect(teamUpWhyNot(alone, card, "Team-Up needs Gwen Stacy and Miles Morales in play")).toBe(
       "Team-Up needs Gwen Stacy in alter-ego form and Miles Morales in play",
     );
+    expect(teamUpNoticeFor(alone, cardOf(alone, card)!, card, [pair])).toMatchObject({
+      text: `Team-Up: needs ${pair.label} both in play. Missing: Miles Morales.`,
+      lines: ["It also needs Gwen Stacy in alter-ego form."],
+    });
     expect(teamUpNoticeFor(game, cardOf(game, card)!, card, [pair])!.text).toBe(
       "Team-Up: needs Gwen Stacy in alter-ego form.",
     );
