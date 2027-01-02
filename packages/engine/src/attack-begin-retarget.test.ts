@@ -15,7 +15,7 @@ import type { AnyCard } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import type { AbilityDefinition, EngineDeps } from "./abilities.js";
 import type { Command } from "./commands.js";
-import { replay, startSession } from "./engine.js";
+import { applyCommand, replay, startSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { activeVillain, mustInstance, mustPlayer } from "./query.js";
@@ -128,7 +128,136 @@ const SPRAY = attackEvent("spray", [
 const ATTACK_EACH = attackEvent("attack-each", [{ kind: "attack", target: eachEnemy, amount: n(2) }]);
 /** The same with no "(attack)" label: nothing joins its events into one attack. */
 const UNLABELED_EACH = attackEvent("unlabeled-each", [{ kind: "attack", target: eachEnemy, amount: n(2) }], false);
-const EVENTS = [PLAIN, BEGUN, LABEL, TWICE, EACH, LATE, MOVE, MOVE_VILLAIN, SPLIT, SPRAY, ATTACK_EACH, UNLABELED_EACH];
+/** "Hero Action (attack): Move 2 damage from your hero to a minion." (the shape of Vibranium Suit, 01049 and 51013). */
+const SUIT = attackEvent("suit", [
+  aMinion,
+  { kind: "attack", target: slot("m"), amount: n(2), moveDamageFrom: yourIdentity },
+]);
+/** The same, then "Then, place 1 counter." */
+const SUIT_THEN = attackEvent("suit-then", [
+  aMinion,
+  { kind: "attack", target: slot("m"), amount: n(2), moveDamageFrom: yourIdentity },
+  { kind: "then", effects: [record("then")] },
+]);
+/** A piercing one, beside another part so that it can always be played. */
+const PIERCING_MOVE = attackEvent("piercing-move", [
+  record("x"),
+  aMinion,
+  { kind: "attack", target: slot("m"), amount: n(2), keywords: ["piercing"], moveDamageFrom: yourIdentity },
+]);
+const moveToVillain: EffectSpec = {
+  kind: "attack",
+  target: { kind: "villain" },
+  amount: n(2),
+  moveDamageFrom: yourIdentity,
+};
+/** "Hero Action (attack): Move 2 damage from your hero to the villain." beside another part, after it and before it. */
+const MOVE_FIRST = attackEvent("move-first", [moveToVillain, record("x")]);
+const MOVE_LAST = attackEvent("move-last", [record("x"), moveToVillain]);
+/** "(attack): Move 2 damage from Pal to a minion, as Pal's attack. Then, place 1 counter." */
+const PAL_MOVES = attackEvent("pal-moves", [
+  aMinion,
+  {
+    kind: "attack",
+    target: slot("m"),
+    amount: n(2),
+    attacker: { kind: "named", name: "pal" },
+    moveDamageFrom: { kind: "named", name: "pal" },
+    bind: "hit",
+  },
+  {
+    kind: "addCounters",
+    target: { kind: "mainScheme" },
+    counterType: "made",
+    amount: { kind: "var", name: "hit.made" },
+  },
+  { kind: "then", effects: [record("then")] },
+]);
+/** "Move 2 damage from your hero to the villain, as your hero's attack. Then, place 1 counter.", unlabeled. */
+const UNLABELED_THEN = attackEvent(
+  "unlabeled-then",
+  [moveToVillain, { kind: "then", effects: [record("then")] }],
+  false,
+);
+/** "Until the end of the turn, each time a character is healed, place 1 counter." */
+const EACH_HEAL = attackEvent(
+  "each-heal",
+  [{ kind: "eachTimeUntil", until: "endOfTurn", on: { on: "healDamage" }, effects: [record("eachheal")] }],
+  false,
+);
+/** "Forced Interrupt: When an ally attacks, discard that ally." */
+const AMBUSH = stubAbility("ambush.forced-interrupt", {
+  trigger: { kind: "interrupt", forced: true, on: { on: "attack", playerIs: "controller" } },
+  effects: [{ kind: "discardFromPlay", target: { kind: "each", query: { categories: ["ally"] } } }],
+} satisfies AbilityDefinition);
+/** "Forced Interrupt: When you attack, deal 99 damage to your identity." */
+const DOOM = stubAbility("doom.forced-interrupt", {
+  trigger: { kind: "interrupt", forced: true, on: { on: "attack", playerIs: "controller" } },
+  effects: [{ kind: "dealDamage", target: yourIdentity, amount: n(99) }],
+} satisfies AbilityDefinition);
+/** "The villain cannot take damage except from ranged attacks." */
+const FAR = stubAbility("far.constant", {
+  trigger: {
+    kind: "constant",
+    rules: [{ kind: "cannotTakeDamage", target: { categories: ["villain"] }, exceptAttackKeyword: "ranged" }],
+  },
+  effects: [],
+} satisfies AbilityDefinition);
+/** "Forced Interrupt: When you attack, that attack gains ranged." */
+const SCOPE = stubAbility("scope.forced-interrupt", {
+  trigger: { kind: "interrupt", forced: true, on: { on: "attack", playerIs: "controller" } },
+  effects: [{ kind: "modifyAttack", keywords: ["ranged"] }],
+} satisfies AbilityDefinition);
+/** "Your identity cannot be healed." */
+const SCAR = stubAbility("scar.constant", {
+  trigger: { kind: "constant", rules: [{ kind: "cannotBeHealed", target: { categories: ["identity"] } }] },
+  effects: [],
+} satisfies AbilityDefinition);
+/** "Forced Interrupt: When you attack, resolve this attack against your identity instead." */
+const MIRROR = stubAbility("mirror.forced-interrupt", {
+  trigger: { kind: "interrupt", forced: true, on: { on: "attack", playerIs: "controller" } },
+  effects: [{ kind: "retargetAttack", attack: "player", character: yourIdentity }],
+} satisfies AbilityDefinition);
+/** "Forced Response: After a character is healed by you, place 1 counter for each damage on a minion." */
+const HEARD = stubAbility("heard.forced-response", {
+  trigger: { kind: "response", forced: true, on: { on: "healDamage", playerIs: "controller" } },
+  effects: [
+    record("heals"),
+    {
+      kind: "addCounters",
+      target: { kind: "mainScheme" },
+      counterType: "landed",
+      amount: { kind: "damage", of: { kind: "each", query: { categories: ["minion"] } } },
+    },
+  ],
+} satisfies AbilityDefinition);
+/** "Enemies cannot take damage." */
+const IMMUNE = stubAbility("immune.constant", {
+  trigger: { kind: "constant", rules: [{ kind: "cannotTakeDamage", target: { categories: ["enemy"] } }] },
+  effects: [],
+} satisfies AbilityDefinition);
+const EVENTS = [
+  SUIT,
+  SUIT_THEN,
+  MOVE_FIRST,
+  MOVE_LAST,
+  PAL_MOVES,
+  UNLABELED_THEN,
+  EACH_HEAL,
+  PIERCING_MOVE,
+  PLAIN,
+  BEGUN,
+  LABEL,
+  TWICE,
+  EACH,
+  LATE,
+  MOVE,
+  MOVE_VILLAIN,
+  SPLIT,
+  SPRAY,
+  ATTACK_EACH,
+  UNLABELED_EACH,
+];
 
 const GOON = stubMinion({
   id: "goon",
@@ -142,6 +271,8 @@ const BODYGUARD = stubMinion({ id: "bodyguard", atk: 1, sch: 0, hp: 9, boostIcon
 const BLANK = stubTreachery({ id: "blank", boostIcons: 0 });
 const ally = (id: string) => ({ ...stubAlly({ id, cost: 0, atk: 2, thw: 1, hp: 6 }), name: id });
 const PAL = ally("pal");
+/** Another Pal, who prints no ATK. */
+const WEAK_PAL = { ...stubAlly({ id: "weakpal", cost: 0, atk: null, thw: 1, hp: 6 }), name: "pal" };
 const SHIELD = ally("shield");
 const support = (id: string, ability: StubAbility) => stubSupport({ id, cost: 0, abilities: [ability.ref] });
 const VEIL = support("veil", MIRAGE);
@@ -158,10 +289,49 @@ const LURE = stubAbility("lure.forced-interrupt", {
   effects: [{ kind: "retargetAttack", attack: "player", character: { kind: "named", name: "decoy" } }],
 } satisfies AbilityDefinition);
 const BAIT = support("bait", LURE);
+const EAR = support("ear", HEARD);
+const WARD = support("ward", IMMUNE);
+const MIRROR_CARD = support("mirror", MIRROR);
+const TRAP = support("trap", AMBUSH);
+const GRAVE = support("grave", DOOM);
+const HAZE = support("haze", FAR);
+const SIGHT = support("sight", SCOPE);
+const WOUND = support("wound", SCAR);
 const DECOY = { ...stubMinion({ id: "decoy", atk: 1, sch: 0, hp: 9, boostIcons: 0 }), name: "decoy" };
 
-const deps: EngineDeps = depsOf(MIRAGE, PARRY, ECHO, LURE, ...EVENTS.map((event) => event.ability));
-const PLAYER_CARDS: readonly AnyCard[] = [PAL, SHIELD, VEIL, WALL, ROOM, BAIT, ...EVENTS.map((event) => event.card)];
+const deps: EngineDeps = depsOf(
+  MIRAGE,
+  PARRY,
+  ECHO,
+  LURE,
+  HEARD,
+  IMMUNE,
+  MIRROR,
+  AMBUSH,
+  DOOM,
+  FAR,
+  SCOPE,
+  SCAR,
+  ...EVENTS.map((event) => event.ability),
+);
+const PLAYER_CARDS: readonly AnyCard[] = [
+  PAL,
+  WEAK_PAL,
+  SHIELD,
+  VEIL,
+  WALL,
+  ROOM,
+  BAIT,
+  EAR,
+  WARD,
+  MIRROR_CARD,
+  TRAP,
+  GRAVE,
+  HAZE,
+  SIGHT,
+  WOUND,
+  ...EVENTS.map((event) => event.card),
+];
 const CARDS: readonly AnyCard[] = [GOON, BODYGUARD, DECOY, BLANK, ...PLAYER_CARDS];
 
 interface Table {
@@ -172,11 +342,12 @@ interface Table {
 }
 
 /** P1 in hero form on their turn, `minion` engaged with them, and the given cards of theirs in play. */
-function table(minion: AnyCard, ...inPlay: readonly AnyCard[]): Table {
+const table = (minion: AnyCard, ...inPlay: readonly AnyCard[]): Table => tableOf(1, minion, ...inPlay);
+function tableOf(players: 1 | 2, minion: AnyCard, ...inPlay: readonly AnyCard[]): Table {
   const base = gameAtFirstTurn({
     cards: CARDS,
     deps,
-    players: 1,
+    players,
     deck: PLAYER_CARDS.map((card) => card.id),
     encounter: [GOON.id, BODYGUARD.id, DECOY.id, ...copiesOf(BLANK.id, 30)],
   });
@@ -399,6 +570,109 @@ describe("an attack that moves damage heals its source only when the attack is m
     expect(damageOn(state, t.hero)).toBe(3 - 2 + 1);
   });
 
+  it("the plain path cancelled in its window: nothing is healed off the hero or heard, and a 'then' is skipped", () => {
+    const t = table(GOON, WALL, EAR);
+    for (const event of [SUIT, SUIT_THEN]) {
+      const { state, events } = play({ ...t, state: damaged(t.state, t.hero, 3) }, event);
+      expect(damageOn(state, t.hero)).toBe(3);
+      expect(damageOn(state, t.minion)).toBe(0);
+      expect(counter(state, "heals")).toBe(0);
+      expect(counter(state, "then")).toBe(0);
+      expect(ofType(events, "preThenUnresolved").map((e) => e.cause)).toEqual(["attackCancelled"]);
+    }
+    const made = table(GOON);
+    expect(counter(play({ ...made, state: damaged(made.state, made.hero, 3) }, SUIT_THEN).state, "then")).toBe(1);
+  });
+
+  it("the attack moved onto the character the damage comes from: it cannot move to where it is", () => {
+    const t = table(GOON, MIRROR_CARD);
+    const { state } = play({ ...t, state: damaged(t.state, t.hero, 3) }, SUIT);
+    expect(damageOn(state, t.hero)).toBe(3);
+    expect(damageOn(state, t.minion)).toBe(0);
+  });
+
+  it("a piercing attack against a tough enemy that cannot take damage heals nothing", () => {
+    const t = table(GOON, WARD);
+    const minion = mustInstance(t.state, t.minion);
+    const tough = {
+      ...t.state,
+      instances: { ...t.state.instances, [t.minion]: { ...minion, statuses: { ...minion.statuses, tough: 1 } } },
+    };
+    const { state } = play({ ...t, state: damaged(tough, t.hero, 3) }, PIERCING_MOVE);
+    expect(damageOn(state, t.hero)).toBe(3);
+  });
+
+  it("a keyword the attack's window grants lets the enemy take the damage, so the move is made", () => {
+    for (const event of [MOVE_FIRST, MOVE_LAST]) {
+      const t = table(GOON, HAZE, SIGHT);
+      const { state } = play({ ...t, state: damaged(t.state, t.hero, 3) }, event);
+      expect([damageOn(state, t.hero), damageOn(state, activeVillain(state).instanceId)]).toEqual([1, 2]);
+    }
+  });
+
+  it("the attacker leaves play in the window: nothing moved, the attack was not made, and a 'then' is skipped", () => {
+    const made = table(GOON, PAL);
+    const control = play({ ...made, state: damaged(made.state, made.ids[0]!, 2) }, PAL_MOVES).state;
+    expect([damageOn(control, made.minion), counter(control, "made"), counter(control, "then")]).toEqual([2, 1, 1]);
+    const t = table(GOON, PAL, TRAP);
+    const { state, events } = play({ ...t, state: damaged(t.state, t.ids[0]!, 2) }, PAL_MOVES);
+    expect(ofType(events, "playerAttackEnded")).toMatchObject([{ reason: "attackerLeftPlay" }]);
+    expect([damageOn(state, t.minion), counter(state, "made"), counter(state, "then")]).toEqual([0, 0, 0]);
+    expect(ofType(events, "preThenUnresolved").map((e) => e.cause)).toEqual(["attackNotMade"]);
+  });
+
+  it("an attacker with no ATK, and a stunned one: nothing moved, and a 'then' is skipped", () => {
+    const weak = table(GOON, WEAK_PAL);
+    const first = play({ ...weak, state: damaged(weak.state, weak.ids[0]!, 2) }, PAL_MOVES);
+    expect([damageOn(first.state, weak.minion), counter(first.state, "made"), counter(first.state, "then")]).toEqual([
+      0, 0, 0,
+    ]);
+    const t = table(GOON);
+    const hurt = damaged(t.state, t.hero, 2);
+    expect(counter(play({ ...t, state: hurt }, UNLABELED_THEN).state, "then")).toBe(1);
+    const instance = mustInstance(hurt, t.hero);
+    const stunned = {
+      ...hurt,
+      instances: { ...hurt.instances, [t.hero]: { ...instance, statuses: { ...instance.statuses, stunned: 1 } } },
+    };
+    const second = play({ ...t, state: stunned }, UNLABELED_THEN);
+    expect([damageOn(second.state, t.hero), counter(second.state, "then")]).toEqual([2, 0]);
+    for (const { events } of [first, second])
+      expect(ofType(events, "preThenUnresolved").map((e) => e.cause)).toEqual(["attackNotMade"]);
+  });
+
+  it("'each time a character is healed' hears the damage an attack moves, once", () => {
+    const t = table(GOON);
+    const waiting = play({ ...t, state: damaged(t.state, t.hero, 3) }, EACH_HEAL).state;
+    const { state } = play({ ...t, state: waiting }, SUIT);
+    // Healed 2 of 3, then the minion's retaliate 1.
+    expect([damageOn(state, t.hero), counter(state, "eachheal")]).toEqual([2, 1]);
+  });
+
+  it("the hero is eliminated in the window: nothing moved, and a 'then' is skipped", () => {
+    const t = tableOf(2, GOON, GRAVE);
+    const { state, events } = play({ ...t, state: damaged(t.state, t.hero, 2) }, SUIT_THEN);
+    expect(mustPlayer(state, P1).eliminated).toBe(true);
+    expect(ofType(events, "playerAttackEnded")).toMatchObject([{ reason: "attackerLeftPlay" }]);
+    expect(ofType(events, "preThenUnresolved").map((e) => e.cause)).toEqual(["attackNotMade"]);
+    expect(counter(state, "then")).toBe(0);
+  });
+
+  it("the move cannot be made: the '(attack)' ability still makes one attack, and nothing is healed or dealt", () => {
+    for (const event of [MOVE_FIRST, MOVE_LAST]) {
+      for (const bar of [WARD, WOUND]) {
+        const t = table(GOON, bar);
+        const { state, events } = play({ ...t, state: damaged(t.state, t.hero, 3) }, event);
+        const attacks = ofType(events, "triggerEvent").filter(
+          (e) => e.phase === "initiated" && e.event.kind === "attack",
+        );
+        expect(attacks).toHaveLength(1);
+        expect([damageOn(state, t.hero), damageOn(state, activeVillain(state).instanceId)]).toEqual([3, 0]);
+        expect(counter(state, "x")).toBe(1);
+      }
+    }
+  });
+
   it("a begun attack cancelled in its window: nothing is healed off the hero", () => {
     const t = table(GOON, WALL);
     const { state, events } = play({ ...t, state: damaged(t.state, t.hero, 3) }, MOVE);
@@ -416,6 +690,50 @@ describe("an attack that moves damage heals its source only when the attack is m
     const { state } = play({ ...t, state: damaged(t.state, t.hero, 3) }, MOVE_VILLAIN);
     expect(damageOn(state, t.hero)).toBe(3);
     expect(damageOn(state, activeVillain(state).instanceId)).toBe(0);
+  });
+});
+
+describe("the heal of an attack that moves damage is heard with the attack (RRG 1.8 'Move', p. 30; 'Response', p. 38)", () => {
+  it.each([
+    ["the plain path", SUIT],
+    ["a begun attack", MOVE],
+  ] as const)("%s: once, after the damage landed, in the attack's own response window", (_name, event) => {
+    const t = table(GOON, EAR);
+    const { state, events } = play({ ...t, state: damaged(t.state, t.hero, 3) }, event);
+    expect(counter(state, "heals")).toBe(1);
+    expect(counter(state, "landed")).toBe(2);
+    const opened = ofType(events, "windowOpened")
+      .filter((e) => e.timing === "response")
+      .map((e) => [...(e.alsoEvents ?? []), e.event].map((condition) => condition.kind))
+      .filter((kinds) => kinds.includes("healDamage"));
+    expect(opened.length).toBeGreaterThan(0);
+    for (const kinds of opened) expect(kinds).toContain("attack");
+  });
+
+  it("no damage on the hero: nothing is healed, and nothing hears a heal", () => {
+    const t = table(GOON, EAR);
+    const { state } = play(t, MOVE);
+    expect(counter(state, "heals")).toBe(0);
+    expect(damageOn(state, t.minion)).toBe(0);
+  });
+
+  it("an enemy that cannot take damage is no destination: nothing is healed off the hero", () => {
+    const t = table(GOON, EAR, WARD);
+    for (const event of [MOVE, MOVE_VILLAIN]) {
+      const given = giveCard(damaged(t.state, t.hero, 3), P1, event.card.id);
+      const command: Command = {
+        type: "playCard",
+        playerId: P1,
+        cardInstanceId: given.id,
+        payment: [],
+        attachToInstanceId: null,
+      };
+      const applied = applyCommand(given.state, command, deps);
+      // Refused outright, or played for its other part with no move made.
+      const state = applied.ok ? play({ ...t, state: damaged(t.state, t.hero, 3) }, event).state : given.state;
+      expect(damageOn(state, t.hero)).toBe(3);
+      expect(counter(state, "heals")).toBe(0);
+    }
   });
 });
 

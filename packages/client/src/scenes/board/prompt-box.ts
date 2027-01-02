@@ -87,8 +87,11 @@ export interface BoxPrompt {
   /** The least width a choice may have; left out, two share a row when they fit. */
   readonly choiceWidth?: number;
   readonly progress?: { readonly text: string; readonly paid: number; readonly pips: number };
-  /** The forward button (Pay, Play it, Confirm). `start: false` for one that Start does not press. */
-  readonly primary?: BoxButton & { readonly start?: false; readonly width?: number };
+  /**
+   * The forward button (Pay, Play it, Confirm). `start: false` for one that Start does not press; `key` names it as a
+   * focus stop, so a ring on the last question's first button never lands on this one.
+   */
+  readonly primary?: BoxButton & { readonly start?: false; readonly width?: number; readonly key?: string };
   /**
    * The way out. `escape: false` for a Decline that does not do what Escape does; `glyph: false` for a box that lies
    * under a panel with a Cancel of its own, where a key hint would float over the dimmed button.
@@ -404,8 +407,12 @@ export function drawPromptBox(ctx: BoardDrawContext, whole: PromptRect, prompt: 
     // A forward button that cannot be pressed yet is an outlined one, greyed: faded red on yellow reads as neither.
     const look = prompt.primary.enabled === false ? outlined() : filled();
     const long = prompt.primary.label.length > 14 ? { wrap: true, wrapFit: true } : {};
-    const { start, width: _wanted, ...button } = prompt.primary;
-    addBarButton(ctx, { ...look, ...long, ...button, rect: primaryRect }, { primary: start !== false });
+    const { start, width: _wanted, key, ...button } = prompt.primary;
+    addBarButton(
+      ctx,
+      { ...look, ...long, ...button, rect: primaryRect },
+      { primary: start !== false, ...(key ? { key } : {}) },
+    );
   }
   if (prompt.cancel) {
     cancelRect = across[prompt.primary ? 1 : 0]!;

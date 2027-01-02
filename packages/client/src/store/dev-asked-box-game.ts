@@ -8,14 +8,16 @@
  * - `"response"`: Daredevil (01058) has thwarted, and his Response is offered.
  * - `"abilities"`: Black Panther has defended, and two Responses from different cards are offered at once: Indomitable
  *   (01082, in play) and Counter-Punch (01077, in the hand).
+ * - `"number"`: Gambit attacks with a card and uses Throw de Card (37001a), whose cost is a number of charge counters.
  * - `"scheme"`: Spider-Man plays For Justice! (01060) with a side scheme beside the main scheme, and picks which.
  */
 import type { SessionConfig } from "../engine/host.js";
+import { MECHANIC_TRYIT_CONFIGS } from "../guide/mechanic-tryit-config.js";
 import { appSession } from "../session.js";
 import { codeOf, ids, nextTurn, type Turn } from "./dev-game-steps.js";
 import type { SessionStore } from "./session-store.js";
 
-export const ASKED_BOXES = ["effects", "response", "abilities", "scheme"] as const;
+export const ASKED_BOXES = ["effects", "response", "abilities", "number", "scheme"] as const;
 export type AskedBoxPick = (typeof ASKED_BOXES)[number];
 
 export const NICK_FURY = "01084";
@@ -143,10 +145,30 @@ export async function startTwoResponses(store: SessionStore): Promise<void> {
   return missing("two Responses were never offered at once");
 }
 
+const CHARGED_CARD = "37006";
+
+export async function startNumber(store: SessionStore): Promise<void> {
+  await store.start(MECHANIC_TRYIT_CONFIGS.gambit.config);
+  const first = await turnWith(store, "changeForm");
+  await store.dispatch(first.legal.find(({ action }) => action.kind === "changeForm")!.example);
+  // Charge de Card and the card that pays each put a counter on him.
+  const charge = (await turnWith(store, "useAbility")).legal.find(({ action }) => action.kind === "useAbility");
+  await store.dispatch((charge ?? missing("Gambit cannot charge a card")).example);
+  await play(store, await turnWith(store, "playCard"), CHARGED_CARD);
+  for (let guard = 0; guard < 8; guard++) {
+    const choice = store.state.game?.pendingChoice ?? missing("Throw de Card asked for no number");
+    if (choice.prompt.kind === "chooseCostCounters") return;
+    const picks = choice.prompt.kind === "chooseTriggers" ? choice.options : choice.options.slice(0, 1);
+    await store.resolveChoice(picks.map((option) => option.optionId));
+  }
+  missing("Throw de Card asked for no number");
+}
+
 export async function startAskedBoxDevGame(which: AskedBoxPick, seats = 1): Promise<void> {
   const { store } = appSession();
   if (which === "effects") return startOneOfEffects(store, seats);
   if (which === "response") return startResponse(store, seats);
   if (which === "abilities") return startTwoResponses(store);
+  if (which === "number") return startNumber(store);
   return startSchemePick(store, seats);
 }

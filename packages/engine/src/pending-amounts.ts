@@ -40,17 +40,19 @@ export interface PendingAmount {
 }
 
 type AmountEffect = Extract<EffectSpec, { kind: "attack" | "dealDamage" | "thwart" | "removeThreat" }>;
+/** A move of damage deals what it moves to the slot, an amount known only as it resolves: none is stated beside one. */
+type AimedEffect = AmountEffect | Extract<EffectSpec, { kind: "moveDamage" }>;
 type Frame = Extract<StackFrame, { kind: "effects" }>;
 
-const AMOUNT_KINDS: ReadonlySet<string> = new Set(["attack", "dealDamage", "thwart", "removeThreat"]);
+const AIMED_KINDS: ReadonlySet<string> = new Set(["attack", "dealDamage", "moveDamage", "thwart", "removeThreat"]);
 
 /** Every instruction anywhere under `node` (branches too) that deals damage or removes threat at the slot. */
-function aimedAt(node: unknown, slot: string, found: AmountEffect[] = []): AmountEffect[] {
+function aimedAt(node: unknown, slot: string, found: AimedEffect[] = []): AimedEffect[] {
   if (Array.isArray(node)) for (const child of node) aimedAt(child, slot, found);
   else if (typeof node === "object" && node !== null) {
     const effect = node as { kind?: unknown; target?: { kind?: unknown; slot?: unknown } };
-    if (typeof effect.kind === "string" && AMOUNT_KINDS.has(effect.kind)) {
-      if (effect.target?.kind === "slot" && effect.target.slot === slot) found.push(node as AmountEffect);
+    if (typeof effect.kind === "string" && AIMED_KINDS.has(effect.kind)) {
+      if (effect.target?.kind === "slot" && effect.target.slot === slot) found.push(node as AimedEffect);
     }
     for (const child of Object.values(node)) aimedAt(child, slot, found);
   }
@@ -177,7 +179,7 @@ export function pendingTargetAmount(state: GameState, deps: EngineDeps = DEFAULT
   const rest = frame.effects.slice(frame.cursor + 1);
   const found = aimedAt(rest, slot);
   const [effect] = found;
-  if (!effect || found.length !== 1) return null;
+  if (!effect || effect.kind === "moveDamage" || found.length !== 1) return null;
   const at = rest.indexOf(effect);
   if (at < 0) return null;
   // What resolves before it may change the amount ("this attack deals 2 additional damage"), so only further picks and

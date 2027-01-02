@@ -1,6 +1,7 @@
 /**
  * The questions a table of loose cards asks in a yellow box beside the card that asks, rather than on the decision
- * sheet (#659): one of several effects, and an ability to use or pass. Which decisions those are is decided here alone,
+ * sheet (#659): one of several effects, a number, a yes or no, which keyword comes first, and an ability to use or
+ * pass. Which decisions those are is decided here alone,
  * and so is what the box says; only which form to change to is asked in pictures (`form-panels.ts`). A pick of cards in
  * play is asked on the table itself (`table-question.ts`).
  * Pure; every word and number is the sheet's own.
@@ -23,7 +24,9 @@ import { ticTacToeGridOf } from "./tic-tac-toe-grid.js";
 import { triggerCaption, triggerOrdinal } from "./trigger-caption.js";
 import { triggerSubjectPanelOf, triggerWindowContextOf } from "./trigger-window-context.js";
 import { spendTypeOf } from "./typed-spend.js";
-import { reportNumberEntryOf } from "./report-fact-entry.js";
+import { isBreakChoice } from "./break-timer.js";
+import { keywordOrderTilesOf } from "./keyword-order-choice.js";
+import { reportNumberEntryOf, type ReportNumberEntry } from "./report-fact-entry.js";
 import { decisionLabel } from "./villain-walkthrough.js";
 
 /** One card's ability or one effect, as a button of the box. */
@@ -56,23 +59,48 @@ export interface AskedBox {
   readonly lines: readonly string[];
   /** The answers under the head; none where the head says all there is of the one. */
   readonly rows: readonly BoxRow[];
+  /** A number out of more than fit as a button each: − and + and quick numbers stand in for the rows. */
+  readonly number: ReportNumberEntry | null;
   /** One press is the whole answer; else answers are picked and then confirmed. */
   readonly direct: boolean;
   /** The one ability there is to use: its button says to use it, beside the way to pass. */
   readonly lone: { readonly optionId: string; readonly label: string } | null;
 }
 
-/** Whether `choice` is one the box asks: a choice among a card's effects, or among abilities to use. */
+/** The questions answered in words or numbers, none of them a card. */
+const WORD_PROMPTS: ReadonlySet<PendingChoice["prompt"]["kind"]> = new Set([
+  "chooseOption",
+  "chooseNumber",
+  "chooseCostCounters",
+  "chooseCounters",
+  "chooseFromList",
+  "reportFact",
+]);
+/**
+ * An order of one card's keywords, or of several minions': the answers are the keywords, in words. Not `orderSpecials`,
+ * which can list incite and surge too: its other answers are cards, and those want their pictures on the sheet.
+ */
+const KEYWORD_PROMPTS: ReadonlySet<PendingChoice["prompt"]["kind"]> = new Set([
+  "orderKeywords",
+  "orderWhenRevealed",
+  "orderLoopKeywords",
+]);
+
+/** Whether `choice` is one the box asks: a choice among words or numbers, or among abilities to use. */
 export function answersInBox(state: GameState, choice: PendingChoice): boolean {
   const { prompt, options } = choice;
-  if (choice.authority === "enemyTeam" || choice.maxSelections === 0 || options.length === 0) return false;
-  if (prompt.kind === "chooseOption")
+  if (choice.authority === "enemyTeam" || choice.maxSelections === 0) return false;
+  // A break has a clock of its own on the sheet. Any other number to report lists no options: the stepper answers it.
+  if (isBreakChoice(choice)) return false;
+  if (reportNumberEntryOf(choice) !== null) return true;
+  if (options.length === 0) return false;
+  if (KEYWORD_PROMPTS.has(prompt.kind)) return true;
+  if (WORD_PROMPTS.has(prompt.kind))
     return (
       options.every((option) => option.ref.kind === "none") &&
       !isSpendChoice(choice) &&
       spendTypeOf(state, choice) === null &&
-      ticTacToeGridOf(state, choice) === null &&
-      reportNumberEntryOf(choice) === null
+      ticTacToeGridOf(state, choice) === null
     );
   if (prompt.kind !== "chooseTriggers" && prompt.kind !== "orderTriggers") return false;
   return options.every((option) => option.ref.kind === "ability");
@@ -124,6 +152,17 @@ function effectRows(asked: BoxAsked): BoxRow[] {
   });
 }
 
+function keywordRows({ state, choice, viewer, deps }: BoxAsked): BoxOption[] {
+  const tiles = keywordOrderTilesOf(choice, state)?.values() ?? [];
+  return [...tiles].map(({ optionId, name, subject, line, instanceId }) => ({
+    kind: "option",
+    optionId,
+    label: name,
+    notes: [subject, line].filter((words): words is string => Boolean(words)),
+    card: instanceId ? sourceCardPanelFor(state, instanceId, viewer, deps) : null,
+  }));
+}
+
 function abilityRows(asked: BoxAsked): BoxOption[] {
   const { state, choice, viewer, deps } = asked;
   const said = choiceOptionNotesOf(state, choice, deps);
@@ -158,11 +197,13 @@ function abilityRows(asked: BoxAsked): BoxOption[] {
 
 export function askedBoxOf(asked: BoxAsked): AskedBox {
   const { state, choice, viewer, perspectiveId, epic, deps } = asked;
-  const effects = choice.prompt.kind === "chooseOption";
-  const rows: BoxRow[] = effects ? effectRows(asked) : abilityRows(asked);
+  const number = reportNumberEntryOf(choice);
+  const keywords = KEYWORD_PROMPTS.has(choice.prompt.kind);
+  const effects = keywords || WORD_PROMPTS.has(choice.prompt.kind);
+  const rows: BoxRow[] = number ? [] : keywords ? keywordRows(asked) : effects ? effectRows(asked) : abilityRows(asked);
   const answers = rows.filter((row): row is BoxOption => row.kind === "option");
   const lone = !effects && answers.length === 1 && choice.maxSelections === 1;
-  const direct = choice.maxSelections === 1 && choice.minSelections <= 1;
+  const direct = !number && choice.maxSelections === 1 && choice.minSelections <= 1;
 
   // A boost card being turned up is shown in its place: nowhere else is it on the table.
   const subject = triggerSubjectPanelOf(state, choice, viewer, deps);
@@ -183,14 +224,15 @@ export function askedBoxOf(asked: BoxAsked): AskedBox {
   const seat = decider ? characterPanel(state, decider.identity.instanceId, deps) : null;
   const least = choice.minSelections;
   const most = choice.maxSelections;
-  const count = direct
-    ? null
-    : [
-        t("choice.selectCount", { range: least === most ? least : `${least}–${most}` }),
-        choice.ordered ? t("choice.orderMatters") : null,
-      ]
-        .filter(Boolean)
-        .join(" · ");
+  const count =
+    direct || number
+      ? null
+      : [
+          t("choice.selectCount", { range: least === most ? least : `${least}–${most}` }),
+          choice.ordered ? t("choice.orderMatters") : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
 
   const single = headOnly && answers.length === 1 ? answers[0]! : null;
   // The ability's own printed words open with its name, in the player's language. A choice among a card's effects does
@@ -226,6 +268,7 @@ export function askedBoxOf(asked: BoxAsked): AskedBox {
     lines: [...new Set(lines)],
     // The one card's words are at the head already, so its row is not repeated under it.
     rows: single ? [] : rows,
+    number,
     direct,
     lone: lone ? { optionId: answers[0]!.optionId, label: answers[0]!.label } : null,
   };

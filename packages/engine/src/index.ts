@@ -886,8 +886,10 @@ export { basicPowerStatOf, standingConsequentialDamage, type BasicPowerStat } fr
 export { basicPowerTargetStats } from "./resolve/basic-power-by.js";
 export { attackTargetBars, UNRESOLVED_VAR } from "./resolve/target-validity.js";
 export {
+  abilityTargets,
   playPayment,
   playTargets,
+  type AbilityTargets,
   type PlayPayment,
   type PlayPaymentQuestion,
   type PlayTargets,
