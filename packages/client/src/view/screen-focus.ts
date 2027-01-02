@@ -178,6 +178,8 @@ export interface DeckBuilderFocusInput {
   readonly identityExtraIds?: readonly string[];
   /** A deck already saved can be deleted from the builder: its Delete button follows Clear. */
   readonly showDelete?: boolean;
+  /** A copied deck's "Keep the record" row, under the name (#1827). */
+  readonly showKeepRecord?: boolean;
   /** A campaign seat's "Load a deck" (issue #1150). */
   readonly showLoad?: boolean;
   /** Stops drawn on the pool search's own row after the field (its clear button, the grid/list view toggle). */
@@ -221,6 +223,7 @@ export function deckBuilderFocusOrder(input: DeckBuilderFocusInput): readonly st
     ...(input.filtersFolded ? [] : filters),
     ...(input.chartIds ?? []),
     ...((input.showName ?? true) ? ["name"] : []),
+    ...(input.showKeepRecord ? ["keep-record"] : []),
     ...(input.deckListIds ?? []),
     ...(input.showLoad ? ["load-deck"] : []),
     ...((input.showPreconClear ?? true) ? ["preconstructed", "clear"] : []),

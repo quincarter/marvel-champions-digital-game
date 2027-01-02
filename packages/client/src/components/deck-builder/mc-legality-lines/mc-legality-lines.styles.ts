@@ -45,5 +45,12 @@ export const McLegalityLinesStyles = [
     :host([on-dark]) .frozen {
       color: var(--mc-text-paper);
     }
+    /* The rail spaces its own parts, and its list needs the room. */
+    :host([on-dark]) p {
+      margin-bottom: 6px;
+    }
+    :host([on-dark]) p:last-of-type {
+      margin-bottom: 0;
+    }
   `,
 ];

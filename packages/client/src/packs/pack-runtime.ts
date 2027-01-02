@@ -181,7 +181,8 @@ export function enabledModeChanges(
 /**
  * `players` without the cards in `off` (a switched-off option's cards): taken out of a built seat's deck, and a precon
  * seat of a pack deck that holds one becomes the same deck as a built seat without it (`deckOf` reads a pack deck).
- * Same array when no seat holds one, so a game without such a checklist is exactly what it was.
+ * Same array when no seat holds one, so a game without such a checklist is exactly what it was. The seat keeps the list
+ * it had in `ownList`.
  */
 export function withoutOffCards(
   players: readonly CorePlayer[],
@@ -197,12 +198,14 @@ export function withoutOffCards(
       const starter = baseDeckIds.has(seat.starterDeckId) ? undefined : deckOf(seat.starterDeckId);
       if (!starter || !starter.cards.some((line) => off.has(line.cardId as string))) return seat;
       changed = true;
-      const deck = starter.cards.flatMap((line) =>
-        off.has(line.cardId as string) ? [] : Array.from({ length: line.quantity }, () => line.cardId as string),
+      const ownList = starter.cards.flatMap((line) =>
+        Array.from({ length: line.quantity }, () => line.cardId as string),
       );
+      const deck = ownList.filter((id) => !off.has(id));
       return {
         identityCardId: starter.identityCardId as string,
         deck,
+        ownList,
         ...(starter.aspects ? { aspects: starter.aspects as never } : {}),
         // The precon stays the seat's attribution key, as `seatsWithPackDecks` keeps it.
         deckId: seat.starterDeckId,
@@ -218,6 +221,7 @@ export function withoutOffCards(
     return {
       ...seat,
       deck,
+      ownList: seat.ownList ?? seat.deck,
       ...(seat.deckLifts !== undefined ? { deckLifts: deckLiftsForDeck(seat.deckLifts, deck) ?? {} } : {}),
     };
   });
@@ -280,14 +284,19 @@ export function offRulePrintings(
   return off;
 }
 
-/** `seats` without an identity printing in `cut`: the deck plays its printed identity. Same array when none is cut. */
+/**
+ * `seats` without an identity printing in `cut`: the deck plays its printed identity, and keeps the one it chose in
+ * `ownPrinting`. Same array when none is cut.
+ */
 export function withoutCutPrintings(players: readonly CorePlayer[], cut: ReadonlySet<string>): readonly CorePlayer[] {
   if (cut.size === 0 || !players.some((seat) => seat.identityPrinting !== undefined && cut.has(seat.identityPrinting)))
     return players;
   return players.map((seat) => {
     if (seat.identityPrinting === undefined || !cut.has(seat.identityPrinting)) return seat;
-    const { identityPrinting: _cut, ...rest } = seat;
-    return rest as CorePlayer;
+    const { identityPrinting, ...rest } = seat;
+    return "deck" in rest
+      ? { ...rest, ownPrinting: rest.ownPrinting === undefined ? identityPrinting : rest.ownPrinting }
+      : rest;
   });
 }
 

@@ -16,6 +16,7 @@ import { aspectName } from "./aspect-stamp.js";
 import { uniqueDeckName } from "./deck-import-model.js";
 import { deckOptionOf, type DeckOption } from "./deck-list-model.js";
 import { matchesSearch } from "./roster-filter.js";
+import { lineageOfCopy } from "./deck-lineage.js";
 import { communityDeckIdOf, isCommunityDeckId } from "./community-deck-id.js";
 
 /** The part of `progression/unlocks.ts`'s `Unlocks` this module asks. */
@@ -326,5 +327,15 @@ export function addCommunityDeck(entry: CommunityDeck, env: AddCommunityDeckEnv)
       importedAt: now,
     },
     updatedAt: now,
+    // The offer can be seated without adding it: those games carry on in the player's copy (#1827).
+    lineage: lineageOfCopy(
+      {
+        id: deckId(communityDeckIdOf(entry.marvelcdbId)),
+        name: entry.name,
+        source: { kind: "userBuilt", createdAt: now },
+        ...entry.contents,
+      },
+      Date.parse(now),
+    ),
   };
 }

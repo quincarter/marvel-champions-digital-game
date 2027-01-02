@@ -248,6 +248,7 @@ test("a campaign seat loads a saved deck for its hero, keeps it on Save, and Kee
   expect(await storedSource(page), "the run's games count toward the loaded deck").toEqual({
     deckId: SAVED_ID,
     deckName: SAVED_NAME,
+    printing: null,
   });
   expect(quantityOf(after, ENERGY), "the saved deck has no Energy").toBe(0);
   expect(quantityOf(after, TENACITY)).toBe(quantityOf(before, TENACITY) + 1);

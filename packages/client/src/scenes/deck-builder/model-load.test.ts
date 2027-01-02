@@ -128,7 +128,7 @@ describe("the deck a load came from (issue #1655)", () => {
       actions.handle({ type: "start", id });
     };
     press("saved:new");
-    expect(state.loadedFrom).toEqual({ deckId: "new", deckName: "New build" });
+    expect(state.loadedFrom).toEqual({ deckId: "new", deckName: "New build", printing: null });
     press(BEFORE_LOAD_ID);
     expect(state.loadedFrom).toBeNull();
   });

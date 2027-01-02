@@ -1,4 +1,5 @@
 /** The assignments as they stand on this device: the stored choices, resolved against the saved decks there are now. */
+import { carriesOf, NO_LINKS, type RecordLinks } from "./deck-lineage.js";
 import { liveDecksOf } from "./live-decks.js";
 import type { AssignedDeckNames } from "./past-games-model.js";
 import { readDeckAssignments, resolveDeckAssignments, type AssignedKeys } from "../platform/deck-assignments.js";
@@ -6,22 +7,29 @@ import { readDeckAssignments, resolveDeckAssignments, type AssignedKeys } from "
 /** Whether any games were ever moved to a deck: with none, there is nothing to wait for. */
 export const hasAssignedDecks = (): boolean => Object.values(readDeckAssignments()).some((entry) => entry.to !== null);
 
+/** Which deck each record counts in, and what the copies carry on, from the decks there are; none when they can't be read. */
+export async function recordLinksNow(): Promise<RecordLinks> {
+  try {
+    const [{ deckStorage }, { currentStarterDecks }] = await Promise.all([
+      import("../session.js"),
+      import("../content/pool.js"),
+    ]);
+    const decks = await deckStorage().list();
+    const stored = readDeckAssignments();
+    const isLive = liveDecksOf(
+      decks,
+      currentStarterDecks().map((deck) => deck.id as string),
+    );
+    return { assigned: resolveDeckAssignments(stored, isLive), carries: carriesOf(decks, stored, isLive) };
+  } catch {
+    return NO_LINKS;
+  }
+}
+
 /** Null when nothing was ever assigned: the caller then has nothing to wait for. */
 export function assignedDecksNow(): Promise<AssignedKeys> | null {
   if (!hasAssignedDecks()) return null;
-  const stored = readDeckAssignments();
-  return (async () => {
-    try {
-      const [{ deckStorage }, { currentStarterDecks }] = await Promise.all([
-        import("../session.js"),
-        import("../content/pool.js"),
-      ]);
-      const precons = currentStarterDecks().map((deck) => deck.id as string);
-      return resolveDeckAssignments(stored, liveDecksOf(await deckStorage().list(), precons));
-    } catch {
-      return {};
-    }
-  })();
+  return recordLinksNow().then(({ assigned }) => assigned);
 }
 
 /** The names Past games shows for games moved to a deck, or undefined with none. */

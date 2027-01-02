@@ -282,6 +282,14 @@ describe("progress kept from games removed from history (#1159, the owner 2026-1
     expect(retainedGameOf(meta({ guided: { kind: "aspect" } as NonNullable<SaveMeta["guided"]> }))).toBeNull();
   });
 
+  it("keeps no list the deck has itself, as large as the one dealt", () => {
+    const [player] = CONFIG.players;
+    const players = [{ ...player!, ownList: ["01001", "01004"], ownPrinting: "x.lost" }] as SessionConfig["players"];
+    expect(retainedGameOf(meta({ config: { ...CONFIG, players } }))!.config.players).toEqual([
+      { identityCardId: SPIDER_MAN },
+    ]);
+  });
+
   it("counts a game both saved and kept once; a save's newer row replaces the one kept before", () => {
     const win = meta();
     expect(retainProgressOf([win])).toBe("kept");

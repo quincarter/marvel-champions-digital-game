@@ -14,7 +14,7 @@
 import { isCompetitiveSave, type SaveMeta } from "../engine/game-storage.js";
 import type { SeatSummary } from "../engine/game-summary.js";
 import { mergeRoomGames } from "../progression/room-seats.js";
-import type { AssignedKeys } from "../platform/deck-assignments.js";
+import { carriedInto, NO_LINKS, type RecordLinks } from "./deck-lineage.js";
 import { isMySeatIndex, rawDeckKeyOfSeat } from "./deck-attribution.js";
 import type { StatsNames } from "./player-stats-model.js";
 
@@ -186,8 +186,8 @@ function togetherOf(pairs: TogetherDecks, names: StatsNames): Record<string, Rec
 export function deckInsightsOf(
   saves: readonly SaveMeta[],
   names: StatsNames,
-  /** Games moved to another deck's record (`platform/deck-assignments.ts`). */
-  assigned: AssignedKeys = {},
+  /** Games moved to another deck's record, and those a copy carries on: only in that deck's own entry. */
+  { assigned, carries }: RecordLinks = NO_LINKS,
 ): DeckInsights {
   const heroes: Record<string, Mutable> = {};
   const decks: Record<string, Mutable> = {};
@@ -213,6 +213,9 @@ export function deckInsightsOf(
             ? "playersDefeated"
             : "other");
     const villain = villainNameOf(meta, names);
+    // A copy carries a game once, and not one it has a seat of its own in (`seatKeysOf` in `results-history.ts`).
+    const seated = new Set<string>();
+    const carried = new Map<string, SeatSummary | null>();
     meta.config.players.forEach((player, index) => {
       // A room row counts only the heroes of this device's seats (#909).
       if (!isMySeatIndex(meta, index)) return;
@@ -228,7 +231,12 @@ export function deckInsightsOf(
       const own = names.forSave?.(meta) ?? names;
       const raw = rawDeckKeyOfSeat(meta, index, (id) => own.starterDeck(id) !== undefined);
       const key = (raw === null ? undefined : assigned[raw]) ?? raw;
-      if (key) addGame((decks[key] ??= blank()), won, lossReason, seat);
+      if (key) {
+        seated.add(key);
+        addGame((decks[key] ??= blank()), won, lossReason, seat);
+      }
+      for (const copy of carriedInto(carries, raw, key, meta.createdAt))
+        if (!carried.has(copy)) carried.set(copy, seat);
       if (!seat) return;
       const against = (villains[villain] ??= { wins: 0, losses: 0, inWins: {}, inLosses: {} });
       if (won) against.wins++;
@@ -240,6 +248,8 @@ export function deckInsightsOf(
       games.push(new Set(seat.deck));
       deckGames.set(deckKey, games);
     });
+    for (const [copy, seat] of carried)
+      if (!seated.has(copy)) addGame((decks[copy] ??= blank()), won, lossReason, seat);
   }
   const pairs: TogetherDecks = new Map();
   for (const games of deckGames.values())

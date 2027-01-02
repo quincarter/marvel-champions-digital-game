@@ -82,6 +82,14 @@ export type CorePlayer =
        */
       readonly deckName?: string;
       /**
+       * `deck` before what was changed in it for this game or campaign alone, one entry per copy: a card replaced because
+       * two heroes can't share it, or left out by a pack's option. Opaque like `deckId` and never read by setup, which
+       * deals `deck`. Kept so the deck's history does not take the change for an edit (#1827).
+       */
+      readonly ownList?: readonly string[];
+      /** The deck's own printing, null for the main one, when this game was dealt another; opaque like `ownList`. */
+      readonly ownPrinting?: string | null;
+      /**
        * The identity printing the deck chose (`Deck.identityPrinting`, issue #1186), unlike `deckId` a rules input:
        * `playableScenario` hands it to the engine as `PlayerSetup.identityPrinting`. Absent: the main printing.
        */

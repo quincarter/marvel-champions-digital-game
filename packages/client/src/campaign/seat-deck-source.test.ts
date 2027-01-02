@@ -5,11 +5,14 @@
 import { describe, expect, test } from "vitest";
 import { campaignDefinitionOf, type CorePlayer } from "@mc/cards";
 import { deckId, type Deck } from "@mc/content";
-import type { CampaignChoiceAnswer } from "@mc/engine";
+import { withRemovedCardsOutOfDecks, type CampaignChoiceAnswer } from "@mc/engine";
 import { POOL_CARDS, POOL_DEPS, POOL_VERSION } from "../content/pool.js";
 import { MemoryCampaignStorage, type CampaignRecord } from "../engine/campaign-storage.js";
 import { projectedCampaignRecord } from "../live/campaign-room.js";
+import type { ListedCards } from "../view/deck-lineage.js";
 import { preconDecks } from "../view/deck-list-model.js";
+import { filedListsOf } from "../view/deck-versions.js";
+import { applyDeckSwaps, replacedIn } from "../view/name-conflicts.js";
 import { CampaignService } from "./campaign-service.js";
 import { seatDeckSourceOf, withSeatDeckSource } from "./seat-deck-source.js";
 
@@ -46,21 +49,16 @@ const signed = (campaigns: CampaignService): Promise<CampaignRecord> =>
     seed: 7,
   });
 
-/** The decks the next issue's seats name. */
-async function played(
+/** The next issue's seats. */
+async function dealt(
   campaigns: CampaignService,
   record: CampaignRecord,
   mine?: (seatNumber: number) => boolean,
-): Promise<(string | undefined)[][]> {
+): Promise<readonly CorePlayer[]> {
   const answers: CampaignChoiceAnswer[] = [];
   for (let guard = 0; guard < 48; guard++) {
     const result = await campaigns.compose(record, answers);
-    if (result.kind === "done")
-      return campaigns
-        .launchConfig(result.record, mine)
-        .players.map((player: CorePlayer) =>
-          "starterDeckId" in player ? [] : [player.deckId, player.deckName].filter((part) => part !== undefined),
-        );
+    if (result.kind === "done") return campaigns.launchConfig(result.record, mine).players;
     const { choice } = result;
     answers.push({
       instructionId: choice.instructionId,
@@ -72,6 +70,12 @@ async function played(
   throw new Error("the issue never composed");
 }
 
+/** The decks they name. */
+const played = async (...args: Parameters<typeof dealt>): Promise<(string | undefined)[][]> =>
+  (await dealt(...args)).map((player) =>
+    "starterDeckId" in player ? [] : [player.deckId, player.deckName].filter((part) => part !== undefined),
+  );
+
 describe("the deck a campaign seat plays", () => {
   test("a saved deck goes by its id and name, a precon by its starter deck id", async () => {
     expect(campaignDefinitionOf("trors")).toBeDefined();
@@ -82,11 +86,30 @@ describe("the deck a campaign seat plays", () => {
   test("an edit between games is still that deck; a deck loaded over it is the loaded one", async () => {
     const campaigns = service();
     const edited = await campaigns.setSeatDeck(await signed(campaigns), 1, { ...hawkeye, aspects: ["justice"] });
-    expect(edited.seatDecks?.["1"]).toEqual({ deckId: "deck-1", deckName: "Quiver" });
+    expect(edited.seatDecks?.["1"]).toEqual({ deckId: "deck-1", deckName: "Quiver", printing: null });
     const other = { ...hawkeye, id: deckId("deck-2"), name: "Trick shots" };
     const loaded = await campaigns.setSeatDeck(edited, 1, other, [], undefined, seatDeckSourceOf(other));
     expect(await played(campaigns, loaded)).toEqual([["deck-2", "Trick shots"], [starterId(spiderWoman)]]);
     expect((await campaigns.load(loaded.id))?.seatDecks).toEqual(loaded.seatDecks);
+  });
+
+  test("a deck loaded over the seat's says its own printing, or that it has none, where the seat plays another", async () => {
+    const campaigns = service();
+    const run = await signed(campaigns);
+    const printed = { ...hawkeye, id: deckId("deck-2"), identityPrinting: "x.lost" as never };
+    const ownOf = async (record: CampaignRecord) => {
+      const [seat] = await dealt(campaigns, record);
+      return (seat as { ownPrinting?: string | null }).ownPrinting;
+    };
+    expect(await ownOf(run)).toBeUndefined();
+    const load = (record: CampaignRecord, deck: Deck) =>
+      campaigns.setSeatDeck(record, 1, deck, [], undefined, seatDeckSourceOf(deck));
+    expect(await ownOf(await load(run, printed))).toBe("x.lost");
+    // The seat of a run signed with that printing keeps it.
+    const seats = run.seats.map((seat, at) => (at === 0 ? { ...seat, identityPrinting: "x.lost" as never } : seat));
+    const signedPrinted = await campaigns.storage.put({ ...run, seats });
+    expect(await ownOf(await load(signedPrinted, printed))).toBeUndefined();
+    expect(await ownOf(await load(signedPrinted, hawkeye))).toBeNull();
   });
 
   test("a run from before decks were recorded plays with none named", async () => {
@@ -150,7 +173,7 @@ describe("the deck a campaign seat plays", () => {
     const signer = service(new Map([["deck-1", "Quiver"]]));
     const copy = projectedCampaignRecord(await signed(signer));
     expect(copy.seatDecks).toEqual({
-      "1": { deckId: "deck-1" },
+      "1": { deckId: "deck-1", printing: null },
       "2": { deckId: starterId(spiderWoman), shared: true },
     });
     // Another player hosts it from here: the signer's seat still carries their deck's id, and it is never the new host's.
@@ -161,5 +184,75 @@ describe("the deck a campaign seat plays", () => {
     // The signer hosts it again.
     const back = (await signer.load((await signer.storage.put(copy)).id))!;
     expect(await played(signer, back)).toEqual([["deck-1", "Quiver"], [starterId(spiderWoman)]]);
+  });
+});
+
+describe("a card replaced as the run is signed (#1827)", () => {
+  const cardsOf = (deck: Deck): string[] =>
+    deck.cards.flatMap(({ cardId, quantity }) => Array<string>(quantity).fill(cardId as string));
+  const out = hawkeye.cards.find(({ quantity }) => quantity > 1)!;
+  const kept = hawkeye.cards.find(({ cardId }) => cardId !== out.cardId)!;
+  /** Replaced by a card the deck holds already: only the copies that came in go back. */
+  const swaps = [{ deckId: hawkeye.id as string, from: out.cardId as string, to: kept.cardId as string }];
+  const swapped = applyDeckSwaps(hawkeye, swaps);
+  const sign = (campaigns: CampaignService): Promise<CampaignRecord> =>
+    campaigns.start({
+      campaignId: "trors",
+      seats: [hawkeye, spiderWoman].map((deck) => ({
+        identityCardId: deck.identityCardId,
+        deck: applyDeckSwaps(deck, swaps),
+        replaced: replacedIn(deck, swaps),
+      })),
+      poolVersion: POOL_VERSION,
+      seed: 7,
+    });
+  /** Seat one's list and the deck's own, as the next issue deals them. */
+  const lists = async (campaigns: CampaignService, record: CampaignRecord) => {
+    const [seat, other] = (await dealt(campaigns, record)) as Extract<CorePlayer, { deck: readonly string[] }>[];
+    expect(other).not.toHaveProperty("ownList");
+    return { deck: [...seat!.deck].sort(), own: seat!.ownList && [...seat!.ownList].sort() };
+  };
+
+  test("leaves the deck's own list on the run's games, edited since or not, until another deck is loaded", async () => {
+    const campaigns = service();
+    const run = await sign(campaigns);
+    const first = await lists(campaigns, run);
+    expect(first.deck).toEqual(cardsOf(swapped).sort());
+    expect(first.own).toEqual(cardsOf(hawkeye).sort());
+    const more = { ...swapped, cards: [...swapped.cards, { cardId: "01088" as never, quantity: 1 }] };
+    const edited = await campaigns.setSeatDeck(run, 1, more);
+    expect((await lists(campaigns, edited)).own).toEqual([...cardsOf(hawkeye), "01088"].sort());
+    const loaded = await campaigns.setSeatDeck(edited, 1, hawkeye, [], undefined, seatDeckSourceOf(hawkeye));
+    expect((await lists(campaigns, loaded)).own).toBeUndefined();
+  });
+
+  test("is the deck's own still once the campaign removed its replacement, which the stats then file it by", async () => {
+    const campaigns = service();
+    const run = await sign(campaigns);
+    const gone = { ...run, removedFromCampaign: [{ cardId: kept.cardId }] };
+    const { deck, own } = await lists(campaigns, await campaigns.storage.put(withRemovedCardsOutOfDecks(gone)));
+    expect(deck).not.toContain(kept.cardId);
+    expect(own).toEqual(
+      cardsOf(hawkeye)
+        .filter((id) => id !== kept.cardId)
+        .sort(),
+    );
+    const cards = own!.map((id) => ({ cardId: id as never, quantity: 1 }));
+    const game = { list: { cards }, removed: [kept.cardId as string] };
+    expect(filedListsOf<ListedCards>([game], [hawkeye])).toEqual([hawkeye]);
+  });
+
+  test("a copy the campaign gave of the card that came in stays", async () => {
+    const campaigns = service();
+    const run = await sign(campaigns);
+    // The player took every copy out again, and the campaign gave one.
+    const cards = swapped.cards.flatMap((line) => (line.cardId === kept.cardId ? [{ ...line, quantity: 1 }] : [line]));
+    const grants = [{ cardId: kept.cardId, permanence: "campaign", grantedAtNodeId: "x" }];
+    const seats = run.seats.map((seat, index) =>
+      index === 0 ? { ...seat, deck: { ...seat.deck, cards }, grants } : seat,
+    );
+    const { deck, own } = await lists(campaigns, await campaigns.storage.put({ ...run, seats } as never));
+    expect(deck).toContain(kept.cardId);
+    expect(own).toBeUndefined();
   });
 });

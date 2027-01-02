@@ -74,14 +74,17 @@
  * **Games moved to a deck** (`platform/deck-assignments.ts`, issue #1827): a seat whose key, or whose loose key when it
  * has none, is assigned counts in that deck instead.
  *
+ * **A copy's record** (`deck-lineage.ts`, #1827) shows the games it carries on apart, in `carried`: they stay its
+ * parent's, so summing the decks' own counts never counts a game twice.
+ *
  * **A game with N seats credits each *distinct* deck once, not once per
  * seat.** Two seats playing the same deck (if that's even legal) still only
  * add one win/loss/played to that deck's record for that game — the game
  * happened once.
  */
 import type { SessionConfig } from "../engine/host.js";
-import type { AssignedKeys } from "../platform/deck-assignments.js";
-import { isMySeatIndex, rawDeckKeyOfSeat } from "./deck-attribution.js";
+import { carriedInto, NO_LINKS, type RecordLinks } from "./deck-lineage.js";
+import { deckKeyToString, isMySeatIndex, rawDeckKeyOfSeat } from "./deck-attribution.js";
 import {
   isAdjustedSave,
   isCompetitiveSave,
@@ -117,10 +120,7 @@ export type DeckKey =
   | { readonly kind: "starter"; readonly starterDeckId: string }
   | { readonly kind: "custom"; readonly deckId: string };
 
-/** A stable string form of `DeckKey`, safe to use as a `Map`/object key or a list `key` prop. */
-export function deckKeyToString(key: DeckKey): string {
-  return key.kind === "starter" ? `starter:${key.starterDeckId}` : `custom:${key.deckId}`;
-}
+export { deckKeyToString };
 
 /** The key a record string names, or null for a loose one (no deck to file it under). */
 function deckKeyOfString(text: string | null): DeckKey | null {
@@ -135,7 +135,18 @@ export interface DeckRecord {
   readonly gamesPlayed: number;
   /** `updatedAt` of the most recent played game this deck was seated in, or `null` if never played. */
   readonly lastPlayedAt: number | null;
+  /** When the newest of its games started (what a copy is dated against, `copiedAt`), or null with none of its own. */
+  readonly newestStart: number | null;
+  /** The games it carries on from the decks it was copied from; they are in those decks' records, not in the counts above. */
+  readonly carried: { readonly wins: number; readonly losses: number; readonly gamesPlayed: number };
 }
+
+/** The record a screen shows for a deck: its own games and the ones it carries on. */
+export const shownRecordOf = (record: DeckRecord): { wins: number; losses: number; gamesPlayed: number } => ({
+  wins: record.wins + record.carried.wins,
+  losses: record.losses + record.carried.losses,
+  gamesPlayed: record.gamesPlayed + record.carried.gamesPlayed,
+});
 
 export interface ResultsHistory {
   /** One row per scenario id that has at least one played game. */
@@ -176,15 +187,32 @@ interface MutableDeckRecord {
   losses: number;
   gamesPlayed: number;
   lastPlayedAt: number | null;
+  newestStart: number | null;
+  carried: { wins: number; losses: number; gamesPlayed: number };
 }
+
+const emptyRecord = (): MutableDeckRecord => ({
+  wins: 0,
+  losses: 0,
+  gamesPlayed: 0,
+  lastPlayedAt: null,
+  newestStart: null,
+  carried: { wins: 0, losses: 0, gamesPlayed: 0 },
+});
 
 /** Every distinct `DeckKey` this player's seats of a played game resolve to, plus how many didn't resolve. */
 function seatKeysOf(
   meta: SaveMeta,
   isPrecon: (deckId: string) => boolean,
-  assigned: AssignedKeys,
-): { readonly keys: ReadonlyMap<string, DeckKey>; readonly unattributedSeats: number } {
+  { assigned, carries }: RecordLinks,
+): {
+  readonly keys: ReadonlyMap<string, DeckKey>;
+  /** The decks that carry the game on, and have no seat of their own in it. */
+  readonly carried: ReadonlySet<string>;
+  readonly unattributedSeats: number;
+} {
   const keys = new Map<string, DeckKey>();
+  const carried = new Set<string>();
   let unattributedSeats = 0;
   for (const index of meta.config.players.keys()) {
     // Another player's seat in a room game is their deck's game, as in Statistics.
@@ -193,8 +221,10 @@ function seatKeysOf(
     const key = deckKeyOfString((raw === null ? undefined : assigned[raw]) ?? raw);
     if (key) keys.set(deckKeyToString(key), key);
     else unattributedSeats += 1;
+    for (const copy of carriedInto(carries, raw, key && deckKeyToString(key), meta.createdAt)) carried.add(copy);
   }
-  return { keys, unattributedSeats };
+  for (const key of keys.keys()) carried.delete(key);
+  return { keys, carried, unattributedSeats };
 }
 
 /**
@@ -204,7 +234,7 @@ function seatKeysOf(
 export function resultsHistoryOf(
   saves: readonly SaveMeta[],
   isPrecon: (deckId: string) => boolean = () => false,
-  assigned: AssignedKeys = {},
+  links: RecordLinks = NO_LINKS,
 ): ResultsHistory {
   // A Try-it lesson is a teaching game, never a record row.
   const played = saves.filter(
@@ -228,18 +258,27 @@ export function resultsHistoryOf(
     scenario.byDifficulty.set(difficulty, foldInto(scenario.byDifficulty.get(difficulty) ?? emptyTally(), meta));
     scenario.combined = foldInto(scenario.combined, meta);
 
-    const { keys, unattributedSeats } = seatKeysOf(meta, isPrecon, assigned);
+    const { keys, carried, unattributedSeats } = seatKeysOf(meta, isPrecon, links);
     if (unattributedSeats > 0) {
       unattributedGameCount += 1;
       unattributedSeatCount += unattributedSeats;
     }
     for (const [keyString, key] of keys) {
       deckKeys.set(keyString, key);
-      const deck = deckTallies.get(keyString) ?? { wins: 0, losses: 0, gamesPlayed: 0, lastPlayedAt: null };
+      const deck = deckTallies.get(keyString) ?? emptyRecord();
       deck.wins += resultStatusOf(meta) === "won" ? 1 : 0;
       deck.losses += resultStatusOf(meta) === "lost" ? 1 : 0;
       deck.gamesPlayed += 1;
       deck.lastPlayedAt = deck.lastPlayedAt === null ? meta.updatedAt : Math.max(deck.lastPlayedAt, meta.updatedAt);
+      deck.newestStart = Math.max(deck.newestStart ?? meta.createdAt, meta.createdAt);
+      deckTallies.set(keyString, deck);
+    }
+    for (const keyString of carried) {
+      deckKeys.set(keyString, deckKeyOfString(keyString)!);
+      const deck = deckTallies.get(keyString) ?? emptyRecord();
+      deck.carried.wins += resultStatusOf(meta) === "won" ? 1 : 0;
+      deck.carried.losses += resultStatusOf(meta) === "lost" ? 1 : 0;
+      deck.carried.gamesPlayed += 1;
       deckTallies.set(keyString, deck);
     }
   }

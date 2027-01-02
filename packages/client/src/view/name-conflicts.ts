@@ -149,6 +149,24 @@ export function applyDeckSwaps(deck: Deck, swaps: readonly DeckSwap[]): Deck {
   return { ...deck, cards };
 }
 
+/** A card replaced in a deck, and how many copies of it. */
+export interface ReplacedCard {
+  readonly from: string;
+  readonly to: string;
+  readonly copies: number;
+}
+
+/** What `applyDeckSwaps` replaces in `deck`, in order. */
+export function replacedIn(deck: Deck, swaps: readonly DeckSwap[]): readonly ReplacedCard[] {
+  let now = deck;
+  return swaps.flatMap((swap) => {
+    if (swap.deckId !== (deck.id as string)) return [];
+    const copies = now.cards.filter((e) => (e.cardId as string) === swap.from).reduce((n, e) => n + e.quantity, 0);
+    now = applyDeckSwaps(now, [swap]);
+    return copies > 0 ? [{ from: swap.from, to: swap.to, copies }] : [];
+  });
+}
+
 /** `swap` recorded: a later swap of the same deck and card replaces the earlier one. */
 export function withSwap(swaps: readonly DeckSwap[], swap: DeckSwap): readonly DeckSwap[] {
   return [...swaps.filter((s) => !(s.deckId === swap.deckId && s.from === swap.from)), swap];

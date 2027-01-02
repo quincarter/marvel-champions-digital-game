@@ -4,6 +4,7 @@ import type {
   BuilderHeaderModel,
   BuilderLayout,
 } from "../../../components/deck-builder/shared/builder-header.types.js";
+import type { KeepRecordModel } from "../../../components/deck-builder/mc-keep-record/mc-keep-record.types.js";
 import type { SaveBarModel } from "../../../components/deck-builder/mc-builder-save-bar/mc-builder-save-bar.types.js";
 import type { BuilderTabsModel } from "../../../components/deck-builder/mc-builder-tabs/mc-builder-tabs.types.js";
 import type { DeckChartsModel } from "../../../components/deck-builder/mc-deck-charts/mc-deck-charts.types.js";
@@ -60,6 +61,7 @@ export interface BuildModel {
   readonly cameo: CameoSectionModel | null;
   /** Null in a campaign (a campaign seat's deck has no name of its own). */
   readonly name: DeckNameModel | null;
+  readonly keepRecord: KeepRecordModel | null;
   readonly legality: LegalityModel;
   readonly rewards: RewardsModel | null;
   /** The narrow layout's Pool, Deck and From your games. */

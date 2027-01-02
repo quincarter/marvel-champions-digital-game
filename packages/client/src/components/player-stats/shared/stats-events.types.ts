@@ -50,6 +50,11 @@ export type StatsEventDetail =
   | { readonly type: "assign-cancel" }
   /** Undoes a move, by the key the games were recorded under. */
   | { readonly type: "unassign"; readonly deckKey: string }
+  /** A deck's History (#1827): open it, keep or drop the record of the deck it was copied from, one version's Showcase. */
+  | { readonly type: "history"; readonly deckKey: string }
+  | { readonly type: "history-keep"; readonly keep: boolean }
+  | { readonly type: "history-showcase"; readonly version: number }
+  | { readonly type: "history-close" }
   /** A card the stats name, to read large in Inspect (a hold, the route's Inspect, A on its row), by the face shown. */
   | { readonly type: "card"; readonly cardId: string; readonly face?: OtherIdentityFace };
 

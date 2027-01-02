@@ -45,6 +45,14 @@ describe("mc-media-row in the deck look", () => {
     expect(el.artElement?.tagName).toBe("MC-PICTURE-TILE");
   });
 
+  it("says what the record counts on a line of its own, and has none without a note", async () => {
+    const noted = (await row({ footNote: "includes 3 games from Webs" })).shadowRoot!;
+    expect(noted.querySelector(".foot-note")!.textContent).toBe("includes 3 games from Webs");
+    expect(noted.querySelector(".foot")!.textContent).toBe("Never played.");
+    expect(noted.querySelector(".text")!.className).toBe("text has-foot has-note");
+    expect((await row({})).shadowRoot!.querySelector(".foot-note")).toBeNull();
+  });
+
   it("starts the card 2px down with no group, and marks a chosen, a problem and a faded row with classes", async () => {
     const chosen = await row({ selected: true });
     expect(chosen.shadowRoot!.querySelector(".row")!.classList.contains("selected")).toBe(true);

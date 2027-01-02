@@ -43,6 +43,12 @@ describe("mc-deck-row", () => {
     expect(tile.picture).toEqual({ src: "/spider.png", retry: "pack:spider" });
   });
 
+  it("hands a listed deck's record and what it counts to its media row", async () => {
+    const listing = { heading: "Tempo", src: null, foot: "5–1 record", footNote: "includes 3 games from Webs" };
+    const media = (await mount(deck({ listing }))).shadowRoot!.querySelector("mc-media-row")!;
+    expect(media).toMatchObject({ heading: "Tempo", foot: "5–1 record", footNote: "includes 3 games from Webs" });
+  });
+
   it("puts a mark before a verdict that has none, so a problem is not only a colour", async () => {
     const row = await mount(deck({ legal: false, verdict: "Needs 40 cards" }));
     expect(text(row, ".verdict")).toBe("✕ Needs 40 cards");

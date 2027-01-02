@@ -13,7 +13,7 @@ import { HERO_ART, heroArtForIdentity } from "../../art/hero-art.js";
 import type { Picture } from "../../art/pictures.js";
 import { currentCardsById, currentPool } from "../../content/pool.js";
 import { heroPictureOf } from "../../dom/hero-picture.js";
-import { t } from "../../i18n/translate.js";
+import { t, tPlural } from "../../i18n/translate.js";
 import { appSession } from "../../session.js";
 import { isDesktopType } from "../../ui/desktop-type.js";
 import { aspectStampOf, aspectStampsOf } from "../../view/aspect-stamp.js";
@@ -23,7 +23,9 @@ import { deckRowIndexOf, type DeckOption } from "../../view/deck-list-model.js";
 import { deckListChips, nextDeckList } from "../../view/deck-list-open.js";
 import { deckStatusOf } from "../../view/deck-status.js";
 import { cardTitleOf, deckMetaCandidates } from "../../view/deck-title.js";
-import { deckKeyToString } from "../../view/results-history.js";
+import { carriedNameOf } from "../../view/ancestor-name.js";
+import { lineageOf } from "../../view/deck-lineage.js";
+import { deckKeyToString, shownRecordOf } from "../../view/results-history.js";
 import { deckSourcesOf, heroAspectsOf } from "../../view/roster-filter.js";
 import { inputDevice } from "../../platform/input-device.js";
 import type { DecksBook, DeckRow } from "./decks-book.js";
@@ -137,8 +139,29 @@ export function deckRowModel({ st, row, width, rowHeight }: RowInput): McDeckRow
   const meta = candidates.find((candidate) => candidate.length <= perLine * 2) ?? candidates.at(-1)!;
   const record =
     st.history?.decks.find((r) => deckKeyToString(r.key) === deckKeyToString(deckKeyOf(option.deck))) ?? null;
-  const played = record && record.wins + record.losses > 0 ? record : null;
-  const showRecord = selected && !row.offer;
+  // A copy's record shows the games it carries on from the deck it came from (#1827).
+  const shown = record && shownRecordOf(record);
+  const played = shown && shown.wins + shown.losses > 0 ? shown : null;
+  const carried = record && record.carried.wins + record.carried.losses;
+  const line = lineageOf(option.deck);
+  const savedOf = (key: string) => (st.savedDecks ?? []).find((deck) => deckKeyToString(deckKeyOf(deck)) === key);
+  const foot = (): string | null => {
+    if (!record || !shown || shown.gamesPlayed === 0)
+      return st.counting ? t("stats.history.reading") : st.history ? t("decks.neverPlayed") : null;
+    const tally = { wins: shown.wins, losses: shown.losses };
+    return record.gamesPlayed > 0
+      ? t("decks.record", {
+          date: record.lastPlayedAt ? new Date(record.lastPlayedAt).toLocaleDateString() : "—",
+          ...tally,
+        })
+      : t("decks.recordUnplayed", tally);
+  };
+  const footLine = selected && !row.offer ? foot() : null;
+  // On a line of its own: a phone has no room for it after the record, which then counts games nobody can place.
+  const footNote =
+    footLine !== null && carried && line
+      ? tPlural("stats.deckRow.carried", carried, { name: carriedNameOf(line, savedOf) })
+      : null;
   const source: PictureSource = {
     src: picture.src,
     ...(picture.retry !== undefined ? { retry: picture.retry } : {}),
@@ -174,18 +197,8 @@ export function deckRowModel({ st, row, width, rowHeight }: RowInput): McDeckRow
         ink: css(stamp.ink),
       })),
       ...(!selected && !row.offer && played ? { badge: `${played.wins}–${played.losses}` } : {}),
-      ...(showRecord
-        ? {
-            foot:
-              record && record.gamesPlayed > 0
-                ? t("decks.record", {
-                    date: record.lastPlayedAt ? new Date(record.lastPlayedAt).toLocaleDateString() : "—",
-                    wins: record.wins,
-                    losses: record.losses,
-                  })
-                : t("decks.neverPlayed"),
-          }
-        : {}),
+      ...(footLine === null ? {} : { foot: footLine }),
+      ...(footNote === null ? {} : { footNote }),
       selected,
       alert: illegal,
       dim: locked && !selected,

@@ -59,6 +59,35 @@ export interface Deck {
    * and never part of `DeckContents`. Absent: none planned.
    */
   readonly cameoAlly?: CardId;
+  /**
+   * The decks this one was copied from (issue #1827 §1.3), so its record can carry on from theirs. Provenance for the
+   * stats alone: never part of `DeckContents`, never sent to another player. Absent: not a copy, a fresh start, or a
+   * deck saved before the field existed.
+   */
+  readonly lineage?: DeckLineage;
+}
+
+/** Where a copied deck's record carries on from. Everything needed is kept here, so a deleted parent changes nothing. */
+export interface DeckLineage {
+  /** Whether the record of `from` counts in this deck's. */
+  readonly keep: boolean;
+  /** The player set `keep`; otherwise Save sets it, by how many cards changed, until the deck is played. */
+  readonly chosen?: true;
+  /** Nearest first: the deck copied, then the decks that one carried on from. */
+  readonly from: readonly DeckAncestor[];
+}
+
+/** A deck as it stood when it was copied. */
+export interface DeckAncestor {
+  /** The key its games are filed under: `custom:<deck id>` or `starter:<starter deck id>`. */
+  readonly key: string;
+  readonly name: string;
+  /** Epoch milliseconds of the copy: its games started before this carry on. */
+  readonly at: number;
+  readonly identityCardId: CardId;
+  readonly aspects: readonly CoreAspect[];
+  readonly cards: readonly DeckCardEntry[];
+  readonly identityPrinting?: CardId;
 }
 
 /** One line of a decklist. `cardId` is the MarvelCDB card code (see `decks.test.ts`). */

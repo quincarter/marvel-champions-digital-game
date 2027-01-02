@@ -1,5 +1,6 @@
 import type { ControlGlyph, TabRailTab } from "@mc/ui";
 import type { StatsAssignModel } from "../../../components/player-stats/mc-stats-assign/mc-stats-assign.types.js";
+import type { StatsHistoryModel } from "../../../components/player-stats/mc-stats-history/mc-stats-history.types.js";
 import type { StatsHeaderInput } from "../../../components/player-stats/shared/stats-header.types.js";
 import type { StatsControlRow } from "../../../components/player-stats/mc-stats-controls/mc-stats-controls.types.js";
 import type { StatsChipModel } from "../../../components/player-stats/mc-stats-chip-row/mc-stats-chip-row.types.js";
@@ -40,6 +41,8 @@ export interface StatsPageModel {
   readonly body: StatsBody;
   /** "These games belong to a deck", while it is up (#1827). */
   readonly assign?: StatsAssignModel | null;
+  /** A deck's History, while it is up (#1827). */
+  readonly history?: StatsHistoryModel | null;
 }
 
 export interface McPlayerStatsPageProps {

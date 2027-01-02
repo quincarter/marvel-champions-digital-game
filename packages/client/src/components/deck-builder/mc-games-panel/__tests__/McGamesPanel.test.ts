@@ -44,6 +44,14 @@ describe("mc-games-panel", () => {
     expect(stopKeys(el)).toEqual(["games:cut:remove:c1", "games:try:add:t1"]);
   });
 
+  it("on the ink rail its sections, their cards and the Against block read in paper", async () => {
+    const against = { stepper: null, sources: [], note: null, share: null };
+    const el = await mount<McGamesPanel>("mc-games-panel", { model: model({ against }), onDark: true });
+    const section = inner(el, "mc-games-section")!;
+    for (const part of [section, inner(section, "mc-games-row")!, inner(el, "mc-games-against")!])
+      expect(part.hasAttribute("on-dark")).toBe(true);
+  });
+
   it("puts the Against block between the first sections and the rest", async () => {
     const el = await mount<McGamesPanel>("mc-games-panel", {
       model: model({
