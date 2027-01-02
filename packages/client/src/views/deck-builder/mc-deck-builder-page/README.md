@@ -16,7 +16,7 @@ mc-deck-builder-page
           rail-right  mc-deck-name, mc-keep-record, mc-legality-lines, mc-rewards-strip, mc-builder-tabs, mc-deck-list | mc-games-panel,
                       mc-builder-actions, mc-builder-save-bar
   narrow: mc-builder-tabs, then the Pool body (search, filters or the Filters chip, the pool list), the Deck body
-          (aspects, name, legality, rewards, stacked charts, deck list, actions) over the pinned mc-builder-save-bar,
+          (aspects, name, keep record, legality, rewards, stacked charts, deck list, actions) over the pinned mc-builder-save-bar,
           or the From your games body
   mc-tip-plate                              the open aspect tip, over everything
 ```
