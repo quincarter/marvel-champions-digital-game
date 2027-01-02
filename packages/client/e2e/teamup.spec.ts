@@ -407,9 +407,11 @@ test("moving the window to a denser screen draws the ring again for it", async (
   const before = (await expectPixelForPixel(page, "Board"))[0]!.texture;
   const { width, height } = page.viewportSize()!;
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: false });
+  // A little wider too: with the size unchanged, Chrome's emulation never tells the page its density moved.
+  const screen = { width: width + 2, height, deviceScaleFactor: 2, mobile: false };
+  await cdp.send("Emulation.setDeviceMetricsOverride", screen);
   await waitFor(
-    async () => ((await roundPictures(page, "Board"))[0]?.texture === before * 2 ? true : null),
+    async () => (((await roundPictures(page, "Board"))[0]?.texture ?? 0) > before * 1.9 ? true : null),
     "the ring is drawn at twice the pixels",
   );
   await expectPixelForPixel(page, "Board");
