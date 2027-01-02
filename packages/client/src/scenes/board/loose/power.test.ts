@@ -361,7 +361,7 @@ describe("the sheets of the powers", () => {
     expect(her!.at[0]! + 336.6).toBeCloseTo(900);
   });
 
-  it("draws one where nothing shows once a sheet is in and the table still, and only once", async () => {
+  it("draws one where nothing shows once a sheet is in and the table still, and only once", () => {
     install("thor");
     const { drawn, table } = drawing();
     const onRender: (() => void)[] = [];
@@ -377,7 +377,6 @@ describe("the sheets of the powers", () => {
     // The table need not be drawn again for it.
     loaded.mockRestore();
     (pictures.ensurePictureLoaded.mock.lastCall as unknown as [unknown, unknown, () => void])[2]();
-    await Promise.resolve();
     expect(drawn).toHaveLength(1);
     expect(drawn[0]!.scene).not.toBeNull();
     const rendered = (): void => onRender.splice(0).forEach((listener) => listener());

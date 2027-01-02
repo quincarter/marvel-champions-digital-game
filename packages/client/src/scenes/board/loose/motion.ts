@@ -91,6 +91,18 @@ import { struckFlash, struckFlashAlpha, struckShakeX } from "./struck.js";
 /** A part of the motion that is put back by hand, with no tween of its own to remove. */
 const NO_TWEEN = { remove: () => undefined };
 
+/** What a picture waiting to land has to know of this frame (`LooseMotion.tick`). */
+export interface TableFrame {
+  /** Nothing else on screen moves. */
+  readonly still: boolean;
+  /** No finger is down, and no other motion plays on the table. */
+  readonly free: boolean;
+  /** A scene opens, or has still to, which can be a whole decision away: a still frame is as good as any. */
+  readonly opening: boolean;
+  /** The table was built on this frame already, which is enough to do. The next one takes the picture. */
+  readonly drew: boolean;
+}
+
 /** What the Board last drew, as a command lands on it. */
 export interface LooseLanding {
   readonly frame: BoardFrame;
@@ -292,7 +304,7 @@ export class LooseMotion {
   /**
    * Calls back on a frame when nothing moves (`tick`), one caller a frame so two large pictures never share one.
    * Actions that cut each other short leave no such frame: a picture that comes in meanwhile waits for the last.
-   * Something that never rests, such as the ring round a target, keeps one waiting `LONGEST_WAIT_MS` at most: on a slow
+   * Beside something that never rests, such as the ring round a target, they land `LONGEST_WAIT_MS` apart: on a slow
    * screen it is different in every frame.
    */
   readonly #whenStill: WhenStill = (go) => {
@@ -740,7 +752,7 @@ export class LooseMotion {
     this.finish();
   }
 
-  #landOne(still: boolean, free: boolean, opening: boolean, drew: boolean): void {
+  #landOne({ still, free, opening, drew }: TableFrame): void {
     if (!free || this.#untilStill.length === 0 || (opening && !still)) {
       this.#waitedFrom = null;
       return;
@@ -752,15 +764,10 @@ export class LooseMotion {
     this.#untilStill.shift()!();
   }
 
-  /**
-   * Once a frame: moves what is drawn, fires what is due and meets the plan's moments. `still`: nothing else on screen
-   * moves either. `free`: no finger is down, and no other motion plays on the table.
-   * `opening`: a scene opens, or has still to, which can be a whole decision away: a still frame is as good as any.
-   * `drew`: the table was built on this frame already, which is enough to do. The next one takes the picture.
-   */
-  tick(still: boolean, free: boolean, opening: boolean, drew: boolean): void {
+  /** Once a frame: moves what is drawn, fires what is due and meets the plan's moments. */
+  tick(frame: TableFrame): void {
     const paid = this.#pay();
-    this.#landOne(still, free && !this.#plan, opening, drew || paid);
+    this.#landOne({ ...frame, free: frame.free && !this.#plan, drew: frame.drew || paid });
     const plan = this.#plan;
     if (!plan) return;
     const shown = this.#clock.at;

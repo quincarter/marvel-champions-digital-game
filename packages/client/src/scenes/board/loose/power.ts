@@ -23,6 +23,7 @@ import {
   hasOwnClip,
   HIT,
   placeClip,
+  marksFit,
   placeMarks,
   powerAfterMs,
   SHEET,
@@ -210,11 +211,14 @@ export function playPower(
   marked: readonly Marked[],
 ): { readonly quads: readonly Phaser.GameObjects.Shader[]; readonly place: (t: number) => void } | null {
   if (!powerReady(scene, clip)) return null;
-  const { power, sky, dash } = placeClip(clip, from, target, scene.scale.gameSize);
+  const table = scene.scale.gameSize;
+  const { power, sky, dash } = placeClip(clip, from, target, table);
   const layers = sheetsOf(clip).flatMap((sheet) => {
     const places =
       sheet.layer === "marks"
-        ? marked.map(({ rect, until }) => ({ at: placeMarks(clip, from, rect, scene.scale.gameSize), until }))
+        ? marked
+            .filter(({ rect }) => marksFit(clip, rect))
+            .map(({ rect, until }) => ({ at: placeMarks(clip, from, rect, table), until }))
         : [{ at: sheet.layer === "sky" ? sky : power, until: null }];
     return places.flatMap(({ at, until }) => {
       const shown: Shown = { frames: null, alpha: 1 };

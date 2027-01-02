@@ -388,18 +388,27 @@ describe("loose card motion", () => {
       expect(made.flown.has(id("minion"))).toBe(true);
     });
 
-    it("leaves out a drawing on a villain whose place the next one takes, and no other power", () => {
-      const list = events(damage("hero", "villain"), { type: "characterDefeated", instanceId: "villain" });
-      const campaign = [{ kind: "activated" as const, card: id("minion"), old: id("villain") }];
+    it("leaves out a drawing on one who is gone from their place at the blow, and no other power", () => {
+      const beaten = events(damage("hero", "minion"), { type: "characterDefeated", instanceId: "minion" });
       const draws = { power: () => "deadpool" as const };
-      const made = plan(list, { ...draws, campaign })!;
-      expect(powers(made)).toEqual([]);
-      expect(actsOf(made.acts, "lunge")).toHaveLength(1);
-      expect(powers(plan(list, draws))).toHaveLength(1);
-      expect(powers(plan(list, { power, campaign }))).toHaveLength(1);
-      const next = { type: "villainAdded", instanceId: "minion" };
-      expect(powers(plan([...list, ...events(next)], draws))).toEqual([]);
-      expect(powers(plan([...list, ...events({ ...next, asStatusChange: true })], draws))).toHaveLength(1);
+      const gone = plan(beaten, draws)!;
+      expect(powers(gone)).toEqual([]);
+      expect(actsOf(gone.acts, "lunge")).toHaveLength(1);
+      expect(powers(plan(beaten, { power }))).toHaveLength(1);
+      const shuffled = {
+        type: "cardMoved",
+        instanceId: "minion",
+        from: { kind: "play" },
+        to: { kind: "encounterDeck" },
+      };
+      expect(powers(plan([...beaten, ...events(shuffled)], draws))).toEqual([]);
+      // Another villain takes the place of one who stays in play.
+      const campaign = [{ kind: "activated" as const, card: id("villain"), old: id("minion") }];
+      expect(powers(plan(beaten.slice(0, 1), { ...draws, campaign }))).toEqual([]);
+      // The last villain stays where he is as the game ends, and one who only loses a stage is still there.
+      expect(powers(plan([...beaten, ...events({ type: "gameEnded" })], draws))).toHaveLength(1);
+      const stage = { type: "villainStageAdvanced", instanceId: "minion" };
+      expect(powers(plan([...beaten.slice(0, 1), ...events(stage)], draws))).toHaveLength(1);
     });
 
     it("plays for the damage of a card that first removes threat", () => {

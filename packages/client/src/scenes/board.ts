@@ -1248,8 +1248,12 @@ export class BoardScene extends Phaser.Scene {
     this.#swap.update();
     // A finger that rests on a card it holds moves nothing, and is about to.
     const moving = this.#swap.playing || this.#villainMotion?.running || this.#motion.moving;
-    const free = !this.input.activePointer.isDown && !moving;
-    this.#motion.loose.tick(frameStill(), free, this.#scenery?.opening ?? false, this.#drewTable);
+    this.#motion.loose.tick({
+      still: frameStill(),
+      free: !this.input.activePointer.isDown && !moving,
+      opening: this.#scenery?.opening ?? false,
+      drew: this.#drewTable,
+    });
     this.#drewTable = false;
     this.#aim?.tick();
     this.#pull?.tick();
