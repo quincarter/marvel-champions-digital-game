@@ -222,4 +222,20 @@ describe("the yellow box", () => {
     expect(seated("seat:p2", "up")).toBe("option:a");
     expect(seated("seat:p2", "down")).toBe("log");
   });
+
+  test("Continue, over both answers' places while a new hand is read, steps as Mulligan does (#1827)", () => {
+    const viewport = at(1440, 900);
+    const { parts } = openingHandPlaces({ viewport, layout: row(1440, 900), count: 6, others: 0, guide: true });
+    const rects = new Map<string, Rect>([
+      ["continue", { ...parts.keep, width: parts.swap.x + parts.swap.width - parts.keep.x }],
+      ["log", parts.log.at],
+      ["guide", parts.guide!.at],
+      ["option:a", { x: 0, y: 0, width: 10, height: 10 }],
+    ]);
+    const step = (focus: string, direction: "up" | "down") =>
+      mulliganBoxStep(focus, direction, "option:a", (key) => rects.get(key));
+    expect(step("continue", "up")).toBe("log");
+    expect(step("log", "down")).toBe("continue");
+    expect(step("log", "up")).toBe("option:a");
+  });
 });

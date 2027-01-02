@@ -1,3 +1,4 @@
+import { cardOf } from "@mc/engine";
 import type { ChoiceOption, PendingChoice } from "@mc/engine";
 import { beforeAll, describe, expect, it } from "vitest";
 import { gameDeps } from "../content/game-deps.js";
@@ -10,6 +11,8 @@ import { paymentSheetView } from "./payment-sheet.js";
 import { shownSpendChoice, toggleSpendPick } from "./spend-choice.js";
 import { spendQuestionOf } from "./spend-question.js";
 
+const OVERPAID_READ = { kind: "var", name: "overpaid.total" };
+
 describe("a payment the game asks for, put on the table", () => {
   const store = new SessionStore(new LocalEngineHost());
   let choice: PendingChoice;
@@ -21,6 +24,28 @@ describe("a payment the game asks for, put on the table", () => {
     spendQuestionOf(store.state.game!, asked, shownSpendChoice(asked), selected, "Spend 3?", gameDeps());
 
   const payingFor = () => ask()!.payment.subject!;
+
+  it("says what overpaying does for a card an effect plays, and when the picks do it (#1827)", () => {
+    const game = store.state.game!;
+    const deps = gameDeps();
+    const played = cardOf(game, ask()!.payment.subject!)!;
+    const [ref] = (played as { abilities: readonly { id: string }[] }).abilities;
+    // The card the replay plays reads nothing of an overpayment: it is given an ability that does.
+    const reading = {
+      ...deps,
+      abilities: { ...deps.abilities, [ref!.id]: { ...deps.abilities[ref!.id]!, reads: OVERPAID_READ } },
+    } as typeof deps;
+    const hint = (selected: readonly string[]) =>
+      spendQuestionOf(game, choice, shownSpendChoice(choice), selected, "Spend 3?", reading)!.payment.overpayHint;
+    expect(ask()!.payment.overpayHint).toBeNull();
+    expect(hint([])).toMatchObject({ met: false });
+    const all = shownSpendChoice(choice).options.reduce<readonly string[]>(
+      (picked, option) => toggleSpendPick(choice, picked, option.optionId),
+      [],
+    );
+    expect(hint(all)).toMatchObject({ met: true });
+    expect(hint(all)!.text).toContain("✓ Overpaid by ");
+  });
 
   it("offers each card once, in the hand and in play, with what it adds", () => {
     const { payment, optionIds } = ask()!;

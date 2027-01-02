@@ -208,6 +208,8 @@ const UNREVEALABLE: ReadonlySet<string> = new Set([
 function turnedAwayByUniqueRule(ctx: Ctx, frame: Frame<"reveal">, card: AnyCard): boolean {
   const blocker = matchingCardInPlay(ctx.state, card, new Set([frame.instanceId]), frame.playerId, ctx.deps);
   if (!blocker) return false;
+  // Nothing of this card resolves, its keywords included, so said before the line that turns it away (#1827).
+  endKeywordWaits(ctx, frame);
   emit(ctx, {
     type: "uniqueEntryBlocked",
     instanceId: frame.instanceId,
@@ -378,6 +380,7 @@ export function executeRevealFrame(ctx: Ctx, frame: Frame<"reveal">): void {
         stage: checksUnique ? "uniqueCheck" : "whenRevealed",
         ...(engaged ? { engagedPlayerId: engaged } : {}),
       });
+      if (engaged) announceWaitingKeywords(ctx, frame.instanceId, engaged);
       return;
     }
     case "uniqueCheck": {
@@ -550,6 +553,7 @@ export function executeRevealFrame(ctx: Ctx, frame: Frame<"reveal">): void {
         moveCard(ctx, frame.instanceId, discardZoneFor(ctx.state, frame.instanceId), "top");
       }
       // Steps 1 to 4 are done (RRG 1.8 "Reveal", p. 38): the engagement keywords come next, in this same step.
+      endKeywordWaits(ctx, frame);
       const finished: Frame<"reveal"> = { ...frame, stage: "keywords" };
       setFrame(ctx, finished);
       stepRevealKeywords(ctx, finished);
@@ -594,6 +598,27 @@ function revealKeywordApplies(ctx: Ctx, frame: Frame<"reveal">, keyword: RevealK
   const engagedWith = getInstance(ctx.state, id)?.engagedWith;
   if (keyword === "quickstrike") return engagedWith === frame.engagedPlayerId && quickstrikeAttack(ctx, id) !== null;
   return engagedWith != null && !frame.foundInPlay && hasKeyword(ctx.state, id, "teamwork", ctx.deps);
+}
+
+/**
+ * Says that the quickstrike and teamwork of the minion `id`, which its reveal just engaged with `playerId`, wait for
+ * the end of that reveal (`keywords`). Only what would do something as things stand; a minion `foundInPlay` has no
+ * teamwork to resolve (`revealKeywordApplies`).
+ */
+function announceWaitingKeywords(ctx: Ctx, id: InstanceId, playerId: PlayerId, foundInPlay = false): void {
+  if (getInstance(ctx.state, id)?.engagedWith !== playerId) return;
+  const waits: RevealKeyword[] = [];
+  if (quickstrikeAttack(ctx, id) !== null) waits.push("quickstrike");
+  const teamwork = !foundInPlay && hasKeyword(ctx.state, id, "teamwork", ctx.deps);
+  if (teamwork && teamworkWouldActivate(ctx, id)) waits.push("teamwork");
+  for (const keyword of waits) emit(ctx, { type: "keywordWaits", keyword, instanceId: id, revealInstanceId: id });
+}
+
+/** `keywordWaitsOver` for `frame`'s reveal, said only when something may have been waiting on it. */
+function endKeywordWaits(ctx: Ctx, frame: Frame<"reveal">): void {
+  const held = (frame.heldToughness ?? frame.heldRetaliate) !== undefined;
+  if (!held && frame.engagedPlayerId === undefined) return;
+  emit(ctx, { type: "keywordWaitsOver", revealInstanceId: frame.instanceId });
 }
 
 /** The frame that resolves `keyword` for this reveal, or null when it no longer applies (`revealKeywordApplies`). */
@@ -976,6 +1001,7 @@ function placeHeldToughness(ctx: Ctx, frame: Frame<"reveal">): Frame<"reveal"> {
 function releaseHeld(ctx: Ctx, frameId: FrameId, ignoring?: InstanceId): void {
   const ended = findFrame(ctx.state, frameId);
   if (ended?.kind !== "reveal") return;
+  endKeywordWaits(ctx, ended);
   const found = handHeldOutward(ctx, ended);
   if (found.heldRetaliate === undefined) {
     openHeldResponses(ctx, frameId, ignoring);
@@ -1092,6 +1118,7 @@ function revealWhereFound(ctx: Ctx, frame: Frame<"reveal">): void {
     // The player it engaged, who may not be the revealer (`minionEngagesWhom`): its quickstrike reads this.
     engagedPlayerId: engaging?.playerId ?? frame.playerId,
   });
+  announceWaitingKeywords(ctx, frame.instanceId, engaging?.playerId ?? frame.playerId, true);
   if (engaging && hasCandidates(ctx.state, ctx.deps, engaging, "interrupt"))
     pushWindow(ctx, engaging, "interrupt", null);
   else if (engaging) noteUnoffered(ctx, [engaging], "interrupt");

@@ -143,7 +143,6 @@ import {
   type CharacterPanel,
 } from "../view/board-model.js";
 import { boardReadOnly, type BoardInputHold } from "../view/board-read-only.js";
-import { powersSayStats } from "../view/basic-powers-layout.js";
 import { highlights, legalEntriesOf, type Highlights } from "../view/highlights.js";
 import { settledActions } from "../view/pending-targets.js";
 import { withAttackBarWording } from "../view/attack-bar.js";
@@ -220,6 +219,7 @@ import {
   REVIEW_HANDLE_WIDTH,
   handleWords,
   SIDE_HANDLE_ROOM,
+  handleBandAbove,
   reviewHandleBand,
   reviewHandleRect,
   showReviewHandle,
@@ -287,7 +287,7 @@ import { ASPECT_TRYIT_LESSONS } from "../guide/aspect-lessons.js";
 import { MECHANIC_TRYIT_LESSONS } from "../guide/mechanic-lessons.js";
 import { MECHANIC_TRYITS, mechanicLessonDoneKey } from "../guide/mechanic-tryits.js";
 import { drawActionBar } from "./board/action-bar.js";
-import { drawBasicPowers } from "./board/basic-powers.js";
+import { drawBasicPowers, heroStatsElsewhere } from "./board/basic-powers.js";
 import { specsForShortcuts, type CustomSpecs } from "../ui/glyph-hints.js";
 import { abilityActionOfSlot, layerButtonGlyph, layerTriggerGlyph, type GlyphSpec } from "../view/input-glyph-model.js";
 import { abilityPageCount, abilityPageOf, layerActionOf, type PadLayer } from "../view/pad-layers.js";
@@ -448,7 +448,7 @@ import { LogPanel, logCardInspect } from "./board/log.js";
 import { playerPickOnTable, type PlayerPick } from "../view/player-pick.js";
 import { logDockWidthFor, logTickerOf, logTypeFor, openLogRect } from "../view/log-dock.js";
 import { undoLinesOf } from "../view/table-log.js";
-import { commandPoints } from "../view/resumed-log.js";
+import { commandPoints, takeHandOver } from "../view/resumed-log.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../art/team-up-art.js";
 import { evidenceInputOf } from "../view/evidence-model.js";
 import type { PileViewData } from "./pile-view.js";
@@ -896,6 +896,7 @@ export class BoardScene extends Phaser.Scene {
     openScenarioArea: (name) => this.#openScenarioArea(name),
     stripStops: () => [...this.#frame.stripStops.keys()],
     targetPanelUp: () => this.#targetingPanelUp,
+    powersAlly: () => this.#frame.powersAlly,
     pressStrip: (key) => this.#frame.stripStops.get(key)?.activate(),
     pressBarStop: (index) => {
       const stop = this.#frame.barStops[index];
@@ -1325,6 +1326,10 @@ export class BoardScene extends Phaser.Scene {
   }
 
   create(): void {
+    // Taken once: Phaser keeps a scene's start data, and a restart of this table must not read it again.
+    const handOver = this.sys.settings.data as { logFrom?: number } | undefined;
+    this.#logFrom = handOver?.logFrom ?? null;
+    delete handOver?.logFrom;
     this.#villainMotion = new VillainMotion(this);
     this.#villainMotion.redraw = () => this.#draw();
     this.#villainMotion.onCue = (sound) => void appSession().music?.playAnimationSound(sound);
@@ -2315,10 +2320,33 @@ export class BoardScene extends Phaser.Scene {
         !replay && !state.game.outcome && this.#ownsVillainPhase()
           ? villainPhaseToRebuild(readVillainPhaseMarker(state.gameId), state.gameId, state.resumedVillainPhase)
           : null;
-      if (state.resumedHistory.length > 0) {
+      // What ran while the setup screen still held the table is folded as it would have been played here.
+      const history = state.resumedHistory;
+      const from = history.length > 0 ? null : this.#logFrom;
+      this.#logFrom = null;
+      /** The newest command's events, for the log, the cards' history and the refill. */
+      let newest = state.lastEvents;
+      if (from !== null) {
+        const handed = takeHandOver({
+          trail: state.commandTrail,
+          from,
+          version: state.version,
+          lastEvents: state.lastEvents,
+          log: this.#log,
+          cardHistory: this.#cardHistory,
+          logAt: this.#logAt,
+          append: (log, events) =>
+            appendEvents(log, eventsForBlindLog(events, blind), state.game!, state.perspectiveId!, gameDeps()),
+        });
+        this.#log = handed.log;
+        this.#cardHistory = handed.cardHistory;
+        this.#refill = handed.refill;
+        newest = handed.latest;
+      }
+      if (history.length > 0) {
         const parts = seed
-          ? splitResumedHistory(state.resumedHistory, seed)
-          : { before: state.resumedHistory, phase: [] as readonly GameEvent[], endOfTurn: null };
+          ? splitResumedHistory(history, seed)
+          : { before: history, phase: [] as readonly GameEvent[], endOfTurn: null };
         const phase = eventsForBlindLog(parts.phase, blind);
         const latest = eventsForBlindLog(state.lastEvents, blind);
         const before = eventsForBlindLog(parts.before, blind);
@@ -2358,13 +2386,14 @@ export class BoardScene extends Phaser.Scene {
           (log, at) => keep(log, at + before.length),
         );
       }
-      const latest = eventsForBlindLog(state.lastEvents, blind);
+      const latest = eventsForBlindLog(newest, blind);
       logBefore = this.#log;
       this.#log = appendEvents(this.#log, latest, state.game, state.perspectiveId, gameDeps());
-      this.#cardHistory = appendCardHistory(this.#cardHistory, state.lastEvents);
+      // A resumed game's past stays out of the cards' history: it would stand there as one command.
+      this.#cardHistory = appendCardHistory(this.#cardHistory, newest);
       // A game resumed mid-refill has the refill's earlier draws only in its history.
-      if (state.resumedHistory.length > 0) this.#refill = trackRefill(NO_REFILL, state.resumedHistory).tracker;
-      const refill = trackRefill(this.#refill, state.lastEvents);
+      if (history.length > 0) this.#refill = trackRefill(NO_REFILL, history).tracker;
+      const refill = trackRefill(this.#refill, newest);
       this.#refill = refill.tracker;
       this.#refillEnded = refill.ended;
       // Mirrored for Pause's "Jump to a moment" (`session.ts`'s own doc comment on `gameLog`). `#logBeforePhase` is set
@@ -3998,7 +4027,7 @@ export class BoardScene extends Phaser.Scene {
             inPlay: new Set(model.myPlayArea.map((panel) => panel.instanceId)),
             kind: "hero",
             playerId: model.perspectiveId,
-            statsElsewhere: powersSayStats(layout, this.#asking()),
+            statsElsewhere: heroStatsElsewhere(ctx, model, layout, this.#asking()),
             covers,
             dealt: model.myDealt,
             aside: heroSideCards(model, layout),
@@ -6463,6 +6492,9 @@ export class BoardScene extends Phaser.Scene {
     });
   }
 
+  /** Handed over by the setup screen: where this table's log starts (`commandsMissed`), until the first state. */
+  #logFrom: number | null = null;
+
   /** A guest's seat is being put away (#881): the table takes no more input, so nothing reaches the device's own store. */
   #leaving = false;
 
@@ -8650,7 +8682,8 @@ export class BoardScene extends Phaser.Scene {
     const stackTop = id && this.#frame.sideStackTops.get(id);
     const tagFoot = id && this.#frame.sideTagFeet.get(id);
     const villain = side && stackTop && tagFoot ? { side, stackTop, tagFoot } : undefined;
-    const band = reviewHandleBand(layout.zones.playArea, layout.tableWindow, villain);
+    const open = reviewHandleBand(layout.zones.playArea, layout.tableWindow, villain);
+    const band = open && handleBandAbove(open, this.#frame.askStrip);
     if (!band) return null;
     const { top, bottom } = band;
     // Beside the docked log, not under it: the handle keeps to the table's own right edge.
