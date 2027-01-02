@@ -9,8 +9,10 @@ import { cardOf, legalActions, type GameState, type InstanceId, type PaymentSour
 import { describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
 import { EngineSessionCore } from "../engine/session-core.js";
+import { wastedPayHint } from "./guide-hints.js";
 import { heroPackGame } from "./hero-pack-fixture.js";
 import { beginPayment, paymentView, togglePayment, type PaymentState } from "./payment-model.js";
+import { judgePayment } from "./payment-verdict.js";
 
 const pool = (extra: Partial<PaymentSource["pool"]>): PaymentSource["pool"] => ({
   physical: 0,
@@ -180,6 +182,43 @@ describe("overpaying: a cost-0 play and a resource that can only overpay (Mr. Ho
     const both = paymentView(state, me, togglePayment(covered, star.optionId), "x", WAVE10_DEPS);
     expect(both.command).not.toBeNull();
     expect(both.overpaid).toBe(both.paid - both.required + 1);
-    expect(both.overpaidNote).toBe(`Overpaid by ${both.overpaid}`);
+    // Ionic Blast reads [energy], so the overpaying line is met and counts the energy overpaid, with no second line
+    // (#1827).
+    expect(both.overpayHint?.text).toContain("✓ Overpaid by 2 energy: ");
+    expect(both.overpaidNote).toBeNull();
+  }, 120_000);
+  test.each([
+    { card: "Active Altruism", codes: ["58003", "58010"], cost: 0 },
+    { card: "Ionic Blast", codes: ["58004", "58010", "58016"], cost: 1 },
+    { card: "Wonder Fans, which reads no overpaying", codes: ["58007", "58010", "58016"], cost: 1 },
+  ])(
+    "$card with Mr. Hollywood and a wasted resource: the warning names the card's own cost",
+    ({ codes, cost }) => {
+      const { state, me, hollywood, hand } = staged(...codes);
+      const open = beginPayment(state, me, { kind: "playCard", instanceId: hand[0]! }, null, WAVE10_DEPS)!;
+      const options = [...hand.slice(1), hollywood].map(
+        (id) => open.query.sources.find((source) => source.instanceId === id)!.optionId,
+      );
+      const picked = options.reduce(togglePayment, { ...open, picked: [] as readonly string[] });
+      const warning = wastedPayHint(state, WAVE10_DEPS, me, paymentView(state, me, picked, "x", WAVE10_DEPS));
+      expect(warning?.facts).toMatchObject({ required: cost, paid: cost + 1, overpay: 1 });
+      expect(warning?.body).toBe(`The [[cost|cost]] is ${cost}, and this payment adds up to ${cost + 1}.`);
+    },
+    120_000,
+  );
+
+  test("while new picks are judged, the whole count waits rather than contradict the line", () => {
+    const { state, me, hand } = staged("58004", "58023", "58010", "58016");
+    const open = beginPayment(state, me, { kind: "playCard", instanceId: hand[0]! }, null, WAVE10_DEPS)!;
+    const pick = (ids: readonly InstanceId[]) =>
+      ids
+        .map((id) => open.query.sources.find((source) => source.instanceId === id)!.optionId)
+        .reduce(togglePayment, { ...open, picked: [] as readonly string[] });
+    const before = judgePayment(state, me, pick(hand.slice(1, 3)), WAVE10_DEPS);
+    const all = pick(hand.slice(1));
+    const judging = paymentView(state, me, all, "x", WAVE10_DEPS, null, before);
+    expect(judging.overpayHint?.met).toBe(true);
+    expect(judging.overpaidNote).toBeNull();
+    expect(paymentView(state, me, all, "x", WAVE10_DEPS).overpaidNote).toBe("Overpaid by 3");
   }, 120_000);
 });

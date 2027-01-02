@@ -10,13 +10,15 @@ import { appSession } from "../../session.js";
 import { t } from "../../i18n/translate.js";
 import { ink, statHue, status, surface, typeRole } from "../../tokens.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
-import { fitText, fitTight, hatchRect, starPoints } from "../../ui/widgets.js";
+import { fitText, fitTight, fitWrapped, hatchRect, starPoints } from "../../ui/widgets.js";
 import type { BoardModel, StatTile } from "../../view/board-model.js";
 import { basicPowersLayout, burstPoints, powersSayStats, type PowerCell } from "../../view/basic-powers-layout.js";
 import { powersShown, shortPowerWord } from "../../view/basic-powers.js";
+import { cardName } from "../../view/names-shown.js";
 import { rectsOverlap, type Rect, type TableSide } from "../../view/layout.js";
 import { sideNoteRoom } from "../../view/side-panel-layout.js";
 import type { BoardDrawContext } from "./context.js";
+import { addTapTarget } from "./tap-target.js";
 import { skewPath } from "./loose/comic-bar.js";
 import { statIconsHere } from "./printed-stats.js";
 import { drawBasicButton, uprightHandheld, type BasicFace } from "./basic-button.js";
@@ -25,6 +27,36 @@ const BURST_HUE = { thwart: statHue.thw, attack: statHue.atk, recover: statHue.r
 const BURST_STAT = { thwart: "thw", attack: "atk", recover: "rec", defend: "def" } as const;
 /** How much wider than the drawn starburst the printed one is, for the same height. */
 const PICTURED = 1.22;
+/** What the block shows on this draw. */
+function powersNow(ctx: BoardDrawContext, model: BoardModel) {
+  const { offTurnSeat, peekSeat, game } = appSession().store.state;
+  return powersShown({
+    stats: model.me.stats,
+    identityExhausted: model.me.exhausted,
+    allies: model.myPlayArea,
+    actors: ctx.controller.basicActors(),
+    ...(ctx.marks ? { basics: ctx.marks.basics } : {}),
+    replay: Boolean(ctx.replay),
+    held: Boolean(ctx.actionsHeld),
+    choicePending: Boolean(game?.pendingChoice),
+    otherSeat: offTurnSeat !== null || peekSeat !== null,
+    out: Boolean(model.meOut),
+  });
+}
+
+/**
+ * Whether the hero's side may leave his stats to the powers on the ground (`powersSayStats`). A low table has no room
+ * for his card, so while an ally has the block (#1827) his side says them after all: those numbers are the ally's. A
+ * full-height table's card prints them, and nothing there moves. Asked before the side is drawn, which is why this
+ * works the block out itself.
+ */
+export const heroStatsElsewhere = (
+  ctx: BoardDrawContext,
+  model: BoardModel,
+  layout: Parameters<typeof powersSayStats>[0],
+  asking: boolean,
+): boolean => powersSayStats(layout, asking) && !(layout.lowTable === true && powersNow(ctx, model).ally !== null);
+
 /** The letters printed on the card for each. */
 const LETTERS = { thwart: "THW", attack: "ATK", recover: "REC", defend: "DEF" } as const;
 
@@ -35,25 +67,19 @@ export function drawBasicPowers(
   /** The hero's side, where the powers stand at the foot of one: just over them is the health bar. */
   side?: TableSide,
 ): void {
-  const { scene, marks } = ctx;
+  const { scene } = ctx;
   // An open mode's prompt box lies over them on a table that gives it their row (`BoardLayout.prompt`).
   if (ctx.frame.promptBox && rectsOverlap(ctx.frame.promptBox, rect)) return;
-  const { offTurnSeat, peekSeat, game } = appSession().store.state;
-  const { live, powers } = powersShown({
-    stats: model.me.stats,
-    ...(marks ? { basics: marks.basics } : {}),
-    replay: Boolean(ctx.replay),
-    held: Boolean(ctx.actionsHeld),
-    choicePending: Boolean(game?.pendingChoice),
-    otherSeat: offTurnSeat !== null || peekSeat !== null,
-    out: Boolean(model.meOut),
-  });
+  const { game } = appSession().store.state;
+  const { live, powers, ally } = powersNow(ctx, model);
   // Along the foot of an upright phone they are blocks of colour, as easy to hit as the buttons beside them.
-  const { cells, flip, row } = basicPowersLayout(
+  const { cells, flip, row, plate } = basicPowersLayout(
     rect,
     powers.map((power) => power.key),
     side !== undefined && powersSayStats({ basics: rect, lowTable: ctx.lowTable }),
+    ally !== null,
   );
+  ctx.frame.powersAlly = ally?.instanceId ?? null;
 
   const blocks = row && uprightHandheld(ctx);
   // The Canvas renderer cannot tint the paper edge of a chosen picture.
@@ -68,6 +94,12 @@ export function drawBasicPowers(
     ctx.frame.powerArt.push({ rect, objects: scene.children.list.slice(under) });
   };
 
+  if (ally && plate) {
+    piece(plate, () => drawNamePlate(scene, plate, game ? cardName(game, ally.instanceId) : ally.name));
+    // The name opens that ally's card. Its own zone, outside the piece: a change of form does not move it.
+    const open = (): void => ctx.inspect(ally.instanceId);
+    addTapTarget(scene, plate, { onTap: open, onInspect: open });
+  }
   for (const cell of cells) piece(cell.rect, () => drawCell(cell));
   if (live)
     piece(flip, () =>
@@ -76,7 +108,8 @@ export function drawBasicPowers(
 
   function drawCell(cell: PowerCell): void {
     const stat = powers.find((power) => power.key === cell.key)?.stat;
-    if (stat) ctx.frame.statRects.set(`${model.me.instanceId}:${stat.label}`, squareOf(cell));
+    // An ally's numbers are not registered: what flashes a changed stat aims at the ally's own card.
+    if (stat && !ally) ctx.frame.statRects.set(`${model.me.instanceId}:${stat.label}`, squareOf(cell));
     if (live && cell.key !== "defend") {
       drawBasicButton(ctx, model, cell.key, {
         cell: cell.rect,
@@ -84,6 +117,14 @@ export function drawBasicPowers(
         whyRoom,
         stacked: false,
         paint: (face) => drawPowerBurst(scene, cell, stat, face, blocks, pictured),
+        ...(ally && (cell.key === "attack" || cell.key === "thwart")
+          ? {
+              ally: {
+                disabledActions: ally.disabledActions,
+                reason: ctx.controller.basicRefusalFor(cell.key, ally.instanceId),
+              },
+            }
+          : {}),
       });
       return;
     }
@@ -98,7 +139,7 @@ export function drawBasicPowers(
         // DEF is never pressed: beside live controls it reads as one that is not; alone, the numbers read at full.
         faded: live,
         stamp:
-          cancelled && model.me.disabledActions.includes(cancelled)
+          cancelled && (ally ?? model.me).disabledActions.includes(cancelled)
             ? status[cancelled === "attack" ? "stunned" : "confused"].hex
             : null,
       },
@@ -106,6 +147,34 @@ export function drawBasicPowers(
       pictured,
     );
   }
+}
+
+/**
+ * Whose numbers follow, when they are an ally's and not the identity's (#1827): the card type over the name, on paper
+ * with a band of ink, so it differs from the identity's block by more than color.
+ */
+function drawNamePlate(scene: Phaser.Scene, rect: Rect, name: string): void {
+  const g = scene.add.graphics();
+  g.fillStyle(surface.paper.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+  const band = Math.min(16, Math.round(rect.height * 0.34));
+  g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, band);
+  g.lineStyle(2, surface.paper.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
+  const kind = scene.add
+    .text(
+      rect.x + rect.width / 2,
+      rect.y + band / 2,
+      t("cardType.ally").toUpperCase(),
+      textStyle(typeRole.label, surface.paper.hex),
+    )
+    .setOrigin(0.5);
+  fitText(kind, rect.width - 6, typeRole.label.size);
+  const said = scene.add
+    .text(rect.x + rect.width / 2, rect.y + band + (rect.height - band) / 2, name, {
+      ...textStyle(typeRole.rowTitle, surface.ink.hex),
+      align: "center",
+    })
+    .setOrigin(0.5);
+  fitWrapped(said, rect.width - 8, rect.height - band >= 30 ? 2 : 1, typeRole.rowTitle.size);
 }
 
 const squareOf = ({ burst: { cx, cy, radius } }: PowerCell): Rect => ({

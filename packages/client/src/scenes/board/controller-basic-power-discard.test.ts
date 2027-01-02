@@ -102,3 +102,38 @@ describe("Wonder Man's attack asks which card to discard", () => {
     expect(game().players[0]!.hand).toEqual(handBefore);
   });
 });
+
+describe("the basic powers named for an ally (#1827)", () => {
+  /** One character can attack (the engine's first), and the block is named for `named`. */
+  const pressed = (named: (only: InstanceId) => InstanceId): string => {
+    let only: InstanceId | null = null;
+    const controller = new BoardController({ ...host(), powersAlly: () => named(only!) });
+    const source = controller.powerSourcesFor("attack")[0]!;
+    only = source.instanceId;
+    vi.spyOn(controller, "powerSourcesFor").mockReturnValue([source]);
+    controller.chooseBasic("attack");
+    return controller.selection.kind;
+  };
+
+  test("asks before it acts for a character the block is not named for", () => {
+    expect(pressed(() => "someone-else" as InstanceId)).toBe("choosingSource");
+  });
+
+  test("goes straight ahead for the one it is named for", () => {
+    expect(pressed((only) => only)).not.toBe("choosingSource");
+  });
+});
+
+describe("who the ally block may be named for (#1827)", () => {
+  test("a character still counts while a target of its kind of power is being worked out", () => {
+    const attack = (id: string, targetsPending?: true) => ({
+      action: { kind: "basicAttack", instanceId: id },
+      ...(targetsPending ? { targetsPending } : {}),
+    });
+    const legal = {
+      actions: { kind: "turn", legal: [attack("first", true), attack("second")], illegal: [] },
+    };
+    (appSession() as unknown as { store: unknown }).store = { state: { peekSeat: null, legal } };
+    expect([...new BoardController(host()).basicActors()]).toEqual(["first", "second"]);
+  });
+});

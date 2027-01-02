@@ -234,6 +234,23 @@ describe("Ant-Man kit", () => {
     expect(playerOf(settled, P1).hand.length).toBe(before + 1);
   });
 
+  it("Wasp: removes 2 threat in Tiny hero form, deals 2 damage in Giant hero form", () => {
+    const threat = (state: GameState) => inst(state, state.mainScheme.instanceId).threat;
+    const enter = (form: typeof TINY | typeof GIANT) => {
+      const start = withForm(antManVsRhino(), form);
+      const scheme = start.mainScheme.instanceId;
+      const before = {
+        ...start,
+        instances: { ...start.instances, [scheme]: { ...inst(start, scheme), threat: 5 } },
+      };
+      const villain = before.villains[0]!.instanceId;
+      const { state } = playFromHand(before, "12002", 3, accepting("12002.wasp-response", scheme, villain));
+      return { threat: 5 - threat(state), damage: inst(state, villain).damage - inst(before, villain).damage };
+    };
+    expect(enter(TINY)).toEqual({ threat: 2, damage: 0 });
+    expect(enter(GIANT)).toEqual({ threat: 0, damage: 2 });
+  });
+
   it("Swarm Tactics: Team-Up with the Wasp ally in play, changes to your other hero form and readies your hero", () => {
     const tiny = withForm(antManVsRhino(), TINY);
     const { state: withWasp } = playFromHand(tiny, "12002", 3);

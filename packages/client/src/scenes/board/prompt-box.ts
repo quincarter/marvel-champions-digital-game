@@ -14,7 +14,9 @@ import { fitText, fitWrapped, label, McButton, type McButtonOptions } from "../.
 import { appSession } from "../../session.js";
 import { CARD_ASPECT, type PromptRect, type Rect } from "../../view/layout.js";
 import {
-  lineSteps,
+  closeUpSteps,
+  saysShort,
+  type CloseUpStep,
   promptBoxLayout,
   promptWordsWidth,
   ROW_WIDTH,
@@ -46,6 +48,8 @@ export interface BoxChoice {
 /** A line of the box's words; `drawn` gets the text object once it is in place. */
 export interface BoxWords {
   readonly text: string;
+  /** Said instead of `text` where that would wrap into a column, or the box is closing up (`saysShort`). */
+  readonly short?: string;
   readonly optional?: number;
   readonly drawn?: (line: Phaser.GameObjects.Text) => void;
 }
@@ -167,11 +171,7 @@ function leastWidth(scene: Phaser.Scene, button: BoxButton & { readonly width?: 
 }
 
 /** How a box closes up: what it says, whether each line is fitted to one, and whether the count stands by the title. */
-interface Compact {
-  readonly lines: readonly BoxWords[];
-  readonly oneLine: boolean;
-  readonly title: boolean;
-}
+type Compact = CloseUpStep<BoxWords>;
 
 const pictureWidthOf = (prompt: BoxPrompt): number => prompt.pictureWidth ?? PICTURE_WIDTH;
 const leadOf = (prompt: BoxPrompt): number => (prompt.picture ? pictureWidthOf(prompt) + PICTURE_GAP : 0);
@@ -199,14 +199,19 @@ function promptWords(
   const error = ctx.controller.selection.kind === "paying" ? null : appSession().store.state.error;
   const said: readonly BoxWords[] = compact ? compact.lines : (prompt.lines ?? []);
   const asked = [...said, ...(error && prompt.title ? [{ text: error }] : [])];
-  const lines = asked.map(({ text }) => {
+  const lines = asked.map(({ text, short }) => {
     const line = scene.add.text(0, 0, text, textStyle(typeRole.emphasis, inkHex));
     if (compact?.oneLine) fitWrapped(line, inner, 1, typeRole.emphasis.size);
     else line.setWordWrapWidth(inner);
+    if (short !== undefined && saysShort(line.getWrappedText().length, compact?.brief === true)) {
+      line.setText(short);
+      // The size was fitted to the long words: fit it again to the short ones.
+      if (compact?.oneLine) fitWrapped(line, inner, 1, typeRole.emphasis.size);
+    }
     return line;
   });
   // Too long for its one line even at the smallest size: the words were cut.
-  const cut = lines.some((line, index) => line.text !== asked[index]!.text);
+  const cut = lines.some((line, index) => line.text !== asked[index]!.text && line.text !== asked[index]!.short);
   return { title, asked, lines, cut };
 }
 
@@ -300,24 +305,17 @@ export function drawPromptBox(ctx: BoardDrawContext, whole: PromptRect, prompt: 
   if (spread) again(spread);
   const limit = prompt.compacts ? roomAbove(ctx, corner) : 0;
   if (prompt.compacts && placed.layout.rect.height > limit) {
-    const said = lineSteps(prompt.closedLines ?? prompt.lines ?? []);
-    const needed = said[said.length - 1]!;
-    const steps: Compact[] = [
-      ...said.map((lines) => ({ lines, oneLine: false, title: false })),
-      { lines: needed, oneLine: true, title: false },
-      ...(progressText
-        ? [
-            { lines: needed, oneLine: false, title: true },
-            { lines: needed, oneLine: true, title: true },
-          ]
-        : []),
-    ];
+    const steps: Compact[] = closeUpSteps(prompt.closedLines ?? prompt.lines ?? [], progressText !== null);
     const fits = steps.some((step) => {
       again(corner, step);
       return !placed.cut && placed.layout.rect.height <= limit;
     });
-    // Over the cards whatever is left out: then every needed word, with the count's pips.
-    if (!fits) again(corner, steps[said.length - 1]);
+    // Over the cards whatever is left out: then every needed line, short where it can be, with the count's pips.
+    if (!fits)
+      again(
+        corner,
+        steps.find((step) => step.brief && !step.oneLine),
+      );
   }
   const { title, asked, lines, layout } = placed;
 

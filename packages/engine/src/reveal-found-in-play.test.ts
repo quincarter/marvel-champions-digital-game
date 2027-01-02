@@ -406,6 +406,16 @@ describe("§3.1 reveal keywords of a minion found in play: quickstrike", () => {
     expect(announced(events, "cardEntersPlay", striker)).toEqual([]);
   });
 
+  it("its quickstrike is said to wait for the reveal, before its When Revealed resolves (#1827)", () => {
+    const { state: at, striker } = struck(p2);
+    const { events } = play(at, CALL_STRIKER.card);
+    const waits = events.filter((e) => e.type === "keywordWaits");
+    expect(waits).toEqual([
+      { type: "keywordWaits", keyword: "quickstrike", instanceId: striker, revealInstanceId: striker },
+    ]);
+    expect(events.indexOf(waits[0]!)).toBeLessThan(events.findIndex((e) => e.type === "counterAdded"));
+  });
+
   it("already engaged with the finder: it did not engage, so no quickstrike; the When Revealed still resolves", () => {
     const { state: at, striker } = struck(p1);
     const { state, events } = play(at, CALL_STRIKER.card);

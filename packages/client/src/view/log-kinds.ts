@@ -215,6 +215,8 @@ export const LOG_KINDS: Readonly<Record<GameEvent["type"], readonly LogKind[]>> 
   resourcesGenerated: ALL_ONLY,
   resourceCostNotPaid: ALL_ONLY,
   retaliateIgnoredByRanged: DAMAGE,
+  keywordWaits: ALL_ONLY,
+  keywordWaitsOver: ALL_ONLY,
   returnedToSeparateDeck: CARDS,
   revealCancelled: ALL_ONLY,
   revealReplaced: CARDS,
