@@ -260,6 +260,28 @@ export const McMediaRowStyles = css`
   .row.deck .foot-note::first-letter {
     text-transform: uppercase;
   }
+  /* A desktop's narrow list: the record and its note take two lines each, in the place of the card count. */
+  @container (max-width: 290px) {
+    .row.deck .text.has-note {
+      top: 5px;
+      bottom: 4px;
+    }
+    .row.deck .text.has-note .heading {
+      -webkit-line-clamp: 1;
+    }
+    .row.deck .text.has-note .meta {
+      display: none;
+    }
+    .row.deck .text.has-note .foot,
+    .row.deck .text.has-note .foot-note {
+      font-size: 10.5px;
+      line-height: 1.15;
+      white-space: normal;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+  }
   .row.deck .badge.corner {
     position: absolute;
     right: 14px;
