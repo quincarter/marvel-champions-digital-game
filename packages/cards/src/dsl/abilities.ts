@@ -44,6 +44,7 @@ import type {
   ZoneId,
 } from "@mc/engine";
 import {
+  EXCESS_AS_DEALT_RESULT,
   EXACTLY_DEFENDED_RESULT,
   GRANTED_BY_SLOT,
   PLAYED_DAMAGED_ENEMIES_RESULT,
@@ -3743,10 +3744,9 @@ export const on = {
       readonly defeats?: boolean;
       readonly damages?: boolean;
       /**
-       * "After you deal excess damage to an enemy" ("Murdered You!", Rocket Raccoon's hero identity, `gmw`
-       * 16029a): the attack's own `excessDealt` result, set whenever an attack's target takes more damage than its
-       * remaining hit points: the value overkill would spill (RRG 1.8 "Overkill", p. 31, superseding ruling
-       * Jan 26, 2026 (3); `resolve/event.ts` `excessDamageOf`).
+       * An attack that dealt excess damage, its `excessDealt` result: the value overkill would spill (RRG 1.8 "Overkill",
+       * p. 31; `resolve/event.ts` `excessDamageOf`). No built-in card reads it; kept for community packs. "After **you
+       * deal** excess damage" names no attack: `on.youDealDamage(…, { excess: true })` (issue #1889).
        */
       readonly excessDamage?: boolean;
       /**
@@ -4085,18 +4085,25 @@ export const on = {
    * wave3.md §3.30). "You" is your identity where able (RRG 1.8 "You, Your", p. 49; ruling, Dec 17, 2025 (3)): your
    * identity's attacks and effects, and the cards p. 49 calls "an extension of a player's identity" — events you
    * play, resources you spend, upgrades you control. **Not** allies or supports ("not considered to be performed by
-   * that player's identity"). Known gap: an upgrade attached to a *different* friendly character is not an
-   * extension either, and this query still counts it (no printed card needs the case yet). "Deal" is damage
+   * that player's identity"), nor an upgrade attached to a *different* friendly character. "Deal" is damage
    * **dealt**, not taken: prevention reduces what the target takes, "but the amount of damage 'dealt' is not
    * reduced" (RRG 1.8 "Prevent", p. 35), so the event's `dealt` is read, not its `amount` result: damage a tough
    * status card or a prevention stopped in full still counts (owner ruling 2026-10-07).
+   *
+   * `excess`: "After you deal **excess** damage to an enemy" ("Murdered You!", `gmw` 16029a; issue #1889), by an attack
+   * or not, heard once for each enemy dealt some. Also read as dealt (`excessAsDealt`): RRG 1.8 "Excess Damage" (p. 19)
+   * and FFG ruling August 3, 2026 (6), which names that card. An ability that *counts* excess damage reads the damage
+   * taken instead (RRG 1.8 "Overkill", p. 31).
    */
-  youDealDamage: (to: Who): EventPattern =>
+  youDealDamage: (to: Who, opts: { readonly excess?: boolean } = {}): EventPattern =>
     pattern(
       "dealDamage",
-      { sourceIs: { controller: "you", categories: ["identity", "event", "resource", "upgrade"] } },
+      // `controller` beside `extensionOf`: damage no player deals (`noPlayer`) is refused only by a pattern that asks
+      // who controls its source.
+      { sourceIs: { controller: "you", extensionOf: { kind: "controller" } } },
       asTarget(to),
       { eventAtLeast: { dealt: 1 } },
+      opts.excess ? { requireResults: { [EXCESS_AS_DEALT_RESULT]: 1 } } : {},
     ),
   /**
    * "When threat would be placed on a scheme" / "after placing threat here". With no `where`, only a scheme's: threat

@@ -108,6 +108,129 @@ describe("Rocket Raccoon kit", () => {
     expect(playerOf(attacked, P1).hand.length).toBe(handBefore + 1);
   });
 
+  // Issue #1889: "you deal", not "you attack", so damage from a card that is an extension of his identity counts too
+  // (RRG 1.8 "You, Your", p. 49), once for each enemy dealt excess damage.
+  it('"Murdered You!": draws after Rocket Launcher, no attack, deals excess damage to one of two minions (issue #1889)', () => {
+    const { state: withLauncher, id: launcher } = playFromHand(runWave3(rocketVsRhino(), toHero()), "16037", 3);
+    const { state: withWeak, id: weak } = withEngagedMinion(withLauncher, 2); // 1 hit point left
+    const { state: ready, id: healthy } = withEngagedMinion(withWeak);
+    const handBefore = playerOf(ready, P1).hand.length;
+    const used = settle(
+      runWave3(ready, use(P1, launcher, "16037.rocket-launcher-action")),
+      accepting("16029a.murdered-you"),
+      undefined,
+      WAVE3_DEPS,
+    );
+    expect(cardsInPlay(used)).not.toContain(weak);
+    expect(inst(used, healthy).damage).toBe(2);
+    expect(playerOf(used, P1).hand.length).toBe(handBefore + 1);
+  });
+
+  it('"Murdered You!": draws for each of two minions Rocket Launcher deals excess damage to (issue #1889)', () => {
+    const { state: withLauncher, id: launcher } = playFromHand(runWave3(rocketVsRhino(), toHero()), "16037", 3);
+    const { state: one } = withEngagedMinion(withLauncher, 2);
+    const { state: both } = withEngagedMinion(one, 2);
+    const handBefore = playerOf(both, P1).hand.length;
+    const used = settle(
+      runWave3(both, use(P1, launcher, "16037.rocket-launcher-action")),
+      accepting("16029a.murdered-you"),
+      undefined,
+      WAVE3_DEPS,
+    );
+    expect(playerOf(used, P1).hand.length).toBe(handBefore + 2);
+  });
+
+  it('"Murdered You!": no draw when Rocket Launcher deals exactly the remaining hit points (issue #1889)', () => {
+    const { state: withLauncher, id: launcher } = playFromHand(runWave3(rocketVsRhino(), toHero()), "16037", 3);
+    const { state: ready, id: minion } = withEngagedMinion(withLauncher, 1); // 2 hit points left
+    const handBefore = playerOf(ready, P1).hand.length;
+    const used = settle(
+      runWave3(ready, use(P1, launcher, "16037.rocket-launcher-action")),
+      accepting("16029a.murdered-you"),
+      undefined,
+      WAVE3_DEPS,
+    );
+    expect(cardsInPlay(used)).not.toContain(minion);
+    expect(playerOf(used, P1).hand.length).toBe(handBefore);
+  });
+
+  it('"Murdered You!": draws twice when an overkill attack deals excess damage to a minion and the villain (issue #1889)', () => {
+    const { state: withCannon, id: cannon } = playFromHand(runWave3(rocketVsRhino(), toHero()), "16036", 3);
+    const villain = withCannon.villains[0]!.instanceId;
+    const villainHp = maxHitPoints(withCannon, villain, WAVE3_DEPS)!;
+    const nearlyDown = patchInstance(withCannon, villain, { damage: villainHp - 1 });
+    const { state: ready, id: minion } = withEngagedMinion(nearlyDown, 2); // 1 hit point left: 3 of the 4 spill
+    const handBefore = playerOf(ready, P1).hand.length;
+    const used = settle(
+      runWave3(ready, use(P1, cannon, "16036.particle-cannon-action")),
+      accepting(minion, "16029a.murdered-you"),
+      undefined,
+      WAVE3_DEPS,
+    );
+    expect(cardsInPlay(used)).not.toContain(minion);
+    expect(playerOf(used, P1).hand.length).toBe(handBefore + 2);
+  });
+
+  it('"Murdered You!": draws when a tough status card absorbs the excess damage dealt (FFG rulings June 8, 2023 and August 3, 2026 (6))', () => {
+    const hero = runWave3(rocketVsRhino(), toHero());
+    const { state: withMinion, id: minion } = withEngagedMinion(hero, 3);
+    const tough = patchInstance(withMinion, minion, { damage: 2, statuses: { stunned: 0, confused: 0, tough: 1 } });
+    const boosted = playFromHand(tough, "16035", 2).state; // Cybernetic Skeleton: 2 ATK into 1 remaining hit point
+    const handBefore = playerOf(boosted, P1).hand.length;
+    const attacked = settle(
+      runWave3(boosted, {
+        type: "basicAttack",
+        playerId: P1,
+        attackerInstanceId: identityOf(boosted),
+        targetInstanceId: minion,
+      }),
+      accepting("16029a.murdered-you"),
+      undefined,
+      WAVE3_DEPS,
+    );
+    expect(inst(attacked, minion).damage).toBe(2);
+    expect(inst(attacked, minion).statuses.tough).toBe(0);
+    expect(playerOf(attacked, P1).hand.length).toBe(handBefore + 1);
+  });
+
+  it('"Murdered You!": draws for each minion Melee deals excess damage to, 2 in total (FFG ruling, Hall of Heroes "Rocket Racoon" 46.5)', () => {
+    const hero = runWave3(rocketVsRhino(), toHero());
+    const { state: one, id: first } = withEngagedMinion(hero, 2);
+    const { state: two, id: second } = withEngagedMinion(one, 2);
+    const given = moveToHand(two, P1, "16032");
+    const melee = given.ids[0]!;
+    const ready = patchInstance(given.state, melee, { cardId: "05030" as never }); // not in his precon
+    const payment = payWith(ready, P1, 3, [melee]);
+    const handBefore = playerOf(ready, P1).hand.length;
+    const played = settle(
+      runWave3(ready, play(P1, melee, payment)),
+      (state) => {
+        const ids = state.pendingChoice?.options.map((o) => o.optionId) ?? [];
+        const minion = [first, second].find((id) => ids.some((option) => option === id));
+        return minion ? [minion] : accepting("16029a.murdered-you")(state);
+      },
+      undefined,
+      WAVE3_DEPS,
+    );
+    expect(cardsInPlay(played)).not.toContain(first);
+    expect(cardsInPlay(played)).not.toContain(second);
+    expect(playerOf(played, P1).hand.length).toBe(handBefore - 1 - payment.length + 2);
+  });
+
+  it('"Murdered You!": an ally\'s excess damage is not yours (RRG 1.8 "You, Your", p. 49)', () => {
+    const { state: withBug, id: bug } = playFromHand(runWave3(rocketVsRhino(), toHero()), "16040", 2);
+    const { state: ready, id: minion } = withEngagedMinion(withBug, 3);
+    const handBefore = playerOf(ready, P1).hand.length;
+    const attacked = settle(
+      runWave3(ready, { type: "basicAttack", playerId: P1, attackerInstanceId: bug, targetInstanceId: minion }),
+      accepting("16029a.murdered-you"),
+      undefined,
+      WAVE3_DEPS,
+    );
+    expect(cardsInPlay(attacked)).not.toContain(minion);
+    expect(playerOf(attacked, P1).hand.length).toBe(handBefore);
+  });
+
   it("Tinkering: Alter-Ego Action, discard a tech upgrade you control to draw 2 cards (limit once per round)", () => {
     const { state: withBattery } = playFromHand(rocketVsRhino(), "16034", 1); // Battery Pack, a [TECH] upgrade
     const identity = identityOf(withBattery);

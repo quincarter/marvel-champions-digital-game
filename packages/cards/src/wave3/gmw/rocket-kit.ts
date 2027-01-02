@@ -80,8 +80,11 @@ const ROCKET = yourIdentity;
  *   DSL `teamUpCharacters(i)`/`ofTeamUpSet(i)` (§3.34).
  */
 export const ROCKET_KIT = defineAbilities({
-  // "Murdered You!" — Response: After you deal excess damage to an enemy, draw 1 card.
-  "16029a.murdered-you": response(on.attacks("self", { excessDamage: true }), draw(1)),
+  // "Murdered You!" — Response: After you deal excess damage to an enemy, draw 1 card. "You deal": his identity, events
+  // and upgrades, attacking or not (Rocket Launcher, issue #1889; RRG 1.8 "You, Your", p. 49), once for each enemy
+  // (FFG on Relentless Assault's overkill: "draw 2 cards … because he dealt excess damage to multiple targets"). Excess
+  // dealt, not taken (RRG 1.8 "Excess Damage", p. 19; FFG ruling August 3, 2026 (6)).
+  "16029a.murdered-you": response(on.youDealDamage(query("enemy"), { excess: true }), draw(1)),
 
   // Tinkering — Action: Choose and discard a tech upgrade you control → draw 2 cards. (Limit once per round.)
   "16029b.tinkering": action(

@@ -2081,7 +2081,7 @@ function announceDamageTotalPrevented(
  * is a card the owner has ruled counts the damage dealt (Prince of Power heals 3 there, owner answer 31B, 2026-10-12),
  * which reads the separate value `excessAsDealtOf` and leaves this one as it is.
  *
- * The same number with or without overkill: an attack without it (Into the Fray, "Murdered You!", Radioactive Buildup's
+ * The same number with or without overkill: an attack without it (Into the Fray, Radioactive Buildup's
  * "excess damage dealt by Thunderball") counts what overkill would have spilled. It is measured when the damage lands,
  * whether or not the defeat that follows happens, since the counting abilities read the damage, not the defeat.
  */
