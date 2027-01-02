@@ -246,16 +246,30 @@ const POPGUN_ABILITY = stubAbility(
   }),
 );
 const POPGUN = stubUpgrade({ id: "popgun", cost: 0, abilities: [POPGUN_ABILITY.ref] });
+const REGROUP_ABILITY = stubAbility(
+  "regroup.action",
+  def({
+    trigger: { kind: "action" },
+    effects: [
+      {
+        kind: "moveCards",
+        cards: { kind: "zone", zone: "discard", player: you, filter: { categories: ["upgrade"] } },
+        to: "hand",
+      },
+    ],
+  }),
+);
+const REGROUP = stubEvent({ id: "regroup", cost: 0, abilities: [REGROUP_ABILITY.ref] });
 
 describe("§3.30 'each time you deal any amount of damage to an enemy' (Schadenfreude)", () => {
-  const deps = depsOf(SCHADENFREUDE_ABILITY, BLAST_ABILITY, TURRET_ABILITY, POPGUN_ABILITY);
-  const cards = [SCHADENFREUDE, BLAST, TURRET, POPGUN];
+  const deps = depsOf(SCHADENFREUDE_ABILITY, BLAST_ABILITY, TURRET_ABILITY, POPGUN_ABILITY, REGROUP_ABILITY);
+  const cards = [SCHADENFREUDE, BLAST, TURRET, POPGUN, REGROUP];
   function start(players: 1 | 2 = 1): { state: GameState; schadenfreude: InstanceId; blast: InstanceId } {
     const base = gameAtFirstTurn({
       cards,
       deps,
       players,
-      deck: [SCHADENFREUDE.id, BLAST.id, TURRET.id, POPGUN.id, ALLY.id],
+      deck: [SCHADENFREUDE.id, BLAST.id, TURRET.id, POPGUN.id, REGROUP.id, ALLY.id],
     });
     const hurt = patch(base, identityOf(base), { damage: 8 });
     const a = giveCard(hurt, P1, SCHADENFREUDE.id);
@@ -345,6 +359,19 @@ describe("§3.30 'each time you deal any amount of damage to an enemy' (Schadenf
     const { session } = driveSession(startSession(borrowed), deps, [toHero, play(schadenfreude), shoot(popgun.id)]);
     expect(mustPlayer(session.state, P2).discard).toContain(popgun.id);
     expect(damage(session.state)).toBe(8 - 2);
+    replays(session, deps, session.state);
+  });
+
+  it("a discarded upgrade forgets what it was attached to when it next moves", () => {
+    const popgun = playerCardIntoPlay(start().state, POPGUN.id);
+    const regroup = giveCard(popgun.state, P1, REGROUP.id);
+    const host = identityOf(regroup.state);
+    const attached = attachedTo(regroup.state, popgun.id, host);
+    const shot = driveSession(startSession(attached), deps, [shoot(popgun.id)]).session;
+    expect(mustInstance(shot.state, popgun.id).lastAttached).toEqual({ hostInstanceId: host, controllerId: P1 });
+    const back = driveSession(shot, deps, [play(regroup.id)]).session;
+    expect(mustPlayer(back.state, P1).hand).toContain(popgun.id);
+    expect(mustInstance(back.state, popgun.id)).not.toHaveProperty("lastAttached");
   });
 });
 
