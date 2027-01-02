@@ -1,6 +1,6 @@
 ---
 name: hero-power
-description: Make the attack animation ("power") of a hero or villain for the loose tables, from the painting on their card to a pull request's films - cut the figure out of the scan, build it from the ready-made moves (claws, punch, beam, bullets, lightning, throw and catch, slam), render its sheets, check them, film it in the game. Use when someone asks for a character's power, attack animation or special effect, or to change one that exists.
+description: Make the attack animation ("power") of a hero or ally for the loose tables, from the painting on their card to a pull request's films - cut the figure out of the scan, build it from the ready-made moves (claws, punch, beam, bullets, lightning, throw and catch, slam), render its sheets, check them, film it in the game. Use when someone asks for a character's power, attack animation or special effect, or to change one that exists.
 ---
 
 # Make a power
@@ -8,6 +8,11 @@ description: Make the attack animation ("power") of a hero or villain for the lo
 A power is a painted figure, cut from the character's own card, that comes out of the card that attacks, does what that
 character does, and leaves its mark on what it hits. It is drawn by shaders on a computer with a graphics card, saved as a
 sheet of 54 frames, and played by the table. `art/powers/SOURCE.md` says how the parts fit together.
+
+The game plays powers for heroes and allies. A villain's can be drawn the same way, but the client has to learn to play it
+first (`powerClip` in `power-clips.ts` gives an enemy none). Nor is there a place yet for an ally who is no hero as well: each entry
+in `CHARACTERS` is a hero with their allies. A clip for one card alone (`spider-man-kick`) plays, but `film.mjs` films only
+a hero's basic attack.
 
 What the owner asked for, in order of weight:
 
@@ -24,12 +29,13 @@ Work from the repository's root. Node runs as the machine has it (on the owner's
 
 ```bash
 pnpm assets:fetch                                          # the scans, once
-python scripts/powers/outline.py --cards "Thor"            # every painting of them, side by side
+python scripts/powers/cut.py                               # everyone cut so far, once
+python scripts/powers/outline.py --cards "Valkyrie"           # every painting of them, side by side
 python scripts/powers/outline.py 06012                     # the scan under a grid
 python scripts/powers/outline.py 06012 "115 165 185 160 …" # the outline through your points, and a picture of the cut
 ```
 
-1. Look at `--cards`, and pick the painting with the most of the figure in it, moving, with nothing in front. It is often
+1. Look at `--cards` (by who they are where two share a name: "Miles Morales"), and pick the painting with the most of the figure in it, moving, with nothing in front. It is often
    an event, an ally or a villain from another box: Vision's is his leader card from Civil War.
 2. Read about 50 points off the grid picture, once round the figure, one wherever it turns. The script follows the
    painting's edges between them, and the same points always give the same outline.
@@ -47,14 +53,18 @@ python scripts/powers/outline.py 06012 "115 165 185 160 …" # the outline throu
 `scripts/powers/moves.js` has the moves. See them all with `node scripts/powers/render.mjs --look` and
 `.media/powers/look/moves.jpg`.
 
-| Move     | What it is                                             | In `SPECS` (`power-clips.ts`)                                                                              |
-| -------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `strike` | leaps out, cuts or punches one or more times           | `{ marks: true, prints: "figure", dash: LEAP }`, `pace: BUSY` with several blows                           |
-| `shoot`  | leans out, aims, fires a `beam`, `bullet`s or a `bolt` | `{ marks: true }`                                                                                          |
-| `toss`   | throws a thing that bounces and may come back          | `{ marks: true, prints: "figure" }`                                                                        |
-| `slam`   | comes down on it, and the table cracks                 | `{ marks: true, upright: true, stands: { x: 250, y: 175 }, dash: LEAP }`, and `way: { from: [287, -253] }` |
+| Move     | What it is                                             | In `SPECS` (`power-clips.ts`)                                                    |
+| -------- | ------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `strike` | leaps out, cuts or punches one or more times           | `{ marks: true, prints: "figure", dash: LEAP }`, `pace: BUSY` with several blows |
+| `shoot`  | leans out, aims, fires a `beam`, `bullet`s or a `bolt` | `{ marks: true }`                                                                |
+| `toss`   | throws a thing that bounces and may come back          | `{ marks: true, prints: "figure" }`                                              |
+| `slam`   | comes down on it, and the table cracks                 | `{ marks: true, upright: true, stands: { x: 250, y: 175 }, dash: LEAP }`         |
 
-Put the power in the file of its kind: `strength.js`, `blades.js`, or a new one such as `webs.js` or `energy.js`.
+The game shows marks from just before the hit. When something touches the card sooner, such as the first of several
+shots, say when in `SPECS`: `marksFrom: -160`, as Wasp's has.
+
+A working call of each move, with everything it needs, is in `samples` at the end of `moves.js`. Put the power in the file
+of its kind: `strength.js`, `blades.js`, or a new one such as `webs.js` or `energy.js`.
 
 ```js
 import { moves } from "./moves.js";
@@ -87,7 +97,7 @@ hero another way, as a ghost say), with the parts at the top of
 
 - `p` is the pixel, `b` the color so far, `t` the time, `P(a,b)` goes from 0 to 1 between two times (`eo` and
   `ei` ease it);
-- `uQ.xy` is the pin (the hand, the gem), `G` what is hit, `uAl` how much of the hero is there;
+- `uQ.xy` is the pin (the hand, the gem), `G` what is hit, `uAl` how much of the hero is there (both are 0 in `marks`);
 - `artB(p)` is the hero, blurred, and `art(p,NOW,1.)` not; `ov(b,color,alpha)` paints over, `b+=` lights up;
 - `ns` and `fbm` are noise, `seg` and `length` distances.
 
@@ -106,13 +116,15 @@ seconds: go round until it looks right there before rendering.
 - **A straight edge at the card.** What `card` draws is cut off at a card's edges, and `mat` leaves the card out. On a
   villain who fills a side of the table there is no card there, so a glow cut off shows as a box. Let it fade out inside.
 - **Off the card.** What touches the card goes in `card`, and is turned with the figure by `prints`. Left in `over`, it
-  hangs in the air when a beaten card lifts off, 620 ms after the hit. Nothing in `over` may seem fixed to the card later
+  hangs in the air when a beaten card lifts off, 560 ms after the hit. Nothing in `over` may seem fixed to the card later
   than that.
 - **Popping up.** The first frame is at -560: nothing may be there yet. They go as a whole, with what they hold.
 - **Shader numbers.** Put every number through `fx()` and point through `at2()`: `t--290.` does not compile. `out` is a
   reserved word, `pow` of a negative is not a number, and a comment inside a template may have no backtick.
-- **Line width.** The formatter leaves comments and shaders alone: keep them within 120 columns yourself (`check.py` lists
-  those that are not). Changing the code after `--put` means another `--put` only if the picture changes.
+- **A shared part.** Changing one in `moves.js` or `effects.js` changes every power drawn with it: `render.mjs --stale` names
+  those to render again.
+- **Line width.** The formatter leaves comments and shaders alone: keep them within 120 columns yourself. A test fails on
+  a wider one.
 
 ## 3. Render and check
 
@@ -129,9 +141,9 @@ runs out of the frame there: often sparks, which need less speed. Each thing it 
 ```bash
 pnpm dev                                                            # start it again after every --put
 node scripts/powers/film.mjs vision,nova --screens desktop          # every table that plays powers
-node scripts/powers/film.mjs vision,nova --screens phone
+node scripts/powers/film.mjs vision,nova --screens pixel
 node scripts/powers/film.mjs vision --screens all                   # the other screens, before the pull request
-node scripts/powers/film.mjs vision --minion --screens phone,tablet # a smaller target, beaten by the blow
+node scripts/powers/film.mjs vision --minion --screens pixel,tablet # a smaller target, beaten by the blow
 ```
 
 A film takes about 15 seconds, three at a time. There can only be one dev server for a checkout: if one runs on
@@ -142,7 +154,30 @@ once, and the mark lies where the blow landed. Film about a dozen at a time, and
 
 ## 5. Finish
 
-- `pnpm --filter @mc/client exec vitest run src/view/power-clips.test.ts src/scenes/board/loose`,
-  `pnpm test:scripts`, `pnpm typecheck`, `pnpm lint`, `pnpm fmt:check`, and the power and motion browser tests.
-- A changelog fragment (`changie new -k Added`), and the films on the pull request, computer and phone.
-- After it merges, the "Incoming media" workflow opens a pull request that packs the sheets. The release needs it.
+1. `node scripts/powers/render.mjs --stale`, `pnpm test:scripts`, `pnpm typecheck`, `pnpm lint`, `pnpm fmt:check`, and
+   `pnpm --filter @mc/client exec vitest run src/view/power-clips.test.ts src/scenes/board/loose`.
+2. The browser tests of `packages/client/e2e/table-layouts/`: `power` and `motion`, with their `.phone` versions.
+3. A changelog fragment (`changie new -k Added`). Commit it with the sheets in `incoming/art/powers/` (git ignores those in
+   `art/`), all of `scripts/powers/`, `rendered.json` too, and `power-clips.ts`.
+4. The pull request shows it moving, on a computer and a phone:
+
+   ```bash
+   node scripts/powers/film.mjs vision,nova --layouts playmat --reel docs/pr-screenshots/energy-powers
+   git add docs/pr-screenshots/energy-powers && git commit -m "Films for the pull request" && git rev-parse HEAD
+   git rm -r docs/pr-screenshots/energy-powers && git commit -m "Drop the pull request's films from the branch"
+   ```
+
+   GitHub plays the `.webp` on the page, so link each to its `.mp4`, both by the commit that has them (`<sha>`):
+
+   ```html
+   <a
+     href="https://github.com/quincarter/marvel-champions-digital-game/blob/<sha>/docs/pr-screenshots/energy-powers/desktop.mp4"
+     ><img
+       src="https://github.com/quincarter/marvel-champions-digital-game/raw/<sha>/docs/pr-screenshots/energy-powers/desktop.webp"
+       width="620"
+   /></a>
+   ```
+
+   Push, open the page and see that both play.
+
+5. After it merges, the "Incoming media" workflow opens a pull request that packs the sheets. The release needs it.

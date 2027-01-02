@@ -8,15 +8,18 @@ table stop round the card. The picture, in
 `.media/powers/check/`, has each frame mixed half and half with the next, as the table shows them: a figure seen twice
 there is seen twice in the game.
 """
+import json
 import os
-import subprocess
 import sys
 from PIL import Image, ImageChops, ImageFilter
 
 FROM, OUT = ".media/powers", ".media/powers/check"
-FRAMES, COLUMNS = 54, 6
-# The middle of what is hit and half a card, as shares of a frame (`G` in `effects.js`, over 1100 x 730)
-HIT, HALF = (761 / 1100, 218 / 730), (104 / 1100, 145 / 730)
+if not os.path.exists(f"{FROM}/layout.json"):
+    sys.exit("no sheets yet: node scripts/powers/render.mjs <names>")
+LAYOUT = json.load(open(f"{FROM}/layout.json"))
+FRAMES, COLUMNS = LAYOUT["frames"], LAYOUT["columns"]
+# The middle of what is hit and half a card, as shares of a frame
+HIT, HALF = LAYOUT["hit"], (LAYOUT["card"]["width"] / 2, LAYOUT["card"]["height"] / 2)
 TABLE = (59, 67, 86)
 
 
@@ -66,6 +69,7 @@ def card_edge(alpha):
 
 
 def check(name):
+    """One sheet: a power's own, or its weather (`<name>-sky`)."""
     figure = frames(name)
     small = [f.resize((330, 219), Image.BOX) for f in figure]
     alpha = [f.split()[3] for f in small]
@@ -94,20 +98,10 @@ def check(name):
         print(f"  {line}")
 
 
-def too_wide():
-    """Lines over 120 columns in changed files: the formatter leaves comments and shaders as they are."""
-    run = lambda *how: subprocess.run(how, capture_output=True, text=True).stdout.split()
-    git = lambda *how: run("git", *how, "--", "scripts/powers")
-    changed = git("diff", "HEAD", "--name-only") + git("ls-files", "--others", "--exclude-standard")
-    for file in sorted(f for f in changed if f.endswith("js")):
-        for i, line in enumerate(open(file, encoding="utf8"), 1):
-            if len(line.rstrip("\n")) > 120:
-                print(f"{file}:{i} is over 120 columns")
-
-
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    too_wide()
     for name in sys.argv[1].split(","):
         check(name)
+        if os.path.exists(f"{FROM}/{name}-sky.webp"):
+            check(f"{name}-sky")

@@ -116,13 +116,15 @@ def keyed(name, picture, mask):
     return ImageChops.multiply(mask, key)
 
 
+if len(sys.argv) > 2:
+    sys.exit("name them with commas and no spaces: thor,storm")
 names = sys.argv[1].split(",") if len(sys.argv) > 1 else list(C)
 unknown = [n for n in names if n not in C]
 if unknown:
     sys.exit(f"no cut called {', '.join(unknown)}")
 meta = {}
-if len(sys.argv) > 1 and os.path.exists(f"{OUT}/meta.json"):
-    meta = json.load(open(f"{OUT}/meta.json"))
+if os.path.exists(f"{OUT}/meta.json"):
+    meta = {n: cut for n, cut in json.load(open(f"{OUT}/meta.json")).items() if n in C}
 for n in names:
     c = C[n]
     a = Image.open(files[c["id"]]).convert("RGB")
@@ -152,4 +154,6 @@ for n in names:
         a = a.transpose(Image.FLIP_LEFT_RIGHT)
     a.save(f"{OUT}/{n}.png")
     meta[n] = dict(x0=x0, y0=y0, w=w, h=h, k=K, flip=c["flip"], W=x1 - x0)
-json.dump(meta, open(f"{OUT}/meta.json", "w"))
+    # With each picture: one that cannot be cut must not leave those before it with the wrong size
+    with open(f"{OUT}/meta.json", "w") as file:
+        json.dump(meta, file)

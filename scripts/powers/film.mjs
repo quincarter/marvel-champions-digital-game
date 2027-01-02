@@ -5,34 +5,36 @@
  * however slow the machine.
  *
  *   node scripts/powers/film.mjs <clips, thor,storm> [--url http://localhost:5173] [--layouts all|a,b]
- *     [--screens desktop,phone | all] [--minion] [--jobs 3]
+ *     [--screens desktop,pixel | all] [--minion] [--jobs 3] [--reel <folder>]
  *
  * Each goes to `.media/powers/film/<clip>-<screen>-<layout>/`: the frames, `film.mp4`, and `sheet.jpg`, its moments
- * side by side. `--minion` attacks a minion instead, which a small table draws elsewhere and smaller.
+ * side by side. `--minion` attacks a minion instead, which a small table draws elsewhere and smaller. `--reel`
+ * also joins them, in the order given, into `<folder>/<screen>.mp4` and a small moving picture of it, `<screen>.webp`:
+ * what a pull request shows.
  *
  * Needs ffmpeg, and a dev server (`pnpm dev`) with the art: started again after `render.mjs --put`, since it lists the
  * sheets as it starts. Film no more than about a dozen at once; nothing else may use the graphics card meanwhile.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { CHARACTERS, CLIPS } from "../../packages/client/src/view/power-clips.ts";
-import { LAYOUTS, launch, layoutIds, openPage } from "../lib/table-shots.mjs";
+import { CHARACTERS, CLIPS, powerExtraMs } from "../../packages/client/src/view/power-clips.ts";
+import { SIZES } from "../lib/screen-sizes.mjs";
+import { launch, openPage } from "../lib/table-shots.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const SCREENS = {
-  desktop: { viewport: { width: 1440, height: 900 }, scale: 1, touch: false },
-  phone: { viewport: { width: 412, height: 924 }, scale: 2, touch: true },
-  se: { viewport: { width: 375, height: 667 }, scale: 2, touch: true },
-  landscape: { viewport: { width: 860, height: 360 }, scale: 2, touch: true },
-  "tablet-portrait": { viewport: { width: 768, height: 1024 }, scale: 1, touch: true },
-  tablet: { viewport: { width: 1024, height: 768 }, scale: 1, touch: true },
-  ultrawide: { viewport: { width: 2560, height: 1080 }, scale: 1, touch: false },
-};
-/** From the attack on, which is when its command is sent: the gathering, the blow and what it leaves. */
+/** Anything narrower than a desktop is touched, and a phone has twice the pixels. */
+const SCREENS = Object.fromEntries(
+  Object.entries(SIZES).map(([name, viewport]) => [
+    name,
+    { viewport, scale: Math.min(viewport.width, viewport.height) < 500 ? 2 : 1, touch: viewport.width <= 1024 },
+  ]),
+);
+/** From the attack on, which is when its command is sent: the gathering, the blow and what it leaves. A power that
+ * stays for longer is filmed for longer. */
 const SECONDS = 1.8;
-/** The moments on `sheet.jpg`, in frames. */
+/** The moments on `sheet.jpg`, in frames; those after the hit lie further apart in a longer film. */
 const MOMENTS = [18, 28, 36, 42, 46, 50, 56, 62, 70, 80, 92, 106];
 
 const { values, positionals } = parseArgs({
@@ -40,9 +42,10 @@ const { values, positionals } = parseArgs({
   options: {
     url: { type: "string", default: "http://localhost:5173" },
     layouts: { type: "string", default: "all" },
-    screens: { type: "string", default: "desktop,phone" },
+    screens: { type: "string", default: "desktop,pixel" },
     minion: { type: "boolean", default: false },
     jobs: { type: "string", default: "3" },
+    reel: { type: "string" },
   },
 });
 const pick = (given, all, what) => {
@@ -51,19 +54,14 @@ const pick = (given, all, what) => {
   if (unknown.length > 0) throw new Error(`no such ${what}: ${unknown.join(", ")} (there are ${all.join(", ")})`);
   return wanted;
 };
+const jobs = Number(values.jobs);
+if (!Number.isInteger(jobs) || jobs < 1) throw new Error("--jobs is how many to film at once: 1 or more");
 if (positionals.length !== 1) throw new Error("which powers? node scripts/powers/film.mjs thor,storm");
-/** Powers play where a hero lies as a loose card (`BoardLayout.looseCards`). */
-const tables = layoutIds().filter((id) =>
-  readdirSync(path.join(LAYOUTS, id))
-    .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
-    .some((file) => readFileSync(path.join(LAYOUTS, id, file), "utf8").includes("looseCards: true")),
-);
 const clips = pick(positionals[0], Object.keys(CLIPS), "power");
-const layouts = pick(values.layouts, tables, "table with loose cards");
 const screens = pick(values.screens, Object.keys(SCREENS), "screen");
 
 /** In the page: a game against Rhino with this hero in hero form, on the player's turn; null, or why there is none. */
-async function setUp({ identity, minion }) {
+async function setUp({ identity, minion, strong = false, seed = 7 }) {
   const { appSession } = await import("/src/session.ts");
   const { nextTurn } = await import("/src/store/dev-game-steps.ts");
   const { currentStarterDecks } = await import("/src/content/pool.ts");
@@ -74,8 +72,8 @@ async function setUp({ identity, minion }) {
     scenarioId: "rhino",
     difficulty: "standard",
     players: [{ starterDeckId: deck.id }],
-    seed: 7,
-    ...(minion ? { stack: { encounter: ["01104", "01101"] } } : {}),
+    seed,
+    ...(minion ? { stack: { encounter: ["01104", "01110"] } } : {}),
   });
   if (!store.state.game) return store.state.error ?? "no game";
   const hero = () => store.state.game.players[0];
@@ -110,13 +108,15 @@ async function setUp({ identity, minion }) {
     if (!mayAttack())
       return `may not attack; could: ${[...new Set(legal().map(({ action }) => action.kind))].join(", ")}`;
   }
-  // A minion with a wound, so that the blow beats it
-  for (let round = 0; minion && round < 5; round++) {
+  // A Hydra Bomber, with so few of its two hit points left that the next blow beats it: both, for a hero whose first
+  // blow does (`strong`)
+  let blow = 0;
+  for (let round = 0; minion && round < 6; round++) {
     const game = store.state.game;
     const foe = Object.values(game.instances).find(
-      (each) => each.cardId === "01101" && each.engagedWith === hero().playerId,
+      (each) => each.cardId === "01110" && each.engagedWith === hero().playerId,
     );
-    if (foe?.damage >= 1) {
+    if (foe && (strong || (blow > 0 && 2 - foe.damage <= blow))) {
       globalThis.__target = foe.instanceId;
       break;
     }
@@ -124,9 +124,16 @@ async function setUp({ identity, minion }) {
       ({ action }) => action.kind === "basicAttack" && action.instanceId === hero().identity.instanceId,
     );
     if (foe && attack) await store.dispatch({ ...attack.example, targetInstanceId: foe.instanceId });
+    // Whatever the attack sets off has to be answered before the minion goes
     await ready();
+    const beaten = foe && store.state.game.instances[foe.instanceId]?.engagedWith !== hero().playerId;
+    if (beaten) return setUp({ identity, minion, strong: true, seed });
+    if (foe) blow = store.state.game.instances[foe.instanceId].damage - foe.damage;
     await store.dispatch({ type: "endTurn", playerId: hero().playerId });
-    if (!(await ready())) return `the game ended first: ${store.state.game.outcome?.kind ?? store.state.error}`;
+    if (await ready()) continue;
+    // Rhino was too strong for them: another shuffle
+    if (store.state.game.outcome && seed < 12) return setUp({ identity, minion, strong, seed: seed + 1 });
+    return `no turn after that: ${store.state.game.outcome?.reason ?? store.state.error}`;
   }
   if (minion && !globalThis.__target) return "no minion came";
   scenes.start("Board");
@@ -134,7 +141,7 @@ async function setUp({ identity, minion }) {
 }
 
 /** In the page: the hero's basic attack; null, or why there is none. */
-async function attack() {
+async function attack(clip) {
   const { appSession } = await import("/src/session.ts");
   const { store } = appSession();
   const hero = store.state.game.players[0].identity.instanceId;
@@ -144,10 +151,35 @@ async function attack() {
   if (!found) return "no basic attack to make";
   const target = globalThis.__target;
   await store.dispatch(target ? { ...found.example, targetInstanceId: target } : found.example);
-  return store.state.error ?? null;
+  // No to whatever may be done about it, such as a card that adds to it. What is asked once the power plays stays open:
+  // an answer would end it
+  const plays = () => JSON.stringify(globalThis.__mcBoardDebug.looseMotion().plan ?? null).includes(`"${clip}"`);
+  for (let n = 0; n < 20 && !plays() && store.state.legal?.actions?.kind === "choice"; n++) {
+    const { options, minSelections } = store.state.legal.actions.choice;
+    await store.resolveChoice(options.slice(0, minSelections).map(({ optionId }) => optionId));
+  }
+  const { game, error } = store.state;
+  if (!error && target && game.instances[target]?.engagedWith === game.players[0].playerId)
+    return "the minion is still there";
+  return error ?? null;
 }
 
 const browser = await launch();
+// Powers play where heroes are dragged onto their target: the game says which tables those are
+const asked = await browser.newPage();
+await asked.goto(values.url).catch(() => {
+  throw new Error(`no game at ${values.url}: start one with \`pnpm dev\`, or say where it is with --url`);
+});
+const tables = await asked.evaluate(async () => {
+  const { TABLE_LAYOUTS } = await import("/src/table-layouts/index.ts");
+  return TABLE_LAYOUTS.filter(({ dragsToTarget }) => dragsToTarget).map(({ id }) => id);
+});
+await asked.close();
+const layouts = pick(values.layouts, tables, "table that plays powers");
+
+const folderOf = ({ clip, screen, layout }) =>
+  path.join(root, ".media/powers/film", [clip, ...(values.minion ? ["minion"] : []), screen, layout].join("-"));
+const X264 = ["-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart"];
 
 async function film({ clip, screen, layout }) {
   const character = CHARACTERS.find((each) => each.clip === clip);
@@ -171,41 +203,50 @@ async function film({ clip, screen, layout }) {
     const problem = await page.evaluate(setUp, { identity: character.identity, minion: values.minion });
     if (problem) throw new Error(problem);
     await page.waitForTimeout(6000);
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 200));
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 2000));
     for (let i = 0; i < 40; i++) {
       await page.clock.runFor(4);
       await page.waitForTimeout(60);
     }
     await page.evaluate(() => document.getElementById("mc-boot-loader")?.remove());
 
-    const name = [clip, ...(values.minion ? ["minion"] : []), screen, layout].join("-");
-    const folder = path.join(root, ".media/powers/film", name);
+    const folder = folderOf({ clip, screen, layout });
     rmSync(folder, { recursive: true, force: true });
     mkdirSync(folder, { recursive: true });
-    const sent = page.evaluate(attack);
-    let moved = 0;
-    for (let i = 0; i < SECONDS * 60; i++) {
+    const sent = page.evaluate(attack, clip);
+    // Read below; a picture that fails first must not leave it unheard
+    sent.catch(() => {});
+    let played = false;
+    const frames = Math.round((SECONDS + powerExtraMs(clip) / 1000) * 60);
+    for (let i = 0; i < frames; i++) {
       await page.clock.runFor(i % 3 === 0 ? 16 : 17);
       // The engine answers in real time, on its worker
       if (i === 3) await page.waitForTimeout(200);
-      moved += (await page.evaluate(() => globalThis.__mcBoardDebug.looseMotion().at)) === null ? 0 : 1;
+      played ||= await page.evaluate((name) => {
+        const { plan, at } = globalThis.__mcBoardDebug.looseMotion();
+        const power = plan?.acts.find((act) => act.kind === "power" && act.clip === name);
+        // To the blow at least: an answer, or another card, can end it early
+        return at !== null && power !== undefined && at >= power.hit;
+      }, clip);
       const shot = await page.screenshot({ type: "jpeg", quality: 93 });
       writeFileSync(path.join(folder, `${String(i).padStart(3, "0")}.jpg`), shot);
     }
     const refused = await sent;
     if (refused) throw new Error(refused);
-    if (moved === 0) throw new Error("nothing moved: is the sheet in art/powers, and the server started after it?");
+    if (!played)
+      throw new Error("the power did not play: is the sheet in art/powers, and the server started after it?");
     const input = ["-v", "error", "-y", "-framerate", "60", "-i", path.join(folder, "%03d.jpg")];
-    const x264 = ["-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart"];
     execFileSync("ffmpeg", [
       ...input,
       "-vf",
       "crop=trunc(iw/2)*2:trunc(ih/2)*2",
-      ...x264,
+      ...X264,
       path.join(folder, "film.mp4"),
     ]);
     const wide = SCREENS[screen].viewport.width > SCREENS[screen].viewport.height;
-    const moments = MOMENTS.map((at) => `eq(n\\,${at})`).join("+");
+    const HIT = 50;
+    const longer = (frames - HIT) / (SECONDS * 60 - HIT);
+    const moments = MOMENTS.map((at) => `eq(n\\,${at > HIT ? Math.round(HIT + (at - HIT) * longer) : at})`).join("+");
     const tile = wide ? "scale=640:-2,tile=3x4" : "scale=330:-2,tile=6x2";
     const still = ["-fps_mode", "passthrough", "-frames:v", "1", path.join(folder, "sheet.jpg")];
     execFileSync("ffmpeg", [...input, "-vf", `select=${moments},${tile}`, ...still]);
@@ -218,7 +259,7 @@ async function film({ clip, screen, layout }) {
 const todo = screens.flatMap((screen) => layouts.flatMap((layout) => clips.map((clip) => ({ clip, screen, layout }))));
 let failed = 0;
 await Promise.all(
-  Array.from({ length: Number(values.jobs) }, async () => {
+  Array.from({ length: jobs }, async () => {
     for (let next = todo.shift(); next; next = todo.shift())
       await film(next).catch((error) => {
         failed += 1;
@@ -227,4 +268,20 @@ await Promise.all(
   }),
 );
 await browser.close();
+if (values.reel && failed === 0) {
+  mkdirSync(values.reel, { recursive: true });
+  for (const screen of screens) {
+    const list = path.join(root, ".media/powers/film", `${screen}.txt`);
+    const films = clips.flatMap((clip) => layouts.map((layout) => folderOf({ clip, screen, layout })));
+    writeFileSync(list, films.map((folder) => `file '${folder.replaceAll("\\", "/")}/film.mp4'\n`).join(""));
+    const reel = path.join(values.reel, screen);
+    const { width, height } = SIZES[screen];
+    const size = `fps=20,scale=${width > height ? 720 : 330}:-2:flags=lanczos`;
+    const moving = ["-c:v", "libwebp_anim", "-q:v", "42", "-compression_level", "4", "-loop", "0"];
+    const joined = ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", list];
+    execFileSync("ffmpeg", [...joined, "-c", "copy", "-movflags", "+faststart", `${reel}.mp4`]);
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-i", `${reel}.mp4`, "-vf", size, ...moving, `${reel}.webp`]);
+    console.log(`${reel}.mp4, ${reel}.webp`);
+  }
+}
 process.exitCode = failed > 0 ? 1 : 0;

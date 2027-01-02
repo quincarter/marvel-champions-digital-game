@@ -83,7 +83,43 @@ export function parts(kit) {
         b+=${col}*(exp(-sq(r/${fx(w)}))+.35*exp(-abs(r)/${fx(w * 4)}))*pow(1.-e,1.4);
       }
     }`;
-  return { ...kit, ease, fx, at2, ON, between, leap, along, far, slash, mark, rake, SPARKS, LIT, RING };
+  /** Air torn along the way in. */
+  const RUSH = (col, w = 110) => `
+    if(t<0.){
+      vec2 m=normalize(G-F);
+      float al=dot(p-F,m),ac=abs(dot(p-F,vec2(-m.y,m.x)));
+      b+=${col}*.3*smoothstep(.62,.95,ns(vec2(ac*.11,floor(t/33.)+al*.0016)))*exp(-ac*ac/(${w}.*${w}.))
+        *P(-260.,-60.)*smoothstep(0.,200.,al)*smoothstep(0.,-25.,t);
+    }`;
+  /** Dust that rolls out from the blow. */
+  const DUST = (k = 0.7) => `
+    {
+      float e=P(0.,720.),r=length((p-G-vec2(0.,40.))/vec2(1.,.72));
+      ov(b,mix(vec3(.3,.29,.28),vec3(.62,.58,.52),fbm(p*.02)),exp(-sq((r-60.-eo(e)*250.)/60.))
+        *smoothstep(.3,.7,fbm(p*.016+t*.0007))*(1.-e)*step(0.,t)*${k.toFixed(2)});
+    }`;
+  /** `n` stones thrown up, in two colors. */
+  const ROCKS = (n, a, c) => `rocks(b,p,G+vec2(0.,60.),s,1.,${n}.,${a},${c},1.-P(850.,1060.));`;
+  return {
+    ...kit,
+    ease,
+    fx,
+    at2,
+    ON,
+    between,
+    leap,
+    along,
+    far,
+    slash,
+    mark,
+    rake,
+    SPARKS,
+    LIT,
+    RING,
+    RUSH,
+    DUST,
+    ROCKS,
+  };
 }
 
 /**
@@ -97,6 +133,7 @@ export function moves(kit) {
   const { fx, at2, ON, leap, along, far, slash, mark, rake, SPARKS, RING } = kit;
   /** Blurred over all the time since the last frame, or a fast figure would show twice in between. */
   const smear = () => Math.max(18, frame.gap);
+  const TAU = Math.PI * 2;
   const STEEL = "vec3(.8,.9,1.)";
   const SPARK = "vec3(1.,.8,.5)";
   /** Lit from what is hit as each blow lands. */
@@ -147,14 +184,17 @@ export function moves(kit) {
               ? cut(slash, hit, 1.5, { col, w: hit.w ?? 7 })
               : RING(hit.q, `(G+${at2(hit.at)})`, col, 190, 5, 420),
             SPARKS(hit.q, i + 1, spark, 250, middle(hit)),
+            FLASH(spark, `(G+${at2(middle(hit))})`, `(t-${fx(hit.q)})`),
           ].join(""),
         );
-        G2(name + "o", SHK(...shake) + behind + (figure ?? lit(col, hits)) + air.join("") + front + FLASH(spark), t, {
+        const A = at(t);
+        G2(name + "o", SHK(...shake) + behind + (figure ?? lit(col, hits)) + air.join("") + front, t, {
           art,
           pin: pin(art, ...px),
           at,
           blur: smear(),
           al: path.al(t),
+          q: [A.x, A.y, 0, 0],
         });
       },
       ...more,
@@ -208,6 +248,12 @@ export function moves(kit) {
       return `scorch(b,p,${c},${fx(R)}*P(${fx(q - 60)},${fx(q + 260)}),exp(-max(${since},0.)/380.),
         (1.-P(850.,1300.))*step(${fx(q - 60)},t),${col});`;
     };
+    /** What a beam does where it lands. */
+    const burst = (q, to) => {
+      const c = `(G+${at2(to)})`;
+      const since = `(t-${fx(q)})`;
+      return BOOM(Math.round(w * 5.5), col, "false", 0.8, c, `${since}/1000.`) + FLASH("vec3(1.1)", c, since);
+    };
     const ray = ({ q, to }, i) => {
       const go = `P(${fx(q - flight)},${fx(q)})`;
       if (beam)
@@ -249,7 +295,8 @@ export function moves(kit) {
               FIG(
                 col,
                 `.14+.7*P(${fx(first - 300)},${fx(first - 90)})*(1.-P(${fx(last + 60)},${fx(last + 300)}))`,
-              ).replace(",G,", ",uQ.xy,")) +
+                "uQ.xy",
+              )) +
             (beam
               ? `b+=gather(p,uQ.xy,P(${fx(first - 420)},${fx(first - 90)}),${col});
                  b+=flare(p,uQ.xy,${fx(w * 2)},${col},
@@ -257,16 +304,14 @@ export function moves(kit) {
                      *(1.-P(${fx(last + hold - 10)},${fx(last + hold + 100)}))*uAl);`
               : "") +
             shots.map(ray).join("") +
-            (beam ? BOOM(Math.round(w * 5.5), col, "false", 0.8) : "") +
             shots
               .map(
                 ({ q, to }, i) =>
                   SPARKS(q, i + 1, col, beam ? 240 : 200, to) +
-                  (beam ? "" : RING(q, `(G+${at2(to)})`, col, 90, 3, 280)),
+                  (beam ? burst(q, to) : RING(q, `(G+${at2(to)})`, col, 90, 3, 280)),
               )
               .join("") +
-            front +
-            FLASH("vec3(1.1)"),
+            front,
           t,
           { art, pin: pn, at, blur: smear(), al: S.al(t), q: [A.x, A.y, 0, 0] },
         );
@@ -278,6 +323,7 @@ export function moves(kit) {
   /**
    * They throw the cut-out `thing` by its point `hold` from the hand at `hand`. It strikes each of `stops`, `[when,
    * where]`, the one at 0 on what is hit, and is back in the hand at `home`; without that it stays where it ended.
+   * `held` is how far it is turned in the hand, and it goes round `turns` times on its way.
    */
   const toss = ({
     name,
@@ -292,7 +338,8 @@ export function moves(kit) {
     leaves = -230,
     stops = [[0, [G.x, G.y]]],
     home,
-    spin = 62,
+    turns = 1,
+    held: angle = 0,
     bend = 50,
     col = STEEL,
     spark = SPARK,
@@ -321,7 +368,7 @@ export function moves(kit) {
           );
           // As large as they are, while they have it
           const mine = q < leaves ? S.at(q).s / S.at(leaves).s : home && q > home ? S.at(q).s / S.at(home).s : 1;
-          return { x, y, s: size * mine, r: Math.min(end, Math.max(leaves, q)) / spin };
+          return { x, y, s: size * mine, r: angle + turns * TAU * cl((q - leaves) / (end - leaves)) };
         };
         const A = at(t),
           B = at(t - 40);
@@ -331,6 +378,7 @@ export function moves(kit) {
           at: S.at,
           blur: smear(),
           al: S.al(t),
+          q: [...held(t), 0, 0],
         });
         G2(
           name + "t",
@@ -370,7 +418,7 @@ export function moves(kit) {
     name,
     art,
     px,
-    way,
+    way = {},
     turn = (_, a) => a,
     col = "vec3(1.,.75,.45)",
     glow = col,
@@ -383,7 +431,10 @@ export function moves(kit) {
     shake = [44, 540],
     ...more
   }) => {
-    const path = leap({ arc: 120, pace: 2.8, off: 330, to: [0, 10], ...way });
+    // `from` is where its clip has it stand (`stands: { x: 250, y: 175 }`), which the table puts on the card
+    const from = [287, -253];
+    const path = leap({ from, arc: 120, pace: 2.8, off: 330, to: [0, 10], s: [0.05, 0.33], r: [-0.9, 0], ...way });
+    const at = (q) => turn(q, path.at(q));
     return {
       mat(t) {
         if (t > 0)
@@ -398,6 +449,7 @@ export function moves(kit) {
         if (t > 0) G2(name + "c", `dent(b,p,G+vec2(0.,20.),${fx(hole)}*eo(P(0.,60.)),5.,${ON});` + marks, t);
       },
       over(t) {
+        const A = at(t);
         G2(
           name + "o",
           SHK(...shake) +
@@ -409,7 +461,7 @@ export function moves(kit) {
             front +
             FLASH("vec3(1.4,1.2,1.)"),
           t,
-          { art, pin: pin(art, ...px), at: (q) => turn(q, path.at(q)), blur: smear(), al: path.al(t) },
+          { art, pin: pin(art, ...px), at, blur: smear(), al: path.al(t), q: [A.x, A.y, 0, 0] },
         );
       },
       ...more,
@@ -454,6 +506,6 @@ export function samples(kit) {
       ],
       home: 560,
     }),
-    slam: slam({ name: "s7", art: "hulk", px: [250, 165], way: { s: [0.05, 0.33], r: [-0.9, 0] } }),
+    slam: slam({ name: "s7", art: "hulk", px: [250, 165] }),
   };
 }

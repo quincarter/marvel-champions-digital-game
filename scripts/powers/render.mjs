@@ -6,9 +6,11 @@
  *   node scripts/powers/render.mjs [names, thor,storm]
  *   node scripts/powers/render.mjs --look [names]
  *   node scripts/powers/render.mjs --put <names>
+ *   node scripts/powers/render.mjs --stale
  *
  * `--look` only takes one picture of a few moments, to `.media/powers/look/`: quick, and of a power with no clip yet
- * too. Without a name it shows the ready-made moves (`moves.js`).
+ * too. Without a name it shows the ready-made moves (`moves.js`). `--stale` names the powers that are drawn another way
+ * than when their sheets were rendered, such as after a change to a part that several share or to a cut-out.
  *
  * An effect has up to three layers: `over` (the figure and its power), `sky` (weather over the whole table) and
  * `mat` and `card` (the marks it leaves). It can say how far in from the frame's edge a layer fades out (`fade`,
@@ -23,9 +25,18 @@
 import fs from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
-import { CLIPS, frameTimes, HIT, powerAfterMs, sheetsOf, SHEET } from "../../packages/client/src/view/power-clips.ts";
+import { parseArgs } from "node:util";
+import {
+  CLIPS,
+  FRAMES,
+  frameTimes,
+  HIT,
+  powerAfterMs,
+  sheetsOf,
+  SHEET,
+} from "../../packages/client/src/view/power-clips.ts";
 import { launch } from "../lib/table-shots.mjs";
-import { madeFor, RENDERED } from "./rendered.mjs";
+import { layoutOf, mark, reached, RENDERED } from "./rendered.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const out = path.join(root, ".media/powers");
@@ -152,7 +163,7 @@ async function renderLayer({ name, layer, times, after, sheet, share, turned }) 
 }
 
 /** In the page: a few moments of each effect over a plain table, with the two cards it goes between. */
-async function look(names) {
+async function look({ names, turned }) {
   const { c, x, W, H, G, F, FX3, SAMPLES, frame, loadArt } = await import("/effects.js");
   const meta = await fetch("/cut/meta.json").then((reply) => reply.json());
   await loadArt("", Object.keys(meta));
@@ -173,7 +184,14 @@ async function look(names) {
       effects[name].mat?.(t);
       x.fillStyle = "#77809a";
       for (const at of [F, G]) x.fillRect(at.x - 104, at.y - 145, 208, 290);
+      // Only on the card, as in the game
+      x.save();
+      x.beginPath();
+      if (turned.includes(name)) x.arc(G.x, G.y, Math.hypot(208, 290) / 2 / 0.7, 0, Math.PI * 2);
+      else x.rect(G.x - 104, G.y - 145, 208, 290);
+      x.clip();
       effects[name].card?.(t);
+      x.restore();
       effects[name].sky?.(t);
       effects[name].over(t);
       const left = (i % 5) * W * 0.4;
@@ -188,30 +206,94 @@ async function look(names) {
   return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
 }
 
-const flags = new Set(process.argv.slice(2).filter((word) => word.startsWith("--")));
-const named = process.argv.slice(2).find((word) => !word.startsWith("--"));
+/**
+ * In the page: all that is drawn for a power, frame by frame, without drawing it, with the pixels of the cut-outs it
+ * uses (not their files, which another version of Pillow packs differently).
+ */
+async function trace({ name, times }) {
+  const { FX3, LIBRARY, AROUND, drawn, frame, loadArt } = await import("/effects.js");
+  window.meta ??= await fetch("/cut/meta.json").then((reply) => reply.json());
+  await loadArt("", []);
+  drawn.to = [];
+  const effect = FX3[name];
+  for (const [i, t] of times.entries()) {
+    frame.gap = t - (times[i - 1] ?? t - 18);
+    for (const layer of ["over", "sky", "mat", "card"]) {
+      drawn.to.push(layer);
+      effect[layer]?.(t);
+    }
+  }
+  const arts = [...new Set(drawn.to.flatMap(([, , options]) => options?.art ?? []))].sort();
+  const round = (_, value) => (typeof value === "number" ? Number(value.toFixed(4)) : value);
+  const text = JSON.stringify([effect, drawn.to, arts.map((art) => window.meta[art])], round);
+  drawn.to = null;
+  window.pixels ??= {};
+  for (const art of arts) {
+    if (window.pixels[art]) continue;
+    const picture = await createImageBitmap(await (await fetch(`/cut/${art}.png`)).blob());
+    const pen = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+    pen.drawImage(picture, 0, 0);
+    const { data } = pen.getImageData(0, 0, picture.width, picture.height);
+    window.pixels[art] = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data))).join();
+  }
+  return { text: text + AROUND, library: LIBRARY, pixels: arts.map((art) => window.pixels[art]) };
+}
+
+/** What a power is drawn from now, as `rendered.json` has it. */
+async function drawingOf(page, name) {
+  const { text, library, pixels } = await page.evaluate(trace, { name, times: frameTimes(name) });
+  const code = text.replaceAll("\\n", " ");
+  // Without its spaces: lines broken elsewhere draw the same
+  const parts = [code, ...reached(library, code), renderLayer.toString().replace(/\/\/.*$/gm, "")];
+  return mark(...parts.map((part) => part.replace(/\s/g, "")), ...pixels);
+}
+
+const { values: flags, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    look: { type: "boolean", default: false },
+    put: { type: "boolean", default: false },
+    stale: { type: "boolean", default: false },
+  },
+});
+if (positionals.length > 1) throw new Error("name the powers with commas and no spaces: thor,storm");
+if (Number(flags.look) + Number(flags.put) + Number(flags.stale) > 1)
+  throw new Error("--look and --stale only look: one of --look, --stale and --put at a time");
+const [named] = positionals;
 const browser = await launch();
 try {
   const first = await browser.newPage();
   await first.goto(origin);
-  const { names, hit } = await first.evaluate(async () => {
-    const { FX3, G, W } = await import("/effects.js");
-    return { names: Object.keys(FX3), hit: { x: G.x / W, y: G.y / W } };
+  const { names, hit, ratio } = await first.evaluate(async () => {
+    const { FX3, G, W, H } = await import("/effects.js");
+    return { names: Object.keys(FX3), hit: { x: G.x / W, y: G.y / H }, ratio: H / W };
   });
-  await first.close();
   // The sheets' layout says where the hit is: the effects have to agree.
-  if (Math.hypot(hit.x - HIT.x / SHEET.frameWidth, hit.y - HIT.y / SHEET.frameWidth) > 0.001)
+  if (Math.hypot(hit.x - HIT.x / SHEET.frameWidth, hit.y * ratio - HIT.y / SHEET.frameWidth) > 0.001)
     throw new Error("effects.js and power-clips.ts put the hit in different places");
-  const wanted = named?.split(",") ?? (flags.has("--look") ? [] : names);
+  const wanted = named?.split(",") ?? (flags.look ? [] : names);
   const unknown = wanted.filter((name) => !names.includes(name));
   if (unknown.length > 0) throw new Error(`no such power: ${unknown.join(", ")} (there are ${names.join(", ")})`);
-  if (flags.has("--look")) {
+  if (flags.look) {
     const page = await browser.newPage();
     await page.goto(origin);
-    const picture = path.join(out, "look", `${named ?? "moves"}.jpg`);
+    const turned = wanted.filter((name) => CLIPS[name]?.prints !== undefined);
+    const picture = path.join(out, "look", `${(named ?? "moves").slice(0, 80)}.jpg`);
     await fs.mkdir(path.dirname(picture), { recursive: true });
-    await fs.writeFile(picture, Buffer.from(await page.evaluate(look, wanted), "base64"));
+    await fs.writeFile(picture, Buffer.from(await page.evaluate(look, { names: wanted, turned }), "base64"));
     console.log(path.relative(root, picture));
+    wanted.length = 0;
+  }
+  if (flags.stale) {
+    const rendered = JSON.parse(await fs.readFile(RENDERED, "utf8"));
+    const page = await browser.newPage();
+    await page.goto(origin);
+    const stale = [];
+    // One that is still being made has no clip yet
+    for (const name of wanted.filter((each) => each in CLIPS))
+      if (rendered[name]?.drawing !== (await drawingOf(page, name))) stale.push(name);
+    console.log(stale.length > 0 ? `to render again: ${stale.join(",")}` : "every sheet is as it is drawn now");
+    process.exitCode = stale.length > 0 ? 1 : 0;
     wanted.length = 0;
   }
   const queue = [...wanted];
@@ -245,7 +327,13 @@ try {
     }
   };
   await Promise.all(Array.from({ length: 4 }, worker));
-  if (flags.has("--put") && wanted.length > 0) {
+  if (wanted.length > 0) {
+    // For `check.py`: where the frames are, and what is hit in each, as shares of one
+    const card = { width: 208 / 1100, height: 290 / 730 };
+    const layout = { frames: FRAMES, columns: SHEET.columns, hit: [hit.x, hit.y], card };
+    await fs.writeFile(path.join(out, "layout.json"), JSON.stringify(layout));
+  }
+  if (flags.put && wanted.length > 0) {
     const rendered = JSON.parse(await fs.readFile(RENDERED, "utf8"));
     for (const name of wanted) {
       for (const { name: sheet } of sheetsOf(name))
@@ -253,7 +341,7 @@ try {
           await fs.mkdir(path.join(root, folder), { recursive: true });
           await fs.copyFile(path.join(out, `${sheet}.webp`), path.join(root, folder, `${sheet}.webp`));
         }
-      rendered[name] = madeFor(name);
+      rendered[name] = { layout: layoutOf(name), drawing: await drawingOf(first, name) };
     }
     const sorted = Object.fromEntries(Object.entries(rendered).sort(([a], [b]) => (a < b ? -1 : 1)));
     await fs.writeFile(RENDERED, `${JSON.stringify(sorted, null, 2)}\n`);
