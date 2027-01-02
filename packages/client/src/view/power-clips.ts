@@ -39,7 +39,7 @@ interface ClipSpec {
   readonly marks?: true;
   /**
    * Its marks are the shape of a card: they are left only on one (`marksFit` in `loose/power.ts`), at just its size,
-   * however large.
+   * however large. The figure has hold of that card, so it lies upright beside it, as one who `draws` does.
    */
   readonly onCard?: true;
   /** It has weather over what it hits: a sheet of its own, `<name>-sky`. */
@@ -331,9 +331,9 @@ const MOST_TURN = Math.PI / 3;
 const MOST_HIT = 0.36;
 const REACH = Math.hypot(HIT.x - FIGURE.x, HIT.y - FIGURE.y);
 /**
- * How far to the side of the hit who draws by hand reaches, in a frame's own pixels: their body, and their sword. With
- * room for neither, they are made smaller only until the body fits: a blade may run off a phone, and what they draw
- * stays as large as it can.
+ * How far to the side of the hit one who stands beside it reaches, in a frame's own pixels: their body, and Deadpool's
+ * sword, whose room is left for anyone. With room for neither, they are made smaller only until the body fits: a blade
+ * may run off a phone, and what they draw stays as large as it can.
  */
 const BODY_BESIDE = 240;
 const SWORD_BESIDE = 302;
@@ -359,25 +359,26 @@ export function placeClip(
   target: Rect,
   table: Size,
 ): { readonly power: ClipPlace; readonly sky: ClipPlace; readonly dash: Point } {
-  const { upright, stays, draws, stands: { x: across, y: up } = FIGURE } = CLIPS[clip];
+  const { upright, stays, draws, onCard, stands: { x: across, y: up } = FIGURE } = CLIPS[clip];
   const x = target.x + target.width / 2;
   const y = target.y + target.height / 2;
   const full = fullScale(target, table);
   const right = from.x > x;
   const room = (right ? table.width - x : x) >= SWORD_BESIDE * full;
-  const flip = draws && !room ? x < table.width / 2 : right;
+  const beside = draws || onCard;
+  const flip = beside && !room ? x < table.width / 2 : right;
   const at = { x, y, flip };
   const sky = { ...at, scale: full * 1.5, rotation: 0 };
   if (stays) {
     const mirror = flip ? -1 : 1;
-    const beside = { x: from.x + (HIT.x - across) * full * mirror, y: from.y + (HIT.y - up) * full };
-    return { power: { ...beside, flip, scale: full, rotation: 0 }, sky, dash: { x: 0, y: 0 } };
+    const risen = { x: from.x + (HIT.x - across) * full * mirror, y: from.y + (HIT.y - up) * full };
+    return { power: { ...risen, flip, scale: full, rotation: 0 }, sky, dash: { x: 0, y: 0 } };
   }
-  const scale = draws
+  const scale = beside
     ? Math.min(full, Math.max(x, table.width - x) / BODY_BESIDE)
     : clamp(Math.hypot(x - from.x, y - from.y) / REACH, full * 0.7, full * 1.5);
   const turn =
-    upright || draws ? 0 : clamp(Math.atan2(y - from.y, Math.abs(x - from.x)) - DRAWN_TURN, -MOST_TURN, MOST_TURN);
+    upright || beside ? 0 : clamp(Math.atan2(y - from.y, Math.abs(x - from.x)) - DRAWN_TURN, -MOST_TURN, MOST_TURN);
   const far = Math.hypot(HIT.x - across, HIT.y - up) * scale;
   const way = Math.atan2(HIT.y - up, HIT.x - across) + turn;
   const stands = { x: x - Math.cos(way) * far * (flip ? -1 : 1), y: y - Math.sin(way) * far };

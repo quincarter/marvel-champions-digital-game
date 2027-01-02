@@ -725,7 +725,7 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
               float gr=uQ.w;
               q/=gr;
               // the handle
-              float hw=12.,hx=clamp(q.x/330.,0.,1.);
+              float hw=12.;
               float e=max(abs(q.y)-hw,abs(q.x-165.)-175.)*gr;
               float g=fbm(vec2(q.x*.02,q.y*.35+3.));
               vec3 wd=vec3(.80,.56,.31)*(1.1-.55*sq(q.y/hw))*(.72+.5*g);
@@ -820,12 +820,10 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
         if (t > -40)
           G2(
             "dpc",
-            `
-              float fd=1.;` +
-              CUTS.map(
-                ([q, x, y, z, w]) =>
-                  `gouge(b,p,G+vec2(${x}.,${y}.),G+vec2(${z}.,${w}.),8.,P(${q - 30}.,${q + 40}.)*1.1,exp(-max(t-${q}.,0.)/220.),vec3(1.,.5,.4),fd);`,
-              ).join("") +
+            CUTS.map(
+              ([q, x, y, z, w]) =>
+                `gouge(b,p,G+vec2(${x}.,${y}.),G+vec2(${z}.,${w}.),8.,P(${q - 30}.,${q + 40}.)*1.1,exp(-max(t-${q}.,0.)/220.),vec3(1.,.5,.4),1.);`,
+            ).join("") +
               `
                 // a round head, two eyes, a grin and a heart, big enough to be seen round the damage's number
                 {
@@ -838,14 +836,14 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
                   float g=P(${GRIN[0]}.,${GRIN[1]}.)*54.-27.;
                   if(t>${GRIN[0]}.&&w.x>-27.&&w.x<g)d=min(d,abs(w.y-26.-9.*(1.-sq(w.x/27.)))-.8);
                   // white under it, so it reads on any card
-                  ov(b,vec3(.97),smoothstep(8.5,6.5,d)*fd*.85);
-                  ov(b,vec3(.88,.03,.07),smoothstep(5.2,3.4,d)*fd*(.88+.16*ns(p*.3)));
-                  if(t>${EYES[0][0]}.)ov(b,vec3(1.),smoothstep(-7.,-9.,e0)*fd);
-                  if(t>${EYES[1][0]}.)ov(b,vec3(1.),smoothstep(-7.,-9.,e1)*fd);
+                  ov(b,vec3(.97),smoothstep(8.5,6.5,d)*.85);
+                  ov(b,vec3(.88,.03,.07),smoothstep(5.2,3.4,d)*(.88+.16*ns(p*.3)));
+                  if(t>${EYES[0][0]}.)ov(b,vec3(1.),smoothstep(-7.,-9.,e0));
+                  if(t>${EYES[1][0]}.)ov(b,vec3(1.),smoothstep(-7.,-9.,e1));
                   vec2 h=(w-vec2(50.,-80.))/(18.*max(.01,eo(P(${HEART[0]}.,${HEART[1]}.))));
                   float n=dot(h,h)-1.,q=n*n*n+h.x*h.x*h.y*h.y*h.y;
-                  ov(b,vec3(.97),smoothstep(.75,.45,q)*step(${HEART[0]}.,t)*fd*.85);
-                  ov(b,vec3(.95,.06,.25),smoothstep(.05,-.05,q)*step(${HEART[0]}.,t)*fd);
+                  ov(b,vec3(.97),smoothstep(.75,.45,q)*step(${HEART[0]}.,t)*.85);
+                  ov(b,vec3(.95,.06,.25),smoothstep(.05,-.05,q)*step(${HEART[0]}.,t));
                 }`.replace(/--/g, "+"),
             t,
           );

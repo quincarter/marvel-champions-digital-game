@@ -185,8 +185,9 @@ describe("where a clip lies", () => {
   it.each([
     ["a phone, the villain above", { x: 195, y: 620 }, { x: 190, y: 10, width: 86, height: 120 }],
     ["a minion across the table", { x: 130, y: 700 }, { x: 800, y: 100, width: 90, height: 130 }],
-  ])("lays who draws by hand just as the drawing, on %s", (_, from, drawnOn) => {
-    expect(placeClip("deadpool", from, drawnOn, table).power).toEqual(placeMarks("deadpool", from, drawnOn, table));
+  ])("lays who draws by hand just as the drawing, and who lifts a card just as the card, on %s", (_, from, on) => {
+    for (const clip of ["deadpool", "jessica-jones"] as const)
+      expect(placeClip(clip, from, on, table).power).toEqual(placeMarks(clip, from, on, table));
   });
 
   // His back comes as far out as 217 in the frame as he strikes, and his swords further.
