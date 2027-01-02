@@ -126,6 +126,7 @@ export default defineConfig({
         "table-layouts/*/*.phone.spec.ts",
         "account-import-swipe.spec.ts",
         "lightning-strike-spend-x.spec.ts",
+        "mulligan-wait.spec.ts",
         "table-choice.spec.ts",
         "campaign-map.spec.ts",
         "campaign-story-page.spec.ts",

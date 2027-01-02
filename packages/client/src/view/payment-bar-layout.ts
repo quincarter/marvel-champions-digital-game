@@ -18,7 +18,9 @@ import type { Rect } from "./layout.js";
 
 /** The one-row bar: 44 px controls with 4 px above and below. */
 export const BAR_ROW = hit.target + 8;
-const EDGE = 12;
+/** The bar's side margin: a full row is `width - 2 * BAR_EDGE` wide. */
+export const BAR_EDGE = 12;
+const EDGE = BAR_EDGE;
 const GAP = 8;
 /** Under the 3 px ink stripe on the bar's top edge. */
 const TOP = 5;
@@ -50,6 +52,11 @@ export interface PaymentBarParts {
   readonly helperLines: number;
   /** The note on what the payment order means, where there is no hover to show it. */
   readonly orderNote: boolean;
+  /**
+   * The height of what overpaying does for the card (`PaymentView.overpayHint`), measured by the scene at the bar's
+   * width (a card's whole sentence runs from one line to four): a row of its own at every width. 0 or absent: none.
+   */
+  readonly hint?: number;
 }
 
 export interface StepperRects {
@@ -76,6 +83,7 @@ export interface PaymentBarLayout {
   readonly lock: Rect | null;
   readonly helpers: readonly Rect[];
   readonly order: Rect | null;
+  readonly hint: Rect | null;
   readonly pay: Rect;
   readonly cancel: Rect;
 }
@@ -103,7 +111,7 @@ export function paymentBarLayout(width: number, parts: PaymentBarParts): Payment
 
   // Rows above the main row, top down. The notes keep the order the prose reads them in.
   const noteRows = !inlineNotes && (parts.overpaid || parts.lock || parts.helperLines > 0);
-  let y = stacked || noteRows || parts.orderNote ? TOP : 0;
+  let y = stacked || noteRows || parts.orderNote || parts.hint ? TOP : 0;
   const rowRect = (height: number): Rect => {
     const rect = { x: EDGE, y, width: width - 2 * EDGE, height };
     y += height + 2;
@@ -111,6 +119,7 @@ export function paymentBarLayout(width: number, parts: PaymentBarParts): Payment
   };
   let prose: Rect | null = null;
   if (stacked) prose = rowRect(PROSE_HEIGHT);
+  const hint = parts.hint ? rowRect(parts.hint) : null;
   const over = !inlineNotes && parts.overpaid ? rowRect(OVER_HEIGHT) : null;
   const lock = !inlineNotes && parts.lock ? rowRect(LOCK_HEIGHT) : null;
   const helpers: Rect[] = [];
@@ -172,6 +181,7 @@ export function paymentBarLayout(width: number, parts: PaymentBarParts): Payment
     lock,
     helpers,
     order,
+    hint,
     pay: ownRow ? control(EDGE, payTop, width - 2 * EDGE) : control(payX, mainTop, payWidth),
     cancel: control(cancelX, mainTop, buttonWidth),
   };

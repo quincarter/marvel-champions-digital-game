@@ -252,6 +252,11 @@ const ABSENT = stubIdentity({
 });
 const ORPHAN = stubObligation({ id: "absent-obligation", boostIcons: 0 });
 const BOSS = { ...stubMinion({ id: "boss", atk: 0, sch: 0, hp: 5, boostIcons: 0 }), unique: true };
+/** Unique, toughness. */
+const WARDEN = {
+  ...stubMinion({ id: "warden", atk: 0, sch: 0, hp: 5, boostIcons: 0, keywords: [{ name: "toughness" }] }),
+  unique: true,
+};
 const FILLER = stubTreachery({ id: "filler", boostIcons: 0 });
 
 /** An ally with retaliate 1. */
@@ -349,14 +354,22 @@ const PLAYER_CARDS = [QUILL, PARRY, TRIPWIRE, UNBOWED, REVEAL];
 const deps: EngineDeps = depsOf(...abilities);
 
 /** P1's turn, in hero form. */
-function table(villain = VILLAIN): GameState {
+function table(villain = VILLAIN, extra: readonly (typeof WARDEN)[] = []): GameState {
   const state = gameAtFirstTurn({
-    cards: [...ENCOUNTER, FILLER, ABSENT, ...PLAYER_CARDS],
+    cards: [...ENCOUNTER, ...extra, FILLER, ABSENT, ...PLAYER_CARDS],
     deps,
     villain,
     mainScheme: SCHEME,
     deck: PLAYER_CARDS.map((card) => card.id),
-    encounter: [...ENCOUNTER.map((card) => card.id), BOSS.id, GOON.id, MATE.id, ...copiesOf(FILLER.id, 20)],
+    encounter: [
+      ...extra.map((card) => card.id),
+      ...extra.map((card) => card.id),
+      ...ENCOUNTER.map((card) => card.id),
+      BOSS.id,
+      GOON.id,
+      MATE.id,
+      ...copiesOf(FILLER.id, 20),
+    ],
   });
   return {
     ...state,
@@ -710,6 +723,17 @@ describe("a reveal inside another's step hands its toughness outward with its re
   it("retaliate first: the damage lands, then the tough status card", () => {
     const { minion } = nested("retaliate:");
     expect([minion.damage, minion.statuses.tough]).toEqual([1, 1]);
+  });
+
+  it("no toughness is said to wait on the outer card for a minion the unique rule turned away (#1827)", () => {
+    const { state: start } = engaged(table(VILLAIN, [WARDEN]), WARDEN);
+    const { state, events } = reveals(onTopOfEncounterDeck(start, WARDEN.id), NESTER);
+    expect(events.some((e) => e.type === "uniqueEntryBlocked")).toBe(true);
+    // Said once, as it entered play during its own reveal; handed outward, there is nobody left to wait.
+    const waits = events.flatMap((e) =>
+      e.type === "keywordWaits" ? [state.instances[e.revealInstanceId]?.cardId] : [],
+    );
+    expect(waits).toEqual([WARDEN.id]);
   });
 });
 

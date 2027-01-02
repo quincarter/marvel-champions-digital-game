@@ -8,6 +8,7 @@
 import {
   cardOf,
   cardsInPlay,
+  effectPlayOverpay,
   paymentOptionsPool,
   type AbilityCost,
   type ChoiceOption,
@@ -19,6 +20,9 @@ import {
   type ResolvedRequirement,
   type ResourcePool,
 } from "@mc/engine";
+import { artLanguageNow } from "../art/art-source.js";
+import { overpayHint, type OverpayHint } from "./overpay-hint.js";
+import { overpaidAmounts } from "./payment-verdict.js";
 import { payingForOf, spendGainOf } from "./choice-tile-notes.js";
 import { outstandingTypes, requiredLabelOf, type PaymentSourceView, type PaymentView } from "./payment-model.js";
 import { paymentSheetView, type PaymentSheetView } from "./payment-sheet.js";
@@ -70,6 +74,15 @@ function askedOf(
 
 const total = (counts: ResolvedRequirement | ResourcePool): number =>
   Object.values(counts).reduce((sum, count) => sum + count, 0);
+
+/** The overpaying line for a card an effect is playing (Firebird from Med Lab): the engine's reading of these picks. */
+function effectPlayHint(state: GameState, answer: readonly string[], deps: EngineDeps): OverpayHint | null {
+  const play = effectPlayOverpay(state, answer, deps);
+  const card = play && cardOf(state, play.cardId);
+  if (!card) return null;
+  const met = overpaidAmounts(play.reads, play.overpaid);
+  return overpayHint(card, play.reads, met.length > 0 ? met : null, artLanguageNow());
+}
 
 /** `choice` is the engine's, `shown` the same with a tile for each card that can be exhausted (`shownSpendChoice`). */
 export function spendQuestionOf(
@@ -131,6 +144,7 @@ export function spendQuestionOf(
     payLabel: sheet.confirmLabel,
     orderNote: null,
     overpaidNote: null,
+    overpayHint: effectPlayHint(state, answer, deps),
     helperLines: [],
     counterNotes: [],
     command: null,

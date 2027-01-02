@@ -141,15 +141,15 @@ node scripts/bench-table.mjs --port 5173 --verify --only verify
 A player's 4K60 TV stuttered on Bazzite with the Playmat and Face-off tables. The same crowded table drawn every frame
 for three seconds, `WebKitGTK` 2.52.6 in WSL, one window per run:
 
-| Table, window, Couch mode | `WEBKIT_DISABLE_DMABUF_RENDERER=1` (the app's default) | `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1` |
-| ------------------------- | ------------------------------------------------------ | ------------------------------------ |
-| Playmat, 1280x720, off    | 62 fps                                                 | 62 fps                               |
-| Playmat, 1920x1080, off   | 35 fps                                                 |                                      |
-| Playmat, 2560x1440, off   | 29 fps                                                 |                                      |
-| Playmat, 3840x2160, off   | 5 fps                                                  |                                      |
-| Playmat, 3840x2160, 250%  | 13 and 8 fps                                           | 20 and 20 fps                        |
-| Face-off, 3840x2160, 250% | 14 fps                                                 | 28 fps                               |
-| Classic, 3840x2160, 250%  | 9 fps                                                  |                                      |
+| Table, window, Couch mode | `WEBKIT_DISABLE_DMABUF_RENDERER=1` (the default then) | `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1` |
+| ------------------------- | ----------------------------------------------------- | ------------------------------------ |
+| Playmat, 1280x720, off    | 62 fps                                                | 62 fps                               |
+| Playmat, 1920x1080, off   | 35 fps                                                |                                      |
+| Playmat, 2560x1440, off   | 29 fps                                                |                                      |
+| Playmat, 3840x2160, off   | 5 fps                                                 |                                      |
+| Playmat, 3840x2160, 250%  | 13 and 8 fps                                          | 20 and 20 fps                        |
+| Face-off, 3840x2160, 250% | 14 fps                                                | 28 fps                               |
+| Classic, 3840x2160, 250%  | 9 fps                                                 |                                      |
 
 Chromium on the same PC held 60 fps at 3840x2160. So the number of pixels in the window is what costs, whichever table
 is drawn and with or without Couch mode. Classic hides it, because a table where nothing moves is hardly drawn at all
@@ -158,3 +158,13 @@ is drawn and with or without Couch mode. Classic hides it, because a table where
 WSL has no DMA-BUF path, so Settings > Hardware acceleration in the Linux app, which turns that path on, can't be
 measured there, and these numbers are not those of a PC running Linux. Settings > Performance test
 (`scenes/performance-test.ts`) is for that: it runs in the app itself, with a controller too.
+
+The same test on the owner's Bazzite PC (Radeon RX 9070 XT, 3840x2160 at 60 Hz, Couch mode 250%, WebKit 2.50.4,
+2027-01-01), with Hardware acceleration off and on. It starts on since then:
+
+| Table                   | Off, frames a second | Off, longest frame | On, frames a second | On, longest frame |
+| ----------------------- | -------------------- | ------------------ | ------------------- | ----------------- |
+| Playmat                 | 17                   | 61 ms              | 60                  | 28 ms             |
+| Playmat, Couch mode off | 17                   | 64 ms              | 60                  | 18 ms             |
+| Classic                 | 19                   | 71 ms              | 60                  | 18 ms             |
+| Face-off                | 17                   | 65 ms              | 60                  | 19 ms             |

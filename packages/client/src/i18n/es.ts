@@ -2298,6 +2298,17 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "decision.window.choosing": "eligiendo",
   "board.bar.withoutOverpaying": "Jugar sin pagar de más",
   "board.bar.overpaidBy": "Pagado de más: {n}",
+  "board.bar.overpay.hint": "Pagar de más: {text}",
+  "board.bar.overpay.met": "✓ Pagado de más: {amount}. {text}",
+  "board.bar.overpay.metShort": "✓ Pagado de más: {amount}",
+  "board.bar.overpay.unmetShort": "Pagar de más hace algo: mira la carta",
+  "board.bar.overpay.any": "Pagar de más hace algo en esta carta.",
+  "board.bar.overpay.typed": "Pagar de más con un recurso {type} hace algo en esta carta.",
+  "board.bar.overpay.type.physical": "físico",
+  "board.bar.overpay.type.mental": "mental",
+  "board.bar.overpay.type.energy": "de energía",
+  "board.bar.overpay.type.wild": "universal",
+  "board.bar.overpay.or": " o ",
   "board.bar.exhaustsUpTo": "agota hasta {n} cartas",
   "board.bar.onTopNote":
     "Elegida la última, así que queda encima de tu pila de descartes. Pepper Potts y otras cartas que leen la carta superior la usan después. Para cambiar el orden, quita una carta y vuelve a elegirla: pasa al final.",
@@ -2734,6 +2745,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "setupScreen.box.discards": "Las descartadas se quedan en tu pila de descartes.",
   "setupScreen.swap": "cambiar",
   "setupScreen.chooseOne": "elige al menos una carta para renovar la mano",
+  "setupScreen.review.title": "Tus cartas nuevas",
+  "setupScreen.review.continue": "Continuar",
+  "setupScreen.review.continueAsked": "Continuar y responder",
+  "setupScreen.review.words": "Lee tu nueva mano y continúa",
+  "setupScreen.review.header": "Tu nueva mano — {name}",
+  "setupScreen.review.new": "NUEVA",
   "setupScreen.notAccepted": "No aceptado: {reason}",
   "setupScreen.notAcceptedFallback": "No se aceptó esa respuesta.",
   "setupScreen.select": "Seleccionar",
@@ -4508,9 +4525,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.hardwareAcceleration.detailLinux":
     "Dibuja la ventana del juego con tu tarjeta gráfica, lo que la hace más fluida en una pantalla grande. Desactívala si las imágenes se ven mal o en blanco. El modo Juego de Steam y el escritorio guardan cada uno su propia elección. Se aplica la próxima vez que abras el juego.",
   "settings.hardwareAcceleration.unanswered":
-    "Se aplica la próxima vez que abras el juego. En la primera mesa te preguntará si la imagen se ve bien. Sin respuesta, se desactiva sola después de abrir el juego tres veces.",
+    "Se aplica la próxima vez que abras el juego. En la primera mesa te preguntará si la imagen se ve bien. Sin respuesta, puede desactivarse sola después de abrir el juego unas cuantas veces.",
   "settings.hardwareAcceleration.failed":
-    "El juego volvió al modo seguro porque no pudo dibujar con esto activado, se cerró antes de que dijeras que la imagen se ve bien o se cerró tres veces seguidas en la pantalla de título. Puedes activarlo para probar otra vez. Se aplica la próxima vez que abras el juego.",
+    "El juego volvió al modo seguro porque no pudo dibujar con esto activado, o porque se cerró varias veces en la primera pantalla o antes de que dijeras que la imagen se ve bien. Puedes activarlo para probar otra vez. Se aplica la próxima vez que abras el juego.",
   "settings.hardwareAcceleration.fromEnv":
     "Una opción WEBKIT con la que se inició el juego decide esto. Si acabas de actualizar, cierra el juego y ábrelo otra vez. Si la pusiste tú, quítala para usar el interruptor.",
   "settings.resolution.title": "Resolución",

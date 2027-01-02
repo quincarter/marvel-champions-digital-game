@@ -2265,6 +2265,17 @@ export const en = {
   "decision.window.choosing": "choosing",
   "board.bar.withoutOverpaying": "Play without overpaying",
   "board.bar.overpaidBy": "Overpaid by {n}",
+  "board.bar.overpay.hint": "Overpay: {text}",
+  "board.bar.overpay.met": "✓ Overpaid by {amount}: {text}",
+  "board.bar.overpay.metShort": "✓ Overpaid by {amount}",
+  "board.bar.overpay.unmetShort": "Overpaying does something: see the card",
+  "board.bar.overpay.any": "Overpaying does something for this card.",
+  "board.bar.overpay.typed": "Overpaying with {type} does something for this card.",
+  "board.bar.overpay.type.physical": "physical",
+  "board.bar.overpay.type.mental": "mental",
+  "board.bar.overpay.type.energy": "energy",
+  "board.bar.overpay.type.wild": "wild",
+  "board.bar.overpay.or": " or ",
   "board.bar.exhaustsUpTo": "exhausts up to {n} cards",
   "board.bar.onTopNote":
     "Picked last, so it ends up on top of your discard pile. Pepper Potts and other cards that read the top card use it next. To change the order, unpick a card and pick it again: it moves to the end.",
@@ -2699,6 +2710,12 @@ export const en = {
   "setupScreen.box.discards": "The discards stay in your discard pile.",
   "setupScreen.swap": "swap",
   "setupScreen.chooseOne": "choose at least one card to mulligan",
+  "setupScreen.review.title": "Your new cards",
+  "setupScreen.review.continue": "Continue",
+  "setupScreen.review.continueAsked": "Continue to answer",
+  "setupScreen.review.words": "Read your new hand, then continue",
+  "setupScreen.review.header": "Your new hand — {name}",
+  "setupScreen.review.new": "NEW",
   "setupScreen.notAccepted": "Not accepted: {reason}",
   "setupScreen.notAcceptedFallback": "That answer was not accepted.",
   "setupScreen.select": "Select",
@@ -4445,9 +4462,9 @@ export const en = {
   "settings.hardwareAcceleration.detailLinux":
     "Draws the game window with your graphics card, which is smoother on a big screen. Turn it off if pictures look broken or blank. Steam's Game Mode and the desktop each keep their own choice. Takes effect the next time the game opens.",
   "settings.hardwareAcceleration.unanswered":
-    "Takes effect the next time the game opens. Over the first table it asks whether the picture looks right. Without an answer it turns itself off again after three starts.",
+    "Takes effect the next time the game opens. Over the first table it asks whether the picture looks right. Without an answer it can turn itself off again after a few starts.",
   "settings.hardwareAcceleration.failed":
-    "The game went back to the safe way, because it could not draw with this on, was closed before you said the picture looks right, or was closed on the title screen three times in a row. You can turn it on to try again. Takes effect the next time the game opens.",
+    "The game went back to the safe way, because it could not draw with this on, or was closed a few times on the first screen or before you said the picture looks right. You can turn it on to try again. Takes effect the next time the game opens.",
   "settings.hardwareAcceleration.fromEnv":
     "A WEBKIT setting in how the game was started decides this. If you just updated, close the game and open it again. If you set it yourself, remove it to use the switch.",
   "settings.resolution.title": "Resolution",

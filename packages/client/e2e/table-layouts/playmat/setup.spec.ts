@@ -122,6 +122,11 @@ for (const size of [
     expect(await selected(page)).toEqual([thrown]);
     await tabTo("confirm");
     await pressKey(page, "Enter");
+    // The new hand waits with the ring on Continue (#1827).
+    await waitFor(async () => ((await focused(page)) === "continue" ? true : null), "Continue has the ring", 30_000);
+    await page.waitForTimeout(700);
+    expect(await isSceneUp(page, "Board")).toBe(false);
+    await pressKey(page, "Enter");
     await firstTurn(page);
     const after = await hand(page);
     expect(after).toHaveLength(cards.length);

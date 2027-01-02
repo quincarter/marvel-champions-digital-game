@@ -1,5 +1,8 @@
+// @vitest-environment happy-dom
 import type Phaser from "phaser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "@mc/ui";
+import { activateStop } from "../dom/element-stops.js";
 import type { EndTurnConfirmData } from "./end-turn-confirm.js";
 
 const shell = vi.hoisted(() => ({ linux: true, ask: true, said: [] as string[] }));
@@ -39,7 +42,12 @@ describe("the question about the picture", () => {
     vi.useFakeTimers();
     Object.assign(shell, { linux: true, ask: true, said: [] });
   });
-  afterEach(() => void vi.useRealTimers());
+  afterEach(async () => {
+    // A table ends the watch, and its listener with it.
+    router.hear({ route: { scene: "Board", kind: "table" } });
+    await vi.advanceTimersByTimeAsync(100);
+    vi.useRealTimers();
+  });
 
   it("waits for a table with nothing over it, and asks there once", async () => {
     const { running, launch, game } = gameWith(["Title"]);
@@ -91,6 +99,78 @@ describe("the question about the picture", () => {
       expect(shell.said).toEqual([]);
       router.hear({ route: { scene: "Decks" } });
       await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
+    },
+  );
+
+  it("counts a table once, also as the screen the game opened with", async () => {
+    await watchPicture(gameWith([]).game);
+    router.hear({ route: { scene: "Board", kind: "table" } });
+    router.hear({ route: { scene: "Title" } });
+    router.hear({ route: { scene: "Board", kind: "table" } });
+    await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_table"]));
+  });
+
+  it("counts a table from the deal on, which draws the first cards", async () => {
+    await watchPicture(gameWith([]).game);
+    router.hear({ route: { scene: "Title", kind: "panel" } });
+    router.hear({ route: { scene: "SetupDeal", kind: "table" } });
+    await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_table"]));
+  });
+
+  it("does not hold a replay opened from a file against it", async () => {
+    await watchPicture(gameWith([]).game);
+    router.hear({ route: { scene: "ReplayVersus", kind: "panel" } });
+    await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
+  });
+
+  it.each(["mc-button", "mc-icon-button"])("takes a controller's press on Title's %s for going on", async (tag) => {
+    await watchPicture(gameWith([]).game);
+    const title = document.createElement("mc-title-route");
+    const control = document.createElement(tag) as HTMLElement & { stop?: string };
+    // As Title marks each: an attribute on the one, a property the other writes out itself.
+    if (tag === "mc-button") control.dataset.stop = "settings";
+    else control.stop = "music";
+    title.append(control);
+    document.body.append(title);
+    await vi.advanceTimersByTimeAsync(0);
+    title.click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(shell.said).toEqual([]);
+    activateStop(control);
+    activateStop(control);
+    await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
+    title.remove();
+  });
+
+  it("takes Enter on a control of Title that answers the key itself", async () => {
+    await watchPicture(gameWith([]).game);
+    const title = document.createElement("mc-title-route");
+    const control = document.createElement("mc-icon-button");
+    control.action = "music";
+    title.append(control);
+    document.body.append(title);
+    await vi.advanceTimersByTimeAsync(0);
+    control.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+    control.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true, composed: true }));
+    await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
+    title.remove();
+  });
+
+  it.each(["mc-media-setup-route", "mc-table-choice"])(
+    "takes only a click on %s, which opens by itself, not a key pressed unseen",
+    async (tag) => {
+      await watchPicture(gameWith([]).game);
+      for (const scene of ["Title", "MediaSetup", "Title"]) router.hear({ route: { scene } });
+      const page = document.createElement(tag);
+      const button = document.createElement("button");
+      page.append(button);
+      document.body.append(page);
+      button.click();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(shell.said).toEqual([]);
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail: 1 }));
+      await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
+      page.remove();
     },
   );
 

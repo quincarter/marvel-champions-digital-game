@@ -81,7 +81,14 @@ import { drawBacks, drawChecklist, drawRevealedCard, drawSetupLog } from "../set
 import { drawTable, tableModel, tableTools, type DrawnTable, type SetupPart, type TableTools } from "./draw-table.js";
 import { makeGhost } from "./ghosts.js";
 import { drawHeldPanel } from "./held-card.js";
-import { drawHandHeading, drawMulliganBox, measureBoxText, type BoxLink } from "./mulligan-box.js";
+import {
+  mulliganWords,
+  reviewWords,
+  drawHandHeading,
+  drawMulliganBox,
+  measureBoxText,
+  type BoxLink,
+} from "./mulligan-box.js";
 
 /** What the setup screen keeps to itself and lends the table: its decisions, its buttons and its focus. */
 export interface SetupTableHost {
@@ -95,6 +102,10 @@ export interface SetupTableHost {
   waitingLine(): string | null;
   /** Why the last answer was turned down, said where the box asks; null when none was. */
   refusal(): string | null;
+  /** The seat whose new hand waits to be read (`view/mulligan-review.ts`); null otherwise. */
+  reviewing(): PlayerId | null;
+  /** The one button that ends the wait, over both answers' places. */
+  drawContinue(rect: Rect): void;
   /** The mulligan this device may answer, if one is open. */
   mulligan(): { readonly choiceId: string; readonly playerId: PlayerId } | null;
   drawMulliganCard(slot: Rect, card: HandCardView): void;
@@ -489,12 +500,15 @@ export class SetupTable {
     this.release();
     const motion = this.#motion;
     const closing = motion?.kind === "closing";
+    const review = this.#host.reviewing();
     const seat =
       motion?.kind === "swap"
         ? motion.swap.playerId
-        : closing
-          ? appSession().store.state.perspectiveId
-          : (view.decidingPlayerId ?? appSession().store.state.perspectiveId);
+        : review !== null
+          ? review
+          : closing
+            ? appSession().store.state.perspectiveId
+            : (view.decidingPlayerId ?? appSession().store.state.perspectiveId);
     if (!seat) return [];
     const model = tableModel(game, seat);
     this.#tools ??= tableTools(
@@ -532,12 +546,14 @@ export class SetupTable {
     }
 
     const route: string[] = [];
-    const decider = view.seats.find((s) => s.playerId === view.decidingPlayerId) ?? null;
+    const decider = view.seats.find((s) => s.playerId === (review ?? view.decidingPlayerId)) ?? null;
     const others = view.seats.filter((s) => s.playerId !== seat);
     // Hands waiting for the table to be in are not on it yet.
     const later = motion?.kind === "opening" && this.#dealNext !== null;
-    const row = motion?.kind === "swap" ? model.hand : later ? [] : (decider?.hand ?? []);
-    const hidden = motion?.kind === "swap" ? model.handHidden : !later && (decider?.handHidden ?? false);
+    // (After a mulligan the engine has moved on: the hand to read is the one on the table now.)
+    const dealing = motion?.kind === "swap" || review !== null;
+    const row = dealing ? model.hand : later ? [] : (decider?.hand ?? []);
+    const hidden = dealing ? model.handHidden : !later && (decider?.handHidden ?? false);
     const count = hidden ? (view.seats.find((s) => s.playerId === seat)?.handSize ?? 0) : row.length;
     const places = openingHandPlaces({
       viewport: { x: 0, y: 0, width: scene.scale.gameSize.width, height: scene.scale.gameSize.height },
@@ -546,7 +562,7 @@ export class SetupTable {
       others: others.length,
       cardScale: cardSizeFactor(appSession().settings.cardSize),
       guide: this.#host.guide() !== null,
-      text: measureBoxText(scene, this.#host.refusal()),
+      text: measureBoxText(scene, this.#host.refusal(), review === null ? mulliganWords() : reviewWords()),
       refused: this.#host.refusal() !== null,
     });
 
@@ -576,8 +592,12 @@ export class SetupTable {
     if (!hidden && row.length > 0) {
       this.#held = { choiceId: "", playerId: seat, cards: row, rects };
     }
-    const links = asking ? this.#drawBox(view, decider, others, places) : this.#drawPanel(view, others, places.panel);
-    if (asking) route.push(...baseRoute.filter((key) => key !== "menu" && key !== "guide"));
+    const reading = motion === null && review !== null && decider !== null;
+    const links =
+      asking || reading
+        ? this.#drawBox(view, decider!, others, places, reading)
+        : this.#drawPanel(view, others, places.panel);
+    if (asking || reading) route.push(...baseRoute.filter((key) => key !== "menu" && key !== "guide"));
     route.push(...links, "menu");
 
     if (motion?.kind === "opening") {
@@ -611,6 +631,7 @@ export class SetupTable {
     decider: SetupSeatStatus,
     others: readonly SetupSeatStatus[],
     places: OpeningHandPlaces,
+    reading: boolean,
   ): string[] {
     const { scene } = this.#host;
     const { width, height } = scene.scale.gameSize;
@@ -626,9 +647,11 @@ export class SetupTable {
       press: () => this.toggleDetails(),
     }));
     const links: string[] = [];
+    const said = reading ? reviewWords() : mulliganWords();
     this.#say = null;
     drawMulliganBox({
       scene,
+      said,
       box: places.box,
       parts,
       phone: isPhoneSetup(viewport),
@@ -643,8 +666,9 @@ export class SetupTable {
         links.push(key);
       },
     });
-    if (places.heading) drawHandHeading(scene, places.heading, name, this.#host.refusal(), parts.note === null);
-    this.#host.drawCommit(parts.keep, parts.swap, decider);
+    if (places.heading) drawHandHeading(scene, places.heading, name, this.#host.refusal(), parts.note === null, said);
+    if (reading) this.#host.drawContinue(boundsOf([parts.keep, parts.swap]));
+    else this.#host.drawCommit(parts.keep, parts.swap, decider);
     return links;
   }
 
