@@ -365,13 +365,7 @@ describe("loose card motion", () => {
       const list = events(
         damage("hero", "minion"),
         { type: "characterDefeated", instanceId: "minion" },
-        {
-          type: "cardMoved",
-          instanceId: "minion",
-          from: { kind: "playArea", playerId: p1 },
-          to: { kind: "encounterDiscard" },
-          reason: "defeated",
-        },
+        moved("minion"),
       );
       const after = (clip: "thor" | "deadpool"): number => {
         const made = plan(list, { power: () => clip })!;
@@ -380,6 +374,17 @@ describe("loose card motion", () => {
       expect(after("thor")).toBe(620);
       // The heart is done at 1360.
       expect(after("deadpool")).toBeGreaterThan(1360 + 500);
+    });
+
+    it("never draws on a card already gone: a late one holds it for as long as there is time", () => {
+      const fallen = [{ type: "characterDefeated", instanceId: "minion" }, moved("minion")];
+      const list = events(damage("ally", "a"), damage("ally2", "b"), damage("hero", "minion"), ...fallen);
+      const made = plan(list, { power: (card) => (card === "hero" ? "deadpool" : null) })!;
+      const [act] = powers(made);
+      const [defeat] = actsOf(made.acts, "defeat");
+      expect(act!.hit).toBeGreaterThan(2400);
+      expect(defeat!.lift - act!.hit).toBeGreaterThan(1360);
+      expect(made.flown.has(id("minion"))).toBe(true);
     });
 
     it("plays for the damage of a card that first removes threat", () => {

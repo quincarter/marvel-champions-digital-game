@@ -7347,7 +7347,7 @@ export class BoardScene extends Phaser.Scene {
     return tableLayoutFor(appSession().settings, appSession().store.state.game, roomState());
   }
 
-  /** A decision, and Game Over, wait out a card's motion on loose cards, which is never longer than its cap. */
+  /** A decision, and Game Over, wait out a card's motion on loose cards, which always ends. */
   #sheetWaitsForMotion(state: SessionState): boolean {
     if (!state.game?.pendingChoice && !this.#choiceOpen) return false;
     if (!this.#motion.loose.wait(() => this.#afterMotion())) return false;

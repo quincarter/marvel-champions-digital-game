@@ -176,7 +176,7 @@ export interface LooseMotionInput {
   readonly campaign?: readonly CampaignChange[];
 }
 
-/** Past this, what is left of a command lands plainly. */
+/** Past this, what is left of a command lands plainly. Only a power longer than most may run on (`powerExtraMs`). */
 export const LOOSE_MOTION_CAP_MS = 4000;
 
 const ATTACK = { hit: 820, total: 1500, own: 1500 };
@@ -533,10 +533,10 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
       out.find((each) => each.kind === "burst" && each.target === event.instanceId)?.start;
     // With its blow in an earlier command (a response came between), it goes at once.
     const byDrop = out.some((each) => each.kind === "lunge" && each.dropped && each.hit === struck);
-    // What a power draws on it is finished first.
+    // What a power draws on it is finished first, or as much of it as there is time for.
     const held = out.flatMap((each) =>
       each.kind === "power" && [each.target, ...each.also].includes(event.instanceId)
-        ? [each.hit + (CLIPS[each.clip].holds ?? 0)]
+        ? [Math.min(each.hit + (CLIPS[each.clip].holds ?? 0), cap - DEFEAT_MS)]
         : [],
     );
     const lift = struck === undefined ? 0 : Math.max(struck + (byDrop ? DEFEAT_AFTER_DROP : DEFEAT_AFTER_HIT), ...held);
