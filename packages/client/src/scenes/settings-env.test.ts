@@ -14,6 +14,7 @@ const offersHoverSize = (mouse: boolean): boolean => {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: mouse && query.includes("any-pointer: fine") }));
   const game = {
     canvas: document.createElement("canvas"),
+    scene: { isActive: () => false, isPaused: () => false },
     scale: { parent: { clientWidth: 960, clientHeight: 540 } },
   } as unknown as Phaser.Game;
   return JSON.stringify(settingsTabsFor(game, 960, 540, defaultSettings(), [])).includes('"card-hover"');

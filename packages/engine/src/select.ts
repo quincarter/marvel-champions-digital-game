@@ -254,6 +254,13 @@ export interface EffectContext {
   /** "That player" inside `forEachPlayer`. */
   readonly scopedPlayerId?: PlayerId | null;
   /**
+   * The effects are judged before their cost is paid, and paying it may change what a move of damage can do: who is
+   * damaged, can be healed or is in play ("take 1 damage → move 1 damage …"). Set only by `target-validity.ts`.
+   */
+  readonly costMayChangeMoves?: true;
+  /** By slot, the cards that could pay each pick of that unpaid cost ("exhaust an ally → move 1 damage from that ally"). */
+  readonly costPicks?: Bindings;
+  /**
    * The effects are those of an ability labeled "(thwart)", used by a player (RRG 1.8 "Labeled Ability", p. 26: "that
    * ability is considered to be a thwart made by that player's identity"): threat such an ability removes from a
    * scheme is a thwart by the controller's identity, however the removal is written (`removeThreat`, `divide`,

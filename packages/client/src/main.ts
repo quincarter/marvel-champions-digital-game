@@ -71,6 +71,8 @@ import { onFirstScreen } from "./first-screen.js";
 import { loadMediaStore } from "./shared/stores/media-store-loader.js";
 import { appRouter } from "./router/app-router.js";
 import { installRouting } from "./router/install-router.js";
+import { watchPicture } from "./scenes/graphics-check.js";
+import { runningInLinuxDesktopApp } from "./platform/linux-desktop.js";
 import { startHangWatchdogHeartbeat } from "./platform/hang-watchdog.js";
 import { installFrameGuard } from "./ui/frame-guard.js";
 import { installStartupWatchdog, probeWebgl } from "./ui/startup-watchdog.js";
@@ -174,6 +176,8 @@ const rendererOptions = rendererOptionsOf(
     ? { userAgent: navigator.userAgent, webglRenderer: probeWebgl()?.renderer ?? null }
     : null,
   renderScale,
+  // The Linux app's switch is the shell's (`platform/graphics-mode.ts`); its page always draws with WebGL.
+  settings.hardwareAcceleration || runningInLinuxDesktopApp(),
 );
 
 // Linux desktop app: a 48 kHz, playback-latency context, so the Deck's audio stops crackling (`platform/linux-audio.ts`).
@@ -449,6 +453,7 @@ else game.events.once(Phaser.Core.Events.READY, () => game.events.once(Phaser.Co
 // moves the session's defaults (a 30 fps cap, 1x text), so they are applied again whenever it changes.
 applyScreenSettings(game, settings);
 void readRefreshInfo();
+void watchPicture(game);
 // The hardware check: the GPU is known once the renderer exists, and the Android app reports the rest. A fuller reading
 // moves the defaults of a player who never set Resolution or Frame rate (`platform/device-tier.ts`).
 onHardwareChange(() => applyScreenSettings(game, appSession().settings));

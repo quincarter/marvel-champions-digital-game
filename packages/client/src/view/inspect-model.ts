@@ -42,6 +42,7 @@ import {
   maxHitPoints,
   offeredByOpenChoice,
   playCostOf,
+  playersWhoMayLookAt,
   printedCostOf,
   printedResources,
   remainingHitPoints,
@@ -56,7 +57,6 @@ import {
   type PlayerId,
   type ResourceGeneration,
   type ResourcePool,
-  type TableContext,
   type TargetQuery,
   type ViewerContext,
 } from "@mc/engine";
@@ -91,7 +91,6 @@ import { inactiveKeywordNote } from "./keyword-tags.js";
 import {
   attachedLinks,
   hitPointFloorNote,
-  lookThroughDeckOf,
   placementNotes,
   resourceIconNote,
   scenarioAreaNotes,
@@ -380,25 +379,26 @@ export interface InspectModel {
 }
 
 /**
- * Whose eyes the sheet reads a card through. A card only one player may look at (the encounter deck's top card under a
- * "you may look at the top card of the encounter deck" rule, docs/phase7-wave5.md §3.28) shows its face to the seat
- * that is up and nowhere else. A card the open decision offers is read by the player it belongs to (the engine's rule),
- * whoever's seat is up. A deck its owner may look through at any time is read as its owner, where this device sees
- * their cards, and as no one elsewhere: the seat that must act may be another player's, here or in a room (#1834).
+ * Whose eyes the sheet reads a card through. A card the open decision offers is read by the player it belongs to (the
+ * engine's rule), and a card only some players may look at at any time (`playersWhoMayLookAt`: the encounter deck's top
+ * card under Sector Scan, a deck its owner may look through) by one of them. Either is so only where this device sees
+ * that player's cards, and elsewhere it is read by no one: the seat that must act may be another player's, here or in a
+ * room (#1834; RRG 1.8 "Look, Looked-At", p. 27). Any other card is read by the seat that is up.
+ *
+ * Without `seesAs` the caller draws the open decision itself, so its player reads the cards it offers.
  */
 export function inspectViewOf(
   state: GameState,
   instanceId: InstanceId,
   perspectiveId: PlayerId,
   deps: EngineDeps,
-  seesAs: SeesAs = (playerId) => playerId === perspectiveId,
-): ViewerContext | TableContext {
-  if (offeredByOpenChoice(state, instanceId)) {
-    return { viewer: state.pendingChoice?.playerId ?? perspectiveId, deps };
-  }
-  const deck = lookThroughDeckOf(state, instanceId);
-  if (!deck) return { viewer: perspectiveId, deps };
-  return seesAs(deck.owner) ? { viewer: deck.owner, deps } : { deps };
+  seesAs?: SeesAs,
+): ViewerContext {
+  const decider = offeredByOpenChoice(state, instanceId) ? (state.pendingChoice?.playerId ?? null) : null;
+  if (decider !== null && (!seesAs || seesAs(decider))) return { viewer: decider, deps };
+  const lookers = playersWhoMayLookAt(state, deps, instanceId);
+  if (decider === null && lookers.length === 0) return { viewer: perspectiveId, deps };
+  return { viewer: lookers.find((player) => seesAs?.(player)) ?? null, deps };
 }
 
 export function inspectModel(
@@ -414,7 +414,7 @@ export function inspectModel(
     readonly face?: CardFace;
     /** Opened from a table of loose cards (`deckTopPlaysOf`'s `paid`). */
     readonly looseCards?: boolean;
-    /** Whose own cards this device reads; without it, `perspectiveId`'s alone. */
+    /** Whose own cards this device reads; without it no one's, so a card only some may look at stays closed. */
     readonly seesAs?: SeesAs;
   } = {},
 ): InspectModel {

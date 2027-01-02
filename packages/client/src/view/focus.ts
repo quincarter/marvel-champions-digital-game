@@ -38,6 +38,8 @@ export type FocusTarget =
   | { readonly kind: "bar"; readonly index: number }
   /** Your discard pile, bottom right of the table: Enter opens the pile view, as a click on it does. */
   | { readonly kind: "discard" }
+  /** The encounter deck while its top card can be read on this device (Sector Scan, Falcon): Enter opens that card. */
+  | { readonly kind: "encounterDeck" }
   /** The victory display's pile in the encounter column: Enter opens the pile view, as a click on it does. */
   | { readonly kind: "victoryDisplay" }
   /** A scenario's own area in the encounter column (The Collection): Enter opens its pile, as a click on it does. */
@@ -108,6 +110,8 @@ export type FocusMode =
       readonly watch?: true;
       /** True while the discard pile has a card to open: a stop just after the hand, where the table draws it. */
       readonly discard?: true;
+      /** True while the encounter deck's top card can be read on this device: a stop after the table's cards. */
+      readonly encounterDeck?: true;
       /** True while the victory display has a pile on the table: a stop after the table's cards. */
       readonly victoryDisplay?: true;
       /** The scenario areas with a pile on the table, by name: stops after the table's cards. */
@@ -213,6 +217,7 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
     ...(mode.playGroups ?? []).map((group) => ({ kind: "playGroup" as const, group })),
     ...(mode.playAreaSort ? [{ kind: "playAreaSort" as const }] : []),
     ...(mode.playAreaHint ? [{ kind: "playAreaHint" as const }] : []),
+    ...(mode.encounterDeck ? [{ kind: "encounterDeck" as const }] : []),
     ...(mode.scenarioAreas ?? []).map((name) => ({ kind: "scenarioArea" as const, name })),
     ...(mode.strip ?? []).map((key) => ({ kind: "strip" as const, key })),
     ...(mode.victoryDisplay ? [{ kind: "victoryDisplay" as const }] : []),
@@ -336,6 +341,7 @@ export const BUTTON_ONLY_SELECTIONS: ReadonlySet<string> = new Set([
   "choosingCostHelp",
   "choosingSearched",
   "confirmingAllianceHelp",
+  "warned",
 ]);
 
 /**

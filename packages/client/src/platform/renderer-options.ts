@@ -29,7 +29,7 @@
  * once how to turn WebGL back on (`view/webgl-help.ts`, `scenes/renderer-notice.ts`).
  */
 export interface RendererOptions {
-  /** `?renderer=canvas`: Canvas whatever the browser has. */
+  /** `?renderer=canvas`, or Hardware acceleration switched off in Settings: Canvas whatever the browser has. */
   readonly canvas: boolean;
   /** `?renderer=webgl`: WebGL even where the browser has none. Otherwise Phaser picks (`Phaser.AUTO`). */
   readonly webgl?: true;
@@ -56,7 +56,12 @@ export const isAndroidEdge = (userAgent: string): boolean => /\bEdgA\//.test(use
 /** At this render scale and above the drawing buffer is fine enough that multisampling adds nothing. */
 export const SINGLE_SAMPLED_FROM_SCALE = 2;
 
-export function rendererOptionsOf(search: string, device: DeviceInfo | null = null, renderScale = 1): RendererOptions {
+export function rendererOptionsOf(
+  search: string,
+  device: DeviceInfo | null = null,
+  renderScale = 1,
+  hardware = true,
+): RendererOptions {
   const params = new URLSearchParams(search);
   const flags = new Set((params.get("gl") ?? "").split(",").map((flag) => flag.trim()));
   const singleSampled =
@@ -65,7 +70,7 @@ export function rendererOptionsOf(search: string, device: DeviceInfo | null = nu
       ((device !== null && needsSingleSampledCanvas(device)) || renderScale >= SINGLE_SAMPLED_FROM_SCALE));
   const asked = params.get("renderer");
   return {
-    canvas: asked === "canvas",
+    canvas: asked === "canvas" || (!hardware && asked !== "webgl"),
     ...(asked === "webgl" ? { webgl: true } : {}),
     ...(flags.has("alpha") ? { transparent: true } : {}),
     ...(flags.has("preserve") ? { preserveDrawingBuffer: true } : {}),

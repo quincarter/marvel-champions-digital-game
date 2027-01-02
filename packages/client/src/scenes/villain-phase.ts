@@ -412,6 +412,7 @@ import {
 } from "../view/villain-pacing.js";
 import { whoseTurnOf } from "../view/whose-turn.js";
 import { handVisibleHere } from "./hand-privacy-here.js";
+import { tableCardModelOf } from "./table-card-model.js";
 import {
   abilityName,
   drawInterruptAnswer,
@@ -939,8 +940,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           // A facedown card has no popover (it shows nothing the table doesn't), so the check skips it.
           return hoverCardHitsOf(this).map((hit) => ({
             ...hit,
-            hidden:
-              !game || perspectiveId === null || inspectModel(game, hit.id, null, perspectiveId, gameDeps()).hidden,
+            hidden: !game || perspectiveId === null || tableCardModelOf(game, hit.id, perspectiveId).hidden,
           }));
         },
         shown: () => this.#hover?.shownKey ?? null,
@@ -1387,6 +1387,21 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#draw();
   }
 
+  /** This draw left the whole table to a question it asks on its own cards (#1829). */
+  #cardsAside = false;
+
+  asideForCards(): boolean {
+    return this.#cardsAside;
+  }
+
+  /** The open decision is one the table asks on its own cards: lit up, from the hand, or out over the table (#1829). */
+  #asksCardsOnTheTable(): boolean {
+    const state = this.#latest;
+    const choice = state?.game?.pendingChoice;
+    if (!state || !choice || this.#review || choice.playerId !== state.perspectiveId) return false;
+    return inlineInterruptFor(choice, state.perspectiveId) === null && this.#boardScene()?.asksCardsItself() === true;
+  }
+
   /** The hero cards of a pick of players are flying home: the table holds still under them until they land. */
   #pickFlying = false;
 
@@ -1654,7 +1669,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const choice = state?.game?.pendingChoice;
     if (!state || !choice || this.#review || !dockableDecision(choice.prompt.kind)) return null;
     if (choice.playerId !== state.perspectiveId || this.#expanded.has(choice.choiceId)) return null;
-    if (inlineInterruptFor(choice, state.perspectiveId) !== null) return null;
+    if (inlineInterruptFor(choice, state.perspectiveId) !== null || this.#asksCardsOnTheTable()) return null;
     if (this.#decisionAhead() || this.#guideActive()) return null;
     const { width, height } = this.scale.gameSize;
     const kind = villainPresentationFor({
@@ -1671,6 +1686,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   /** A docked decision tucked away (HIDE on the rail, PEEK AT TABLE on a phone): its sheet stays hidden under the phase. */
   #decisionTucked(): boolean {
     if (!(this.#hidden || this.#peeking || this.#logView)) return false;
+    // The table asks it whether the phase is hidden or not.
+    if (!this.#logView && this.#asksCardsOnTheTable()) return false;
     const state = this.#latest;
     const choice = state?.game?.pendingChoice;
     if (!state || !choice || choice.playerId !== state.perspectiveId) return false;
@@ -2539,6 +2556,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (this.#drawing) return;
     this.#drawing = true;
     const presentationBefore = this.#presentation;
+    const asideBefore = this.#cardsAside;
     const revealedBefore = this.#revealed;
     try {
       resetHoverCards(this);
@@ -2569,6 +2587,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // yet, and the sheet would jump to full screen and back. The redraw that ends the spotlight publishes it.
       if (this.#spotlight === null) this.#publishDecisionDock();
       this.#publishSheetHost();
+      // The question waits hidden until the table is its own.
+      if (this.#cardsAside !== asideBefore && this.scene.isActive(SCENES.choice))
+        (this.scene.get(SCENES.choice) as ChoiceOverlay).refresh();
       // The decision sheet normally wins the top z-order, so what must be acted on is never under the narration; what
       // this screen answers itself keeps it on top. Judged here, from the panel just drawn (`#panelAsking`): judged
       // before the draw, the sheet came up over the panel's own question for a frame.
@@ -2651,6 +2672,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // Whatever draws the step panel marks the table again; every other presentation leaves it unmarked.
     this.#boardScene()?.setVillainMarks([]);
     this.#panelAsking = false;
+    this.#cardsAside = false;
     // Already fading out (Skip, Continue, Esc, or the auto-close timer) — a
     // beat arriving mid-fade must not redraw the panel out from under the tween.
     if (this.#motion.leaving) return;
@@ -2836,8 +2858,15 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const coversPick =
       kind === "full" &&
       (this.#pickFlying || (this.#drawnForPick && !this.#placement().recapOnTop && this.#spotlight === null));
+    // A question about cards is asked by the table itself, which has the whole screen for it until it is answered.
+    this.#cardsAside =
+      !this.#logView &&
+      this.#asksCardsOnTheTable() &&
+      !this.#placement().recapOnTop &&
+      this.#spotlight === null &&
+      !this.#motion.leaving;
     const lookedPast = this.#pickAside !== null && this.#pickAside === game.pendingChoice?.choiceId;
-    if (!this.#logView && (lookedPast || coversPick)) {
+    if (!this.#logView && (lookedPast || coversPick || this.#cardsAside)) {
       boardScene?.setVillainDock(null);
       this.#presentation = "hidden";
       return;
@@ -3402,7 +3431,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (!state || !choice || this.#review || this.#guideActive() || this.#motion.leaving) return false;
     if (choice.playerId !== state.perspectiveId || inlineInterruptFor(choice, state.perspectiveId) !== null)
       return false;
-    if (this.#heldChoiceId() !== null || this.#decisionAhead()) return false;
+    if (this.#heldChoiceId() !== null || this.#decisionAhead() || this.#asksCardsOnTheTable()) return false;
     return this.#dockedDefendId() === null && this.#dockedDecisionId() === null;
   }
 

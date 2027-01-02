@@ -47,6 +47,15 @@ export function setShownMusicButton(rect: Rect | null): void {
   shown = rect;
 }
 
+/**
+ * Where a table's focus route stops for the button, as the table draws: the slot it has just set, or null where it left
+ * none. Not where the button is drawn: it follows a frame later, so after a change of layout it is still in its old
+ * place. Only a replay's bar, which hides the row (`view/report-button.ts`), goes by a drawn button.
+ */
+export function musicStopOf(sceneKey: string, replay: boolean): Rect | null {
+  return replay ? shown : (slots.get(sceneKey) ?? null);
+}
+
 let shownLanguage: Rect | null = null;
 
 /** Where the card language button, which follows these slots too, is drawn now, or null while it is hidden. */

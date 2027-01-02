@@ -58,7 +58,7 @@ static KEEPER: Mutex<Option<Keeper>> = Mutex::new(None);
 
 /// Steam's Game Mode shows one game at a time, may never report focus, and may report the loss of it to Steam's own
 /// overlay without its return: the game is always in front there. Its session names itself the desktop; a gamescope window on a desktop doesn't.
-fn in_game_mode() -> bool {
+pub(crate) fn in_game_mode() -> bool {
   std::env::var_os("XDG_CURRENT_DESKTOP").is_some_and(|desktop| desktop == "gamescope")
 }
 

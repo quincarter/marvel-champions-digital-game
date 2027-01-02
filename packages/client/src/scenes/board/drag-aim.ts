@@ -1,5 +1,6 @@
 /**
- * The arrow from a hero or an ally to a target (`view/drag-aim.ts`), its label, and the drag that pulls it.
+ * The arrow from a hero, an ally, or an upgrade or support with an ability to a target (`view/drag-aim.ts`), its label,
+ * and the drag that pulls it.
  *
  * `DragAimLayer` keeps the drag itself, apart from the table: the table is drawn again under a finger that is still
  * down, and each draw ends by asking the layer to put its own objects back (`render`). A move only redraws the arrow,
@@ -10,8 +11,7 @@ import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { signal, surface } from "../../tokens.js";
 import { HeldPointer } from "../../ui/held-pointer.js";
-import { aimCurve, aimLabelPlace, type AimWords, type DragAim } from "../../view/drag-aim.js";
-import type { PowerKind } from "../../view/attacker-choice.js";
+import { aimCurve, aimLabelPlace, type AimTone, type AimWords, type DragAim } from "../../view/drag-aim.js";
 import type { Rect } from "../../view/layout.js";
 import type { Point } from "../../view/side-panel-layout.js";
 import {
@@ -129,7 +129,7 @@ export class DragAimLayer {
   }
 
   /** Lets go: the target under the pointer, when it is one the drop may choose. */
-  drop(): { readonly source: InstanceId; readonly target: InstanceId; readonly power: PowerKind } | null {
+  drop(): { readonly source: InstanceId; readonly target: InstanceId; readonly words: AimWords } | null {
     const live = this.#live;
     if (!live) return null;
     this.#follow();
@@ -137,7 +137,7 @@ export class DragAimLayer {
     const words = over === null ? undefined : live.aim.targets.get(over);
     const taken = over !== null && words?.allowed === true;
     this.#end(!taken);
-    return taken ? { source: live.aim.source, target: over, power: words.power } : null;
+    return taken ? { source: live.aim.source, target: over, words } : null;
   }
 
   cancel(): void {
@@ -316,7 +316,7 @@ export class DragAimLayer {
     if (rect) this.#showLabel(note.words, [], null, rect);
   }
 
-  #showLabel(title: string, lines: readonly string[], tone: PowerKind | null, target: Rect): void {
+  #showLabel(title: string, lines: readonly string[], tone: AimTone | null, target: Rect): void {
     const room = this.#table.labels();
     const label = buildAimLabel(this.#scene, title, lines, tone, aimLabelWidth(room.view));
     const at = aimLabelPlace(target, label, room);

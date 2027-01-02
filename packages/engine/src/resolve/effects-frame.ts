@@ -710,7 +710,7 @@ function beginEffectAfterCost(ctx: Ctx, frame: Frame<"effects">): boolean {
 }
 
 function statusAheadOfDamage(ctx: Ctx, frame: Frame<"effects">, effect: EffectSpec, context: EffectContext): boolean {
-  if (effect.kind !== "dealDamage" && effect.kind !== "attack") return false;
+  if (effect.kind !== "dealDamage" && effect.kind !== "attack" && effect.kind !== "moveDamage") return false;
   let damaged: readonly InstanceId[] | null = null;
   for (let at = frame.cursor + 1; at < frame.effects.length; at++) {
     const later = frame.effects[at];
@@ -3393,8 +3393,9 @@ function executeChooseCards(
  * `EffectSpec findCard` with `choose` (docs/phase7-wave10-hero-packs.md H3.4; RRG 1.8 "Find", p. 19, and "Search",
  * p. 39: "If a player finds multiple cards that satisfy the criteria of a search, the player chooses among those
  * options"). With two or more candidates the player resolving the ability picks one, each option carrying the area its
- * card is in (`ChoiceOption.zone`); an offered card in a deck is face-visible while the choice is open, as a searched
- * card is (`visibility.ts` `offeredByOpenChoice`). With one candidate, or nobody to ask, the first is found with no prompt.
+ * card is in (`ChoiceOption.zone`); an offered card in a deck is open to the player picking while the choice is open,
+ * as a searched card is (`visibility.ts` `offeredToViewer`). With one candidate, or nobody to ask, the first is found
+ * with no prompt.
  * The find then resolves as any other (`applyFindCard`), and the effects after it wait for what it started (a reveal).
  */
 function executeFindWithChoice(

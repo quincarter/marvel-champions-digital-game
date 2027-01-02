@@ -659,7 +659,15 @@ export { frameCardId } from "./ctx.js";
 export { separatedSideCard, separatedSideCardId, separatedSideOf, type SeparatedSide } from "./separated-identity.js";
 export { frontHiddenInPlay } from "./hidden-reverse.js";
 /** Who may read a card's face, as a rule over zones — the client's rendering and `preview()` share this one answer. */
-export { displayNameOf, faceHidden, faceVisible, lookedAtBy, offeredByOpenChoice, zoneHidden } from "./visibility.js";
+export {
+  displayNameOf,
+  faceHidden,
+  faceVisible,
+  lookedAtBy,
+  offeredByOpenChoice,
+  playersWhoMayLookAt,
+  zoneHidden,
+} from "./visibility.js";
 export {
   hiddenPileViews,
   otherFaceVisible,
@@ -878,8 +886,10 @@ export { basicPowerStatOf, standingConsequentialDamage, type BasicPowerStat } fr
 export { basicPowerTargetStats } from "./resolve/basic-power-by.js";
 export { attackTargetBars, UNRESOLVED_VAR } from "./resolve/target-validity.js";
 export {
+  abilityTargets,
   playPayment,
   playTargets,
+  type AbilityTargets,
   type PlayPayment,
   type PlayPaymentQuestion,
   type PlayTargets,
