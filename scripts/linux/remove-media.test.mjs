@@ -13,7 +13,8 @@ const windows = process.platform === "win32";
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "mc-remove-media-"));
 after(() => fs.rmSync(temp, { recursive: true, force: true }));
 // As the shells see it: Git's own on Windows.
-const posix = (file) => (windows ? file.replaceAll("\\", "/").replace(/^(\w):/, (_, d) => `/${d.toLowerCase()}`) : file);
+const posix = (file) =>
+  windows ? file.replaceAll("\\", "/").replace(/^(\w):/, (_, d) => `/${d.toLowerCase()}`) : file;
 
 const home = path.join(temp, "home", "q");
 const bin = path.join(temp, "bin");
@@ -42,9 +43,13 @@ describe("linux/preremove-media.sh", () => {
   const theGame = path.join(bin, "the-game");
   const shell = windows ? "C:\\Program Files\\Git\\bin\\sh.exe" : "sh";
   const remove = (argument) =>
-    spawnSync(shell, ["-c", `PATH="${posix(bin)}:$PATH" MC_GAME="${posix(theGame)}" sh "${posix(script)}" ${argument}`], {
-      encoding: "utf8",
-    });
+    spawnSync(
+      shell,
+      ["-c", `PATH="${posix(bin)}:$PATH" MC_GAME="${posix(theGame)}" sh "${posix(script)}" ${argument}`],
+      {
+        encoding: "utf8",
+      },
+    );
 
   beforeEach(() => {
     // root, a service, two players (one never played) and nobody.
