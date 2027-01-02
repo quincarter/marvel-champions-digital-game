@@ -8113,7 +8113,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.remove": "Quitar",
   "media.settings.removeFailed": "No se ha podido quitar todo. Vuelve a intentarlo dentro de un momento.",
   "media.settings.removeLeft":
-    "Puede que queden archivos en {paths}. Si es una unidad desconectada, conéctala y vuelve a pulsar Quitar todo, o borra tú la carpeta.",
+    "Puede que queden archivos en {paths}. Conecta la unidad si está desconectada y cierra los programas que usen los archivos. Luego vuelve a pulsar Quitar todo, o borra tú la carpeta.",
   "media.settings.cancel": "Cancelar",
   "media.settings.inUse": "Son las imágenes del idioma de tus cartas, así que se quedan mientras lo uses.",
   "media.settings.noRoom": "No hay espacio libre suficiente para esto.",
@@ -8130,6 +8130,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.folder.leave": "Dejarlo y empezar de cero",
   "media.settings.folder.moving": "Moviendo las imágenes y la música",
   "media.settings.folder.movingNote": "La carpeta anterior se sigue usando hasta que todo esté en la nueva.",
+  "media.settings.folder.cleaningNote": "Ya está todo en la carpeta nueva. Se está borrando la copia anterior.",
   "media.settings.folder.wait": "Espera a que termine el traslado.",
   "media.settings.folder.moved": "Listo. Todo se ha movido aquí.",
   "media.settings.folder.movedLeft":
@@ -8192,6 +8193,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "¿Vas a eliminar el juego? Quita antes todo lo que descargó. Tus partidas guardadas y tus opciones se quedan.",
   "media.settings.clear.ask":
     "¿Quitar todas las imágenes y la música? El juego te ofrecerá descargarlas otra vez la próxima vez que empiece.",
+  "media.settings.clear.askAway":
+    "¿Quitar las imágenes y la música de las otras carpetas donde las guardó el juego? La carpeta en uso no está ahora, así que su contenido se queda.",
   "media.settings.clear.askElsewhere":
     "¿Quitar todas las imágenes y la música, también de las otras carpetas donde las guardó el juego? El juego te ofrecerá descargarlas otra vez la próxima vez que empiece.",
   "media.settings.clear.yes": "Sí, quitar todo",

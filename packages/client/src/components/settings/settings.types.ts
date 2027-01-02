@@ -103,6 +103,7 @@ export interface SettingsMediaProgressInput {
   /** What happens to it when the game closes, or "". */
   readonly note?: string;
   readonly label: string;
+  /** "" while it can't be cancelled: no button then. */
   readonly cancelLabel: string;
 }
 

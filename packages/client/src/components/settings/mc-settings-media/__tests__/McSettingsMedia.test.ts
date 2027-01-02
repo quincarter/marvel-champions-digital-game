@@ -153,6 +153,11 @@ describe("mc-settings-media", () => {
     expect(root.querySelector(".pct")!.textContent).toBe("40%");
     expect(root.querySelector("[role=progressbar]")!.getAttribute("aria-valuenow")).toBe("40");
     expect(root.querySelector("[data-stop='row:media:cancel']")).not.toBeNull();
+    // What can't be cancelled has no button for it.
+    const cleaning = { fraction: 1, percent: "100%", line: "", label: "Moving", cancelLabel: "" };
+    const still = (await mount({ ...INPUT, progress: cleaning })).shadowRoot!;
+    expect(still.querySelector(".progress")).not.toBeNull();
+    expect(still.querySelector("[data-stop='row:media:cancel']")).toBeNull();
     expect(el.style.getPropertyValue("--mc-media-done")).toBe("40.0%");
   });
 });

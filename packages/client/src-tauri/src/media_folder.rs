@@ -23,7 +23,7 @@ use std::fs;
 use std::hash::{BuildHasher, Hasher};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
@@ -189,15 +189,34 @@ fn default_root(data: &Path) -> PathBuf {
 
 /// The media folder in use, there or not.
 pub fn place(app: &tauri::AppHandle) -> Result<Place, String> {
-  places(app).map(|(place, _)| place)
+  place_in(&data_folder(app)?)
 }
 
-/// The media folder in use, and the others the game used before and may still have files in.
-pub fn places(app: &tauri::AppHandle) -> Result<(Place, Vec<Place>), String> {
-  let data = data_folder(app)?;
-  let (record, default) = (Memory::in_data(&data).read()?, default_root(&data));
-  let others = others_in(&data, &record).iter().map(|root| record.at(root, &default)).collect();
-  Ok((record.place(&default), others))
+/// Every picture the game draws comes through here, so it reads the record and nothing else: looking at a folder used
+/// before can take many seconds, on a network share that is away.
+fn place_in(data: &Path) -> Result<Place, String> {
+  Ok(Memory::in_data(data).read()?.place(&default_root(data)))
+}
+
+/// Whether a folder the game used before still has files of its, as far as half a second tells: one on a share that is
+/// away counts as having none.
+pub fn has_files_elsewhere(app: &tauri::AppHandle) -> bool {
+  let Ok(data) = data_folder(app) else { return false };
+  within(Duration::from_millis(500), move || any_elsewhere(&data)).unwrap_or(false)
+}
+
+fn any_elsewhere(data: &Path) -> bool {
+  let default = default_root(data);
+  Memory::in_data(data)
+    .read()
+    .is_ok_and(|record| others_in(data, &record).iter().any(|root| record.at(root, &default).has_files()))
+}
+
+/// What `work` answers, or None when it takes longer than `time`. It then ends on its own.
+fn within<T: Send + 'static>(time: Duration, work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+  let (send, answer) = mpsc::channel();
+  std::thread::spawn(move || send.send(work()));
+  answer.recv_timeout(time).ok()
 }
 
 // ---- What is in a folder ----
@@ -313,6 +332,8 @@ fn subfolder_in(chosen: &Path) -> PathBuf {
 
 /// `path` with links resolved, also when its last folders are not there yet.
 fn resolved(path: &Path) -> PathBuf {
+  #[cfg(test)]
+  tests::RESOLVED.with(|count| count.set(count.get() + 1));
   if let Ok(real) = fs::canonicalize(path) {
     return real;
   }
@@ -444,6 +465,8 @@ pub fn media_folder_default(app: tauri::AppHandle) -> Result<FolderChoice, Strin
 struct Progress {
   done: u64,
   total: u64,
+  /// The new folder is in use and only the old copy is still to go: nothing to cancel any more.
+  cleaning: bool,
 }
 
 /// Uses the folder the player was asked about from now on: with `move_files` once what is downloaded is there too, else
@@ -460,13 +483,17 @@ pub async fn media_folder_use(app: tauri::AppHandle, move_files: bool) -> Result
     let _no_prefetch = packs::stop_prefetch().await;
     tauri::async_runtime::spawn_blocking(move || {
       let mut last: Option<Instant> = None;
-      change(&Memory::in_data(&data), &default_root(&data), &root, move_files, &mut |done, total| {
+      let mut report = |done, total| {
         if last.is_none_or(|at| at.elapsed() > Duration::from_millis(250)) {
           last = Some(Instant::now());
-          let _ = reporter.emit(PROGRESS_EVENT, Progress { done, total });
+          let _ = reporter.emit(PROGRESS_EVENT, Progress { done, total, cleaning: false });
         }
         packs::is_cancelled()
-      })
+      };
+      let mut cleaning = || {
+        let _ = reporter.emit(PROGRESS_EVENT, Progress { done: 0, total: 0, cleaning: true });
+      };
+      change(&Memory::in_data(&data), &default_root(&data), &root, move_files, &mut report, &mut cleaning)
     })
     .await
     .map_err(|e| e.to_string())
@@ -481,13 +508,15 @@ fn end_move(app: &tauri::AppHandle) {
   let _ = app.emit("media-packs-finished", ());
 }
 
-/// `report` hears the bytes moved of the total and answers whether to stop.
+/// `report` hears the bytes moved of the total and answers whether to stop. `cleaning` hears that the files are moved, and
+/// only the old copy is still to be deleted.
 fn change(
   memory: &Memory,
   default: &Path,
   root: &Path,
   move_files: bool,
   report: &mut dyn FnMut(u64, u64) -> bool,
+  cleaning: &mut dyn FnMut(),
 ) -> Result<bool, String> {
   let mut record = memory.read()?;
   // The folder chosen now is no leftover any more, whatever is in it. Only an unfinished copy there is undone first.
@@ -525,6 +554,9 @@ fn change(
   if let Err(error) = memory.write(&record) {
     settle(memory, default);
     return Err(error);
+  }
+  if moves {
+    cleaning();
   }
   settle(memory, default);
   Ok(!memory.read()?.leftovers.iter().any(|left| is_same(&left.root, &from.root)))
@@ -1035,6 +1067,11 @@ fn removal_left(spanish: bool, left: &[PathBuf]) -> String {
 mod tests {
   use super::*;
 
+  thread_local! {
+    /// How often this test looked at a folder to resolve its links.
+    pub static RESOLVED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+  }
+
   /// A temp folder with a data folder and a drive in it; it goes at the end.
   struct Desk {
     dir: PathBuf,
@@ -1080,7 +1117,7 @@ mod tests {
     }
 
     fn change(&self, target: &Place, move_files: bool) -> Result<bool, String> {
-      change(&self.memory, &self.default(), &target.root, move_files, &mut |_, _| false)
+      change(&self.memory, &self.default(), &target.root, move_files, &mut |_, _| false, &mut || {})
     }
 
     fn settle(&self) -> bool {
@@ -1225,7 +1262,7 @@ mod tests {
     let there = desk.there();
     there.make().unwrap();
     install(&there.root, "music/extra", "ee", &["x.mp3"]);
-    let stop = change(&desk.memory, &desk.default(), &there.root, true, &mut |done, _| done > 5);
+    let stop = change(&desk.memory, &desk.default(), &there.root, true, &mut |done, _| done > 5, &mut || {});
     assert_eq!(stop, Err(CANCELLED.to_string()));
     assert!(is_whole(&desk.default()));
     assert_eq!(packs::read_installed(&there.root).into_keys().collect::<Vec<_>>(), ["music/extra"]);
@@ -1303,7 +1340,7 @@ mod tests {
     let desk = Desk::new("stopped");
     desk.download();
     // Cancelled with the first file done.
-    let result = change(&desk.memory, &desk.default(), &desk.there().root, true, &mut |done, _| done > 5);
+    let result = change(&desk.memory, &desk.default(), &desk.there().root, true, &mut |done, _| done > 5, &mut || {});
     assert_eq!(result, Err(CANCELLED.to_string()));
     assert_eq!(desk.now(), desk.here());
     assert!(is_whole(&desk.default()));
@@ -1324,6 +1361,37 @@ mod tests {
   }
 
   #[test]
+  fn a_move_says_when_only_the_old_copy_is_left_to_delete() {
+    let desk = Desk::new("cleaning");
+    desk.download();
+    let mut heard = Vec::new();
+    let mut change_to = |target: &Place, move_files: bool| {
+      let mut cleaning = || heard.push((desk.now(), is_whole(&desk.default()) && is_whole(&desk.there().root)));
+      change(&desk.memory, &desk.default(), &target.root, move_files, &mut |_, _| false, &mut cleaning).unwrap();
+    };
+    change_to(&desk.there(), true);
+    // Nothing is deleted when nothing moved.
+    change_to(&desk.elsewhere(), false);
+    assert_eq!(heard, [(desk.there(), true)]);
+  }
+
+  #[test]
+  fn finding_the_folder_in_use_looks_at_no_folder_used_before() {
+    let desk = Desk::new("serving");
+    let data = desk.dir.join("data");
+    desk.change(&desk.there(), false).unwrap();
+    desk.change(&desk.elsewhere(), false).unwrap();
+    RESOLVED.set(0);
+    assert_eq!(place_in(&data).unwrap(), desk.elsewhere());
+    assert_eq!(RESOLVED.get(), 0);
+    assert!(!any_elsewhere(&data));
+    assert!(RESOLVED.get() > 0);
+    // And what does look at them is not waited for.
+    assert_eq!(within(Duration::from_millis(20), || std::thread::sleep(Duration::from_secs(2))), None);
+    assert_eq!(within(Duration::from_secs(20), || 1), Some(1));
+  }
+
+  #[test]
   fn a_source_that_vanishes_is_a_failed_move() {
     let desk = Desk::new("source-gone");
     desk.change(&desk.there(), false).unwrap();
@@ -1335,7 +1403,7 @@ mod tests {
         pulled = true;
       }
       false
-    });
+    }, &mut || {});
     assert!(moved.is_err());
     assert_eq!(desk.now(), desk.there());
     desk.plug_in();
@@ -1360,7 +1428,7 @@ mod tests {
         pulled = true;
       }
       false
-    });
+    }, &mut || {});
     assert!(moved.is_err());
     assert!(!desk.there().root.exists());
     assert_eq!(desk.now(), desk.here());
@@ -1769,7 +1837,7 @@ mod tests {
     let desk = Desk::new("clear-others");
     let data = desk.dir.join("data");
     let others = || others_in(&data, &desk.memory.read().unwrap());
-    let any = || others().iter().any(|root| desk.at(root).has_files());
+    let any = || any_elsewhere(&data);
     desk.download();
     for place in [desk.there(), desk.elsewhere()] {
       desk.change(&place, false).unwrap();
@@ -1791,6 +1859,23 @@ mod tests {
     assert!(packs::clear_all(&third, &data).unwrap().is_empty());
     assert!(!desk.there().root.exists());
     assert_eq!(others(), [desk.default()]);
+  }
+
+  #[test]
+  fn remove_all_names_the_folder_in_use_too_when_a_file_there_will_not_go() {
+    let desk = Desk::new("clear-stuck");
+    let data = desk.dir.join("data");
+    desk.change(&desk.there(), false).unwrap();
+    fill(&desk.there().root);
+    desk.change(&desk.elsewhere(), false).unwrap();
+    fill(&desk.elsewhere().root);
+    // A folder where the picture was: it does not go as a file.
+    let stuck = desk.elsewhere().root.join("art/c.png");
+    fs::remove_file(&stuck).unwrap();
+    fs::create_dir_all(stuck.join("theirs")).unwrap();
+    desk.unplug();
+    let left = packs::clear_all(&desk.now(), &data).unwrap();
+    assert_eq!(left, [desk.elsewhere().root, desk.there().root]);
   }
 
   #[test]

@@ -7983,7 +7983,7 @@ export const en = {
   "media.settings.remove": "Remove",
   "media.settings.removeFailed": "Some of it could not be removed. Try again in a moment.",
   "media.settings.removeLeft":
-    "There may still be files in {paths}. If that is on a drive that is unplugged, plug it in and press Remove all again, or delete the folder yourself.",
+    "There may still be files in {paths}. Plug in its drive if it is unplugged, and close any program using the files. Then press Remove all again, or delete the folder yourself.",
   "media.settings.cancel": "Cancel",
   "media.settings.inUse": "These are your card language's pictures, so they stay while you use it.",
   "media.settings.noRoom": "Not enough free space for this.",
@@ -8000,6 +8000,7 @@ export const en = {
   "media.settings.folder.leave": "Leave it, start fresh",
   "media.settings.folder.moving": "Moving the pictures and music",
   "media.settings.folder.movingNote": "The old folder stays in use until everything is in the new one.",
+  "media.settings.folder.cleaningNote": "Everything is in the new folder. Deleting the old copy.",
   "media.settings.folder.wait": "Wait for the move to finish.",
   "media.settings.folder.moved": "Done. Everything was moved here.",
   "media.settings.folder.movedLeft":
@@ -8063,6 +8064,8 @@ export const en = {
     "Deleting the game? Remove everything it downloaded first. Your saved games and settings stay.",
   "media.settings.clear.ask":
     "Remove all the pictures and music? The game offers to download them again the next time it starts.",
+  "media.settings.clear.askAway":
+    "Remove the pictures and music from the other folders the game kept them in? The folder in use isn't there now, so what is in it stays.",
   "media.settings.clear.askElsewhere":
     "Remove all the pictures and music, also from the other folders the game kept them in? The game offers to download them again the next time it starts.",
   "media.settings.clear.yes": "Yes, remove all",

@@ -119,7 +119,14 @@ export interface MediaFolderBridge {
    * could not be deleted yet. `cancel` stops a move, which then rejects with "cancelled".
    */
   use(move: boolean): Promise<boolean>;
-  onProgress(listener: (progress: { readonly done: number; readonly total: number }) => void): Promise<() => void>;
+  onProgress(listener: (progress: MediaMoveProgress) => void): Promise<() => void>;
+}
+
+/** The bytes moved of the total. `cleaning`: the new folder is in use, and only the old copy is still to be deleted. */
+export interface MediaMoveProgress {
+  readonly done: number;
+  readonly total: number;
+  readonly cleaning?: boolean;
 }
 
 export interface MediaProgress {
@@ -192,7 +199,7 @@ function tauriBridge(): NativeMediaBridge {
       toDefault: async () => (await core()).invoke<MediaFolderChoice>("media_folder_default"),
       use: async (move) => (await core()).invoke<boolean>("media_folder_use", { moveFiles: move }),
       onProgress: async (listener) =>
-        (await event()).listen<{ done: number; total: number }>("media-folder-progress", (e) => listener(e.payload)),
+        (await event()).listen<MediaMoveProgress>("media-folder-progress", (e) => listener(e.payload)),
     },
     check: async (packs) => (await core()).invoke<string[]>("media_packs_check", { packs }),
     pick: async (title, filterName) =>

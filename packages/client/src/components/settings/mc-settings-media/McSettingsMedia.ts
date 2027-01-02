@@ -167,13 +167,17 @@ export class McSettingsMedia extends LitElement {
                 <div class="fill"></div>
               </div>
               ${progress.note ? html`<span class="note" role="status">${progress.note}</span>` : nothing}
-              <mc-hint-button
-                class="cancel"
-                kind="secondary"
-                data-stop="row:media:cancel"
-                .label=${progress.cancelLabel}
-                @mc-press=${this.#press("media:cancel")}
-              ></mc-hint-button>
+              ${
+                progress.cancelLabel
+                  ? html`<mc-hint-button
+                      class="cancel"
+                      kind="secondary"
+                      data-stop="row:media:cancel"
+                      .label=${progress.cancelLabel}
+                      @mc-press=${this.#press("media:cancel")}
+                    ></mc-hint-button>`
+                  : nothing
+              }
             </div>`
           : nothing
       }

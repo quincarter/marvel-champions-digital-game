@@ -93,8 +93,8 @@ pub struct MediaState {
   pub running: bool,
   /// What runs is a check: it downloads nothing.
   pub checking: bool,
-  /// Free space on the media folder's drive, in bytes.
-  pub free_bytes: u64,
+  /// Free space on the media folder's drive, in bytes. None when the drive can't say, as some network ones.
+  pub free_bytes: Option<u64>,
   /// Whether the connection is metered (mobile data). Desktop never says so.
   pub metered: bool,
   /// The folder holds a downloaded file, whether or not a pack names it: an unfinished download, or what a removal left.
@@ -362,15 +362,16 @@ pub fn is_running() -> bool {
 #[tauri::command(async)]
 pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
   // Together: a move ends by giving its run back, so this is the folder before it with the move still under way, or the
-  // one after it. Let go before INSTALLED_LOCK, as a removal holds that one while its own run is on.
-  let (run, (place, others)) = {
+  // one after it. Let go before INSTALLED_LOCK, as a removal holds that one while its own run is on, and before anything
+  // slow: closing the window waits for it.
+  let (run, place) = {
     let run = RUNNING.lock().unwrap();
-    (*run, media_folder::places(&app)?)
+    (*run, media_folder::place(&app)?)
   };
-  state_of(&place, &others, run)
+  state_of(&place, media_folder::has_files_elsewhere(&app), run)
 }
 
-fn state_of(place: &Place, others: &[Place], run: Option<Run>) -> Result<MediaState, String> {
+fn state_of(place: &Place, elsewhere: bool, run: Option<Run>) -> Result<MediaState, String> {
   let missing = !place.is_there();
   if !missing {
     ready(place.clone())?;
@@ -382,15 +383,21 @@ fn state_of(place: &Place, others: &[Place], run: Option<Run>) -> Result<MediaSt
     installed: place.installed().into_values().collect(),
     running: run.is_some(),
     checking: run == Some(Run::Check),
-    free_bytes: fs4::available_space(root).unwrap_or(0),
+    free_bytes: free_bytes(fs4::available_space(root), missing),
     metered: false,
     files: place.has_files(),
-    elsewhere: others.iter().any(Place::has_files),
+    elsewhere,
     stays: crate::background::available(),
     chosen: place.is_chosen(),
     missing,
     moving: run == Some(Run::Move),
   })
+}
+
+/// A folder that is missing has no room. One that is there on a drive that can't say has as much as it takes, as for
+/// choosing it (`media_folder::free_at`).
+fn free_bytes(found: std::io::Result<u64>, missing: bool) -> Option<u64> {
+  found.ok().or(missing.then_some(0))
 }
 
 /// Whether anything but the record is in the folder. Stops at the first file.
@@ -678,9 +685,13 @@ pub async fn media_packs_clear(app: tauri::AppHandle) -> Result<Vec<String>, Str
   Ok(result??.into_iter().map(|folder| folder.to_string_lossy().into_owned()).collect())
 }
 
-/// Empties the folder in use and deletes the others. One that fails does not stop the rest.
+/// Empties the folder in use and deletes the others. One that fails does not stop the rest, and is named with them.
 pub fn clear_all(place: &Place, data: &Path) -> Result<Vec<PathBuf>, String> {
-  let here = if place.is_there() { clear_place(place).map(|()| None) } else { Ok(Some(place.root.clone())) };
+  let here = match place.is_there().then(|| clear_place(place)) {
+    Some(Ok(())) => Ok(None),
+    Some(Err(e)) if !e.starts_with("partly:") => Err(e),
+    _ => Ok(Some(place.root.clone())),
+  };
   let others = media_folder::clear_others(data).map_err(|e| format!("partly: {e}"));
   Ok(here?.into_iter().chain(others?).collect())
 }
@@ -1654,6 +1665,14 @@ mod tests {
     assert!(!is_final(&fetch("0".repeat(64)).unwrap_err()));
     assert!(!part.exists());
     let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn free_space_a_drive_cannot_tell_is_unknown_and_not_none() {
+    let unknown = || Err(std::io::ErrorKind::Unsupported.into());
+    assert_eq!(free_bytes(unknown(), false), None);
+    assert_eq!(free_bytes(unknown(), true), Some(0));
+    assert_eq!(free_bytes(Ok(5), false), Some(5));
   }
 
   #[test]

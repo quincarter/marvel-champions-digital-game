@@ -50,6 +50,8 @@ function fakeStore(over: {
     asking?: { path: string; at: number; fits: boolean; needed: number };
     outcome?: MediaFolderOutcome;
     done?: number;
+    total?: number;
+    cleaning?: boolean;
   };
 }) {
   const calls: {
@@ -92,7 +94,7 @@ function fakeStore(over: {
       ? {
           asking: { get: () => over.folder!.asking ?? null },
           outcome: { get: () => over.folder!.outcome ?? null },
-          progress: { get: () => (over.folder!.done === undefined ? null : { done: over.folder!.done, total: 100e6 }) },
+          progress: { get: () => (over.folder!.done === undefined ? null : { total: 100e6, ...over.folder }) },
           pick: async () => void calls.folder.push("pick"),
           useDefault: async () => void calls.folder.push("default"),
           answer: async (move: boolean) => void calls.folder.push(move),
@@ -195,6 +197,15 @@ describe("the media folder (#1827)", () => {
     expect(calls.cancel).toBe(0);
   });
 
+  it("offers no Cancel before the move has begun, nor while only the old copy is being deleted", () => {
+    const begins = rowOf({ folder: { done: 0, total: 0 }, shellRunning: true });
+    expect(begins.media.progress).toMatchObject({ percent: "0%", cancelLabel: "" });
+    expect(firstStopOf(begins.item, "media")).not.toBe("row:media:cancel");
+    const ends = rowOf({ folder: { done: 0, total: 0, cleaning: true }, shellRunning: true }).media.progress!;
+    expect(ends).toMatchObject({ percent: "100%", cancelLabel: "" });
+    expect(ends.note).toContain("old copy");
+  });
+
   it("says why a folder can't be used, and where files were left", () => {
     const status = (outcome: MediaFolderOutcome) => rowOf({ folder: { outcome } }).media.folder!.status;
     expect(status({ kind: "refused", problem: "noRoom", needed: 3e9 })).toContain("3");
@@ -241,6 +252,9 @@ describe("Remove all (#1621)", () => {
     expect(rowOf({ clears: true, elsewhere: true }, doors).media.clear?.detail).toBe(
       t("media.settings.clear.askElsewhere"),
     );
+    expect(rowOf({ clears: true, elsewhere: true, missing: true }, doors).media.clear?.detail).toBe(
+      t("media.settings.clear.askAway"),
+    );
   });
 
   it("names the folders it could not clear, before the one that is missing", () => {
@@ -266,19 +280,24 @@ describe("Remove all (#1621)", () => {
     now.mockRestore();
   });
 
-  it("puts the parts chosen back when the removal is refused", async () => {
+  it("puts the parts chosen back when the removal is refused, or the folder in use was away and keeps them", async () => {
     const kept = JSON.stringify({ finished: true, parts: ["music"], removed: ["art"] });
-    localStorage.setItem(MEDIA_SETUP_KEY, kept);
-    const now = vi.spyOn(performance, "now").mockReturnValue(0);
-    const { item } = row({}, { clears: true, clearFails: "refused", files: true });
-    item.press["media:clear"]!();
-    now.mockReturnValue(5000);
-    item.press["media:clear"]!();
-    expect(readMediaSetup().finished).toBe(false);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(localStorage.getItem(MEDIA_SETUP_KEY)).toBe(kept);
-    now.mockRestore();
+    for (const over of [
+      { clearFails: "refused", files: true },
+      { clearFails: "partly", elsewhere: true, missing: true },
+    ] as const) {
+      localStorage.setItem(MEDIA_SETUP_KEY, kept);
+      const now = vi.spyOn(performance, "now").mockReturnValue(0);
+      const { item } = row({}, { clears: true, ...over });
+      item.press["media:clear"]!();
+      now.mockReturnValue(5000);
+      item.press["media:clear"]!();
+      expect(readMediaSetup().finished).toBe(false);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(localStorage.getItem(MEDIA_SETUP_KEY)).toBe(kept);
+      now.mockRestore();
+    }
   });
 
   it("asks first, then removes everything and forgets the parts chosen", () => {

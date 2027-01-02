@@ -3,7 +3,12 @@
  * (#1827): the folder they picked and the question about moving what is there, the move's progress, and how the last
  * change went. The shell holds the choice, checks the folder and moves the files (`src-tauri/src/media_folder.rs`).
  */
-import type { MediaFolderBridge, MediaFolderChoice, MediaState } from "../../platform/native-media.js";
+import type {
+  MediaFolderBridge,
+  MediaFolderChoice,
+  MediaMoveProgress,
+  MediaState,
+} from "../../platform/native-media.js";
 import { computed, state } from "./signals.js";
 
 /**
@@ -39,7 +44,7 @@ export class MediaFolderStore {
   readonly #host: MediaFolderHost;
   readonly #asking = state<(MediaFolderChoice & { readonly at: number }) | null>(null);
   readonly #outcome = state<MediaFolderOutcome | null>(null);
-  readonly #progress = state<{ readonly done: number; readonly total: number } | null>(null);
+  readonly #progress = state<MediaMoveProgress | null>(null);
   /** The folder dialog is open, or its answer is being checked: a second press must not open another. */
   #choosing = false;
   /** This page's own change is under way, which reports its progress itself. */
@@ -55,7 +60,7 @@ export class MediaFolderStore {
   /** The folder picked, while the player is asked whether to move what is downloaded, and when they were (`performance.now`). */
   readonly asking = computed(() => this.#asking.get());
   readonly outcome = computed(() => this.#outcome.get());
-  /** The bytes moved so far, while a move runs. */
+  /** The bytes moved so far, while a move runs: a total of 0 until the shell reports, which is when it takes a cancel. */
   readonly progress = computed(() => this.#progress.get());
 
   /** Opens the system's folder dialog and uses what the player picks, once they answered what to do with the files. */

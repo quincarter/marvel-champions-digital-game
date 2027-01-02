@@ -20,6 +20,7 @@ import {
   partBundled,
 } from "../../platform/media-bundled.js";
 import { t, type MessageKey } from "../../i18n/translate.js";
+import type { MediaMoveProgress } from "../../platform/native-media.js";
 import { openExternal } from "../../platform/platform.js";
 import type { MediaFolderOutcome, MediaFolderStore } from "../../shared/stores/media-folder.store.js";
 import type {
@@ -247,10 +248,11 @@ export function mediaRow(
         clearAsked.delete(host.doors);
         // Recorded first: a game closed as it deletes must not download it all again at the next launch.
         const putBack = forgetMediaChoices();
+        const away = store.mediaState.get()?.missing === true;
         void store.removeAll().then((result) => {
           // Not after "partly": nothing is installed any more then, and the old choices would have the next launch
-          // download it all again.
-          if (result === "refused") putBack();
+          // download it all again. With the folder in use away only older ones were cleared: what is in it stays.
+          if (result === "refused" || (away && result === "partly")) putBack();
           host.redraw();
         });
       }
@@ -374,9 +376,11 @@ export function mediaRow(
           detail: t(
             !asking
               ? "media.settings.clear.detail"
-              : elsewhere
-                ? "media.settings.clear.askElsewhere"
-                : "media.settings.clear.ask",
+              : missing
+                ? "media.settings.clear.askAway"
+                : elsewhere
+                  ? "media.settings.clear.askElsewhere"
+                  : "media.settings.clear.ask",
           ),
           disabled: busy,
           reason: busy ? busyReason : "",
@@ -392,19 +396,22 @@ export function mediaRow(
   });
 }
 
-/** How much of a move is done. Cancelling it changes nothing: the old folder is in use until the end. */
+/**
+ * How much of a move is done. Cancelling it changes nothing: the old folder is in use until the end. There is no Cancel
+ * before the shell's first report, when it would not hear one, nor once only the old copy is left to delete.
+ */
 function moveProgress(
-  { done, total }: { readonly done: number; readonly total: number },
+  { done, total, cleaning = false }: MediaMoveProgress,
   lang: CardLanguage,
 ): SettingsMediaInput["progress"] {
-  const fraction = total > 0 ? done / total : 0;
+  const fraction = cleaning ? 1 : total > 0 ? done / total : 0;
   return {
     fraction,
     percent: percentLabel(fraction, lang),
     line: total > 0 ? `${bytesLabel(done, lang)} / ${bytesLabel(total, lang)}` : "",
-    note: t("media.settings.folder.movingNote"),
+    note: t(cleaning ? "media.settings.folder.cleaningNote" : "media.settings.folder.movingNote"),
     label: t("media.settings.folder.moving"),
-    cancelLabel: t("media.settings.cancel"),
+    cancelLabel: cleaning || total === 0 ? "" : t("media.settings.cancel"),
   };
 }
 
