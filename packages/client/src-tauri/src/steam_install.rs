@@ -176,6 +176,14 @@ pub fn steam_install_info(app: AppHandle) -> Option<SteamInstall> {
   Some(SteamInstall { can_update: dir.join(SCRIPT_FILE).is_file() })
 }
 
+/// The folder the "Install for Steam" script put this game in, which its `--uninstall` deletes.
+pub(crate) fn game_folder(app: &AppHandle) -> Option<PathBuf> {
+  let marker = parse_marker(&std::fs::read_to_string(state_dir(app).ok()?.join(MARKER_FILE)).ok()?)?;
+  let game = Path::new(&marker.game);
+  // macOS: the .app itself, as the folder around it can be Applications.
+  Some(if cfg!(target_os = "macos") { game } else { game.parent()? }.to_path_buf())
+}
+
 #[cfg(windows)]
 fn script_command(script: &Path, language: &str) -> Command {
   use std::os::windows::process::CommandExt;

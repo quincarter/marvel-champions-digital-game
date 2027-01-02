@@ -9,6 +9,7 @@ mod graphics_mode;
 mod hang_watchdog;
 mod keep_awake;
 mod lan;
+mod media_folder;
 mod media_packs;
 mod native_audio;
 #[cfg(any(target_os = "linux", test))]
@@ -107,8 +108,9 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
     // default browser: the webview ignores `window.open`. Also scoped in
     // capabilities/default.json.
     .plugin(tauri_plugin_opener::init())
-    // The Save and Open dialogs behind save_file::save_text_file, save_bytes_file and open_file. No dialog permission
-    // in capabilities/default.json: the page only reaches it through that command.
+    // The Save and Open dialogs behind save_file::save_text_file, save_bytes_file and open_file, and the folder one of
+    // media_folder::media_folder_pick. No dialog permission
+    // in capabilities/default.json: the page only reaches it through those commands.
     .plugin(tauri_plugin_dialog::init())
     // Downloaded music and pictures (media_packs.rs, #1486 spike).
     .register_asynchronous_uri_scheme_protocol("mcmedia", |ctx, request, responder| {
@@ -158,6 +160,9 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
       media_packs::media_packs_remove,
       media_packs::media_packs_clear,
       media_packs::media_packs_cancel,
+      media_folder::media_folder_pick,
+      media_folder::media_folder_default,
+      media_folder::media_folder_use,
       native_audio::native_audio_available,
       native_audio::native_audio_load,
       native_audio::native_audio_play,
@@ -203,6 +208,8 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
       if !cfg!(debug_assertions) {
         file_type::register();
       }
+      // Cleans up after a move of the downloaded media that the last run did not finish (media_folder.rs).
+      media_folder::start(app.handle());
       // Linux: reloads the page if WebKit's web process hangs for good (hang_watchdog.rs).
       hang_watchdog::start(app.handle());
       // The display stays on while the game is the window in use (keep_awake.rs).

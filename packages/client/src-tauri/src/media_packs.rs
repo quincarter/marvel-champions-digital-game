@@ -9,7 +9,7 @@
 //! arrived for the next install. The page only gets progress events.
 //!
 //! The files live under the app's local data folder (`%LOCALAPPDATA%\<identifier>\media` on Windows: local, never the
-//! roaming profile) and are served to the page by the `mcmedia` protocol (`http://mcmedia.localhost/<path>` on
+//! roaming profile), or in a folder the player chose (media_folder.rs), and are served to the page by the `mcmedia` protocol (`http://mcmedia.localhost/<path>` on
 //! Windows, `mcmedia://localhost/<path>` elsewhere), with `Access-Control-Allow-Origin: *` so a worker's `fetch` and
 //! WebGL accept them from the page's own origin.
 
@@ -26,15 +26,19 @@ use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_http::reqwest;
 
+use crate::media_folder::{self, Place};
+
 /// How many packs download at once.
 const PARALLEL: usize = 3;
 const PROGRESS_EVENT: &str = "media-packs-progress";
-const INSTALLED_FILE: &str = "installed.json";
+pub const INSTALLED_FILE: &str = "installed.json";
+/// Downloads not finished, or not unpacked yet.
+pub const PARTIAL_DIR: &str = ".partial";
 /// Tries after the first, each after a longer pause (2 s, 4 s, 8 s). A try resumes where the last stopped.
 const RETRIES: u32 = 3;
 /// A download that sends nothing for this long counts as failed (and is tried again).
 const STALL: Duration = Duration::from_secs(30);
-const CANCELLED: &str = "cancelled";
+pub const CANCELLED: &str = "cancelled";
 /// A partial download no install asked for in this long is a version that went away; a younger one is a pack the
 /// player stopped and will ask for again, so it stays to resume. The Android shell uses the same rule.
 const STALE_PARTIAL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
@@ -97,6 +101,13 @@ pub struct MediaState {
   pub files: bool,
   /// A download carries on when the player closes the game (background.rs).
   pub stays: bool,
+  /// The player chose the folder (media_folder.rs).
+  pub chosen: bool,
+  /// The chosen folder is not there (an unplugged drive): nothing is installed as far as the game can tell, and nothing can
+  /// be downloaded.
+  pub missing: bool,
+  /// What runs moves the files to another folder, or cleans up after that.
+  pub moving: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -160,34 +171,69 @@ fn running() -> &'static Mutex<bool> {
   RUNNING.get_or_init(|| Mutex::new(false))
 }
 
-pub fn media_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-  let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("media");
-  fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-  Ok(dir)
+/// Takes the one run there can be: a download, a removal, a check or a move. Given back with `end_run`.
+pub fn begin_run() -> Result<(), String> {
+  let mut run = running().lock().unwrap();
+  if *run {
+    return Err("already installing".into());
+  }
+  *run = true;
+  CANCEL.store(false, Ordering::SeqCst);
+  Ok(())
 }
 
-fn read_installed(root: &Path) -> BTreeMap<String, InstalledPack> {
-  fs::read(root.join(INSTALLED_FILE))
+pub fn end_run() {
+  *running().lock().unwrap() = false;
+}
+
+pub fn is_cancelled() -> bool {
+  CANCEL.load(Ordering::SeqCst)
+}
+
+/// The folder the files are in, ready to use. An error when the player's own choice of folder is not there: nothing is then
+/// written to the default one in its place.
+pub fn media_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+  let place = media_folder::place(app)?;
+  if !place.is_there() {
+    return Err(media_folder::MISSING.into());
+  }
+  if !place.chosen {
+    fs::create_dir_all(&place.root).map_err(|e| e.to_string())?;
+  }
+  Ok(place.root)
+}
+
+pub fn read_installed(root: &Path) -> BTreeMap<String, InstalledPack> {
+  read_record(root, INSTALLED_FILE)
+}
+
+/// A list of packs kept in `root`; empty when there is none.
+pub fn read_record(root: &Path, file: &str) -> BTreeMap<String, InstalledPack> {
+  fs::read(root.join(file))
     .ok()
     .and_then(|bytes| serde_json::from_slice::<Vec<InstalledPack>>(&bytes).ok())
     .map(|list| list.into_iter().map(|p| (p.name.clone(), p)).collect())
     .unwrap_or_default()
 }
 
-/// Writes the record beside itself and renames it over, so a crash never leaves half a file.
 fn write_installed(root: &Path, map: &BTreeMap<String, InstalledPack>) -> Result<(), String> {
+  write_record(root, INSTALLED_FILE, map)
+}
+
+/// Writes the record beside itself and renames it over, so a crash never leaves half a file.
+pub fn write_record(root: &Path, file: &str, map: &BTreeMap<String, InstalledPack>) -> Result<(), String> {
   let list: Vec<&InstalledPack> = map.values().collect();
-  let tmp = root.join(format!("{INSTALLED_FILE}.tmp"));
+  let tmp = root.join(format!("{file}.tmp"));
   {
     let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
     f.write_all(&serde_json::to_vec(&list).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     f.sync_all().map_err(|e| e.to_string())?;
   }
-  fs::rename(&tmp, root.join(INSTALLED_FILE)).map_err(|e| e.to_string())
+  fs::rename(&tmp, root.join(file)).map_err(|e| e.to_string())
 }
 
 /// Whether `sha` is a SHA-256 in hex: exactly 64 hex digits. It names the partial file, so nothing else may pass.
-fn valid_sha256(sha: &str) -> bool {
+pub fn valid_sha256(sha: &str) -> bool {
   sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
@@ -277,10 +323,13 @@ pub fn is_running() -> bool {
 // Off the main thread: it reads or deletes thousands of files, and waits on the lock a running install holds.
 #[tauri::command(async)]
 pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
-  let root = media_root(&app)?;
+  let place = media_folder::place(&app)?;
+  let missing = !place.is_there();
   // Read before taking INSTALLED_LOCK: a removal holds `running` then INSTALLED_LOCK, and the two never nest the other
   // way round.
   let running = *running().lock().unwrap();
+  let moving = media_folder::is_moving();
+  let root = if missing { place.root.clone() } else { media_root(&app)? };
   let _guard = INSTALLED_LOCK.lock().unwrap();
   Ok(MediaState {
     root: root.to_string_lossy().into_owned(),
@@ -289,8 +338,11 @@ pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
     checking: CHECKING.load(Ordering::SeqCst),
     free_bytes: fs4::available_space(&root).unwrap_or(0),
     metered: false,
-    files: holds_files(&root),
+    files: if place.chosen { place.holds_media() } else { holds_files(&root) },
     stays: crate::background::available(),
+    chosen: place.chosen,
+    missing,
+    moving,
   })
 }
 
@@ -396,14 +448,7 @@ pub fn media_packs_install(
   if let Some(bad) = packs.iter().find(|p| !valid_sha256(&p.sha256)) {
     return Err(format!("bad checksum for {}: {}", bad.name, bad.sha256));
   }
-  {
-    let mut run = running().lock().unwrap();
-    if *run {
-      return Err("already installing".into());
-    }
-    *run = true;
-  }
-  CANCEL.store(false, Ordering::SeqCst);
+  begin_run()?;
   let installed = {
     let _guard = INSTALLED_LOCK.lock().unwrap();
     read_installed(&root)
@@ -413,7 +458,7 @@ pub fn media_packs_install(
   // Partial downloads of versions no longer asked for (the manifest moved on) would stay forever; a pack the player
   // stopped and left out of this install is kept, to resume.
   let wanted: std::collections::BTreeSet<String> = todo.iter().map(|p| format!("{}.zip", p.sha256)).collect();
-  prune_partials(&root.join(".partial"), &wanted, STALE_PARTIAL);
+  prune_partials(&root.join(PARTIAL_DIR), &wanted, STALE_PARTIAL);
   for pack in &todo {
     emit(&app, pack, "queued", 0, None);
   }
@@ -471,7 +516,7 @@ pub fn media_packs_install(
       let mut n = left.lock().unwrap();
       *n -= 1;
       if *n == 0 {
-        *running().lock().unwrap() = false;
+        end_run();
         let _ = app.emit("media-packs-finished", ());
       }
     });
@@ -480,7 +525,7 @@ pub fn media_packs_install(
 }
 
 /// Every file the packs in `map` hold, as paths under the media root.
-fn files_of(root: &Path, map: &BTreeMap<String, InstalledPack>) -> std::collections::BTreeSet<PathBuf> {
+pub fn files_of(root: &Path, map: &BTreeMap<String, InstalledPack>) -> std::collections::BTreeSet<PathBuf> {
   let mut out = std::collections::BTreeSet::new();
   for pack in map.values() {
     if let Some(dir) = safe_relative(&pack.dir) {
@@ -544,15 +589,9 @@ fn record_installed(root: &Path, entry: InstalledPack, claim: &mut Claim) -> Res
 pub fn media_packs_remove(app: tauri::AppHandle, name: String) -> Result<(), String> {
   // Marked running for the removal, as on Android: no install starts and places files this removal then deletes, and
   // the state reports it at once rather than waiting for it.
-  {
-    let mut run = running().lock().unwrap();
-    if *run {
-      return Err("installing".into());
-    }
-    *run = true;
-  }
+  begin_run()?;
   let result = remove_pack(&app, &name);
-  *running().lock().unwrap() = false;
+  end_run();
   result
 }
 
@@ -560,23 +599,25 @@ pub fn media_packs_remove(app: tauri::AppHandle, name: String) -> Result<(), Str
 /// uninstaller to do it (a macOS app, an AppImage; #1621). A fetch ahead of an update stops first.
 #[tauri::command]
 pub async fn media_packs_clear(app: tauri::AppHandle) -> Result<(), String> {
-  let root = media_root(&app)?;
-  {
-    let mut run = running().lock().unwrap();
-    if *run {
-      return Err("installing".into());
-    }
-    *run = true;
-  }
-  PREFETCH_RUN.fetch_add(1, Ordering::SeqCst);
+  let place = Place { root: media_root(&app)?, ..media_folder::place(&app)? };
+  begin_run()?;
   let result = {
-    let _no_prefetch = PREFETCH.lock().await;
-    tauri::async_runtime::spawn_blocking(move || clear_root(&root)).await.map_err(|e| e.to_string())
+    let _no_prefetch = stop_prefetch().await;
+    tauri::async_runtime::spawn_blocking(move || clear_place(&place)).await.map_err(|e| e.to_string())
   };
-  *running().lock().unwrap() = false;
+  end_run();
   // For a page that reloaded meanwhile: it read "running" and waits to hear the end.
   let _ = app.emit("media-packs-finished", ());
   result?
+}
+
+/// The default folder goes whole. One the player chose can have files of their own in it, so there only the game's go.
+fn clear_place(place: &Place) -> Result<(), String> {
+  if !place.chosen {
+    return clear_root(&place.root);
+  }
+  let _guard = INSTALLED_LOCK.lock().unwrap();
+  media_folder::remove_own(place, true)
 }
 
 /// The record goes first: a deletion cut short leaves files no pack names, never a pack named without its files. Its error
@@ -623,17 +664,11 @@ static CHECKING: AtomicBool = AtomicBool::new(false);
 #[tauri::command(async)]
 pub fn media_packs_check(app: tauri::AppHandle, packs: Vec<PackCheck>) -> Result<Vec<String>, String> {
   // Marked running, as for a removal: no install or removal changes the files while they are read.
-  {
-    let mut run = running().lock().unwrap();
-    if *run {
-      return Err("installing".into());
-    }
-    *run = true;
-    CHECKING.store(true, Ordering::SeqCst);
-  }
+  begin_run()?;
+  CHECKING.store(true, Ordering::SeqCst);
   let result = media_root(&app).and_then(|root| check_packs(&root, &packs));
   // In this order: a state read between the two says "checking", never a download under way.
-  *running().lock().unwrap() = false;
+  end_run();
   CHECKING.store(false, Ordering::SeqCst);
   // For a page that reloaded meanwhile: it read "running" and waits to hear the end.
   let _ = app.emit("media-packs-finished", ());
@@ -718,8 +753,8 @@ async fn install_one(
 ) -> Result<(), String> {
   // A bad folder fails before anything downloads.
   safe_relative(&pack.dir).ok_or("bad folder")?;
-  let partial_dir = root.join(".partial");
-  fs::create_dir_all(&partial_dir).map_err(|e| e.to_string())?;
+  let partial_dir = root.join(PARTIAL_DIR);
+  media_folder::make_dir(&partial_dir)?;
   let part = partial_dir.join(format!("{}.zip", pack.sha256));
 
   if let Some(source) = source {
@@ -885,6 +920,12 @@ const PREFETCH_EVENT: &str = "media-prefetch-progress";
 static PREFETCH: tauri::async_runtime::Mutex<()> = tauri::async_runtime::Mutex::const_new(());
 static PREFETCH_RUN: AtomicUsize = AtomicUsize::new(0);
 
+/// Ends a fetch ahead, and keeps another from starting until what this answers is dropped.
+pub async fn stop_prefetch() -> impl Sized {
+  PREFETCH_RUN.fetch_add(1, Ordering::SeqCst);
+  PREFETCH.lock().await
+}
+
 /// How far a fetch ahead is; `version` tells its events from those of one it replaced.
 #[derive(Clone, Serialize)]
 struct PrefetchProgress {
@@ -909,8 +950,8 @@ pub async fn media_packs_prefetch(
   let mine = PREFETCH_RUN.fetch_add(1, Ordering::SeqCst) + 1;
   let replaced = || PREFETCH_RUN.load(Ordering::SeqCst) != mine;
   let _one = PREFETCH.lock().await;
-  let dir = media_root(&app)?.join(".partial");
-  fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+  let dir = media_root(&app)?.join(PARTIAL_DIR);
+  media_folder::make_dir(&dir)?;
   let client = reqwest::Client::builder()
     .connect_timeout(Duration::from_secs(20))
     .read_timeout(STALL)
@@ -953,7 +994,7 @@ pub async fn media_packs_prefetch(
 
 /// The temporary file `out` is written to before it is renamed into place: its whole name plus the pack's, since up to
 /// three packs unpack into one folder at once (and `x.png` and `x.webp` must not share one either).
-fn temp_path(out: &Path, pack: &str) -> PathBuf {
+pub fn temp_path(out: &Path, pack: &str) -> PathBuf {
   let tag: String =
     pack.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
   let mut name = out.file_name().unwrap_or_default().to_os_string();
