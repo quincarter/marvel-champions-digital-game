@@ -928,16 +928,32 @@ describe("a second deck's card in flight", () => {
       const { motion } = table();
       const placed = attacking(art());
       const there = { x: 250, y: 300, width: 100, height: 140 };
-      const frame = { ...placed, hitRects: new Map([...placed.hitRects, ["other", there]]) } as unknown as BoardFrame;
+      const frame = {
+        ...placed,
+        hitRects: new Map([...placed.hitRects, ["other", there]]),
+        sideShapes: new Map([["other", []]]),
+      } as unknown as BoardFrame;
       motion.land(list, two, { frame, model: before, game: two });
       motion.render(frame);
       expect(powers.playPower).toHaveBeenCalledTimes(1);
       const [, , , target, marked] = powers.playPower.mock.calls[0] as unknown[];
       expect(target).toEqual(deckBox);
       expect(marked).toEqual([
-        { rect: deckBox, until: null },
-        { rect: there, until: 620 },
+        { rect: deckBox, until: null, side: false },
+        { rect: there, until: 620, side: true },
       ]);
+    });
+
+    it("still marks a side as one when the blow takes its villain off the table", () => {
+      powers.powerReady.mockReturnValue(true);
+      powers.playPower.mockClear();
+      const { motion } = table();
+      const placed = attacking(art());
+      const sided = { ...placed, sideShapes: new Map([["minion", []]]) } as unknown as BoardFrame;
+      motion.land(events, hawkeye, { frame: sided, model: before, game: hawkeye });
+      motion.render({ ...placed, hitRects: new Map() } as unknown as BoardFrame);
+      const marked = (powers.playPower.mock.calls[0] as unknown[])[4];
+      expect(marked).toEqual([{ rect: deckBox, until: null, side: true }]);
     });
 
     it("sends its power from where the card is when it sets out", () => {
@@ -952,7 +968,7 @@ describe("a second deck's card in flight", () => {
       motion.land(events, hawkeye, { frame, model: before, game: hawkeye });
       motion.render(frame);
       expect(powers.playPower).toHaveBeenCalledWith(expect.anything(), "hawkeye", { x: 90, y: 570 }, deckBox, [
-        { rect: deckBox, until: null },
+        { rect: deckBox, until: null, side: false },
       ]);
       // It could not be drawn as it began: not tried again halfway through, nor does its sheet push out one that is ready.
       motion.preload({ ...hawkeye, players: [] }, "p1" as never);

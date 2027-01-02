@@ -16,6 +16,7 @@ import {
   POWER_LEAD_MS,
   powerClip,
   SHEET,
+  sheetsOf,
   type PowerClip,
   type PowerSource,
   usualClip,
@@ -39,8 +40,10 @@ describe("the clip of a power", () => {
         expect(ally?.type, id).toBe("ally");
         expect(JSON.stringify(hero), id).toContain(`"${ally?.name}"`);
         const person = (ally as { subtitle?: string } | undefined)?.subtitle;
-        // The Venom on the hero's own card is an alien that more than one person has worn.
-        if (person && identity !== "20001a") expect(JSON.stringify(hero), id).toContain(`"${person}"`);
+        // The Venom on the hero's own card is an alien that more than one person has worn, and this ally of Tigra's has
+        // her maiden name as well.
+        if (person && identity !== "20001a" && id !== "01051")
+          expect(JSON.stringify(hero), id).toContain(`"${person}"`);
       }
       for (const id of Object.keys(cards))
         expect(CARDS_BY_ID.get(id as never), id).toMatchObject({ aspect: `hero:${identity}` });
@@ -215,17 +218,53 @@ describe("where a clip lies", () => {
     expect(beside(270)).toBe(true);
   });
 
-  it("sizes the marks that lift a card to that card, however large it is", () => {
+  it.each(["jessica-jones", "magik"] as const)("sizes the marks of %s to the card, however large it is", (clip) => {
     const card = { x: 400, y: 60, width: 325, height: 455 };
-    expect(placeMarks("jessica-jones", { x: 60, y: 700 }, card, table).scale * HIT.height).toBeCloseTo(card.height);
+    expect(placeMarks(clip, { x: 60, y: 700 }, card, table).scale * HIT.height).toBeCloseTo(card.height);
   });
 
-  it("burns where Wasp's stings land, however far she reaches", () => {
+  it("needs the marks of one whose blow or drawing is in them, and no one else's", () => {
+    const needed = (clip: PowerClip) => sheetsOf(clip).find(({ layer }) => layer === "marks")?.needed;
+    expect((["magik", "deadpool", "iron-man"] as const).map(needed)).toEqual([true, true, false]);
+  });
+
+  it("opens Magik's portal round a card, and no wider than any other marks on a side of the table", () => {
+    // On a laptop, a villain's part of a side two of them share has the shape of a card.
+    const part = { x: 1000, y: 60, width: 338, height: 514 };
+    const scale = (clip: PowerClip, side: boolean) => placeMarks(clip, { x: 60, y: 700 }, part, table, side).scale;
+    expect(scale("magik", false)).toBeCloseTo(514 / 174);
+    expect(scale("magik", true)).toBe(scale("iron-man", true));
+  });
+
+  it.each([
+    "wasp",
+    "elektra",
+    "black-panther",
+    "black-widow",
+    "captain-america",
+    "daredevil",
+    "gamora",
+    "nebula",
+    "shuri",
+    "tigra",
+    "valkyrie",
+    "wolverine",
+    "x-23",
+  ] as const)("leaves the marks of %s where the blows land", (clip) => {
     const from = { x: 130, y: 700 };
     const far = { x: 1200, y: 100, width: 90, height: 130 };
-    const marks = placeMarks("wasp", from, far, table);
-    expect(marks).toEqual(placeClip("wasp", from, far, table).power);
+    const marks = placeMarks(clip, from, far, table);
+    expect(marks).toEqual(placeClip(clip, from, far, table).power);
     expect(marks.scale).toBeGreaterThan(placeMarks("iron-man", from, far, table).scale);
+  });
+
+  it("comes down at the size of the cracks it makes, from near and far", () => {
+    for (const from of [
+      { x: 620, y: 400 },
+      { x: 60, y: 860 },
+    ])
+      for (const clip of ["drax", "thor"] as const)
+        expect(placeClip(clip, from, target, table).power).toEqual(placeMarks(clip, from, target, table));
   });
 
   it("leaves its marks upright on the target, and a boot's print as the boot came down", () => {
