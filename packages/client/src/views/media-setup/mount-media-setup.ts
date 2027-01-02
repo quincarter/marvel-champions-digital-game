@@ -58,11 +58,18 @@ export function resetMediaSetupForTests(): void {
   offering = false;
 }
 
+/**
+ * The store could not say what is installed: the shell did not answer, or the folder the player chose is not there (an
+ * unplugged drive), and then nothing may be downloaded to another one.
+ */
+const unknownMedia = (store: MediaDownloadStore): boolean =>
+  store.mediaState.get()?.missing ?? store.mediaState.get() === null;
+
 /** Whether the flow is due: a download bridge, and cards missing for the current language. */
 export async function mediaSetupDue(store = mediaDownload()): Promise<boolean> {
   if (!store.available || mediaBundled()) return false;
   await store.refresh();
-  if (store.mediaState.get() === null) return false;
+  if (unknownMedia(store)) return false;
   return missingCardPacks(store.packs, artLanguageNow(), store.installedNames.get()).length > 0;
 }
 
@@ -78,7 +85,7 @@ export async function catchUpMedia(
   await store.refresh();
   const record = readMediaSetup();
   let resuming = record.playNow && !record.finished;
-  if (store.mediaState.get() === null || !(record.finished || resuming)) return false;
+  if (unknownMedia(store) || !(record.finished || resuming)) return false;
   const lang = artLanguageNow();
   // A Play now whose cards have come in is a finished flow from here on.
   if (resuming && missingCardPacks(store.packs, lang, store.installedNames.get()).length === 0) {

@@ -81,6 +81,41 @@ export interface MediaState {
    * ended the app: the launch that takes them over keeps that choice.
    */
   readonly mobileData?: readonly string[];
+  /** Desktop: the player chose the folder (`folder`), and it is not the default one. */
+  readonly chosen?: boolean;
+  /**
+   * Desktop: the chosen folder is not there (an unplugged drive). Nothing counts as installed then, and nothing may be
+   * downloaded: not to the default folder either.
+   */
+  readonly missing?: boolean;
+  /** What runs is a move of the files to another folder, or the cleanup after one: it downloads nothing. */
+  readonly moving?: boolean;
+}
+
+/** A folder the player picked for the downloaded media, as the shell found it. Nothing has changed yet. */
+export interface MediaFolderChoice {
+  /** The game's own folder in the one picked. */
+  readonly path: string;
+  /** Why it can't be used, or null. */
+  readonly problem: "same" | "inside" | "game" | "taken" | "readOnly" | "noRoom" | null;
+  /** Something is downloaded that could be moved there. */
+  readonly asks: boolean;
+  /** The free space it takes, in bytes. */
+  readonly needed: number;
+}
+
+/** Desktop: where the media is kept (`src-tauri/src/media_folder.rs`). The shell remembers the folder last picked. */
+export interface MediaFolderBridge {
+  /** The system's folder dialog; null when the player closed it. */
+  pick(title: string): Promise<MediaFolderChoice | null>;
+  /** The default folder, looked at in the same way. */
+  toDefault(): Promise<MediaFolderChoice>;
+  /**
+   * Uses the folder last picked, with what is downloaded moved there first or not. Answers false when some of the old copy
+   * could not be deleted yet. `cancel` stops a move, which then rejects with "cancelled".
+   */
+  use(move: boolean): Promise<boolean>;
+  onProgress(listener: (progress: { readonly done: number; readonly total: number }) => void): Promise<() => void>;
 }
 
 export interface MediaProgress {
@@ -114,6 +149,8 @@ export interface NativeMediaBridge {
   remove(name: string): Promise<void>;
   /** Deletes everything downloaded, unfinished downloads too. Desktop only: a phone deletes it with the app. */
   clear?(): Promise<void>;
+  /** Desktop only: a phone keeps its media in the app. */
+  readonly folder?: MediaFolderBridge;
   /**
    * Reads the files of the installed packs among `packs` and answers the names of those with one missing or changed. The
    * shell marks them due (their record's `sha256` is empty), so the next install downloads them. Rejects while one runs.
@@ -143,6 +180,13 @@ function tauriBridge(): NativeMediaBridge {
     cancel: async () => (await core()).invoke("media_packs_cancel"),
     remove: async (name) => (await core()).invoke("media_packs_remove", { name }),
     clear: async () => (await core()).invoke("media_packs_clear"),
+    folder: {
+      pick: async (title) => (await core()).invoke<MediaFolderChoice | null>("media_folder_pick", { title }),
+      toDefault: async () => (await core()).invoke<MediaFolderChoice>("media_folder_default"),
+      use: async (move) => (await core()).invoke<boolean>("media_folder_use", { moveFiles: move }),
+      onProgress: async (listener) =>
+        (await event()).listen<{ done: number; total: number }>("media-folder-progress", (e) => listener(e.payload)),
+    },
     check: async (packs) => (await core()).invoke<string[]>("media_packs_check", { packs }),
     pick: async (title, filterName) =>
       (await core()).invoke<string[] | null>("media_packs_pick", { title, filterName }),

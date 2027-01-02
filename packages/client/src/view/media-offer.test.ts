@@ -28,6 +28,7 @@ function storeOf(
     free?: number | null;
     waiting?: (typeof PACKS)[number][];
     deciding?: boolean;
+    missing?: boolean;
   } = {},
 ) {
   const value = <T>(v: T) => ({ get: () => v });
@@ -47,7 +48,11 @@ function storeOf(
     checking: value(false),
     waitingForWifi: value(over.waiting !== undefined),
     plan: value(over.waiting ?? []),
-    mediaState: value({ metered: over.metered ?? false, freeBytes: over.free === undefined ? 1e12 : over.free }),
+    mediaState: value({
+      metered: over.metered ?? false,
+      freeBytes: over.free === undefined ? 1e12 : over.free,
+      missing: over.missing ?? false,
+    }),
     start,
     stopWaiting,
   } as unknown as MediaDownloadStore;
@@ -77,6 +82,10 @@ describe("a part that came to the game after the player's first launch (#1721)",
     pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.download);
     expect(start).toHaveBeenCalledWith("en", new Set(["art"]), { wifiOnly: true, asked: true });
     expect(readMediaSetup().parts).toContain("art");
+  });
+
+  it("is not offered while the folder the player chose is missing (#1827)", () => {
+    expect(mediaOffer(storeOf({ missing: true }).store, "en")).toBeNull();
   });
 
   it("is not offered again once the banner is closed, and nothing downloads", () => {

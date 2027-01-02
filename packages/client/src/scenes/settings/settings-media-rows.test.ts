@@ -3,9 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DownloadSummary } from "../../view/media-download-model.js";
 import type { SettingsItem } from "./settings-items.js";
 import { MEDIA_SETUP_KEY, readMediaSetup } from "../../view/media-setup-model.js";
+import { firstStopOf } from "./settings-compose.js";
 import { mediaRow, offerV2Art, refetchCardsAfterRemoval } from "./settings-media-rows.js";
 import { t } from "../../i18n/translate.js";
 import { setCardArtStyle } from "../../art/art-source.js";
+import type { MediaFolderOutcome } from "../../shared/stores/media-folder.store.js";
 
 const pack = (name: string, dir: string, size = 100e6) => ({ name, dir, size, url: "", sha256: "aa" });
 const PACKS = [pack("card-art-core", "assets/card-art/bundles/cards"), pack("music-title", "music/title")];
@@ -41,9 +43,22 @@ function fakeStore(over: {
   free?: number;
   partials?: Record<string, number>;
   repaired?: "ok" | "repairing" | "done" | "noRoom" | "failed";
+  chosen?: boolean;
+  missing?: boolean;
+  folder?: { asking?: { path: string; at: number }; outcome?: MediaFolderOutcome; done?: number };
 }) {
-  const calls: { start: unknown[][]; cancel: number; repair: unknown[]; file?: unknown[]; cleared: number } = {
+  const calls: {
+    start: unknown[][];
+    cancel: number;
+    repair: unknown[];
+    file?: unknown[];
+    cleared: number;
+    folder: unknown[];
+    refreshed: number;
+  } = {
     start: [],
+    folder: [],
+    refreshed: 0,
     cleared: 0,
     cancel: 0,
     repair: [],
@@ -61,8 +76,23 @@ function fakeStore(over: {
         running: over.shellRunning === true,
         installed: [],
         files: over.files,
+        root: "D:/Games/Marvel Champions Media",
+        chosen: over.chosen === true,
+        missing: over.missing === true,
       }),
     },
+    refresh: async () => void (calls.refreshed += 1),
+    folder: over.folder
+      ? {
+          asking: { get: () => over.folder!.asking ?? null },
+          outcome: { get: () => over.folder!.outcome ?? null },
+          progress: { get: () => (over.folder!.done === undefined ? null : { done: over.folder!.done, total: 100e6 }) },
+          pick: async () => void calls.folder.push("pick"),
+          useDefault: async () => void calls.folder.push("default"),
+          answer: async (move: boolean) => void calls.folder.push(move),
+          dismiss: () => void calls.folder.push("keep"),
+        }
+      : null,
     summary: { get: () => ({ ...IDLE, ...over.summary }) },
     running: { get: () => over.running === true },
     removing: { get: () => false },
@@ -105,6 +135,65 @@ function rowOf(over: Parameters<typeof fakeStore>[0], doors: unknown = NO_DOOR) 
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
+});
+
+describe("the media folder (#1827)", () => {
+  it("shows nothing where the folder can't be chosen", () => {
+    expect(rowOf({}).media.folder).toBeNull();
+  });
+
+  it("names the folder, and offers the default one only once another is chosen", () => {
+    const line = rowOf({ folder: {} }).media.folder!;
+    expect(line.path).toBe("D:/Games/Marvel Champions Media");
+    expect(line.more).toEqual([]);
+    const { item, media, calls } = rowOf({ folder: {}, chosen: true });
+    expect(media.folder!.more).toEqual([{ id: "default", label: "Use the default folder" }]);
+    item.press["media:folder"]!();
+    item.press["media:folder:default"]!();
+    expect(calls.folder).toEqual(["pick", "default"]);
+    expect(rowOf({ folder: {}, running: true }).media.folder!.disabled).toBe(true);
+  });
+
+  it("asks whether to move what is downloaded, and takes no answer from a double press", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    const { item, media, calls } = rowOf({ folder: { asking: { path: "E:/Marvel Champions Media", at: 900 } } });
+    expect(media.folder).toMatchObject({ label: "Move it", path: "E:/Marvel Champions Media" });
+    item.press["media:folder"]!();
+    expect(calls.folder).toEqual([]);
+    now.mockReturnValue(5000);
+    item.press["media:folder"]!();
+    item.press["media:folder:leave"]!();
+    item.press["media:folder:keep"]!();
+    expect(calls.folder).toEqual([true, false, "keep"]);
+    now.mockRestore();
+  });
+
+  it("shows how far a move is, with Cancel", () => {
+    const { item, media, calls } = rowOf({ folder: { done: 25e6 }, shellRunning: true });
+    expect(media.progress).toMatchObject({ percent: "25%", fraction: 0.25 });
+    expect(media.folder!.disabled).toBe(true);
+    item.press["media:cancel"]!();
+    expect(calls.cancel).toBe(1);
+  });
+
+  it("says why a folder can't be used, and where files were left", () => {
+    const status = (outcome: MediaFolderOutcome) => rowOf({ folder: { outcome } }).media.folder!.status;
+    expect(status({ kind: "refused", problem: "noRoom", needed: 3e9 })).toContain("3");
+    expect(status({ kind: "changed", left: "C:/old" })).toContain("C:/old");
+    expect(status({ kind: "moved", left: null })).toBe("Done. Everything was moved here.");
+  });
+
+  it("has only the ways out while the folder is missing", () => {
+    const over = { folder: {}, chosen: true, missing: true, clears: true, files: true };
+    const { item, media, calls } = rowOf(over, { ...NO_DOOR, canOpenMediaSetup: () => true });
+    expect(media.notice).toContain("plug it in");
+    expect(media.parts).toEqual([]);
+    expect([media.file, media.repair, media.restart, media.clear]).toEqual([null, null, null, null]);
+    expect(media.folder!.more!.map((b) => b.id)).toEqual(["pick", "default"]);
+    expect(firstStopOf(item, "media")).toBe("row:media:folder");
+    item.press["media:folder"]!();
+    expect(calls.refreshed).toBe(1);
+  });
 });
 
 describe("Remove all (#1621)", () => {

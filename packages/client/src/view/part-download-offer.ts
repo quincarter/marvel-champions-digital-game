@@ -47,7 +47,8 @@ export function partDownloadOffer(
   offered: OfferedPart,
   carried: boolean = partBundled(offered, lang),
 ): PartDownloadOffer | null {
-  if (!store?.available || carried) return null;
+  // Nor while the folder the player chose is missing: Settings says so.
+  if (!store?.available || carried || store.mediaState.get()?.missing) return null;
   const words = WORDS[offered];
   const running = store.running.get();
   const planned = running ? new Set(store.plan.get().map((p) => p.name)) : new Set<string>();

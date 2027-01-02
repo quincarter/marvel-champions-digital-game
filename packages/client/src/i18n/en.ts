@@ -7938,6 +7938,39 @@ export const en = {
   "media.settings.cancelled": "Download stopped. You can start it again any time.",
   "media.settings.cardsMissing": "The cards in your language are not downloaded yet. Download them to see their art.",
   "media.settings.title": "Downloaded media",
+  "media.settings.folder": "Change folder",
+  "media.settings.folder.detail": "The pictures and music are kept in this folder:",
+  "media.settings.folder.dialog": "Choose where to keep the pictures and music",
+  "media.settings.folder.default": "Use the default folder",
+  "media.settings.folder.ask":
+    "Move what is already downloaded to this folder? If you leave it, it stays in the old folder, and you download it again to this one.",
+  "media.settings.folder.move": "Move it",
+  "media.settings.folder.leave": "Leave it, start fresh",
+  "media.settings.folder.moving": "Moving the pictures and music",
+  "media.settings.folder.movingNote": "The old folder stays in use until everything is in the new one.",
+  "media.settings.folder.wait": "Wait for the move to finish.",
+  "media.settings.folder.moved": "Done. Everything was moved here.",
+  "media.settings.folder.movedLeft":
+    "Everything is here now, but some old files in {path} could not be deleted yet. The game tries again each time it starts.",
+  "media.settings.folder.changed": "Done. New downloads go here.",
+  "media.settings.folder.changedLeft":
+    "Done. New downloads go here. The earlier ones are still in {path}, and you can delete them yourself.",
+  "media.settings.folder.stopped": "Move cancelled. Everything is still in this folder.",
+  "media.settings.folder.failed":
+    "The folder could not be changed, so everything is still as it was. Check the drive, then try again.",
+  "media.settings.folder.same": "That folder is already in use.",
+  "media.settings.folder.inside": "That folder is inside the one in use now, or around it. Choose another one.",
+  "media.settings.folder.game":
+    "That folder is the game's own, and is emptied when the game is uninstalled. Choose another one.",
+  "media.settings.folder.taken":
+    "There is a folder named Marvel Champions Media there already, with other files in it. Choose another place.",
+  "media.settings.folder.readOnly": "The game can't save files in that folder. Choose another one.",
+  "media.settings.folder.noRoom": "There isn't enough free space there. It takes {size}.",
+  "media.settings.folder.missing":
+    "The folder with your pictures and music isn't there. If it is on a drive that is unplugged, plug it in and press Look again. You can play without it, and nothing is downloaded until it is back or you choose another folder.",
+  "media.settings.folder.notFound": "Not found:",
+  "media.settings.folder.look": "Look again",
+  "media.settings.folder.other": "Choose another folder",
   "media.settings.file": "Add from a file",
   "media.settings.file.type": "Marvel Champions media",
   "media.settings.file.get": "Get the file",

@@ -134,6 +134,14 @@ describe("when the media flow is due", () => {
     expect(await mediaSetupDue(store as never)).toBe(false);
   });
 
+  it("neither opens the flow nor catches up while the folder the player chose is missing (#1827)", async () => {
+    fake.state = { installed: [], chosen: true, missing: true };
+    expect(await mediaSetupDue(store as never)).toBe(false);
+    markSetupFinished(new Set(["cards", "music"]));
+    expect(await catchUpMedia(store as never)).toBe(false);
+    expect(fake.started).toEqual([]);
+  });
+
   it("writes no setup record in a build that carries its media, so a later downloading update still sees an updating player", async () => {
     vi.stubGlobal("__MEDIA_BUNDLED__", true);
     localStorage.setItem("mc-settings", "{}");

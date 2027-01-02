@@ -94,7 +94,8 @@ type MediaNews =
 function mediaNews(store: MediaDownloadStore | null, lang: CardLanguage): MediaNews | null {
   if (!store?.available || mediaBundled() || store.deciding.get()) return null;
   const state = store.mediaState.get();
-  if (state === null || state.running || store.starting.get() || store.running.get()) return null;
+  // With the player's folder missing nothing can be downloaded: Settings says so.
+  if (state === null || state.missing || state.running || store.starting.get() || store.running.get()) return null;
   if (store.removing.get() || store.checking.get()) return null;
   const noRoom = (packs: readonly MediaPackRequest[]): boolean =>
     state.freeBytes !== null && roomShort(bytesOf(packs), state.freeBytes, partialBytes(packs, state));

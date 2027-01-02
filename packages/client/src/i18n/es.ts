@@ -8068,6 +8068,38 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.cancelled": "Descarga detenida. Puedes empezarla de nuevo cuando quieras.",
   "media.settings.cardsMissing": "Las cartas de tu idioma aún no se han descargado. Descárgalas para ver su arte.",
   "media.settings.title": "Contenido descargado",
+  "media.settings.folder": "Cambiar de carpeta",
+  "media.settings.folder.detail": "Las imágenes y la música se guardan en esta carpeta:",
+  "media.settings.folder.dialog": "Elige dónde guardar las imágenes y la música",
+  "media.settings.folder.default": "Usar la carpeta predeterminada",
+  "media.settings.folder.ask":
+    "¿Mover a esta carpeta lo que ya está descargado? Si lo dejas, se queda en la carpeta anterior y lo descargas de nuevo en esta.",
+  "media.settings.folder.move": "Moverlo",
+  "media.settings.folder.leave": "Dejarlo y empezar de cero",
+  "media.settings.folder.moving": "Moviendo las imágenes y la música",
+  "media.settings.folder.movingNote": "La carpeta anterior se sigue usando hasta que todo esté en la nueva.",
+  "media.settings.folder.wait": "Espera a que termine el traslado.",
+  "media.settings.folder.moved": "Listo. Todo se ha movido aquí.",
+  "media.settings.folder.movedLeft":
+    "Ya está todo aquí, pero aún no se han podido borrar algunos archivos antiguos de {path}. El juego lo intenta otra vez cada vez que empieza.",
+  "media.settings.folder.changed": "Listo. Lo que descargues a partir de ahora se guarda aquí.",
+  "media.settings.folder.changedLeft":
+    "Listo. Lo que descargues a partir de ahora se guarda aquí. Lo anterior sigue en {path}, y puedes borrarlo tú.",
+  "media.settings.folder.stopped": "Traslado cancelado. Todo sigue en esta carpeta.",
+  "media.settings.folder.failed":
+    "No se ha podido cambiar de carpeta, así que todo sigue como estaba. Comprueba la unidad e inténtalo de nuevo.",
+  "media.settings.folder.same": "Esa carpeta ya se está usando.",
+  "media.settings.folder.inside": "Esa carpeta está dentro de la que se usa ahora, o la contiene. Elige otra.",
+  "media.settings.folder.game": "Esa carpeta es del propio juego y se vacía al desinstalarlo. Elige otra.",
+  "media.settings.folder.taken":
+    "Ahí ya hay una carpeta llamada Marvel Champions Media con otros archivos. Elige otro sitio.",
+  "media.settings.folder.readOnly": "El juego no puede guardar archivos en esa carpeta. Elige otra.",
+  "media.settings.folder.noRoom": "Ahí no hay espacio libre suficiente. Hacen falta {size}.",
+  "media.settings.folder.missing":
+    "La carpeta con tus imágenes y tu música no está. Si está en una unidad desconectada, conéctala y pulsa Buscar otra vez. Puedes jugar sin ella, y no se descarga nada hasta que vuelva o elijas otra carpeta.",
+  "media.settings.folder.notFound": "No se encuentra:",
+  "media.settings.folder.look": "Buscar otra vez",
+  "media.settings.folder.other": "Elegir otra carpeta",
   "media.settings.file": "Añadir desde un archivo",
   "media.settings.file.type": "Contenido de Marvel Champions",
   "media.settings.file.get": "Obtener el archivo",

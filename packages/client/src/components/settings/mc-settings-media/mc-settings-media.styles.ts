@@ -45,6 +45,11 @@ export const McSettingsMediaStyles = [
       line-height: 1.3;
       opacity: 0.75;
     }
+    .path {
+      font-size: 14px;
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
     .status {
       font-size: 14px;
       font-weight: 700;

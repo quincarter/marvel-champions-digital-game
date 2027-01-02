@@ -13,15 +13,15 @@ import { McSettingsMediaStyles } from "./mc-settings-media.styles.js";
  * The Downloaded media row of the installed app (#1486): a heading and detail, one line per part (the cards of the card
  * language, the English cards beside another language, the music) with whether it is installed, its size and a Download or
  * Remove button (a button that cannot be pressed now says why under the part), the download under way with a bar and
- * Cancel, the free space, and a notice. Stops `row:media:<part>:download`, `row:media:<part>:remove`,
+ * Cancel, the free space, the folder it is all kept in (desktop), and a notice. Stops `row:media:<part>:download`, `row:media:<part>:remove`,
  * `row:media:file`, `row:media:file:link`, `row:media:repair`, `row:media:restart`, `row:media:clear`,
- * `row:media:clear:link` and `row:media:cancel`.
+ * `row:media:clear:link`, `row:media:folder`, `row:media:folder:<button>` and `row:media:cancel`.
  *
  * @element mc-settings-media
  * @prop input - `SettingsMediaInput`.
  * @fires mc-settings - `{ type: "press", key }` for `media:<part>:download`, `media:<part>:wifi`,
  *   `media:<part>:remove`, `media:file`, `media:file:link`, `media:repair`, `media:restart`,
- *   `media:clear`, `media:clear:link` and `media:cancel`.
+ *   `media:clear`, `media:clear:link`, `media:folder`, `media:folder:<button>` and `media:cancel`.
  */
 export class McSettingsMedia extends LitElement {
   static override styles = McSettingsMediaStyles;
@@ -99,10 +99,11 @@ export class McSettingsMedia extends LitElement {
     </div>`;
   }
 
-  #line(id: "file" | "repair" | "restart" | "clear", line: SettingsMediaLineInput) {
+  #line(id: "folder" | "file" | "repair" | "restart" | "clear", line: SettingsMediaLineInput) {
     return html`<div class="part" data-part=${id}>
       <div class="text">
         <span class="sub">${line.detail}</span>
+        ${line.path ? html`<span class="path">${line.path}</span>` : nothing}
         ${line.status ? html`<span class="status" role="status">${line.status}</span>` : nothing}
         ${line.disabled && line.reason ? html`<span class="reason">${line.reason}</span>` : nothing}
       </div>
@@ -124,6 +125,16 @@ export class McSettingsMedia extends LitElement {
               ></mc-hint-button>`
             : nothing
         }
+        ${line.more?.map(
+          (button) =>
+            html`<mc-hint-button
+              kind="secondary"
+              data-stop=${`row:media:${id}:${button.id}`}
+              .label=${button.label}
+              ?disabled=${line.disabled}
+              @mc-press=${this.#press(`media:${id}:${button.id}`)}
+            ></mc-hint-button>`,
+        )}
       </div>
     </div>`;
   }
@@ -166,6 +177,7 @@ export class McSettingsMedia extends LitElement {
           : nothing
       }
       ${input.free ? html`<span class="free">${input.free}</span>` : nothing}
+      ${input.folder ? this.#line("folder", input.folder) : nothing}
       ${input.file ? this.#line("file", input.file) : nothing}
       ${input.repair ? this.#line("repair", input.repair) : nothing}
       ${input.restart ? this.#line("restart", input.restart) : nothing}

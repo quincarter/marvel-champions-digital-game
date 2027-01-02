@@ -20,6 +20,8 @@ export function firstStopOf(item: SettingsItem, id: string): string {
     // Only a stop that is drawn: Cancel exists while a download runs, else the first button a part draws.
     if (row.media.progress) return "row:media:cancel";
     const drawn = row.media.parts.find((p) => p.download || p.remove);
+    // The folder is missing: no parts, only the ways out of it.
+    if (!drawn && row.media.folder) return "row:media:folder";
     return drawn ? `row:media:${drawn.id}:${drawn.download ? "download" : "remove"}` : `row:${id}`;
   }
   return `row:${id}`;

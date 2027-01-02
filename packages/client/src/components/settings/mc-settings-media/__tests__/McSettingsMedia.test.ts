@@ -114,6 +114,21 @@ describe("mc-settings-media", () => {
     expect(root.querySelector("[data-part=restart] .reason")!.textContent).toBe("Wait.");
   });
 
+  it("draws the folder with its path and every button, and presses them", async () => {
+    const more = [{ id: "default", label: "Use the default folder" }];
+    const el = await mount({
+      ...INPUT,
+      folder: { label: "Change folder", detail: "Kept in:", path: "D:/Media", disabled: false, reason: "", more },
+    });
+    const root = el.shadowRoot!;
+    expect(root.querySelector("[data-part=folder] .path")!.textContent).toBe("D:/Media");
+    const heard: SettingsEventDetail[] = [];
+    el.addEventListener("mc-settings", (event) => heard.push((event as CustomEvent<SettingsEventDetail>).detail));
+    for (const stop of ["row:media:folder", "row:media:folder:default"])
+      root.querySelector(`[data-stop='${stop}']`)!.dispatchEvent(new CustomEvent("mc-press", { bubbles: true }));
+    expect(heard.map((detail) => "key" in detail && detail.key)).toEqual(["media:folder", "media:folder:default"]);
+  });
+
   it("draws a running download with its bar and Cancel", async () => {
     const el = await mount({
       ...INPUT,
