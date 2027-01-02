@@ -331,11 +331,12 @@ try {
   if (wanted.length > 0) {
     // For `check.py`: where the frames are, and what is hit in each, as shares of one
     const card = { width: 208 / 1100, height: 290 / 730 };
-    // And the first frame after a beaten card has left: 560 ms after the hit, or when the clip says
-    const left = (name) => frameTimes(name).findIndex((t) => t > Math.max(560, powerHoldsMs(name)));
+    // And the first frame after a beaten card has left: 620 ms after an ordinary blow, or when the clip says
+    const leaves = (name) => Math.max(620, powerHoldsMs(name));
+    const left = (name) => frameTimes(name).findIndex((t) => t > leaves(name));
     const gone = Object.fromEntries(Object.keys(CLIPS).map((name) => [name, left(name)]));
-    // And the first in which its marks fade, in the last 150 ms of a card that leaves 620 ms after an ordinary blow
-    const fading = (name) => frameTimes(name).findIndex((t) => t > Math.max(620, powerHoldsMs(name)) - 150);
+    // And the first in which its marks fade, in the 150 ms before that
+    const fading = (name) => frameTimes(name).findIndex((t) => t > leaves(name) - 150);
     const fades = Object.fromEntries(Object.keys(CLIPS).map((name) => [name, fading(name)]));
     const layout = { frames: FRAMES, columns: SHEET.columns, hit: [hit.x, hit.y], card, gone, fades };
     await fs.writeFile(path.join(out, "layout.json"), JSON.stringify(layout));

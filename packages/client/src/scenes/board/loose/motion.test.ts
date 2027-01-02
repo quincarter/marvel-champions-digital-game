@@ -3,6 +3,7 @@ import type { GameEvent, GameState, InstanceId } from "@mc/engine";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { BoardModel } from "../../../view/board-model.js";
 import type { BoardFrame } from "../context.js";
+import { CARD_ASPECT } from "../../../view/layout.js";
 import { frameSignature } from "../../../ui/idle-render.js";
 import { HAND_CLOSE_MS } from "../../../view/loose-motion.js";
 import { closingBoxes } from "./closing-boxes.js";
@@ -32,6 +33,18 @@ const powers = vi.hoisted(() => ({
   releasePowers: vi.fn(),
 }));
 vi.mock("./power.js", () => powers);
+/** What each card that lunges goes at. */
+const goals = vi.hoisted(() => [] as object[]);
+vi.mock("../../../view/loose-lunge.js", async (original) => {
+  const real = await original<typeof import("../../../view/loose-lunge.js")>();
+  return {
+    ...real,
+    lungePoses: (...[aimed]: Parameters<typeof real.lungePoses>) => {
+      goals.push(aimed.goal);
+      return real.lungePoses(aimed);
+    },
+  };
+});
 vi.mock("../../../ui/rex.js", () => ({ setMask: () => undefined }));
 vi.mock("../../../session.js", () => ({ appSession: () => ({ settings: session }) }));
 // Read off whole games (`loose-campaign-motion.test.ts`); these tables are too little of one.
@@ -940,8 +953,12 @@ describe("a second deck's card in flight", () => {
       expect(target).toEqual(deckBox);
       expect(marked).toEqual([
         { rect: deckBox, until: null, side: false },
-        { rect: there, until: 620, side: true },
+        { rect: there, until: 620, side: true, within: expect.any(Object) },
       ]);
+      // Who falls is seen as a card in the middle of their place.
+      const { within } = (marked as { within: typeof there }[])[1]!;
+      expect(within.width / within.height).toBeCloseTo(CARD_ASPECT);
+      expect(within.x + within.width / 2).toBeCloseTo(there.x + there.width / 2);
     });
 
     it("still marks a side as one when the blow takes its villain off the table", () => {
@@ -1432,6 +1449,16 @@ describe("a hit on a villain who fills a side of the table", () => {
     expect(lastPlayed().slice(3)).toMatchObject([rest, [{ rect: rest, side: false }]]);
     burstAt({}, events, wolverine, [], card("tucked"));
     expect(lastPlayed().slice(3)).toMatchObject([{ x: 1100, width: 300 }, [{ side: true }]]);
+  });
+
+  it("is struck there too by a card with no power of its own", () => {
+    const rest = { x: 1150, y: 120, width: 120, height: 168 };
+    const card = (mode: string): [string, object][] => [["minion", { mode, rest, out: rest }]];
+    // It goes on to where the card was, though the blow took it off the table.
+    burstAt({ characterCards: new Map() }, events, game, [], card("shown"));
+    expect(goals.at(-1)).toMatchObject({ x: 1210, y: 204, width: 120 });
+    burstAt({}, events, game, [], card("tucked"));
+    expect(goals.at(-1)).toMatchObject({ x: 1250, y: 150, width: 300 });
   });
 
   it("leaves nothing for long on one who is gone from their place at the blow", () => {

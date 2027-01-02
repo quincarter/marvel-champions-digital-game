@@ -1207,9 +1207,9 @@ export function blades(kit) {
       }`;
     // where the white one is on its way down: swinging, and slower at each end of a swing
     const drift = `
-      float u=P(${fx(FALL[0])},${fx(FALL[1])});
-      float sw=sin(u*10.5)*(1.-u*u);
-      vec2 c=G+${at2(REST)}+vec2(sw*46.+(1.-u)*22.,-(1.-u)*(250.-16.*cos(u*21.))-5.*(1.-u));
+      float u=clamp((t+late-${fx(FALL[0])})/${fx(FALL[1] - FALL[0])},0.,1.);
+      float sw=sin(u*7.)*(1.-u*u);
+      vec2 c=G+${at2(REST)}+vec2(sw*46.+(1.-u)*22.,-(1.-u)*(250.-16.*cos(u*14.))-5.*(1.-u));
       float an=-.35+sw*.75;`;
     o["angel"] = {
       card(t) {
@@ -1356,8 +1356,12 @@ export function blades(kit) {
           G2(
             "angl",
             `{
-              ${drift}
-              ${plume("c", "an", 92, `P(${fx(FALL[0])},${fx(FALL[0] + 110)})`)}
+              // blurred over the time to the next frame, or it would show twice
+              for(int k=0;k<5;k++){
+                float late=float(k)*8.4;
+                ${drift}
+                ${plume("c", "an", 92, `.45*P(${fx(FALL[0])},${fx(FALL[0] + 110)})`)}
+              }
             }`,
             t,
           );

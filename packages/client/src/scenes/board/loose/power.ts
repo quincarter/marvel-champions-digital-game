@@ -195,6 +195,8 @@ export interface Marked {
   readonly until: number | null;
   /** It is a side of the table, or a villain's part of one. */
   readonly side?: boolean | undefined;
+  /** What is seen of them from the blow on, where that is less than `rect`: what is printed there is cut off at it. */
+  readonly within?: Rect | undefined;
 }
 
 /** What a quad shows now: nothing while `frames` is null. */
@@ -227,10 +229,10 @@ export function playPower(
       sheet.layer === "marks"
         ? marked
             .filter(({ rect, side }) => marksFit(clip, rect, side))
-            .map(({ rect, until, side }) => ({
+            .map(({ rect, until, side, within = rect }) => ({
               at: placeMarks(clip, from, rect, table, side),
               until,
-              within: CLIPS[clip].prints && rect,
+              within: CLIPS[clip].prints && within,
             }))
         : [{ at: sheet.layer === "sky" ? sky : power, until: null, within: undefined }];
     return places.flatMap(({ at, until, within }) => {

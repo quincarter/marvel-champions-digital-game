@@ -1255,7 +1255,7 @@ export class LooseMotion {
       );
     const from = this.#rects.get(act.card) ?? null;
     if (act.kind === "lunge") {
-      const target = this.#rects.get(act.target);
+      const target = this.#goal(act.target);
       if (from && target) this.#lunge(act, from, target);
       return;
     }
@@ -1338,7 +1338,7 @@ export class LooseMotion {
     const card = this.#card(act.card, up);
     const from = source ?? up;
     const fromScale = Math.max(MIN_CARD_H, from.height) / tall;
-    const goal = act.target ? this.#rects.get(act.target) : act.pile ? (this.#pile(act.pile) ?? undefined) : undefined;
+    const goal = act.target ? this.#goal(act.target) : act.pile ? (this.#pile(act.pile) ?? undefined) : undefined;
     const sends = this.#sendsPower(act.card, act.target);
     const goalScale = sends ? 1 : goal ? Math.max(MIN_CARD_H * 0.8, Math.min(goal.height, tall)) / tall : 1;
     if (act.from === "hand" && act.target && goal) {
@@ -1499,6 +1499,19 @@ export class LooseMotion {
     return rect && { rect, side: sided && !offSide && !shown };
   }
 
+  /** What a card strikes at: theirs, shown on their side, or where they stood, as it was before the blow. */
+  #goal(id: InstanceId): Rect | undefined {
+    return (this.#sided.has(id) && this.#shownCards.get(id)) || this.#rects.get(id);
+  }
+
+  /** What is seen of one hit at `rect` from the blow on: a beaten one is a card, narrower than a phone's tile of it. */
+  #hitCard(id: InstanceId, rect: Rect): Rect {
+    if (!this.#plan!.acts.some((each) => each.kind === "defeat" && each.card === id)) return rect;
+    const size = this.#copySize(id, rect, this.#game!);
+    const middle = centerOf(rect);
+    return { ...size, x: middle.x - size.width / 2, y: middle.y - size.height / 2 };
+  }
+
   /** It is being played, or its sheet is ready for when it is. */
   #plays(act: Extract<MotionAct, { kind: "power" }>): boolean {
     return this.#aimed.has(act) || (!this.#missed.has(act) && powerReady(this.#scene, act.clip));
@@ -1541,7 +1554,7 @@ export class LooseMotion {
       const struck = this.#struck(id);
       const falls = this.#plan!.acts.find((each) => each.kind === "defeat" && each.card === id);
       const until = falls?.kind === "defeat" ? falls.lift - act.hit : act.gone.includes(id) ? DEFEAT_AFTER_HIT : null;
-      return struck ? [{ ...struck, until }] : [];
+      return struck ? [{ ...struck, within: falls && this.#hitCard(id, struck.rect), until }] : [];
     });
     return { from: centerOf(source), target, marked };
   }
@@ -1587,11 +1600,7 @@ export class LooseMotion {
   #burst(act: Extract<MotionAct, { kind: "burst" }>, still: boolean): void {
     const lay = this.#struck(act.target)?.rect;
     if (!lay) return;
-    // A beaten one is shown as a card from the blow on, narrower than the tile a phone had for it.
-    const beaten = this.#plan!.acts.some((each) => each.kind === "defeat" && each.card === act.target);
-    const size = beaten ? this.#copySize(act.target, lay, this.#game!) : lay;
-    const middle = centerOf(lay);
-    const rect = { ...size, x: middle.x - size.width / 2, y: middle.y - size.height / 2 };
+    const rect = this.#hitCard(act.target, lay);
     const scene = this.#scene;
     const radius = Math.max(30, Math.min(74, Math.min(rect.width, rect.height) * 0.3));
     const points = Array.from({ length: 22 }, (_, i) => {

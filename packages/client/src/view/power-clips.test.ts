@@ -254,29 +254,16 @@ describe("where a clip lies", () => {
     expect(scale("magik", true)).toBe(scale("iron-man", true));
   });
 
-  it.each([
-    "wasp",
-    "elektra",
-    "black-panther",
-    "black-widow",
-    "cable",
-    "captain-america",
-    "daredevil",
-    "gamora",
-    "nebula",
-    "nightcrawler",
-    "shuri",
-    "tigra",
-    "valkyrie",
-    "wolverine",
-    "x-23",
-  ] as const)("leaves the marks of %s where the blows land", (clip) => {
-    const from = { x: 130, y: 700 };
-    const far = { x: 1200, y: 100, width: 90, height: 130 };
-    const marks = placeMarks(clip, from, far, table);
-    expect(marks).toEqual(placeClip(clip, from, far, table).power);
-    expect(marks.scale).toBeGreaterThan(placeMarks("iron-man", from, far, table).scale);
-  });
+  it.each((Object.keys(CLIPS) as PowerClip[]).filter((clip) => CLIPS[clip].prints === "figure"))(
+    "leaves the marks of %s where the blows land",
+    (clip) => {
+      const from = { x: 130, y: 700 };
+      const far = { x: 1200, y: 100, width: 90, height: 130 };
+      const marks = placeMarks(clip, from, far, table);
+      expect(marks).toEqual(placeClip(clip, from, far, table).power);
+      expect(marks.scale).toBeGreaterThan(placeMarks("iron-man", from, far, table).scale);
+    },
+  );
 
   it("comes down at the size of the cracks it makes, from near and far", () => {
     for (const from of [

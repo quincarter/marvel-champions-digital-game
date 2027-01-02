@@ -118,8 +118,9 @@ const SPECS = {
     dash: [-550, -360],
     pace: [
       { until: -260, fps: 30 },
-      { until: 340, fps: 50 },
-      { until: 1500, fps: 12.9 },
+      { until: 340, fps: 45 },
+      { until: 930, fps: 23.7 },
+      { until: 1500, fps: 7 },
     ],
   },
   "ant-man": { marks: true, prints: "card" },
@@ -337,8 +338,9 @@ const SPECS = {
     pace: [
       { until: -240, fps: 50 },
       { until: 0, fps: 100 / 3 },
-      { until: 450, fps: 40 },
-      { until: 1700, fps: 9.6 },
+      { until: 450, fps: 100 / 3 },
+      { until: 780, fps: 30 },
+      { until: 1700, fps: 5.4 },
     ],
   },
   // He is thrown out of sight, and comes back to see his barrel pop.

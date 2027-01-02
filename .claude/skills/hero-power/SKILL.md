@@ -128,7 +128,7 @@ seconds: go round until it looks right there before rendering.
 - **A straight edge at the card.** What `card` draws is cut off at a card's edges, and `mat` leaves the card out. On a
   villain who fills a side of the table there is no card there, so a glow cut off shows as a box. Let it fade out inside.
 - **Off the card.** What touches the card goes in `card`, and is turned with the figure by `prints`. Left in `over`, it
-  hangs in the air when a beaten card lifts off, 560 ms after the hit. When something has to touch the card later, say
+  hangs in the air when a beaten card lifts off, 620 ms after the hit. When something has to touch the card later, say
   until when the card stays: `holds: 960` in `SPECS`. What is in `card` fades with it in the 150 ms before, so that is 150
   ms after the last touch. Marks that the blow's own light hides until later than 400 ms need it too. `check.py` names
   who stays too long, and whose marks fade before they are seen.

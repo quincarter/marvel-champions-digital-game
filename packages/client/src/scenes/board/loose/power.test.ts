@@ -342,6 +342,15 @@ describe("the sheets of the powers", () => {
     expect(playPower(waiting, "thor", { x: 0, y: 0 }, { x: 300, y: 0, width: 60, height: 87 }, [])).toBeNull();
   });
 
+  it("ends them at the card a beaten one's wide tile turns into", () => {
+    install("gamora", "gamora-marks");
+    const { drawn, table } = drawing();
+    const rect = { x: 600, y: 100, width: 175, height: 135 };
+    const within = { x: 640, y: 100, width: 95, height: 135 };
+    playPower(table, "gamora", { x: 200, y: 800 }, rect, [{ rect, within, until: null }])!.place(200);
+    expect(drawn[1]!.uniforms().uHalf).toEqual([47.5, 67.5]);
+  });
+
   it("ends marks that are turned at the edges of the card, from either side", () => {
     install("gamora", "gamora-marks");
     const rect = { x: 600, y: 100, width: 120, height: 174 };

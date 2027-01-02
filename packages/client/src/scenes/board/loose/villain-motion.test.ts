@@ -122,7 +122,7 @@ describe("the villain's motion on a table that goes away", () => {
 describe("a step shown again after its blow removed a card", () => {
   const rect = { x: 1, y: 2, width: 30, height: 40 };
   const table = (ids: readonly string[]) =>
-    ({ hitRects: new Map(ids.map((id) => [id, rect])), focusRects: new Map() }) as never;
+    ({ hitRects: new Map(ids.map((id) => [id, rect])), focusRects: new Map(), characterCards: new Map() }) as never;
   const landing = (seat: string) => ({ model: { perspectiveId: seat } as unknown as BoardModel, game: null });
   const shownAgain = (between: (motion: VillainMotion) => void, seat = "p1") => {
     const motion = new VillainMotion(scene as never);
@@ -212,18 +212,36 @@ describe("a card of the table that is hit", () => {
 });
 
 describe("the number on who the villain hits", () => {
+  /** The ends of the dashes of every line drawn to who they go at. */
+  const dashes: number[][] = [];
   const over = { x: 0, y: 0, width: 1440, height: 900 };
   const hero = { x: 600, y: 300, width: 100, height: 140 };
   /** Where the number bursts when the villain lies at `x`. */
-  const burstFrom = (x: number, hurt = "hero", hers: object[] = [], then: object[] = []): number => {
+  const burstFrom = (x: number, hurt = "hero", hers: object[] = [], then: object[] = [], after = hers): number => {
     const made = (): object =>
-      new Proxy({ width: 40 }, { get: (from, key) => (key in from ? from.width : () => made()) }) as never;
+      new Proxy(
+        { width: 40 },
+        {
+          get: (from, key) =>
+            key in from ? from.width : (...at: number[]) => (key === "lineBetween" && dashes.push(at.slice(2)), made()),
+        },
+      ) as never;
     const spots: number[] = [];
     const container = (at: number) => {
       spots.push(at);
       return made();
     };
-    const drawing = { ...scene, scale: { gameSize: over }, add: { graphics: made, text: made, container } };
+    const time = { now: 0 };
+    let update = (): void => undefined;
+    const on = (_name: string, run: () => void, by: unknown) => void (update = run.bind(by));
+    const events = { ...scene.events, on };
+    const drawing = {
+      ...scene,
+      time,
+      events,
+      scale: { gameSize: over },
+      add: { graphics: made, text: made, container },
+    };
     const motion = new VillainMotion(drawing as never);
     const plan = planVillainMotion({
       activation: { enemy: "rhino" as InstanceId, target: "hero" as InstanceId, tone: "damage" },
@@ -242,16 +260,19 @@ describe("the number on who the villain hits", () => {
     const empty = new Map();
     const others = ["focusRects", "pileRects", "sideShapes", "cardArt", "inPlay"].map((each) => [each, empty]);
     // His card, which the blow sets out from, lies on the right of the place he has.
-    const characterCards = new Map<string, object>([
-      ["rhino", { mode: "shown", rest: places.get("rhino"), out: { x: x + 20, y: 600, width: 100, height: 140 } }],
-      ...hers.map((spot) => ["hero", spot] as const),
-    ]);
-    const table = { ...Object.fromEntries(others), hitRects: places, characterCards } as never;
-    motion.render(table, {} as never, over);
+    const his = { mode: "shown", rest: places.get("rhino"), out: { x: x + 20, y: 600, width: 100, height: 140 } };
+    const table = (spots: object[]) => {
+      const characterCards = new Map([["rhino", his], ...spots.map((spot) => ["hero", spot] as const)] as never);
+      return { ...Object.fromEntries(others), hitRects: places, characterCards } as never;
+    };
+    motion.render(table(hers), {} as never, over);
     const acts = plan.acts.filter((act) => act.kind === "burst" || act.kind === "lunge");
     motion.land({ ...plan, acts: [...(then as typeof acts), ...acts] }, landed);
-    motion.render(table, {} as never, over);
-    return spots.at(-1)!;
+    motion.render(table(after), {} as never, over);
+    const at = spots.at(-1)!;
+    dashes.length = 0;
+    for (; time.now < LUNGE_HIT_MS; time.now += 16) update();
+    return at;
   };
   const landed = { model: null, game: null };
 
@@ -267,6 +288,15 @@ describe("the number on who the villain hits", () => {
     const rest = { x: 620, y: 340, width: 60, height: 84 };
     expect(burstFrom(50, "hero", [{ mode: "shown", rest, out: rest }])).toBe(680);
     expect(burstFrom(50, "hero", [{ mode: "tucked", rest, out: rest }])).toBe(700);
+    // The blow goes there too: its line comes down on the card, or on the middle of the side.
+    const reaches = (mode: string) => {
+      burstFrom(50, "hero", [{ mode, rest, out: rest }]);
+      return Math.min(...dashes.map(([, y]) => y!));
+    };
+    // The blow may move her card, or take it off the table: it still lands where it set out for.
+    for (const after of [[], [{ mode: "shown", rest: { ...rest, x: 900 } }]])
+      expect(burstFrom(50, "hero", [{ mode: "shown", rest, out: rest }], [], after)).toBe(680);
+    expect(reaches("shown")).toBeGreaterThan(reaches("tucked") + 8);
     const beaten = { kind: "defeat", card: "tile", start: 0, hit: 900, end: 1300 };
     expect(burstFrom(50, "tile")).toBe(798);
     expect(burstFrom(50, "tile", [], [beaten])).toBe(750);
