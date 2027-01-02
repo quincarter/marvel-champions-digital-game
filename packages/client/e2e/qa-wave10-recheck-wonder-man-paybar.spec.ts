@@ -34,28 +34,35 @@ const threat = (page: Page): Promise<number> =>
     Object.values(game.instances as Record<string, { threat?: number }>).reduce((n, i) => n + (i.threat ?? 0), 0),
   );
 
+/** What the pay bar writes, as one whole text object each. */
+const BAR_TEXT = new RegExp(
+  [
+    "^(pay|cancel|paying \\d+ / \\d+|play without overpaying",
+    "|overpaid by \\d+|✓ overpaid by \\d+( \\w+)?(: [\\s\\S]*)?",
+    "|x \\d+|extra|overpay only)$",
+  ].join(""),
+  "i",
+);
+
 /** The pay bar's own texts must sit inside the viewport and not on top of one another. */
-async function expectBarFits(page: Page, size: { width: number; height: number }, label: string): Promise<void> {
-  const bar = (await visibleTexts(page)).filter(
-    (t) =>
-      t.scene === "Board" &&
-      /^(pay|cancel|paying \d+ \/ \d+|play without overpaying|overpaid by \d+|x \d+|extra|overpay only)$/i.test(
-        t.text.trim(),
-      ),
-  );
+async function expectBarFits(page: Page, size: { width: number; height: number }, label: string): Promise<string[]> {
+  const bar = (await visibleTexts(page)).filter((t) => t.scene === "Board" && BAR_TEXT.test(t.text.trim()));
   expect(bar.length, `${label}: bar texts found`).toBeGreaterThan(1);
-  for (const t of bar) {
-    expect(t.x, `${label}: "${t.text}" left edge on screen`).toBeGreaterThanOrEqual(0);
+  // A visible text's `x` and `y` are its middle.
+  const boxes = bar.map((t) => ({ text: t.text, x: t.x - t.w / 2, y: t.y - t.h / 2, w: t.w, h: t.h }));
+  for (const t of boxes) {
+    expect(t.x, `${label}: "${t.text}" left edge on screen`).toBeGreaterThanOrEqual(-4);
     expect(t.x + t.w, `${label}: "${t.text}" right edge on screen (${size.width})`).toBeLessThanOrEqual(size.width + 4); // letter-spacing pads the text object by ~2 px
     expect(t.y + t.h, `${label}: "${t.text}" bottom edge on screen`).toBeLessThanOrEqual(size.height);
   }
-  for (const a of bar)
-    for (const b of bar) {
+  for (const a of boxes)
+    for (const b of boxes) {
       if (a === b || !size.phone) continue; // desktop text boxes are wider than their glyphs: checked on the screenshot
       // 4 px of slack: a text object is a little wider than its glyphs (letter-spacing).
       const overlap = a.x + 4 < b.x + b.w && a.x + a.w - 4 > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
       expect(overlap, `${label}: "${a.text}" overlaps "${b.text}"`).toBe(false);
     }
+  return bar.map((t) => t.text.trim());
 }
 
 for (const size of SIZES) {
@@ -100,7 +107,10 @@ for (const size of SIZES) {
       await pressCard(page, size.phone, hollywood!);
       expect(await spent()).toBe(true);
       await waitForBoardText(page, /Overpaid by 2/i, "overpaid by Energy's extra and Hollywood's");
-      await expectBarFits(page, size, "overpaid by 2");
+      const said = await expectBarFits(page, size, "overpaid by 2");
+      expect(said, "the lit overpaying line is on the bar").toContainEqual(
+        expect.stringMatching(/^✓ overpaid by 2 energy/i),
+      );
       // Payment-order tags (RRG p. 16 "Discard"): the event itself is discarded on top of its payment, so the last
       // pick is tagged "under <card>" (a phone: "2▼"). The desktop tile clips the card name: see the report.
       await waitForBoardText(page, size.phone ? /^[0-9][▲▼]$/ : /^spent/i, "the picks carry an order tag");

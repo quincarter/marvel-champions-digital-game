@@ -66,6 +66,7 @@ import {
 } from "./log-words.js";
 import { LOG_LINES_EN } from "../i18n/log-lines-en.js";
 import { followActivations, NO_ACTIVATIONS, type ActivationOutcome, type ActivationState } from "./log-activations.js";
+import { keywordWaitsAfter, waitsToSay, type KeywordWait } from "./keyword-waits.js";
 import { isLastSpaceTaken } from "./grid-space-name.js";
 
 /**
@@ -173,6 +174,8 @@ export interface LogEntry {
   readonly voice: LogVoice;
   /** `LogLine.room`; its `ref` is worded when shown. */
   readonly room?: true;
+  /** Says nothing that happened (a keyword waiting), so "Go back to here" does not land on it (`undoLinesOf`). */
+  readonly aside?: true;
   /** What the new tables' log shows of it besides its words (`log-facts.ts`); absent for a line made of plain text. */
   readonly facts?: LogFacts;
 }
@@ -184,6 +187,8 @@ export interface LogState {
   readonly activations?: ActivationState;
   /** The thwarts under way: a choice in the middle of one puts its threat in a later command. */
   readonly thwarts?: readonly OpenThwart[];
+  /** Keywords waiting for a reveal to finish, those already written about included (`keyword-waits.ts`). */
+  readonly waits?: readonly KeywordWait[];
   readonly lines: readonly LogEntry[];
   /** Beats so far in the current round, for the `R3.5` reference. */
   readonly round: number;
@@ -315,6 +320,7 @@ export function appendEvents(
   let heading = log.heading ?? t("logLine.row.setup");
   let activations = log.activations ?? NO_ACTIVATIONS;
   let thwarts = log.thwarts ?? [];
+  let waits = log.waits ?? [];
   // One person may play several heroes, each "you" in turn, so the new tables' rows name them all.
   const you = state.players.length > 1 ? null : perspectiveId;
   /** What the attacks and schemes that landed in these events came to. */
@@ -330,6 +336,8 @@ export function appendEvents(
     heading: string;
     thwarts: readonly OpenThwart[];
     of?: string;
+    /** A keyword waiting: says no event of its own, so has no pictures or sums, and links its card from `context`. */
+    context?: readonly GameEvent[];
   }[] = [];
   let previous: GameEvent | undefined;
   // Cards a surge dealt that have not been revealed since, kept in event order as the loop runs: a deal from any other
@@ -353,6 +361,7 @@ export function appendEvents(
       heading,
       activations,
       thwarts,
+      waits,
       surgeDealt: surgeDealt.slice(-40),
       dealtBefore: dealtBefore.slice(-40),
     },
@@ -381,6 +390,7 @@ export function appendEvents(
     const followed = followActivations(activations, event);
     activations = followed.state;
     thwarts = thwartsAfter(thwarts, event);
+    waits = keywordWaitsAfter(waits, event);
     if (followed.outcome) {
       came.set(followed.outcome.of, followed.outcome.came);
       cameAt.set(followed.outcome.of, at);
@@ -405,6 +415,20 @@ export function appendEvents(
     previous = event;
     if (event.type === "encounterCardRevealed") unmark(event.instanceId);
     if (!described) continue;
+    // Something is about to happen while a keyword still waits: say why it has not resolved, once, first (#1827).
+    const before = waitLinesBefore(waits, state, known, at);
+    waits = before.waits;
+    for (const { words, context } of before.lines) {
+      beat += 1;
+      fresh.push({
+        fields: { id: `line-${nextId++}`, ref: `R${round}.${beat}`, round, tags: [], voice: "scenario", aside: true },
+        words,
+        at,
+        heading,
+        thwarts,
+        context,
+      });
+    }
     beat += 1;
     fresh.push({
       fields: {
@@ -432,27 +456,32 @@ export function appendEvents(
     if (log.lines.length + i < dropped) return;
     const event = known[line.at]!;
     // The exported text (`links` off) shows no pictures or sums, so it needs no facts either.
-    const facts = links
-      ? factsOf(event, {
-          state,
-          viewer: you,
-          events: known,
-          at: line.at,
-          heading: line.heading,
-          ...(line.of !== undefined ? { of: line.of } : {}),
-          thwarts: line.thwarts,
-          card: cardNamer(event, state, undefined, { events: known, at: line.at }),
-          shownThen: (id) => shownThen(id, event, state, { events: known, at: line.at }),
-          onlyOption: onlyOptionBefore({ events: known, at: line.at }),
-          heldAtZero:
-            event.type === "damageDealt" &&
-            villainHeldAtZero(state, deps, event.targetInstanceId, { events: known, at: line.at }),
-        })
-      : null;
+    const facts =
+      links && !line.context
+        ? factsOf(event, {
+            state,
+            viewer: you,
+            events: known,
+            at: line.at,
+            heading: line.heading,
+            ...(line.of !== undefined ? { of: line.of } : {}),
+            thwarts: line.thwarts,
+            card: cardNamer(event, state, undefined, { events: known, at: line.at }),
+            shownThen: (id) => shownThen(id, event, state, { events: known, at: line.at }),
+            onlyOption: onlyOptionBefore({ events: known, at: line.at }),
+            heldAtZero:
+              event.type === "damageDealt" &&
+              villainHeldAtZero(state, deps, event.targetInstanceId, { events: known, at: line.at }),
+          })
+        : null;
     lines.push({
       ...line.fields,
       words: line.words,
-      links: links ? linksOf(line.words, state, known, line.at) : [],
+      links: !links
+        ? []
+        : line.context
+          ? linksOf(line.words, state, line.context, 0)
+          : linksOf(line.words, state, known, line.at),
       ...(facts
         ? {
             facts:
@@ -475,6 +504,33 @@ export function appendEvents(
     keep({ lines: then, ...at.fields }, point);
   }
   return { lines: told.slice(Math.max(0, told.length - limit)), ...soFar().fields };
+}
+
+/**
+ * The lines to put in front of the one `events[at]` is about to get: one for each keyword still waiting for a reveal to
+ * finish and not yet written about (`keyword-waits.ts`), with the list so marked. `context` is what the line's card is
+ * named and linked from, read at its first event: the wait itself, which names the card being revealed however far back
+ * it was revealed, then `events[at]`, which has not happened yet, and the rest. Shared by the log and the villain
+ * phase's rail.
+ */
+export function waitLinesBefore(
+  waits: readonly KeywordWait[],
+  state: GameState,
+  events: readonly GameEvent[],
+  at: number,
+): {
+  readonly waits: readonly KeywordWait[];
+  readonly lines: readonly { readonly words: string; readonly context: readonly GameEvent[] }[];
+} {
+  const toSay = waitsToSay(waits);
+  if (toSay.due.length === 0) return { waits: toSay.waits, lines: [] };
+  const lines = toSay.due.map(({ said: _said, ...wait }) => {
+    const told = { type: "keywordWaits" as const, ...wait };
+    const context = [told, ...events.slice(at)];
+    const name = cardNamer(told, state, undefined, { events: context, at: 0 });
+    return { words: t(`logLine.keywordWaits.${wait.keyword}`, { card: name(wait.revealInstanceId) }), context };
+  });
+  return { waits: toSay.waits, lines };
 }
 
 /**

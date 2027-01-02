@@ -179,6 +179,13 @@ export class HandScroll {
     this.#contentRect = null;
   }
 
+  /** Back to the first card, for a hand that is someone else's now. */
+  toStart(): void {
+    this.#momentum.stop();
+    this.#glide = null;
+    this.#scrollX = 0;
+  }
+
   /** After `measure`: this draw's row can follow the scroll by itself, so a scroll no longer needs a redraw. */
   attach(apply: (scrollX: number) => void): void {
     this.#apply = apply;
