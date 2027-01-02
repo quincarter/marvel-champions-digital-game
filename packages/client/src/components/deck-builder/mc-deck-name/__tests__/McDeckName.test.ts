@@ -15,6 +15,12 @@ describe("mc-deck-name", () => {
     expect(inner<HTMLElement & { value: string }>(el, "mc-search-field")!.value).toBe("My deck");
   });
 
+  it("is the field alone on the ink rail, which still says what it is", async () => {
+    const el = await mount<McDeckName>("mc-deck-name", { model, onDark: true });
+    expect(inner(el, ".label")).toBeNull();
+    expect(el.field!.shadowRoot!.querySelector("input")!.getAttribute("aria-label")).toBe("Deck name");
+  });
+
   it("says the typed text", async () => {
     const el = await mount<McDeckName>("mc-deck-name", { model });
     const seen = builderEvents(el);

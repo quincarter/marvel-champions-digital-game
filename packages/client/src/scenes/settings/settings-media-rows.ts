@@ -9,6 +9,7 @@ import type { CardLanguage } from "../../art/card-language.js";
 import type {
   SettingsMediaAction,
   SettingsMediaInput,
+  SettingsMediaLineInput,
   SettingsMediaPartInput,
 } from "../../components/settings/settings.types.js";
 import {
@@ -19,7 +20,9 @@ import {
   partBundled,
 } from "../../platform/media-bundled.js";
 import { t, type MessageKey } from "../../i18n/translate.js";
+import type { MediaMoveProgress } from "../../platform/native-media.js";
 import { openExternal } from "../../platform/platform.js";
+import type { MediaFolderOutcome, MediaFolderStore } from "../../shared/stores/media-folder.store.js";
 import type {
   MediaDownloadStore,
   MediaFileResult,
@@ -87,9 +90,19 @@ const FILE_NOTICE: Record<MediaFileResult, MessageKey> = {
   failed: "media.settings.file.failed",
 };
 
+const FOLDER_PROBLEM: Record<Extract<MediaFolderOutcome, { kind: "refused" }>["problem"], MessageKey> = {
+  same: "media.settings.folder.same",
+  inside: "media.settings.folder.inside",
+  game: "media.settings.folder.game",
+  other: "media.settings.folder.otherGame",
+  taken: "media.settings.folder.taken",
+  readOnly: "media.settings.folder.readOnly",
+  noRoom: "media.settings.folder.noRoom",
+};
+
 /** The visits to Settings where "Remove all" was pressed and its question waits for an answer, and when it was asked. */
 const clearAsked = new WeakMap<object, number>();
-/** The same button answers yes, so a double press must not: nobody reads the question faster than this. */
+/** A question's answer takes the place of the button that asked it, so a double press must not answer: nobody reads faster. */
 const CLEAR_READ_MS = 700;
 
 /** Adds the media row to `items` where the app can download media; nothing on the web (no store is loaded there). */
@@ -108,10 +121,17 @@ export function mediaRow(
   const shellBusy = state?.running === true;
   const checking = store.checking.get();
   const busy = running || store.removing.get() || checking || shellBusy;
+  // The files go to another folder, or a move the last run did not finish is being cleaned up.
+  const moved = store.folder?.progress.get() ?? null;
+  const moving = moved !== null || state?.moving === true;
+  // The folder the player chose is not there: what is in it is unknown, and only the folder can be seen to.
+  const missing = state?.missing === true;
   const summary = store.summary.get();
   const planned = running ? new Set(store.plan.get().map((p) => p.name)) : new Set<string>();
   // What the build carries is not listed: its cards (and every other language's, which it does not offer), art and music.
-  const parts = mediaSettingsParts(store.packs, lang, store.installedNames.get(), planned, store.presentNames.get())
+  const parts = (
+    missing ? [] : mediaSettingsParts(store.packs, lang, store.installedNames.get(), planned, store.presentNames.get())
+  )
     .filter((part) => (part.part === "music" ? !musicBundled() : part.part === "art" ? !artBundled() : !mediaBundled()))
     // The version 2 style pictures are offered with their style; with the official style only what is here is listed.
     .filter(
@@ -178,7 +198,7 @@ export function mediaRow(
       remove,
     };
   });
-  press["media:cancel"] = () => void store.cancel();
+  press["media:cancel"] = () => void (moved && store.folder ? store.folder.cancel() : store.cancel());
   // One file with every part, for a device that is offline or on a slow line (#1621).
   press["media:file"] = () => {
     void store
@@ -205,7 +225,7 @@ export function mediaRow(
   if (repairOpen) press["media:repair"] = () => void (repairWaits ? store.repairNow() : store.repair(lang));
   // The first-launch flow again, from Title's Settings only; it waits for a running download or removal (the flow's own
   // download would queue behind it).
-  const restartOpen = host.doors.canOpenMediaSetup();
+  const restartOpen = !missing && host.doors.canOpenMediaSetup();
   if (restartOpen) {
     press["media:restart"] = () => {
       if (store.running.get() || store.removing.get() || store.checking.get()) return;
@@ -214,7 +234,10 @@ export function mediaRow(
   }
 
   // Everything at once, for a player about to delete a game that has no uninstaller to do it (#1621): asked first.
-  const clearOpen = store.canRemoveAll && (store.presentNames.get().size > 0 || state?.files === true);
+  // Also with the folder in use away, for what is still in one used before (#1827).
+  const here = !missing && (store.presentNames.get().size > 0 || state?.files === true);
+  const elsewhere = state?.elsewhere === true;
+  const clearOpen = store.canRemoveAll && (here || elsewhere);
   const asking = clearOpen && !busy && clearAsked.has(host.doors);
   if (clearOpen) {
     press["media:clear"] = () => {
@@ -225,10 +248,11 @@ export function mediaRow(
         clearAsked.delete(host.doors);
         // Recorded first: a game closed as it deletes must not download it all again at the next launch.
         const putBack = forgetMediaChoices();
+        const away = store.mediaState.get()?.missing === true;
         void store.removeAll().then((result) => {
           // Not after "partly": nothing is installed any more then, and the old choices would have the next launch
-          // download it all again.
-          if (result === "refused") putBack();
+          // download it all again. With the folder in use away only older ones were cleared: what is in it stays.
+          if (result === "refused" || (away && result === "partly")) putBack();
           host.redraw();
         });
       }
@@ -254,33 +278,41 @@ export function mediaRow(
   // Said beside the Repair button, which on a phone is far below the notice. A repair whose download stopped says why.
   const repairStatus = !repaired ? "" : (repaired === "repairing" && stopped) || t(REPAIR_NOTICE[repaired]);
   const fileAdded = store.fileAdded.get();
-  const notice = store.removeFailed.get()
-    ? t("media.settings.removeFailed")
-    : // A file that could not be read says so beside its own button: nothing is wrong with the connection.
-      failed && !(store.runFromFile && fileAdded === "failed")
-      ? // A wait says so under its bar, beside its Cancel: on a phone this notice is far above them.
-        waiting
-        ? ""
-        : stopped
-      : metered && canDownload
-        ? t("media.parts.metered")
-        : cardsMissing && !running
-          ? t("media.settings.cardsMissing")
-          : "";
+  const notRemoved = store.removeFailed.get();
+  const notice = notRemoved?.length
+    ? t("media.settings.removeLeft", { paths: notRemoved.join(", ") })
+    : missing
+      ? t("media.settings.folder.missing")
+      : notRemoved
+        ? t("media.settings.removeFailed")
+        : // A file that could not be read says so beside its own button: nothing is wrong with the connection.
+          failed && !(store.runFromFile && fileAdded === "failed")
+          ? // A wait says so under its bar, beside its Cancel: on a phone this notice is far above them.
+            waiting
+            ? ""
+            : stopped
+          : metered && canDownload
+            ? t("media.parts.metered")
+            : cardsMissing && !running
+              ? t("media.settings.cardsMissing")
+              : "";
   const busyReason = t(
-    checking
-      ? "media.settings.repair.wait"
-      : store.removing.get()
-        ? "media.settings.restartRemoving"
-        : "media.settings.restartBusy",
+    moving
+      ? "media.settings.folder.wait"
+      : checking
+        ? "media.settings.repair.wait"
+        : store.removing.get()
+          ? "media.settings.restartRemoving"
+          : "media.settings.restartBusy",
   );
   const media: SettingsMediaInput = {
     // The section's own heading already says it (the search still finds the row by `title`).
     title: "",
     detail: t("media.settings.detail"),
     parts: inputs,
-    progress:
-      running || waiting
+    progress: moved
+      ? moveProgress(moved, lang)
+      : running || waiting
         ? {
             fraction,
             percent: percentLabel(fraction, lang),
@@ -304,14 +336,17 @@ export function mediaRow(
         : null,
     free: free > 0 ? t("media.settings.free", { size: bytesLabel(free, lang) }) : "",
     notice,
-    file: {
-      label: t("media.settings.file"),
-      detail: t("media.settings.file.detail"),
-      disabled: busy,
-      reason: "",
-      status: fileAdded ? t(FILE_NOTICE[fileAdded]) : "",
-      link: t("media.settings.file.get"),
-    },
+    folder: store.folder ? folderLine(host, store, store.folder, press, busy, lang) : null,
+    file: missing
+      ? null
+      : {
+          label: t("media.settings.file"),
+          detail: t("media.settings.file.detail"),
+          disabled: busy,
+          reason: "",
+          status: fileAdded ? t(FILE_NOTICE[fileAdded]) : "",
+          link: t("media.settings.file.get"),
+        },
     repair: repairOpen
       ? {
           label: t(
@@ -338,7 +373,15 @@ export function mediaRow(
     clear: clearOpen
       ? {
           label: t(asking ? "media.settings.clear.yes" : "media.settings.clear"),
-          detail: t(asking ? "media.settings.clear.ask" : "media.settings.clear.detail"),
+          detail: t(
+            !asking
+              ? "media.settings.clear.detail"
+              : missing
+                ? "media.settings.clear.askAway"
+                : elsewhere
+                  ? "media.settings.clear.askElsewhere"
+                  : "media.settings.clear.ask",
+          ),
           disabled: busy,
           reason: busy ? busyReason : "",
           ...(asking ? { link: t("media.settings.clear.no") } : {}),
@@ -351,6 +394,109 @@ export function mediaRow(
     row: { kind: "media", media },
     press,
   });
+}
+
+/**
+ * How much of a move is done. Cancelling it changes nothing: the old folder is in use until the end. There is no Cancel
+ * before the shell's first report, when it would not hear one, nor once only the old copy is left to delete.
+ */
+function moveProgress(
+  { done, total, cleaning = false }: MediaMoveProgress,
+  lang: CardLanguage,
+): SettingsMediaInput["progress"] {
+  const fraction = cleaning ? 1 : total > 0 ? done / total : 0;
+  return {
+    fraction,
+    percent: percentLabel(fraction, lang),
+    line: total > 0 ? `${bytesLabel(done, lang)} / ${bytesLabel(total, lang)}` : "",
+    note: t(cleaning ? "media.settings.folder.cleaningNote" : "media.settings.folder.movingNote"),
+    label: t("media.settings.folder.moving"),
+    cancelLabel: cleaning || total === 0 ? "" : t("media.settings.cancel"),
+  };
+}
+
+/**
+ * The folder the media is kept in (#1827), with Change folder and the way back to the default one. Once one is picked it
+ * turns into the question whether to move what is downloaded, and while the folder is missing into the ways out of that.
+ */
+function folderLine(
+  host: SettingsHost,
+  store: MediaDownloadStore,
+  folder: MediaFolderStore,
+  press: Record<string, () => void>,
+  busy: boolean,
+  lang: CardLanguage,
+): SettingsMediaLineInput {
+  const state = store.mediaState.get();
+  const redraw = (): void => host.redraw();
+  const pick = (): void => void folder.pick(t("media.settings.folder.dialog")).then(redraw);
+  const toDefault = (): void => void folder.useDefault().then(redraw);
+  const asking = folder.asking.get();
+  if (asking) {
+    const answer = (act: () => void) => (): void => {
+      if (performance.now() - asking.at < CLEAR_READ_MS) return;
+      act();
+      redraw();
+    };
+    press["media:folder"] = answer(() => void folder.answer(true).then(redraw));
+    press["media:folder:leave"] = answer(() => void folder.answer(false).then(redraw));
+    press["media:folder:keep"] = answer(() => folder.dismiss());
+    return {
+      label: t("media.settings.folder.move"),
+      detail: t("media.settings.folder.ask"),
+      path: asking.path,
+      disabled: busy,
+      reason: "",
+      blocked: asking.fits ? "" : t("media.settings.folder.noMove", { size: bytesLabel(asking.needed, lang) }),
+      more: [
+        { id: "leave", label: t("media.settings.folder.leave") },
+        { id: "keep", label: t("media.settings.cancel") },
+      ],
+    };
+  }
+  const missing = state?.missing === true;
+  press["media:folder"] = missing ? () => void store.refresh().then(redraw) : pick;
+  press["media:folder:pick"] = pick;
+  press["media:folder:default"] = toDefault;
+  const more = [
+    ...(missing ? [{ id: "pick", label: t("media.settings.folder.other") }] : []),
+    ...(state?.chosen ? [{ id: "default", label: t("media.settings.folder.default") }] : []),
+  ];
+  return {
+    label: t(missing ? "media.settings.folder.look" : "media.settings.folder"),
+    detail: t(missing ? "media.settings.folder.notFound" : "media.settings.folder.detail"),
+    path: state?.root ?? "",
+    disabled: busy || state === null,
+    reason: "",
+    status: folderStatus(folder.outcome.get(), lang),
+    more,
+  };
+}
+
+/** How the last change of folder went. */
+function folderStatus(outcome: MediaFolderOutcome | null, lang: CardLanguage): string {
+  switch (outcome?.kind) {
+    case undefined:
+      return "";
+    case "refused":
+      return t(FOLDER_PROBLEM[outcome.problem], { size: bytesLabel(outcome.needed, lang) });
+    case "moved":
+      return outcome.left === null
+        ? t("media.settings.folder.moved")
+        : t("media.settings.folder.movedLeft", { path: outcome.left });
+    case "changed":
+      return outcome.left === null
+        ? t("media.settings.folder.changed")
+        : t("media.settings.folder.changedLeft", { path: outcome.left });
+    case "away":
+      return t("media.settings.folder.changedAway", { path: outcome.left });
+    case "stopped":
+      return t("media.settings.folder.stopped");
+    case "busy":
+      return t("media.settings.folder.busy");
+    case "failed":
+      return t("media.settings.folder.failed");
+  }
 }
 
 /**

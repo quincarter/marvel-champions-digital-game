@@ -214,6 +214,21 @@ describe("mc-media-setup-page", () => {
     expect(installs).toEqual([]);
   });
 
+  it("downloads nothing after Not now pressed while Download still looks at the folder", async () => {
+    localStorage.removeItem(MEDIA_SETUP_KEY);
+    const { page, exits, installs } = setup();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    inside(page, "[data-stop=later]").click();
+    await settle(page);
+    expect(exits).toEqual(["later"]);
+    expect(installs).toEqual([]);
+    expect(readMediaSetup().playNow).toBe(false);
+  });
+
   it("shows the splash numbers, and leaves once the cards are in while the music goes on", async () => {
     const { page, exits, emit } = setup();
     document.body.append(page);
@@ -296,6 +311,45 @@ describe("mc-media-setup-page", () => {
     await settle(page);
     expect(exits).toEqual([]);
     expect(step(page).localName).toBe("mc-media-splash");
+  });
+
+  it("stays on the parts and says so when the folder the player chose is not there (#1827)", async () => {
+    localStorage.clear();
+    const state: Partial<MediaState> = { stays: true };
+    const { page, installs, exits, emit, finish } = setup(state);
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    // Unplugged while the flow is open.
+    Object.assign(state, { missing: true, freeBytes: 0 });
+    for (let press = 0; press < 2; press += 1) {
+      inside(page, "[data-stop=download]").click();
+      await settle(page);
+      await settle(page);
+      expect(step(page).localName).toBe("mc-media-parts");
+      expect(inside(page, ".notice").textContent).toContain("isn't there");
+    }
+    expect([installs, exits]).toEqual([[], []]);
+    expect(readMediaSetup()).toMatchObject({ finished: false, playNow: false });
+    // Back again: the same button goes on.
+    Object.assign(state, { missing: false, freeBytes: 18e9 });
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    await settle(page);
+    expect(installs).toHaveLength(1);
+    expect(step(page).localName).toBe("mc-media-splash");
+    // Gone during the download: Try again goes back too, and never waits on a download that won't start.
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 450e6, error: "gone" });
+    emit({ name: "music-title", phase: "failed", received: 0, total: 696e6, error: "gone" });
+    finish();
+    Object.assign(state, { missing: true, freeBytes: 0 });
+    await settle(page);
+    inside(page, "[data-stop=retry]").click();
+    await settle(page);
+    await settle(page);
+    expect(step(page).localName).toBe("mc-media-parts");
+    expect(exits).toEqual([]);
   });
 
   it("does not end as done on an earlier run's cards in another language", async () => {

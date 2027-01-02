@@ -25,6 +25,7 @@ import { DeckSearchClient } from "../../../view/deck-search-client.js";
 import {
   applyDeckSwaps,
   nameConflictsOf,
+  replacedIn,
   unresolvedConflicts,
   type NameConflict,
 } from "../../../view/name-conflicts.js";
@@ -166,8 +167,17 @@ export function startRosterScreen(
   };
 
   /** The signed decks as the roster stands: each seat's deck with this run's replacements applied. */
-  const effectiveDecks = (): readonly Deck[] =>
-    state.seats.filter((deck): deck is Deck => deck !== null).map((deck) => applyDeckSwaps(deck, state.swaps));
+  const effectiveDecks = (): readonly Deck[] => signedSeats().map(({ deck }) => deck);
+
+  /** The same as the run is signed with them, each saying what was replaced in it. */
+  const signedSeats = () =>
+    state.seats
+      .filter((deck): deck is Deck => deck !== null)
+      .map((deck) => ({
+        identityCardId: deck.identityCardId,
+        deck: applyDeckSwaps(deck, state.swaps),
+        replaced: replacedIn(deck, state.swaps),
+      }));
 
   /** Cards that cannot be played beside another seat's hero and have not been answered. */
   const unresolved = (): readonly NameConflict[] => {
@@ -199,7 +209,7 @@ export function startRosterScreen(
     gatePanels([page], true);
     host.draw();
     // The run's own copy of each deck carries this run's replacements; the saved deck is never modified.
-    const seats = effectiveDecks().map((deck) => ({ identityCardId: deck.identityCardId, deck }));
+    const seats = signedSeats();
     const tableRules = tableRulesOf(appSession().settings);
     const { campaignId, expertCampaign, balanced } = state;
     // Locked from here: only a rule still installed is signed in, and the run keeps its own copy.

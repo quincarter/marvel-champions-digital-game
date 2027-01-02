@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from "vitest";
+import { overlays } from "../services/overlays.js";
 import type { AvailableUpdate } from "../platform/update-check.js";
 import type { TitleStore } from "../shared/stores/title.store.js";
 import { titleBannerFor, titleBannerOf, type TitleBannerHandlers, type TitleBannerState } from "./title-banner.js";
+
+vi.mock("../services/overlays.js", () => ({ overlays: { openSettings: vi.fn() } }));
 
 const media = {
   kind: "new" as const,
@@ -55,4 +58,18 @@ it("puts no media offer where a closed banner was: a double press would answer i
     banner.actions.get(banner.input.dismiss.key)!();
     expect(holdMedia, JSON.stringify(shown)).toHaveBeenCalledOnce();
   }
+});
+
+it("opens Settings on the media folder, and puts nothing in the banner's place after Look again (#1827)", () => {
+  const button = (key: string) => ({ key, label: key, kind: "primary" as const });
+  const missing = { ...media, kind: "missing" as const, buttons: [button("media-look"), button("media-folder")] };
+  const feeds = { ...state, media: missing, holdMedia: vi.fn(), checkMedia: vi.fn() };
+  const banner = titleBannerFor({ alive: () => true } as never, feeds as unknown as TitleStore, vi.fn())!;
+  banner.actions.get("media-folder")!();
+  expect(overlays.openSettings).toHaveBeenCalledWith({ focus: { item: "media", tab: "more" } });
+  expect(feeds.holdMedia).not.toHaveBeenCalled();
+  banner.actions.get("media-look")!();
+  expect(feeds.holdMedia).toHaveBeenCalledOnce();
+  // Still missing, it says so again.
+  expect(feeds.checkMedia).toHaveBeenCalledOnce();
 });

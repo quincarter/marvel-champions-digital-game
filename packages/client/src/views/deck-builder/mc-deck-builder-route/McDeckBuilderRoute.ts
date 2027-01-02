@@ -60,6 +60,9 @@ import { startTab } from "../../../view/deck-builder-tabs.js";
 import { CardPoolSearch } from "../../../view/card-pool-search.js";
 import { DeckSearchClient, POOL_WORKER_IDLE_MS } from "../../../view/deck-search-client.js";
 import { formFactorFor } from "../../../view/layout.js";
+import { historyKeyOf } from "../../../view/deck-history.js";
+import { readDeckHistory } from "../../../view/deck-history-now.js";
+import { lineageOf } from "../../../view/deck-lineage.js";
 import { loadDeckInsights } from "../../../view/player-stats-client.js";
 import { t } from "../../../i18n/translate.js";
 import { BuilderScrolls } from "./builder-scrolls.js";
@@ -383,6 +386,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       );
     };
     readInsights();
+    host.readRecordFacts();
 
     this.#measure();
     const resize = new ResizeObserver(() => this.#measure());
@@ -399,12 +403,20 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     const recount = (): void => {
       if (!alive()) return;
       readInsights();
+      host.readRecordFacts();
       compose();
     };
     visit.add(onLoadedPacksChange(recount));
     visit.add(onSyncApplied(recount));
     visit.add(onArtChange(() => alive() && compose()));
-    visit.add(onLanguageChange(() => alive() && compose()));
+    visit.add(
+      onLanguageChange(() => {
+        if (!alive()) return;
+        compose();
+        // The name of the deck a copy came from is worded as it is read.
+        host.readRecordFacts();
+      }),
+    );
     // After an overlay closes the page is live again and reads its stops again.
     visit.listen(window, PAGE_LIVE_EVENT, () => this.#queueStops());
     // Real DOM focus on a stop (a screen reader, a key) moves the route there too.
@@ -424,6 +436,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
   /** What the builder's actions ask of this visit's page: once the visit ends, a redraw or a focus move does nothing. */
   #makeHost(store: DeckBuilderStore, screen: ScreenHost, visit: RouteVisit): BuilderHost {
     const state = store.st;
+    const factReads = latestOnly();
     const compose = (): void => {
       if (visit.alive) this.#compose();
     };
@@ -461,6 +474,24 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
           state.status = null;
         }
         compose();
+      },
+      readRecordFacts: () => {
+        const copy = state.deck;
+        if (state.campaign || !copy || !lineageOf(copy)) return;
+        const isLatest = factReads.next();
+        state.recordFactsRead = readDeckHistory(historyKeyOf(copy), copy).then(
+          ({ history, parentName }) => {
+            if (!visit.alive || !isLatest() || state.deck?.id !== copy.id) return;
+            state.recordFacts = {
+              started: history.started,
+              carried: history.carried.games,
+              parentName: parentName ?? "",
+              parentNewestStart: history.parentNewestStart,
+            };
+            compose();
+          },
+          () => undefined,
+        );
       },
       showsGames: () => (this.#layout() === "wide" ? state.railTab === "games" : state.tab === "games"),
       rememberView: () =>

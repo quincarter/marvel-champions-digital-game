@@ -70,6 +70,18 @@ export function notePadInput(pad: PadIdentity): void {
   dispatch({ kind: "pad", pad });
 }
 
+let padActivatedAt = -Infinity;
+
+/** The controller's A went down, whichever scene had it (`bindGamepad`). */
+export function notePadActivate(): void {
+  padActivatedAt = Date.now();
+}
+
+/** When a controller's A last went down in any scene; `-Infinity` before the first. */
+export function lastPadActivate(): number {
+  return padActivatedAt;
+}
+
 /** A key an on-screen keyboard sent (an IME composition or a key it cannot name), not a keyboard coming into use. */
 export function isSoftKey(event: Pick<KeyboardEvent, "key" | "keyCode">): boolean {
   return event.key === "Unidentified" || event.keyCode === 229;

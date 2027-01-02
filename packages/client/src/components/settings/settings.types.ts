@@ -103,6 +103,7 @@ export interface SettingsMediaProgressInput {
   /** What happens to it when the game closes, or "". */
   readonly note?: string;
   readonly label: string;
+  /** "" while it can't be cancelled: no button then. */
   readonly cancelLabel: string;
 }
 
@@ -112,13 +113,19 @@ export interface SettingsMediaLineInput {
   readonly detail: string;
   readonly disabled: boolean;
   readonly reason: string;
+  /** Why this button alone cannot be pressed (the others on its line can), or "". */
+  readonly blocked?: string;
   /** What the last press did, or "". */
   readonly status?: string;
   /** A second button that opens a web page (`media:<line>:link`): its label. */
   readonly link?: string;
+  /** A path, on a line of its own under the detail. */
+  readonly path?: string;
+  /** More buttons (`media:<line>:<id>`). */
+  readonly more?: readonly { readonly id: string; readonly label: string }[];
 }
 
-/** The Downloaded media row: the installed app's card pictures and music. Keys: `media:<part>:download|remove`, `media:file`, `media:file:link`, `media:repair`, `media:restart`, `media:cancel`. */
+/** The Downloaded media row: the installed app's card pictures and music. Keys: `media:<part>:download|remove`, `media:file`, `media:file:link`, `media:repair`, `media:restart`, `media:folder`, `media:folder:<button>`, `media:cancel`. */
 export interface SettingsMediaInput {
   readonly title: string;
   readonly detail: string;
@@ -128,6 +135,8 @@ export interface SettingsMediaInput {
   readonly free: string;
   /** A notice (a failed download, cards missing for the language), or "". */
   readonly notice: string;
+  /** The folder the media is kept in and the way to change it, or the question about that change; on the desktop. */
+  readonly folder?: SettingsMediaLineInput | null;
   /** Install the parts from one file the player downloaded by hand. */
   readonly file?: SettingsMediaLineInput | null;
   /** Check the installed files and download damaged ones again, where anything is installed. */

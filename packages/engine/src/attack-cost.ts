@@ -406,6 +406,7 @@ export function executePayAttackCost(
           slot: "discard",
           abilityId: null,
           purpose: "discard",
+          cost: true,
           ...(candidates.every((id) => mustPlayer(ctx.state, playerId).hand.includes(id)) ? { ownHand: true } : {}),
         },
         options: candidates.map((id) => ({

@@ -29,6 +29,12 @@ test.each([
     { kind: "chooseTarget", slot: "discard", abilityId: null },
     { ownHand: true },
   ],
+  ["a pick from hand that pays a cost", { kind: "chooseCards", slot: "discard", purpose: "discard" }, { cost: true }],
+  [
+    "a discard that pays a cost",
+    { kind: "chooseTarget", slot: "discard", abilityId: null },
+    { purpose: "discard", cost: true },
+  ],
   [
     "the fewest cards a cost takes",
     { kind: "chooseCostCards", slot: "discard", mode: "discardFromHand" },

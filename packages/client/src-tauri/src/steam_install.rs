@@ -45,6 +45,9 @@ pub(crate) static UPDATE: Mutex<Option<(Child, &'static str)>> = Mutex::new(None
 struct Marker {
   method: String,
   game: String,
+  /// Add to Steam from the game: the game stays where the player has it, and the script deletes nothing there.
+  #[serde(default)]
+  kept: bool,
 }
 
 #[derive(Serialize)]
@@ -176,6 +179,26 @@ pub fn steam_install_info(app: AppHandle) -> Option<SteamInstall> {
   Some(SteamInstall { can_update: dir.join(SCRIPT_FILE).is_file() })
 }
 
+/// The folder the "Install for Steam" script put this game in, which its `--uninstall` deletes.
+pub(crate) fn game_folder(app: &AppHandle) -> Option<PathBuf> {
+  let marker = parse_marker(&std::fs::read_to_string(state_dir(app).ok()?.join(MARKER_FILE)).ok()?)?;
+  script_folder(&marker, &app.path().home_dir().ok()?)
+}
+
+fn script_folder(marker: &Marker, home: &Path) -> Option<PathBuf> {
+  if marker.kept {
+    return None;
+  }
+  let game = Path::new(&marker.game);
+  if cfg!(target_os = "macos") {
+    // The .app itself, as the folder around it can be Applications.
+    return Some(game.to_path_buf());
+  }
+  let folder = game.parent()?;
+  // On Linux an older record can name an AppImage of the player's anywhere: the script deletes only its own folder.
+  (cfg!(windows) || folder == home.join("Applications/MarvelChampions")).then(|| folder.to_path_buf())
+}
+
 #[cfg(windows)]
 fn script_command(script: &Path, language: &str) -> Command {
   use std::os::windows::process::CommandExt;
@@ -305,6 +328,22 @@ pub fn steam_update_quit(app: AppHandle) {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn only_a_folder_the_script_made_is_the_scripts() {
+    let home = Path::new("/home/q");
+    let folder = |game: &str, kept: &str| {
+      let text = format!(r#"{{"method":"steam-script","game":"{game}"{kept}}}"#);
+      script_folder(&parse_marker(&text).unwrap(), home)
+    };
+    let game = "/home/q/Applications/MarvelChampions/MarvelChampions.AppImage";
+    let own = if cfg!(target_os = "macos") { game } else { "/home/q/Applications/MarvelChampions" };
+    assert_eq!(folder(game, ""), Some(own.into()));
+    assert_eq!(folder(game, r#","kept":false"#), Some(own.into()));
+    assert_eq!(folder("/home/q/Games/Mine.AppImage", r#","kept":true"#), None);
+    #[cfg(target_os = "linux")]
+    assert_eq!(folder("/home/q/Games/Mine.AppImage", ""), None);
+  }
 
   #[test]
   fn the_record_names_the_game_running() {

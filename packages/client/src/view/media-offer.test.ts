@@ -28,11 +28,13 @@ function storeOf(
     free?: number | null;
     waiting?: (typeof PACKS)[number][];
     deciding?: boolean;
+    missing?: boolean;
   } = {},
 ) {
   const value = <T>(v: T) => ({ get: () => v });
   const start = vi.fn(async () => "started");
   const stopWaiting = vi.fn(async () => {});
+  const refresh = vi.fn(async () => {});
   const installed = new Set(over.installed ?? READY);
   const store = {
     available: true,
@@ -47,11 +49,16 @@ function storeOf(
     checking: value(false),
     waitingForWifi: value(over.waiting !== undefined),
     plan: value(over.waiting ?? []),
-    mediaState: value({ metered: over.metered ?? false, freeBytes: over.free === undefined ? 1e12 : over.free }),
+    mediaState: value({
+      metered: over.metered ?? false,
+      freeBytes: over.free === undefined ? 1e12 : over.free,
+      missing: over.missing ?? false,
+    }),
     start,
     stopWaiting,
+    refresh,
   } as unknown as MediaDownloadStore;
-  return { store, start, stopWaiting };
+  return { store, start, stopWaiting, refresh };
 }
 
 /** The record a build that offered only cards and music left behind. */
@@ -77,6 +84,21 @@ describe("a part that came to the game after the player's first launch (#1721)",
     pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.download);
     expect(start).toHaveBeenCalledWith("en", new Set(["art"]), { wifiOnly: true, asked: true });
     expect(readMediaSetup().parts).toContain("art");
+  });
+
+  it("gives way to the folder the player chose being missing, also before the first launch's end (#1827)", () => {
+    for (const before of [record, () => localStorage.clear()]) {
+      before();
+      const { store, start, refresh } = storeOf({ missing: true });
+      expect(mediaOffer(store, "en")).toMatchObject({ kind: "missing", heading: "MEDIA FOLDER NOT FOUND" });
+      expect(keys(store)).toEqual([MEDIA_OFFER_KEYS.look, MEDIA_OFFER_KEYS.folder]);
+      pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.look);
+      expect(refresh).toHaveBeenCalledOnce();
+      // Closed, it is not told again until the game starts again.
+      pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.close);
+      expect(mediaOffer(store, "en")).toBeNull();
+      expect(start).not.toHaveBeenCalled();
+    }
   });
 
   it("is not offered again once the banner is closed, and nothing downloads", () => {
@@ -210,7 +232,7 @@ describe("a download started from the banner (#1721)", () => {
       },
       // The shells say `finished` at the end of these too.
       check: async () => (finished(), []),
-      clear: async () => finished(),
+      clear: async () => (finished(), []),
       pick: async () => null,
       urlBase: () => "/",
       onProgress: async (l) => ((progress = l), () => {}),

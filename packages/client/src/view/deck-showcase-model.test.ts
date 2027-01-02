@@ -62,6 +62,16 @@ describe("the Showcase picture's contents", () => {
     expect(spec.corners).toBe("rounded");
   });
 
+  test("a version of a deck says the day it was last played, or that it never was (#1827)", () => {
+    const of = (playedOn: string | null): string =>
+      deckShowcaseSpec({
+        ...{ deck: spider, pool: currentPool(), cardsById: currentCardsById(), heroName: "Spider-Man" },
+        ...{ language: "en", urlOf: () => null, corners: "rounded", playedOn },
+      }).hero;
+    expect(of("Jan 1, 2027")).toBe("Spider-Man · as played on Jan 1, 2027");
+    expect(of(null)).toBe("Spider-Man · never played");
+  });
+
   test("the hero is the first card, alone in its group", () => {
     const spec = specOf(spider);
     expect(spec.groups[0]!.label).toBe("HERO");

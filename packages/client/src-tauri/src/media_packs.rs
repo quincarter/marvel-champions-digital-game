@@ -9,9 +9,9 @@
 //! arrived for the next install. The page only gets progress events.
 //!
 //! The files live under the app's local data folder (`%LOCALAPPDATA%\<identifier>\media` on Windows: local, never the
-//! roaming profile) and are served to the page by the `mcmedia` protocol (`http://mcmedia.localhost/<path>` on
-//! Windows, `mcmedia://localhost/<path>` elsewhere), with `Access-Control-Allow-Origin: *` so a worker's `fetch` and
-//! WebGL accept them from the page's own origin.
+//! roaming profile), or in a folder the player chose (media_folder.rs), and are served to the page by the `mcmedia`
+//! protocol (`http://mcmedia.localhost/<path>` on Windows, `mcmedia://localhost/<path>` elsewhere), with
+//! `Access-Control-Allow-Origin: *` so a worker's `fetch` and WebGL accept them from the page's own origin.
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -20,21 +20,25 @@ use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_http::reqwest;
 
+use crate::media_folder::{self, Place, LOOSE_FILE};
+
 /// How many packs download at once.
 const PARALLEL: usize = 3;
 const PROGRESS_EVENT: &str = "media-packs-progress";
-const INSTALLED_FILE: &str = "installed.json";
+pub const INSTALLED_FILE: &str = "installed.json";
+/// Downloads not finished, or not unpacked yet.
+pub const PARTIAL_DIR: &str = ".partial";
 /// Tries after the first, each after a longer pause (2 s, 4 s, 8 s). A try resumes where the last stopped.
 const RETRIES: u32 = 3;
 /// A download that sends nothing for this long counts as failed (and is tried again).
 const STALL: Duration = Duration::from_secs(30);
-const CANCELLED: &str = "cancelled";
+pub const CANCELLED: &str = "cancelled";
 /// A partial download no install asked for in this long is a version that went away; a younger one is a pack the
 /// player stopped and will ask for again, so it stays to resume. The Android shell uses the same rule.
 const STALE_PARTIAL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
@@ -89,14 +93,23 @@ pub struct MediaState {
   pub running: bool,
   /// What runs is a check: it downloads nothing.
   pub checking: bool,
-  /// Free space on the media folder's drive, in bytes.
-  pub free_bytes: u64,
+  /// Free space on the media folder's drive, in bytes. None when the drive can't say, as some network ones.
+  pub free_bytes: Option<u64>,
   /// Whether the connection is metered (mobile data). Desktop never says so.
   pub metered: bool,
   /// The folder holds a downloaded file, whether or not a pack names it: an unfinished download, or what a removal left.
   pub files: bool,
+  /// So does another folder, one the player used before (media_folder.rs). Not when its drive is away.
+  pub elsewhere: bool,
   /// A download carries on when the player closes the game (background.rs).
   pub stays: bool,
+  /// The player chose the folder (media_folder.rs).
+  pub chosen: bool,
+  /// The chosen folder is not there (an unplugged drive): nothing is installed as far as the game can tell, and nothing can
+  /// be downloaded.
+  pub missing: bool,
+  /// What runs moves the files to another folder, or cleans up after that.
+  pub moving: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -119,7 +132,7 @@ static CLAIMED: Mutex<BTreeMap<PathBuf, usize>> = Mutex::new(BTreeMap::new());
 
 /// One unpacking pack's hold on the files it writes: taken before the first is written, given back once the pack is
 /// recorded in installed.json (`release`, under `INSTALLED_LOCK`), or when the install fails (on drop).
-struct Claim {
+pub struct Claim {
   paths: Vec<PathBuf>,
 }
 
@@ -152,42 +165,113 @@ impl Drop for Claim {
     }
   }
 }
-/// Whether an install (or a removal) is under way. Lock order: `RUNNING` before `INSTALLED_LOCK`, never the reverse.
-static RUNNING: OnceLock<Mutex<bool>> = OnceLock::new();
+/// What is under way: one thing at a time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Run {
+  Download,
+  /// Repair reads the files; it downloads nothing.
+  Check,
+  Remove,
+  /// A move of the files to another folder, or the cleanup after one (media_folder.rs).
+  Move,
+}
+
+/// Lock order: `RUNNING` before `INSTALLED_LOCK`, never the reverse.
+static RUNNING: Mutex<Option<Run>> = Mutex::new(None);
 static CANCEL: AtomicBool = AtomicBool::new(false);
 
-fn running() -> &'static Mutex<bool> {
-  RUNNING.get_or_init(|| Mutex::new(false))
+/// Takes the one run there can be. Given back with `end_run`.
+pub fn begin_run(what: Run) -> Result<(), String> {
+  let mut run = RUNNING.lock().unwrap();
+  if run.is_some() {
+    return Err("already installing".into());
+  }
+  *run = Some(what);
+  CANCEL.store(false, Ordering::SeqCst);
+  Ok(())
 }
 
-pub fn media_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-  let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("media");
-  fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-  Ok(dir)
+pub fn end_run() {
+  *RUNNING.lock().unwrap() = None;
 }
 
-fn read_installed(root: &Path) -> BTreeMap<String, InstalledPack> {
-  fs::read(root.join(INSTALLED_FILE))
+pub fn is_cancelled() -> bool {
+  CANCEL.load(Ordering::SeqCst)
+}
+
+/// The folder the files are in, ready to use. An error when the player's own choice of folder is not there: nothing is then
+/// written to the default one in its place.
+fn media_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+  ready_place(app).map(|place| place.root)
+}
+
+fn ready_place(app: &tauri::AppHandle) -> Result<Place, String> {
+  ready(media_folder::place(app)?)
+}
+
+fn ready(place: Place) -> Result<Place, String> {
+  if !place.is_there() {
+    return Err(media_folder::MISSING.into());
+  }
+  if !place.is_chosen() {
+    fs::create_dir_all(&place.root).map_err(|e| e.to_string())?;
+  }
+  Ok(place)
+}
+
+pub fn read_installed(root: &Path) -> BTreeMap<String, InstalledPack> {
+  read_record(root, INSTALLED_FILE)
+}
+
+/// A list of packs kept in `root`; empty when there is none.
+pub fn read_record(root: &Path, file: &str) -> BTreeMap<String, InstalledPack> {
+  fs::read(root.join(file))
     .ok()
     .and_then(|bytes| serde_json::from_slice::<Vec<InstalledPack>>(&bytes).ok())
     .map(|list| list.into_iter().map(|p| (p.name.clone(), p)).collect())
     .unwrap_or_default()
 }
 
-/// Writes the record beside itself and renames it over, so a crash never leaves half a file.
 fn write_installed(root: &Path, map: &BTreeMap<String, InstalledPack>) -> Result<(), String> {
+  write_record(root, INSTALLED_FILE, map)
+}
+
+pub fn write_record(root: &Path, file: &str, map: &BTreeMap<String, InstalledPack>) -> Result<(), String> {
   let list: Vec<&InstalledPack> = map.values().collect();
-  let tmp = root.join(format!("{INSTALLED_FILE}.tmp"));
-  {
-    let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
-    f.write_all(&serde_json::to_vec(&list).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    f.sync_all().map_err(|e| e.to_string())?;
+  write_whole(&root.join(file), &serde_json::to_vec(&list).map_err(|e| e.to_string())?)
+}
+
+/// Writes a file beside itself and renames it over, so a crash never leaves half of one. It is on the disk once this
+/// answers, name and all: what is deleted next may count on it.
+pub fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), String> {
+  let mut tmp = path.as_os_str().to_os_string();
+  tmp.push(".tmp");
+  let written = (|| {
+    let mut file = fs::File::create(&tmp)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&tmp, path)
+  })();
+  if written.is_err() {
+    let _ = fs::remove_file(&tmp);
   }
-  fs::rename(&tmp, root.join(INSTALLED_FILE)).map_err(|e| e.to_string())
+  flush_name(path);
+  written.map_err(|e: std::io::Error| e.to_string())
+}
+
+/// Puts a rename on the disk. As far as the drive allows it: some file systems (a USB stick, a network folder) can't, and
+/// there the rename stands as it is.
+pub fn flush_name(path: &Path) {
+  // NTFS logs renames in order, and flushing a file writes that log out, earlier renames on the drive included.
+  #[cfg(windows)]
+  let _ = fs::OpenOptions::new().write(true).open(path).and_then(|file| file.sync_all());
+  #[cfg(not(windows))]
+  let _ = path.parent().map(|dir| fs::File::open(dir).and_then(|dir| dir.sync_all()));
 }
 
 /// Whether `sha` is a SHA-256 in hex: exactly 64 hex digits. It names the partial file, so nothing else may pass.
-fn valid_sha256(sha: &str) -> bool {
+pub fn valid_sha256(sha: &str) -> bool {
   sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
@@ -246,7 +330,7 @@ fn check_digest(part: &Path, digest: &str, expected: &str) -> Result<(), String>
 }
 
 /// A relative path with no `..`, root or drive in it, or None.
-fn safe_relative(path: &str) -> Option<PathBuf> {
+pub fn safe_relative(path: &str) -> Option<PathBuf> {
   let p = Path::new(path);
   let mut out = PathBuf::new();
   for c in p.components() {
@@ -266,36 +350,57 @@ fn safe_relative(path: &str) -> Option<PathBuf> {
 /// Something is under way that is worth finishing with the game closed: a check (Repair) is not, as the page that would
 /// download what it finds is gone.
 pub fn is_installing() -> bool {
-  is_running() && !CHECKING.load(Ordering::SeqCst)
+  RUNNING.lock().unwrap().is_some_and(|run| run != Run::Check)
 }
 
-/// A download, a check or a removal is under way.
+/// Anything is under way.
 pub fn is_running() -> bool {
-  *running().lock().unwrap()
+  RUNNING.lock().unwrap().is_some()
 }
 
 // Off the main thread: it reads or deletes thousands of files, and waits on the lock a running install holds.
 #[tauri::command(async)]
 pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
-  let root = media_root(&app)?;
-  // Read before taking INSTALLED_LOCK: a removal holds `running` then INSTALLED_LOCK, and the two never nest the other
-  // way round.
-  let running = *running().lock().unwrap();
-  let _guard = INSTALLED_LOCK.lock().unwrap();
+  // Together: a move ends by giving its run back, so this is the folder before it with the move still under way, or the
+  // one after it. Let go before INSTALLED_LOCK, as a removal holds that one while its own run is on, and before
+  // anything slow: closing the window waits for it.
+  let (run, place) = {
+    let run = RUNNING.lock().unwrap();
+    (*run, media_folder::place(&app)?)
+  };
+  state_of(&place, media_folder::has_files_elsewhere(&app), run)
+}
+
+fn state_of(place: &Place, elsewhere: bool, run: Option<Run>) -> Result<MediaState, String> {
+  let missing = !place.is_there();
+  // A missing folder has nothing and no room, and is not looked at again: a share that is away can take long each time.
+  // One that is there on a drive that can't say its room has as much as it takes, as for choosing it
+  // (`media_folder::free_at`).
+  let (installed, files, free_bytes) = if missing {
+    (Vec::new(), false, Some(0))
+  } else {
+    ready(place.clone())?;
+    let _guard = INSTALLED_LOCK.lock().unwrap();
+    (place.installed().into_values().collect(), place.has_files(), fs4::available_space(&place.root).ok())
+  };
   Ok(MediaState {
-    root: root.to_string_lossy().into_owned(),
-    installed: read_installed(&root).into_values().collect(),
-    running,
-    checking: CHECKING.load(Ordering::SeqCst),
-    free_bytes: fs4::available_space(&root).unwrap_or(0),
+    root: place.root.to_string_lossy().into_owned(),
+    installed,
+    running: run.is_some(),
+    checking: run == Some(Run::Check),
+    free_bytes,
     metered: false,
-    files: holds_files(&root),
+    files,
+    elsewhere,
     stays: crate::background::available(),
+    chosen: place.is_chosen(),
+    missing,
+    moving: run == Some(Run::Move),
   })
 }
 
 /// Whether anything but the record is in the folder. Stops at the first file.
-fn holds_files(root: &Path) -> bool {
+pub fn holds_files(root: &Path) -> bool {
   fn any(dir: &Path, record: Option<&Path>) -> bool {
     fs::read_dir(dir).into_iter().flatten().flatten().any(|entry| match entry.file_type() {
       Ok(kind) if kind.is_dir() => any(&entry.path(), None),
@@ -382,7 +487,6 @@ pub fn media_packs_install(
   packs: Vec<PackRequest>,
   from_file: Option<bool>,
 ) -> Result<(), String> {
-  let root = media_root(&app)?;
   let source = if from_file.unwrap_or(false) {
     Some(PICKED_FILE.lock().unwrap().clone().ok_or("no file chosen")?)
   } else {
@@ -396,14 +500,15 @@ pub fn media_packs_install(
   if let Some(bad) = packs.iter().find(|p| !valid_sha256(&p.sha256)) {
     return Err(format!("bad checksum for {}: {}", bad.name, bad.sha256));
   }
-  {
-    let mut run = running().lock().unwrap();
-    if *run {
-      return Err("already installing".into());
+  begin_run(Run::Download)?;
+  // Only now: a move ending this moment changes which folder it is.
+  let root = match media_root(&app) {
+    Ok(root) => root,
+    Err(error) => {
+      end_run();
+      return Err(error);
     }
-    *run = true;
-  }
-  CANCEL.store(false, Ordering::SeqCst);
+  };
   let installed = {
     let _guard = INSTALLED_LOCK.lock().unwrap();
     read_installed(&root)
@@ -413,7 +518,7 @@ pub fn media_packs_install(
   // Partial downloads of versions no longer asked for (the manifest moved on) would stay forever; a pack the player
   // stopped and left out of this install is kept, to resume.
   let wanted: std::collections::BTreeSet<String> = todo.iter().map(|p| format!("{}.zip", p.sha256)).collect();
-  prune_partials(&root.join(".partial"), &wanted, STALE_PARTIAL);
+  prune_partials(&root.join(PARTIAL_DIR), &wanted, STALE_PARTIAL);
   for pack in &todo {
     emit(&app, pack, "queued", 0, None);
   }
@@ -471,7 +576,7 @@ pub fn media_packs_install(
       let mut n = left.lock().unwrap();
       *n -= 1;
       if *n == 0 {
-        *running().lock().unwrap() = false;
+        end_run();
         let _ = app.emit("media-packs-finished", ());
       }
     });
@@ -480,7 +585,7 @@ pub fn media_packs_install(
 }
 
 /// Every file the packs in `map` hold, as paths under the media root.
-fn files_of(root: &Path, map: &BTreeMap<String, InstalledPack>) -> std::collections::BTreeSet<PathBuf> {
+pub fn files_of(root: &Path, map: &BTreeMap<String, InstalledPack>) -> std::collections::BTreeSet<PathBuf> {
   let mut out = std::collections::BTreeSet::new();
   for pack in map.values() {
     if let Some(dir) = safe_relative(&pack.dir) {
@@ -490,7 +595,8 @@ fn files_of(root: &Path, map: &BTreeMap<String, InstalledPack>) -> std::collecti
   out
 }
 
-/// Deletes `files` under `dir`, except any another pack still holds: several packs unpack into one folder.
+/// Deletes `files` under `dir`, except any another pack still holds: several packs unpack into one folder. The folders that
+/// leaves empty go too, but not one a pack still unpacking is about to write in.
 fn remove_files<'a>(
   root: &Path,
   dir: &str,
@@ -500,13 +606,19 @@ fn remove_files<'a>(
   let Some(dir) = safe_relative(dir) else {
     return;
   };
+  let mut folders = std::collections::BTreeSet::new();
   for file in files {
     if let Some(rel) = safe_relative(file) {
       let path = root.join(&dir).join(rel);
       if !keep.contains(&path) {
-        let _ = fs::remove_file(path);
+        let _ = fs::remove_file(&path);
+        folders.extend(path.ancestors().skip(1).take_while(|folder| *folder != root).map(Path::to_path_buf));
       }
     }
+  }
+  // Deepest first.
+  for folder in folders.iter().rev().filter(|folder| !keep.iter().any(|file| file.starts_with(folder))) {
+    media_folder::remove_if_empty(folder);
   }
 }
 
@@ -524,15 +636,17 @@ fn record_installed(root: &Path, entry: InstalledPack, claim: &mut Claim) -> Res
   // Held through the removal, so no pack claims and writes a file between the check and the delete.
   let mut claimed = CLAIMED.lock().unwrap_or_else(|e| e.into_inner());
   let mut map = read_installed(root);
-  let old = map.remove(&entry.name);
-  map.insert(entry.name.clone(), entry);
+  let (name, dir) = (entry.name.clone(), entry.dir.clone());
+  let old = map.remove(&name);
+  map.insert(name.clone(), entry);
   write_installed(root, &map)?;
   // Deleted only once the new record is saved, so a failed write never leaves the record naming deleted files.
+  let mut keep = files_of(root, &map);
+  keep.extend(claimed.keys().cloned());
   if let Some(old) = old {
-    let mut keep = files_of(root, &map);
-    keep.extend(claimed.keys().cloned());
     remove_files(root, &old.dir, old.files.iter(), &keep);
   }
+  drop_unpacking(root, &name, &dir, &keep);
   // Recorded: installed.json holds these files now.
   claim.release(&mut claimed);
   Ok(())
@@ -544,39 +658,52 @@ fn record_installed(root: &Path, entry: InstalledPack, claim: &mut Claim) -> Res
 pub fn media_packs_remove(app: tauri::AppHandle, name: String) -> Result<(), String> {
   // Marked running for the removal, as on Android: no install starts and places files this removal then deletes, and
   // the state reports it at once rather than waiting for it.
-  {
-    let mut run = running().lock().unwrap();
-    if *run {
-      return Err("installing".into());
-    }
-    *run = true;
-  }
+  begin_run(Run::Remove)?;
   let result = remove_pack(&app, &name);
-  *running().lock().unwrap() = false;
+  end_run();
   result
 }
 
 /// Deletes every downloaded file, finished or not, and the record of them: for a player about to delete a game with no
-/// uninstaller to do it (a macOS app, an AppImage; #1621). A fetch ahead of an update stops first.
+/// uninstaller to do it (a macOS app, an AppImage; #1621). In every folder the game used, and it answers those that may
+/// still have files (a drive that is away). A fetch ahead of an update stops first.
 #[tauri::command]
-pub async fn media_packs_clear(app: tauri::AppHandle) -> Result<(), String> {
-  let root = media_root(&app)?;
-  {
-    let mut run = running().lock().unwrap();
-    if *run {
-      return Err("installing".into());
+pub async fn media_packs_clear(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+  let data = media_folder::data_folder(&app)?;
+  begin_run(Run::Remove)?;
+  let result = match media_folder::place(&app) {
+    Ok(place) => {
+      let _no_prefetch = stop_prefetch().await;
+      tauri::async_runtime::spawn_blocking(move || clear_all(&place, &data)).await.map_err(|e| e.to_string())
     }
-    *run = true;
-  }
-  PREFETCH_RUN.fetch_add(1, Ordering::SeqCst);
-  let result = {
-    let _no_prefetch = PREFETCH.lock().await;
-    tauri::async_runtime::spawn_blocking(move || clear_root(&root)).await.map_err(|e| e.to_string())
+    Err(error) => Ok(Err(error)),
   };
-  *running().lock().unwrap() = false;
+  end_run();
   // For a page that reloaded meanwhile: it read "running" and waits to hear the end.
   let _ = app.emit("media-packs-finished", ());
-  result?
+  Ok(result??.into_iter().map(|folder| folder.to_string_lossy().into_owned()).collect())
+}
+
+/// Empties the folder in use and deletes the others. One that fails does not stop the rest, and is named with them.
+pub fn clear_all(place: &Place, data: &Path) -> Result<Vec<PathBuf>, String> {
+  let here = match place.is_there().then(|| clear_place(place)) {
+    Some(Ok(())) => Ok(None),
+    Some(Err(e)) if !e.starts_with("partly:") => Err(e),
+    _ => Ok(Some(place.root.clone())),
+  };
+  let others = media_folder::clear_others(data).map_err(|e| format!("partly: {e}"));
+  Ok(here?.into_iter().chain(others?).collect())
+}
+
+/// The default folder goes whole. One the player chose can have files of their own in it, so there only the game's go.
+fn clear_place(place: &Place) -> Result<(), String> {
+  if !place.is_chosen() {
+    clear_root(&place.root)?;
+    // A list with nothing on it, as `remove_own` leaves: the player removed it all, none of it was lost.
+    return write_installed(&place.root, &BTreeMap::new()).map_err(|e| format!("partly: {e}"));
+  }
+  let _guard = INSTALLED_LOCK.lock().unwrap();
+  media_folder::remove_own(place, true)
 }
 
 /// The record goes first: a deletion cut short leaves files no pack names, never a pack named without its files. Its error
@@ -594,13 +721,16 @@ fn clear_root(root: &Path) -> Result<(), String> {
 }
 
 fn remove_pack(app: &tauri::AppHandle, name: &str) -> Result<(), String> {
-  let root = media_root(app)?;
+  remove_from(&media_root(app)?, name)
+}
+
+pub fn remove_from(root: &Path, name: &str) -> Result<(), String> {
   let _guard = INSTALLED_LOCK.lock().unwrap();
-  let mut map = read_installed(&root);
+  let mut map = read_installed(root);
   if let Some(pack) = map.remove(name) {
-    write_installed(&root, &map)?;
-    let shared = files_of(&root, &map);
-    remove_files(&root, &pack.dir, pack.files.iter(), &shared);
+    write_installed(root, &map)?;
+    let shared = files_of(root, &map);
+    remove_files(root, &pack.dir, pack.files.iter(), &shared);
   }
   Ok(())
 }
@@ -614,8 +744,6 @@ pub struct PackCheck {
   pub contents: Option<String>,
 }
 
-static CHECKING: AtomicBool = AtomicBool::new(false);
-
 /// Settings > Downloaded media > Repair (#1621): reads every file of the installed packs among `packs` and answers the
 /// names of those with a file missing or changed. Their record loses its checksum, so they count as due: the page's next
 /// install (or the next launch's catch-up) downloads them again, and until then the game keeps what still works of them.
@@ -623,18 +751,9 @@ static CHECKING: AtomicBool = AtomicBool::new(false);
 #[tauri::command(async)]
 pub fn media_packs_check(app: tauri::AppHandle, packs: Vec<PackCheck>) -> Result<Vec<String>, String> {
   // Marked running, as for a removal: no install or removal changes the files while they are read.
-  {
-    let mut run = running().lock().unwrap();
-    if *run {
-      return Err("installing".into());
-    }
-    *run = true;
-    CHECKING.store(true, Ordering::SeqCst);
-  }
+  begin_run(Run::Check)?;
   let result = media_root(&app).and_then(|root| check_packs(&root, &packs));
-  // In this order: a state read between the two says "checking", never a download under way.
-  *running().lock().unwrap() = false;
-  CHECKING.store(false, Ordering::SeqCst);
+  end_run();
   // For a page that reloaded meanwhile: it read "running" and waits to hear the end.
   let _ = app.emit("media-packs-finished", ());
   result
@@ -718,8 +837,8 @@ async fn install_one(
 ) -> Result<(), String> {
   // A bad folder fails before anything downloads.
   safe_relative(&pack.dir).ok_or("bad folder")?;
-  let partial_dir = root.join(".partial");
-  fs::create_dir_all(&partial_dir).map_err(|e| e.to_string())?;
+  let partial_dir = root.join(PARTIAL_DIR);
+  make_dirs_in(root, Some(Path::new(PARTIAL_DIR)))?;
   let part = partial_dir.join(format!("{}.zip", pack.sha256));
 
   if let Some(source) = source {
@@ -885,6 +1004,12 @@ const PREFETCH_EVENT: &str = "media-prefetch-progress";
 static PREFETCH: tauri::async_runtime::Mutex<()> = tauri::async_runtime::Mutex::const_new(());
 static PREFETCH_RUN: AtomicUsize = AtomicUsize::new(0);
 
+/// Ends a fetch ahead, and keeps another from starting until what this answers is dropped.
+pub async fn stop_prefetch() -> impl Sized {
+  PREFETCH_RUN.fetch_add(1, Ordering::SeqCst);
+  PREFETCH.lock().await
+}
+
 /// How far a fetch ahead is; `version` tells its events from those of one it replaced.
 #[derive(Clone, Serialize)]
 struct PrefetchProgress {
@@ -909,8 +1034,9 @@ pub async fn media_packs_prefetch(
   let mine = PREFETCH_RUN.fetch_add(1, Ordering::SeqCst) + 1;
   let replaced = || PREFETCH_RUN.load(Ordering::SeqCst) != mine;
   let _one = PREFETCH.lock().await;
-  let dir = media_root(&app)?.join(".partial");
-  fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+  let root = media_root(&app)?;
+  make_dirs_in(&root, Some(Path::new(PARTIAL_DIR)))?;
+  let dir = root.join(PARTIAL_DIR);
   let client = reqwest::Client::builder()
     .connect_timeout(Duration::from_secs(20))
     .read_timeout(STALL)
@@ -953,7 +1079,7 @@ pub async fn media_packs_prefetch(
 
 /// The temporary file `out` is written to before it is renamed into place: its whole name plus the pack's, since up to
 /// three packs unpack into one folder at once (and `x.png` and `x.webp` must not share one either).
-fn temp_path(out: &Path, pack: &str) -> PathBuf {
+pub fn temp_path(out: &Path, pack: &str) -> PathBuf {
   let tag: String =
     pack.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
   let mut name = out.file_name().unwrap_or_default().to_os_string();
@@ -964,11 +1090,11 @@ fn temp_path(out: &Path, pack: &str) -> PathBuf {
 /// Unpacks every file of the zip under `target`, each through a temporary file beside it (`temp_path`) renamed into
 /// place. Every file is claimed (`Claim`) before the first is written; the caller gives the claim back once the pack is
 /// recorded.
-fn unpack(zip_path: &Path, root: &Path, dir: &str, pack: &str) -> Result<(Vec<String>, Claim), String> {
-  let target = root.join(safe_relative(dir).ok_or("bad folder")?);
+pub fn unpack(zip_path: &Path, root: &Path, dir: &str, pack: &str) -> Result<(Vec<String>, Claim), String> {
+  let target = safe_relative(dir).ok_or("bad folder")?;
   let file = fs::File::open(zip_path).map_err(|e| e.to_string())?;
   let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
-  let mut paths = Vec::with_capacity(archive.len());
+  let (mut paths, mut names) = (Vec::with_capacity(archive.len()), Vec::with_capacity(archive.len()));
   for i in 0..archive.len() {
     let entry = archive.by_index(i).map_err(|e| e.to_string())?;
     if entry.is_dir() {
@@ -976,22 +1102,72 @@ fn unpack(zip_path: &Path, root: &Path, dir: &str, pack: &str) -> Result<(Vec<St
     }
     let name = entry.name().to_owned();
     let rel = safe_relative(&name).ok_or_else(|| format!("bad entry {name}"))?;
-    paths.push(target.join(rel));
+    paths.push(root.join(&target).join(rel));
+    names.push(name);
   }
   let mut claim = Claim::take(paths);
+  note_unpacking(root, pack, dir, names)?;
   let mut files = Vec::with_capacity(archive.len());
-  match place_all(&mut archive, &target, pack, &mut files) {
+  match place_all(&mut archive, root, &target, pack, &mut files) {
     Ok(()) => Ok((files, claim)),
     Err(error) => {
-      drop_unrecorded(root, dir, &files, &mut claim);
+      drop_unrecorded(root, pack, dir, &mut claim);
       Err(error)
     }
   }
 }
 
+/// Lists the files `pack` is about to place, with their temporary names, in `LOOSE_FILE`: installed.json has them only once
+/// they are all there, and in a folder the player chose only a listed file is ever deleted. Names from an earlier try that
+/// was cut off stay on the list.
+fn note_unpacking(root: &Path, pack: &str, dir: &str, names: Vec<String>) -> Result<(), String> {
+  let _guard = INSTALLED_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+  let mut loose = read_record(root, LOOSE_FILE);
+  let name = unpacking(pack, dir);
+  let before = loose.remove(&name).map(|entry| entry.files).unwrap_or_default();
+  let temps: Vec<String> =
+    names.iter().map(|name| temp_path(Path::new(name), pack).to_string_lossy().into_owned()).collect();
+  let files: std::collections::BTreeSet<String> = before.into_iter().chain(names).chain(temps).collect();
+  let files = files.into_iter().collect();
+  loose.insert(name.clone(), InstalledPack { name, sha256: String::new(), dir: dir.into(), bytes: 0, files });
+  write_record(root, LOOSE_FILE, &loose)
+}
+
+fn unpacking(pack: &str, dir: &str) -> String {
+  format!("{pack} (unpacking to {dir})")
+}
+
+/// Takes `pack`'s files off that list again, and deletes those not in `keep`. Under `INSTALLED_LOCK`.
+fn drop_unpacking(root: &Path, pack: &str, dir: &str, keep: &std::collections::BTreeSet<PathBuf>) {
+  let mut loose = read_record(root, LOOSE_FILE);
+  let Some(entry) = loose.remove(&unpacking(pack, dir)) else { return };
+  remove_files(root, dir, entry.files.iter(), keep);
+  // One that can't be written keeps names of files that are gone or held: nothing more than that is ever deleted for it.
+  let _ = if loose.is_empty() {
+    fs::remove_file(root.join(LOOSE_FILE)).map_err(|e| e.to_string())
+  } else {
+    write_record(root, LOOSE_FILE, &loose)
+  };
+}
+
+/// Makes the folders of `inside` in `root`, which must be there itself: once an unplugged drive is gone, its path must not
+/// be made up again on the disk it was mounted on.
+pub fn make_dirs_in(root: &Path, inside: Option<&Path>) -> Result<(), String> {
+  let mut dir = root.to_path_buf();
+  for part in inside.into_iter().flat_map(Path::components) {
+    dir.push(part);
+    match fs::create_dir(&dir) {
+      Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e.to_string()),
+      _ => {}
+    }
+  }
+  Ok(())
+}
+
 /// Writes every file of the zip into place, naming each in `files` once it is there.
 fn place_all(
   archive: &mut zip::ZipArchive<fs::File>,
+  root: &Path,
   target: &Path,
   pack: &str,
   files: &mut Vec<String>,
@@ -1003,10 +1179,9 @@ fn place_all(
     }
     let name = entry.name().to_owned();
     let rel = safe_relative(&name).ok_or_else(|| format!("bad entry {name}"))?;
-    let out = target.join(&rel);
-    if let Some(parent) = out.parent() {
-      fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
+    let rel = target.join(rel);
+    let out = root.join(&rel);
+    make_dirs_in(root, rel.parent())?;
     let tmp = temp_path(&out, pack);
     let written = (|| -> std::io::Result<()> {
       let mut w = fs::File::create(&tmp)?;
@@ -1028,13 +1203,13 @@ fn place_all(
 /// After an unpack fails partway (a full disk, most likely): deletes the files it placed that no installed pack lists
 /// and no other pack has claimed, since nothing records them and nothing else could ever reclaim their space. Gives the
 /// claim back.
-fn drop_unrecorded(root: &Path, dir: &str, placed: &[String], claim: &mut Claim) {
+fn drop_unrecorded(root: &Path, pack: &str, dir: &str, claim: &mut Claim) {
   let _guard = INSTALLED_LOCK.lock().unwrap_or_else(|e| e.into_inner());
   let mut claimed = CLAIMED.lock().unwrap_or_else(|e| e.into_inner());
   claim.release(&mut claimed);
   let mut keep = files_of(root, &read_installed(root));
   keep.extend(claimed.keys().cloned());
-  remove_files(root, dir, placed.iter(), &keep);
+  drop_unpacking(root, pack, dir, &keep);
 }
 
 fn mime_of(path: &Path) -> &'static str {
@@ -1249,6 +1424,49 @@ mod tests {
   }
 
   #[test]
+  fn a_pack_tried_again_cleans_up_after_the_try_that_was_cut_off() {
+    let root = temp_dir("again");
+    let zip_path = root.join("pack.zip");
+    write_zip(&zip_path, &[("old.mp3", b"one"), ("a.mp3", b"one")]);
+    drop(unpack(&zip_path, &root, "music", "music-core").unwrap());
+    write_zip(&zip_path, &[("a.mp3", b"two")]);
+    let (files, mut claim) = unpack(&zip_path, &root, "music", "music-core").unwrap();
+    let entry =
+      InstalledPack { name: "music-core".into(), sha256: "aa".into(), dir: "music".into(), bytes: 1, files };
+    record_installed(&root, entry, &mut claim).unwrap();
+    assert!(!root.join("music/old.mp3").exists());
+    assert_eq!(fs::read(root.join("music/a.mp3")).unwrap(), b"two");
+    assert!(!root.join(LOOSE_FILE).exists());
+    let _ = fs::remove_dir_all(&root);
+  }
+
+  #[test]
+  fn a_removal_takes_the_folders_it_emptied_but_none_a_pack_is_unpacking_into() {
+    let root = temp_dir("emptied");
+    for dir in ["music/title/sub", "music/next"] {
+      fs::create_dir_all(root.join(dir)).unwrap();
+    }
+    fs::write(root.join("music/title/sub/a.mp3"), b"x").unwrap();
+    // The other pack made its folder and has written nothing in it yet.
+    let keep = [root.join("music/next/b.mp3")].into();
+    remove_files(&root, "music/next", ["gone.mp3".to_string()].iter(), &keep);
+    remove_files(&root, "music/title", ["sub/a.mp3".to_string()].iter(), &keep);
+    assert!(!root.join("music/title").exists() && root.join("music/next").exists());
+    remove_files(&root, "music/next", ["b.mp3".to_string()].iter(), &Default::default());
+    assert!(!root.join("music").exists() && root.exists());
+    let _ = fs::remove_dir_all(&root);
+  }
+
+  #[test]
+  fn a_file_that_could_not_be_written_leaves_no_half_of_it() {
+    let root = temp_dir("whole");
+    fs::create_dir_all(root.join("x/y")).unwrap();
+    assert!(write_whole(&root.join("x"), b"x").is_err());
+    assert!(!root.join("x.tmp").exists());
+    let _ = fs::remove_dir_all(&root);
+  }
+
+  #[test]
   fn an_all_media_file_names_its_packs_and_gives_them_out() {
     let dir = temp_dir("file");
     let inner = dir.join("inner.zip");
@@ -1354,8 +1572,10 @@ mod tests {
     write_installed(&root, &map).unwrap();
     let other = Claim::take(vec![target.join("claimed.mp3")]);
     let placed: Vec<String> = ["mine.mp3", "shared.mp3", "claimed.mp3"].iter().map(|s| s.to_string()).collect();
+    note_unpacking(&root, "music-core", "music", placed.clone()).unwrap();
     let mut claim = Claim::take(placed.iter().map(|f| target.join(f)).collect());
-    drop_unrecorded(&root, "music", &placed, &mut claim);
+    drop_unrecorded(&root, "music-core", "music", &mut claim);
+    assert!(!root.join(LOOSE_FILE).exists());
     assert!(!target.join("mine.mp3").exists());
     assert!(target.join("shared.mp3").exists());
     assert!(target.join("claimed.mp3").exists());
@@ -1443,6 +1663,22 @@ mod tests {
     assert!(part.exists());
     assert!(!is_final(&fetch("0".repeat(64)).unwrap_err()));
     assert!(!part.exists());
+    let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn a_missing_folder_is_answered_without_looking_at_it_again() {
+    let dir = temp_dir("state-missing");
+    // Its marker is gone, so it counts as missing, but there is room to read there and a removal that holds the lock.
+    let place = media_folder::place_of("id", &dir, Path::new("default"));
+    let removing = INSTALLED_LOCK.lock().unwrap();
+    let (send, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || send.send(state_of(&place, false, None)));
+    let state = answer.recv_timeout(std::time::Duration::from_secs(5));
+    drop(removing);
+    let state = state.expect("waits for nothing").unwrap();
+    assert!(state.missing && state.installed.is_empty() && !state.files);
+    assert_eq!(state.free_bytes, Some(0));
     let _ = fs::remove_dir_all(&dir);
   }
 

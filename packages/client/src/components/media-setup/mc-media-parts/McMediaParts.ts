@@ -43,6 +43,7 @@ export class McMediaParts extends LitElement {
     meteredNotice: { type: String },
     blocked: { type: Boolean },
     blockedNotice: { type: String },
+    notice: { type: String },
     download: { type: String },
     waitLabel: { type: String },
     laterLabel: { type: String },
@@ -63,6 +64,7 @@ export class McMediaParts extends LitElement {
   declare meteredNotice: string;
   declare blocked: boolean;
   declare blockedNotice: string;
+  declare notice: string;
   declare download: string;
   declare waitLabel: string;
   declare laterLabel: string;
@@ -84,6 +86,7 @@ export class McMediaParts extends LitElement {
     this.meteredNotice = "";
     this.blocked = false;
     this.blockedNotice = "";
+    this.notice = "";
     this.download = "";
     this.waitLabel = "";
     this.laterLabel = "";
@@ -150,8 +153,10 @@ export class McMediaParts extends LitElement {
           <div class="free"><span>${this.freeLabel}</span><span class="value">${this.freeAfter}</span></div>
         </div>
         ${
-          this.blocked
-            ? html`<div class="notice" role="alert"><span class="bang">!</span><span>${this.blockedNotice}</span></div>`
+          this.blocked || this.notice
+            ? html`<div class="notice" role="alert">
+                <span class="bang">!</span><span>${this.blocked ? this.blockedNotice : this.notice}</span>
+              </div>`
             : this.metered
               ? html`<div class="notice"><span class="bang">!</span><span>${this.meteredNotice}</span></div>`
               : nothing

@@ -15,7 +15,8 @@ import { McMediaRowStyles } from "./mc-media-row.styles.js";
  *   along the foot a small note and a state badge at the right. A pack tile in the Mod Store. The row takes the press
  *   (a tap) where its owner wires one.
  * - **deck**: a deck with its hero. The picture carries aspect `stamps` along its foot, then a two line display title, a
- *   meta line, a record `badge` in the corner and a `foot` line; an optional `group` label sits above the card. A
+ *   meta line, a record `badge` in the corner and a `foot` line, with a `foot-note` under it where the record needs
+ *   explaining (a short row drops the meta line for it); an optional `group` label sits above the card. A
  *   `selected` row inverts to ink; an `alert` row gets a heavier red outline and a red title; a `dim` row that is shown
  *   but not open fades. Decorative: the screen puts a tap area over it (press, hold, hover and focus belong to it).
  *
@@ -27,6 +28,7 @@ import { McMediaRowStyles } from "./mc-media-row.styles.js";
  * @attr meta - The line under it.
  * @attr summary - Up to two lines (pack look).
  * @attr foot - A note at the foot, left.
+ * @attr foot-note - A line of its own under the foot (deck look).
  * @attr badge - The state badge words (a mark and a word, never colour alone).
  * @attr solid - The pack badge is the call to action (a red fill) rather than an outline.
  * @attr src - The picture URL; empty for none.
@@ -54,6 +56,7 @@ export class McMediaRow extends LitElement {
     meta: { type: String },
     summary: { type: String },
     foot: { type: String },
+    footNote: { type: String, attribute: "foot-note" },
     badge: { type: String },
     solid: { type: Boolean },
     src: { type: String },
@@ -79,6 +82,7 @@ export class McMediaRow extends LitElement {
   declare meta: string;
   declare summary: string;
   declare foot: string;
+  declare footNote: string;
   declare badge: string;
   declare solid: boolean;
   declare src: string;
@@ -106,6 +110,7 @@ export class McMediaRow extends LitElement {
     this.meta = "";
     this.summary = "";
     this.foot = "";
+    this.footNote = "";
     this.badge = "";
     this.solid = false;
     this.src = "";
@@ -175,7 +180,9 @@ export class McMediaRow extends LitElement {
         style=${styleMap(deck ? { top: `${top}px`, "--mc-art-width": `${this.artWidth}px` } : {})}
       >
         ${this.#art()}
-        <div class=${deck && this.foot ? "text has-foot" : "text"}>
+        <div
+          class=${["text", deck && this.foot ? "has-foot" : "", deck && this.footNote ? "has-note" : ""].join(" ").trim()}
+        >
           <div class="heading">${this.heading}</div>
           <div class="meta">${this.meta}</div>
           ${this.summary ? html`<div class="summary">${this.summary}</div>` : nothing}
@@ -187,6 +194,7 @@ export class McMediaRow extends LitElement {
                 : nothing
             }
           </div>
+          ${deck && this.footNote ? html`<div class="foot-note">${this.footNote}</div>` : nothing}
         </div>
         ${this.badge && deck ? html`<span class="badge corner">${this.badge}</span>` : nothing}
       </div>`;

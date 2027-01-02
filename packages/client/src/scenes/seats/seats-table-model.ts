@@ -7,7 +7,7 @@ import { deckDisplayName, identityLabelOf, preconProductOf } from "../../view/de
 import { titleCase } from "../../view/deck-title.js";
 import type { PackLeases } from "../../art/pack-art.js";
 import { artFor } from "../../art/art-source.js";
-import { TEAM_UP_ART, teamUpArtFor } from "../../art/team-up-art.js";
+import { badgeCoverFor, TEAM_UP_ART, teamUpArtFor } from "../../art/team-up-art.js";
 import { POOL_ENCOUNTER_SETS, currentCardsById } from "../../content/pool.js";
 import type {
   PictureSource,
@@ -108,7 +108,7 @@ export function seatModelsOf(
 export function pairModelsOf(insights: SeatInsights): readonly SeatPairModel[] {
   return insights.pairs.map((pair) => {
     const art = teamUpArtFor(TEAM_UP_ART, pair.pair.names)?.badge ?? null;
-    const picture: PictureSource | null = art ? { src: art.url, cover: { x: 0.5, y: 0.5 } } : null;
+    const picture: PictureSource | null = art ? { src: art.url, cover: badgeCoverFor(art.key) } : null;
     return { seats: pair.seats, label: pair.label, picture };
   });
 }

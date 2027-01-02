@@ -37,10 +37,11 @@ export const McStatsRowStyles = [
       grid-template-columns: minmax(0, 1fr);
       padding-left: 12px;
     }
+    /* A set height: one that stretched with the row would widen past its column and leave a long detail too little room. */
     .thumb {
-      align-self: stretch;
+      align-self: start;
       aspect-ratio: 63 / 88;
-      min-height: 46px;
+      height: 48px;
     }
     .main {
       display: grid;

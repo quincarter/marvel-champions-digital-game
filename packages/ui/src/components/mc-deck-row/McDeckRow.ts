@@ -148,6 +148,7 @@ export class McDeckRow extends LitElement {
         .heading=${media.heading}
         .meta=${media.meta ?? ""}
         .foot=${media.foot ?? ""}
+        .footNote=${media.footNote ?? ""}
         .badge=${media.badge ?? ""}
         .src=${media.src ?? ""}
         .retry=${media.retry ?? ""}

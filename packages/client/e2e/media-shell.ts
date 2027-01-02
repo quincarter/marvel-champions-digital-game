@@ -28,6 +28,12 @@ export interface MediaShell {
   /** Whether each install read the chosen file. */
   fromFile: boolean[];
   calls: string[];
+  /** The folder in use, and whether it is a chosen one and is there. */
+  folder: { root: string; chosen: boolean; missing: boolean };
+  /** What the folder dialog "picks", or why it can't be used; null when the player closes it. */
+  picks: { path: string; problem?: string; fits?: boolean } | null;
+  /** Milliseconds each of a move's ten steps takes. */
+  moveMs: number;
 }
 
 interface Asked {
@@ -48,6 +54,8 @@ export async function installMediaShell(page: Page, installed: readonly string[]
   await page.addInitScript(
     ([all, prefixes]) => {
       const win = window as unknown as Record<string, unknown>;
+      const DEFAULT_ROOT = "C:\\Users\\Player\\AppData\\Local\\com.quincarter.marvelchampions\\media";
+      let target: { root: string; chosen: boolean } | null = null;
       const has = (name: string): boolean => prefixes.some((prefix) => name.startsWith(prefix));
       const shell: MediaShell = {
         installed: Object.fromEntries(all.filter((p) => has(p.name)).map((p) => [p.name, p.sha256])),
@@ -60,6 +68,9 @@ export async function installMediaShell(page: Page, installed: readonly string[]
         installs: [],
         fromFile: [],
         calls: [],
+        folder: { root: DEFAULT_ROOT, chosen: false, missing: false },
+        picks: { path: "D:\\Games\\Marvel Champions Media" },
+        moveMs: 20,
       };
       win.__mediaShell = shell;
       // The player went through the first launch already: no flow over the screens, no catch-up of what a test left out.
@@ -124,14 +135,15 @@ export async function installMediaShell(page: Page, installed: readonly string[]
           if (command === "installer_kind") return "nsis";
           if (command === "media_packs_state") {
             return {
-              root: "C:/media",
+              ...shell.folder,
               running,
-              freeBytes: 120e9,
+              moving: running && target !== null,
+              freeBytes: shell.folder.missing ? 0 : 120e9,
               metered: shell.metered,
               // As the installed game: a download carries on with its window closed.
               stays: true,
               // No files: the pictures would come from the shell's own protocol, which a browser does not have.
-              installed: Object.entries(shell.installed).map(([name, sha256]) => ({
+              installed: Object.entries(shell.folder.missing ? {} : shell.installed).map(([name, sha256]) => ({
                 name,
                 sha256,
                 dir: dirs.get(name),
@@ -158,9 +170,38 @@ export async function installMediaShell(page: Page, installed: readonly string[]
             void install(args.packs as Asked[], shell.metered && shell.installs.length === 1);
             return null;
           }
+          if (command === "media_folder_pick" || command === "media_folder_default") {
+            const pick: MediaShell["picks"] = command === "media_folder_pick" ? shell.picks : { path: DEFAULT_ROOT };
+            if (pick === null) return null;
+            const problem = pick.problem ?? null;
+            if (!problem) target = { root: pick.path, chosen: command === "media_folder_pick" };
+            const asks = !problem && !shell.folder.missing && Object.keys(shell.installed).length > 0;
+            return { path: pick.path, problem, asks, needed: 3.2e9, fits: pick.fits !== false };
+          }
+          if (command === "media_folder_use") {
+            running = true;
+            for (let step = 0; args.moveFiles && step <= 10 && !cancelled; step += 1) {
+              emit("media-folder-progress", { done: step * 3e8, total: 3e9 });
+              await pause(shell.moveMs);
+            }
+            const stopped = cancelled;
+            if (!stopped) {
+              shell.folder = { ...target!, missing: false };
+              if (!args.moveFiles) shell.installed = {};
+            }
+            running = false;
+            cancelled = false;
+            target = null;
+            emit("media-packs-finished", null);
+            if (stopped) throw "cancelled";
+            return true;
+          }
           if (command === "media_packs_cancel") cancelled = running;
           if (command === "media_packs_remove") delete shell.installed[args.name as string];
-          if (command === "media_packs_clear") shell.installed = {};
+          if (command === "media_packs_clear") {
+            shell.installed = {};
+            return [];
+          }
           return null;
         },
       };

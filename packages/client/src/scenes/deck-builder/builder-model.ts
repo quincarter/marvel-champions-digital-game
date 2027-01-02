@@ -19,6 +19,7 @@ import {
   actionsModel,
   deckListModel,
   legalityModel,
+  keepRecordModel,
   nameModel,
   railModel,
   rewardsModel,
@@ -36,6 +37,8 @@ import {
 import { gamesModel } from "./model-games.js";
 import { headerModel, identityRowModel, pickerModel, startModel } from "./model-identity.js";
 import { cameoSectionModel } from "./model-cameo.js";
+import { allyNeedMark } from "../../view/ally-need-words.js";
+import { allyNeedEnvNow } from "./ally-need-env.js";
 import { artLanguageNow } from "../../art/art-source.js";
 import { cardById } from "./pool-data.js";
 import { printingPickerModel } from "./model-printings.js";
@@ -84,9 +87,15 @@ function buildModel(state: BuilderState, env: ModelEnv, pool: readonly AnyCard[]
     // A campaign seat's deck has nowhere to keep the plan.
     cameo: state.campaign
       ? null
-      : cameoSectionModel(deck, { cardsById: cardById(), lang: artLanguageNow(), scan: env.scan }),
+      : cameoSectionModel(deck, {
+          cardsById: cardById(),
+          lang: artLanguageNow(),
+          scan: env.scan,
+          need: (ally, held) => allyNeedMark(ally, held, allyNeedEnvNow(state.lifts())),
+        }),
     aspects: aspectsModel(state, deck),
     name: state.campaign ? null : nameModel(deck),
+    keepRecord: keepRecordModel(state, deck),
     legality: legalityModel(state),
     rewards: rewardsModel(state),
     tabs: tabsModel(state, env),

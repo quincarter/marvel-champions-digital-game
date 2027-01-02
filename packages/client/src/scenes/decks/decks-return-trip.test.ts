@@ -38,6 +38,7 @@ function visitDecks(data: DecksSceneData) {
   const st = { data, status: null, selectedDeckId: "d1", paneCard: null } as unknown as DecksState;
   const actions = new DecksActions(screen, st, book, {
     rebuild: () => undefined,
+    recount: () => undefined,
     focusKey: () => undefined,
     tabsShown: () => false,
     isActive: () => true,

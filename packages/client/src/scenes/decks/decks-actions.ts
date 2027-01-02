@@ -36,6 +36,8 @@ import type { DecksSceneData, DecksState } from "./decks-state.js";
 /** What the scene does that the presses need: redraw, focus, the tabs the layout shows. */
 export interface DecksHost {
   rebuild(): void;
+  /** Counts the games again (`DecksWriter.recount`). */
+  recount(): void;
   focusKey(key: string): void;
   /** Whether the narrow layout shows its tabs now. */
   tabsShown(): boolean;
@@ -70,7 +72,7 @@ export class DecksActions {
         host.rebuild();
       },
     );
-    this.#writer = { st, book, screen, rebuild: () => host.rebuild() };
+    this.#writer = { st, book, screen, rebuild: () => host.rebuild(), recount: () => host.recount() };
   }
 
   /** The listed deck with this id (an offer for a community deck), by id; null once it is gone. */

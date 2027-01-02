@@ -56,7 +56,9 @@ export class McCameoSection extends BuilderElement {
         <div class="words">
           ${
             ally
-              ? html`<span class="name">${ally.name}</span><span class="hero">${ally.hero}</span>`
+              ? html`<span class="name">${ally.name}</span
+                  ><span class="hero">${ally.hero}</span>
+                  ${ally.need ? html`<span class="need">${ally.need}</span>` : nothing}`
               : html`<span class="none">${model.noneText}</span>`
           }
           <div class="buttons">

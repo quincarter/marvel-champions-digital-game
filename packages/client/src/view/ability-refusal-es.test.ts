@@ -45,15 +45,18 @@ describe("refusal wording in Spanish", () => {
     // "Ninja" is the same word in both.
     expect(names.filter((name) => name !== "Ninja" && deckWord(name) === name)).toEqual([]);
   });
-  test("traits read as printed: Vengador, X-Men and S.H.I.E.L.D. keep their form; an unlisted multiword trait stays English", () => {
+  test("traits read as printed: Vengador, Patrulla-X, S.H.I.E.L.D.; a trait no Spanish card prints stays English", () => {
     setArtLanguage("es");
     expect(queryNounOf({ categories: ["ally"], trait: "AVENGER" as never })?.noun).toBe("aliado con el rasgo Vengador");
-    expect(queryNounOf({ categories: ["ally"], trait: "X-MEN" as never })?.noun).toBe("aliado con el rasgo X-Men");
+    expect(queryNounOf({ categories: ["ally"], trait: "X-MEN" as never })?.noun).toBe("aliado con el rasgo Patrulla-X");
     expect(queryNounOf({ categories: ["ally"], trait: "S.H.I.E.L.D." as never })?.noun).toBe(
       "aliado con el rasgo S.H.I.E.L.D.",
     );
     expect(queryNounOf({ categories: ["ally"], trait: "HERO FOR HIRE" as never })?.noun).toBe(
-      "aliado con el rasgo Hero for Hire",
+      "aliado con el rasgo Héroe de alquiler",
+    );
+    expect(queryNounOf({ categories: ["ally"], trait: "FRIEND OF THE COURT" as never })?.noun).toBe(
+      "aliado con el rasgo Friend of the Court",
     );
     expect(localizedTraitOf("Avenger", "en")).toBeNull();
     setArtLanguage("en");
@@ -64,7 +67,7 @@ describe("refusal wording in Spanish", () => {
     setArtLanguage("es");
     const cost = { other: true, readiness: "ready" } as const;
     expect(noMatchClause({ categories: ["ally"], trait: "X-MEN" as never }, cost)).toBe(
-      "no controlas ningún otro aliado preparado con el rasgo X-Men",
+      "no controlas ningún otro aliado preparado con el rasgo Patrulla-X",
     );
     expect(noMatchClause({ categories: ["ally"], trait: "AVENGER" as never }, cost)).toBe(
       "no controlas ningún otro aliado preparado con el rasgo Vengador",

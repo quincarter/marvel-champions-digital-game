@@ -25,6 +25,9 @@ import { currentStarterDecks } from "../../content/pool.js";
 import { cardDisplayName } from "../../view/hero-names.js";
 import { switchedOffRuleCards } from "../../packs/game-packs.js";
 import { t } from "../../i18n/translate.js";
+import { lineageOf, settleLineage } from "../../view/deck-lineage.js";
+import { keepRecordWords } from "../../view/keep-record-words.js";
+import type { KeepRecordModel } from "../../components/deck-builder/mc-keep-record/mc-keep-record.types.js";
 import type { AspectPickerModel } from "../../components/deck-builder/mc-aspect-picker/mc-aspect-picker.types.js";
 import type { BuilderActionsModel } from "../../components/deck-builder/mc-builder-actions/mc-builder-actions.types.js";
 import type { SaveBarModel } from "../../components/deck-builder/mc-builder-save-bar/mc-builder-save-bar.types.js";
@@ -39,6 +42,8 @@ import type { RewardsModel } from "../../components/deck-builder/mc-rewards-stri
 import { DECK_BUILDER_TABS } from "../../view/deck-builder-tabs.js";
 import type { BuilderState } from "./builder-state.js";
 import { cardById } from "./pool-data.js";
+import { allyNeedEnvNow } from "./ally-need-env.js";
+import { allyNeedMark, deckAllyNeedLines } from "../../view/ally-need-words.js";
 
 /** The deck's stats before the worker has answered: nothing is counted. */
 const NO_STATS = deckStatsOf({ cards: [] }, []);
@@ -169,12 +174,15 @@ function legalityLine(state: BuilderState): LegalityModel {
               list: verdict.problems.map((p) => p.message).join(" "),
             });
   const extra = !neutral && !checking && verdict ? switchedOffLine(state, verdict.ok) : { text: "", blocked: false };
+  // Not the verdict's own notes: read from the deck as it stands, so they don't wait for the check or blink with it.
+  const warnings = [
+    ...(state.deck ? deckAllyNeedLines(state.deck, allyNeedEnvNow(state.lifts())) : []),
+    ...(!neutral && !checking && verdict?.warnings?.length ? warningLinesOf(state, verdict.warnings) : []),
+  ];
   return {
     text: extra.text ? `${verdictText} ${extra.text}` : verdictText,
     ok: phase === "fresh" && !dealtPending && (verdict?.ok ?? false) && !extra.blocked,
-    ...(!neutral && !checking && verdict?.warnings?.length
-      ? { warnings: warningLinesOf(state, verdict.warnings) }
-      : {}),
+    ...(warnings.length > 0 ? { warnings } : {}),
     ...(neutral ? { neutral: true } : {}),
     frozen: state.campaignModel?.editingDisabledReason ?? null,
     dirty:
@@ -290,6 +298,11 @@ export function chartsModel(state: BuilderState, deck: Deck): DeckChartsModel {
 /** "Your deck": every line (none folded into "+ N more"), each with its own "-" while the deck can be edited. */
 export function deckListModel(state: BuilderState, deck: Deck, reviewInBar: boolean): DeckListModel {
   const frozen = state.campaignModel?.editingDisabled ?? false;
+  const needEnv = allyNeedEnvNow(state.lifts());
+  const needOf = (entry: DeckListEntry): string | null => {
+    const card = needEnv.cardsById.get(entry.cardId as string);
+    return card ? allyNeedMark(card, deck, needEnv) : null;
+  };
   const noteOf = (entry: DeckListEntry): string | null => {
     if (!state.campaign) return null;
     const row = state.campaignRowFor(entry.cardId as string);
@@ -307,6 +320,7 @@ export function deckListModel(state: BuilderState, deck: Deck, reviewInBar: bool
       name: entry.name,
       quantity: entry.quantity,
       note: noteOf(entry),
+      need: needOf(entry),
       minus: {
         aria: t("deckBuilder.removeCopy", { name: entry.name }),
         disabled: off
@@ -328,6 +342,16 @@ export function deckListModel(state: BuilderState, deck: Deck, reviewInBar: bool
     groups: deckListGroupsOf(deck, state.pool(), state.deckSort, true, artLanguageNow())
       .filter((group) => group.entries.length > 0)
       .map((group) => ({ id: group.key, label: `${group.label} · ${group.count}`, lines: group.entries.map(line) })),
+  };
+}
+
+/** "Keep the record" on a copy, as Save would answer it now; null with no games to carry on (#1827). */
+export function keepRecordModel(state: BuilderState, deck: Deck): KeepRecordModel | null {
+  const facts = state.recordFacts;
+  if (state.campaign || !facts || facts.carried === 0 || !lineageOf(deck)) return null;
+  return {
+    ...keepRecordWords(deck, facts.carried, facts.parentName),
+    keep: lineageOf(settleLineage(deck, facts.started))?.keep ?? false,
   };
 }
 
