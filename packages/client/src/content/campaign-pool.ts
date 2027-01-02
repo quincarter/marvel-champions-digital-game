@@ -6,13 +6,16 @@
  * (`CampaignService`'s `#depsFor`).
  */
 import type { AnyCard } from "@mc/content";
+import type { EngineDeps } from "@mc/engine";
 import { openRunPacksNow, packsClashingWithRun, poolWithRunPacks } from "../campaign/run-packs.js";
 import { loadedPacks } from "../packs/pack-registry.js";
-import { currentCardsById, currentPool } from "./pool.js";
+import type { PackRuntime } from "../packs/pack-runtime.js";
+import { currentCardsById, currentDeps, currentPool, poolViewOfPacks } from "./pool.js";
 
 interface CampaignPoolView {
   readonly base: readonly AnyCard[];
   readonly run: readonly unknown[];
+  readonly packs: readonly PackRuntime[];
   readonly cards: readonly AnyCard[];
   readonly cardsById: ReadonlyMap<string, AnyCard>;
 }
@@ -24,15 +27,27 @@ function campaignPoolView(): CampaignPoolView {
   const run = openRunPacksNow();
   if (view && view.base === base && view.run === run) return view;
   // The deck editor never offers a card of an installed pack that clashes with the run's copies (#978).
-  const cards = poolWithRunPacks(base, run, packsClashingWithRun(loadedPacks(), run));
+  const loaded = loadedPacks();
+  const clashing = packsClashingWithRun(loaded, run);
+  const cards = poolWithRunPacks(base, run, clashing);
+  const carried = new Set(run.map((pack) => pack.id));
+  const packs =
+    run.length === 0 ? loaded : [...run, ...loaded.filter((pack) => !carried.has(pack.id) && !clashing.has(pack.id))];
   const cardsById =
     cards === base ? currentCardsById() : new Map(cards.map((card) => [card.id as string, card] as const));
-  view = { base, run, cards, cardsById };
+  view = { base, run, packs, cards, cardsById };
   return view;
 }
 
 /** Every card a campaign screen may name or offer. The same array until the loaded packs or the open run change. */
 export const campaignPool = (): readonly AnyCard[] => campaignPoolView().cards;
+
+/** The packs `campaignPool()` is made of: the open run's own copies, then the loaded ones it neither carries nor clashes with. */
+export const campaignPacks = (): readonly PackRuntime[] => campaignPoolView().packs;
+
+/** The engine deps for `campaignPool()`: each pack's abilities from the same copy as its cards, as the run's games deal them. */
+export const campaignDeps = (): EngineDeps =>
+  openRunPacksNow().length === 0 ? currentDeps() : poolViewOfPacks(campaignPacks()).deps;
 
 /** `campaignPool()` by card id. */
 export const campaignCardsById = (): ReadonlyMap<string, AnyCard> => campaignPoolView().cardsById;

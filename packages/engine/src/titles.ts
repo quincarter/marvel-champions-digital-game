@@ -52,10 +52,10 @@ export function sharesTitleWithAny(state: GameState, id: InstanceId, others: rea
   });
 }
 
-/** "Black Panther/T'Challa" → `["Black Panther", "T'Challa"]`; a plain name → null. */
+/** "Black Panther/T'Challa" → `["Black Panther", "T'Challa"]`; a plain name → null ("SP//dr" is one: its "//" is printed). */
 function slashName(name: string): readonly [string, string] | null {
   const slash = name.indexOf("/");
-  if (slash < 0) return null;
+  if (slash < 0 || name[slash + 1] === "/") return null;
   const hero = name.slice(0, slash).trim();
   const alterEgo = name.slice(slash + 1).trim();
   return hero && alterEgo ? [hero, alterEgo] : null;
@@ -67,6 +67,15 @@ export function identityCardTitledAs(card: HeroIdentityCard, name: string): bool
   const both = slashName(name);
   if (both) return heroTitles.includes(both[0]) && card.alterEgo.faceName === both[1];
   return card.name === name || card.alterEgo.faceName === name || heroTitles.includes(name);
+}
+
+/**
+ * Whether a card that is no player's identity, showing `title`, is named by `name`: by its title or subtitle, or for a
+ * "Hero/Alter-ego" name by the second half (module docblock). Off the table, `title` is the card's printed name.
+ */
+export function cardTitledAs(card: AnyCard, title: string | undefined, name: string): boolean {
+  const wanted = slashName(name)?.[1] ?? name;
+  return title === wanted || ("subtitle" in card && card.subtitle === wanted);
 }
 
 /**
@@ -99,11 +108,6 @@ export function characterTitledAs(state: GameState, id: InstanceId, name: string
   const card: AnyCard | undefined = cardOf(state, id);
   if (!instance || !card || instance.facedownAs) return false;
   const isIdentity = card.type === "hero_identity" && state.players.some((p) => p.identity.instanceId === id);
-  const both = slashName(name);
-  if (both) {
-    if (isIdentity) return card.type === "hero_identity" && identityCardTitledAs(card, name);
-    return titleShowing(state, id) === both[1] || ("subtitle" in card && card.subtitle === both[1]);
-  }
-  if (isIdentity) return titleShowing(state, id) === name;
-  return titleShowing(state, id) === name || ("subtitle" in card && card.subtitle === name);
+  if (!isIdentity) return cardTitledAs(card, titleShowing(state, id), name);
+  return slashName(name) ? identityCardTitledAs(card, name) : titleShowing(state, id) === name;
 }

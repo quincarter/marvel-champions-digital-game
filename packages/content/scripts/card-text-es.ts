@@ -207,6 +207,15 @@ const SPANISH_TEXT_CORRECTIONS: readonly (readonly [string, string, string])[] =
 ];
 
 /**
+ * The name without the side letter MarvelCDB's Spanish puts on some double-sided cards ("Fuerza Fénix A", "Avalancha B"):
+ * neither the card nor the English name has it.
+ */
+const sideless = (name: string, code: string, english: string): string => {
+  const side = ` ${code.slice(-1).toUpperCase()}`;
+  return /[ab]$/.test(code) && name.endsWith(side) && !english.endsWith(side) ? name.slice(0, -2) : name;
+};
+
+/**
  * MarvelCDB marks a trait in rules text `[[Trait]]`, which ingestion prints as the bare word; its Spanish sometimes loses
  * one bracket of the pair ("[[Místico]", "[ilusión]]"), which `toPlainText` leaves and Inspect would show as stray
  * brackets. A half-pair is read as the trait marker it is: the bare word, as the English prints it. Icons (`[mental]`)
@@ -272,7 +281,7 @@ for (const [code, card] of es) {
   // English only repeats the English.
   const english: RawCard = en.get(englishCodeOf(code)) ?? transcribed.get(code) ?? { code };
   const fields: Record<string, string> = {};
-  const name = (card.name ?? "").trim();
+  const name = sideless((card.name ?? "").trim(), code, english.name ?? "");
   if (name && !same(name, english.name ?? "")) fields.n = name;
   const text = corrected(SPANISH_TEXT_CORRECTIONS, code, balancedTraits(plain(card.text)));
   const englishText = corrected(ENGLISH_SLIPS, code, plain(english.real_text ?? english.text));

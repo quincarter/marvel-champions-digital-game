@@ -3853,11 +3853,15 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "allyNeed.card": "{ally} busca {names}, una carta que no está en este mazo.",
   "allyNeed.identity":
     "La habilidad de {ally} pide que seas {names}. El héroe de este mazo no lo es, así que aquí no hace nada.",
+  "allyNeed.identityTrait": "{ally} pide una identidad con el rasgo {names}, y el héroe de este mazo no lo tiene.",
   "allyNeed.form": "{ally} busca tu forma {names}, que el héroe de este mazo no tiene.",
   "allyNeed.ownCards":
     "{ally} busca cartas de {names} entre las tuyas, y este mazo no tiene ninguna que encontrar. Esa parte de la carta no hace nada aquí.",
+  "allyNeed.several": "{allies} buscan cosas que este mazo no tiene.",
+  "allyNeed.more": "{count} más",
   "allyNeed.short.missing": "No está en este mazo: {names}",
   "allyNeed.short.identity": "Este héroe no es {names}",
+  "allyNeed.short.identityTrait": "Este héroe no tiene el rasgo {names}",
   "allyNeed.short.form": "Este héroe no tiene la forma {names}",
   "allyNeed.short.ownCards": "No hay cartas de {names} en este mazo",
   "cameo.pickTitle": "Aliado para Cameo",

@@ -103,6 +103,14 @@ const numberFormatOf = (lang: string): Intl.NumberFormat => {
   return format;
 };
 
+const LIST_FORMATS = new Map<string, Intl.ListFormat>();
+const listFormatOf = (lang: string, type: "conjunction" | "disjunction"): Intl.ListFormat => {
+  const key = `${lang}:${type}`;
+  let format = LIST_FORMATS.get(key);
+  if (!format) LIST_FORMATS.set(key, (format = new Intl.ListFormat(lang, { style: "long", type })));
+  return format;
+};
+
 /** `tPlural` over one catalog: the form `lang`'s rule picks, else the catalog's `_other`, else English in English's own form. */
 export function pluralFrom(
   catalog: PartialCatalog,
@@ -131,5 +139,13 @@ export function listAnd(words: readonly string[], lang: CardLanguage = languageN
   if (lang === "en") {
     return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
   }
-  return new Intl.ListFormat(lang, { style: "long", type: "conjunction" }).format(words);
+  return listFormatOf(lang, "conjunction").format(words);
+}
+
+/** "a, b or c" in the current language, as `listAnd` writes its own (Spanish "a, b o c", with "u" before an "o" sound). */
+export function listOr(words: readonly string[], lang: CardLanguage = languageNow()): string {
+  if (lang === "en") {
+    return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} or ${words[words.length - 1]}`;
+  }
+  return listFormatOf(lang, "disjunction").format(words);
 }

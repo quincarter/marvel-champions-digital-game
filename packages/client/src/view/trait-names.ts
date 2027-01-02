@@ -10,6 +10,10 @@ const TRAITS_ES: Readonly<Record<string, string>> = {
   // "ganas el rasgo AÉREO" (Rocket Boots, the Core Set's Spanish print).
   AERIAL: "Aéreo",
   "X-MEN": "X-Men",
+  MUTANT: "Mutante",
+  GENIUS: "Genio",
+  CHAMPION: "Campeón",
+  DEFENDER: "Defensor",
   "DORA MILAJE": "Dora Milaje",
   "S.H.I.E.L.D.": "S.H.I.E.L.D.",
   GUARDIAN: "Guardián",

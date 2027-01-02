@@ -15,13 +15,24 @@ vi.mock("../../packs/pack-registry.js", () => ({
       requires: [],
       cards: [{ id: "x.hulk-angry-bf.01" }],
       decks: [],
+      abilities: {},
     },
-    { id: "rules-only", version: "1.0.0", name: "Rules only", houseRule: {}, requires: [], cards: [], decks: [] },
+    {
+      id: "rules-only",
+      version: "1.0.0",
+      name: "Rules only",
+      houseRule: {},
+      requires: [],
+      cards: [],
+      decks: [],
+      abilities: {},
+    },
   ],
   onLoadedPacksChange: () => () => {},
 }));
 
 const { packInfos, setCampaignMode } = await import("./pool-data.js");
+const { allyNeedEnvNow } = await import("./ally-need-env.js");
 
 const basic = CORE_CARDS.find((c) => "aspect" in c && c.aspect === "basic" && c.type === "event")!;
 const runCard = { ...basic, id: "x.gone-mod.01", name: "Gone Card", setCode: "gone-mod", cycleId: "gone-mod" };
@@ -31,6 +42,18 @@ const gone = { id: "gone-mod", version: "1.0.0", name: "Gone mod", requires: [],
 afterEach(() => {
   setCampaignMode(false);
   forgetRunPacks();
+});
+
+describe("allyNeedEnvNow", () => {
+  it("reads a campaign's abilities from the packs its cards come from, the run's own copies", () => {
+    const script = { trigger: { kind: "constant" }, effects: [] };
+    setOpenRunPacks([{ ...gone, abilities: { "x.gone-mod.01.a": script } } as unknown as PackRuntime]);
+    setCampaignMode(true);
+    expect(allyNeedEnvNow().cardsById.has("x.gone-mod.01")).toBe(true);
+    expect(allyNeedEnvNow().abilities["x.gone-mod.01.a"]).toBe(script);
+    setCampaignMode(false);
+    expect(allyNeedEnvNow().abilities["x.gone-mod.01.a"]).toBeUndefined();
+  });
 });
 
 describe("packInfos (#1387)", () => {

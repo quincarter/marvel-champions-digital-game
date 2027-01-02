@@ -10,8 +10,10 @@ export interface LegalityModel {
   /** The verdict is on its way (just after an edit): the last words dimmed, no legal or illegal look, until it lands or "Checking" takes over. */
   readonly neutral?: boolean;
   /**
-   * Non-blocking notes from the engine's verdict (`DeckValidation.warnings`, issue #1443 §1): the deck stays playable.
-   * Each is a full sentence, so it never rests on colour. Absent or empty: none.
+   * Non-blocking notes, in this order: what an ally looks for and the deck lacks (`view/ally-need-words.ts`, at most one
+   * ally's sentence or one line naming several; read from the deck as it stands, so it shows while the verdict is on its
+   * way), then the engine's own (`DeckValidation.warnings`, issue #1443 §1). The deck stays playable. Each is a full
+   * sentence, so it never rests on colour. Absent or empty: none.
    */
   readonly warnings?: readonly string[];
   /** A campaign's reason the deck cannot be edited; null otherwise. */

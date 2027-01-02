@@ -418,7 +418,7 @@ export { counterRoom } from "./counter-limit.js";
 export { tuckLimitOf, tuckRoom } from "./tuck-limit.js";
 export { printedResources } from "./resources.js";
 export { pairOfOptionId, pairOptionId, pairSelectionFault, resourceIconsMatch } from "./resolve/pair-cards.js";
-export { characterTitledAs, identityCardTitledAs } from "./titles.js";
+export { cardTitledAs, characterTitledAs, identityCardTitledAs } from "./titles.js";
 export type { CostChoices, CostPartPayers, CostSelection, DelegableCostPart } from "./commands.js";
 export { DELEGABLE_COST_PARTS, isAuthorityCommand } from "./commands.js";
 export type { DeferredEffects, ReportTarget, Vars } from "./stack.js";

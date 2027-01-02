@@ -3794,11 +3794,15 @@ export const en = {
   "allyNeed.card": "{ally} looks for {names}, a card that isn't in this deck.",
   "allyNeed.identity":
     "{ally}'s ability needs you to be {names}. This deck's hero isn't, so that ability does nothing here.",
+  "allyNeed.identityTrait": "{ally} asks for an identity with the {names} trait, and this deck's hero doesn't have it.",
   "allyNeed.form": "{ally} looks for your {names} form, which this deck's hero doesn't have.",
   "allyNeed.ownCards":
     "{ally} looks for {names} cards among your own, and this deck has none to find. That part of the card does nothing here.",
+  "allyNeed.several": "{allies} look for things this deck doesn't have.",
+  "allyNeed.more": "{count} more",
   "allyNeed.short.missing": "Not in this deck: {names}",
   "allyNeed.short.identity": "This hero isn't {names}",
+  "allyNeed.short.identityTrait": "This hero has no {names} trait",
   "allyNeed.short.form": "This hero has no {names} form",
   "allyNeed.short.ownCards": "No {names} cards in this deck",
   "cameo.pickTitle": "Cameo's ally",

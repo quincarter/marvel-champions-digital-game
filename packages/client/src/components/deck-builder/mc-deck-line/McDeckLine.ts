@@ -68,6 +68,7 @@ export class McDeckLine extends BuilderElement {
           @mc-press=${this.send({ type: "remove", cardId: model.cardId })}
         ></mc-button>
       </div>
-      ${model.note ? html`<div class="note">${model.note}</div>` : nothing}`;
+      ${model.note ? html`<div class="note">${model.note}</div>` : nothing}
+      ${model.need ? html`<div class="need">${model.need}</div>` : nothing}`;
   }
 }

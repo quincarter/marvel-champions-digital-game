@@ -44,15 +44,15 @@ const builderWith = (heroName: string, allies: readonly string[]): { state: Buil
   return { state, deck };
 };
 
-const noteOf = (state: BuilderState, deck: Deck, id: string): string | null =>
+const needOf = (state: BuilderState, deck: Deck, id: string): string | null | undefined =>
   deckListModel(state, deck, false)
     .groups.flatMap((group) => group.lines)
-    .find((line) => line.cardId === id)!.note;
+    .find((line) => line.cardId === id)!.need;
 
 describe("an ally the deck cannot fully use", () => {
   test("is marked on its line and said with the deck's verdict, without making the deck illegal", () => {
     const { state, deck } = builderWith("Nebula", ["43003"]);
-    expect(noteOf(state, deck, "43003")).toBe("Not in this deck: X-23");
+    expect(needOf(state, deck, "43003")).toBe("Not in this deck: X-23");
     const legality = legalityModel(state);
     expect(legality.warnings).toEqual([
       "Honey Badger looks for X-23, who isn't in this deck. That part of the card works only if X-23 is at the table.",
@@ -63,7 +63,7 @@ describe("an ally the deck cannot fully use", () => {
 
   test("is not mentioned in its own hero's deck", () => {
     const { state, deck } = builderWith("X-23", ["43003"]);
-    expect(noteOf(state, deck, "43003")).toBeNull();
+    expect(needOf(state, deck, "43003")).toBeNull();
     expect(legalityModel(state).warnings).toBeUndefined();
   });
 });

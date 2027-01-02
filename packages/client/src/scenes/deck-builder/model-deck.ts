@@ -301,12 +301,11 @@ export function deckListModel(state: BuilderState, deck: Deck, reviewInBar: bool
     return card ? allyNeedMark(card, deck, needEnv) : null;
   };
   const noteOf = (entry: DeckListEntry): string | null => {
-    if (!state.campaign) return needOf(entry);
+    if (!state.campaign) return null;
     const row = state.campaignRowFor(entry.cardId as string);
     const faceNote = row?.face ? `On its ${row.face} (Enhanced) side. ` : "";
     const reason = row?.lockedReason ?? row?.refusedReason ?? row?.rewardNote ?? null;
-    const campaignNote = faceNote ? `${faceNote}${reason ?? ""}`.trim() : reason;
-    return [campaignNote, needOf(entry)].filter(Boolean).join(" ") || null;
+    return faceNote ? `${faceNote}${reason ?? ""}`.trim() : reason;
   };
   const line = (entry: DeckListEntry): DeckLineModel => {
     const cardId = entry.cardId as string;
@@ -318,6 +317,7 @@ export function deckListModel(state: BuilderState, deck: Deck, reviewInBar: bool
       name: entry.name,
       quantity: entry.quantity,
       note: noteOf(entry),
+      need: needOf(entry),
       minus: {
         aria: t("deckBuilder.removeCopy", { name: entry.name }),
         disabled: off

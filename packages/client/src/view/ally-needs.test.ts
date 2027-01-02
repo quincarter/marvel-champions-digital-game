@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { cardId, deckId, type AnyCard, type Deck } from "@mc/content";
+import type { AbilityRegistry } from "@mc/engine";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { allyNeedLines, allyNeedMark, deckAllyNeedLines } from "./ally-need-words.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
+import { loadCardText } from "./card-text.js";
 import { allyNeedsOf } from "./ally-needs.js";
 
 const cardsById = new Map<string, AnyCard>(POOL_CARDS.map((card) => [card.id as string, card]));
 const env = { cardsById, abilities: POOL_DEPS.abilities, lang: "en" as const };
 const NEBULA = "22001a";
-const NAMED: readonly string[] = [NEBULA];
+const SPIDER_MAN = "01001a";
 
 const deck = (identity: string, cards: readonly string[] = [], extra: Partial<Deck> = {}): Deck => ({
   id: deckId("d"),
@@ -22,43 +24,85 @@ const deck = (identity: string, cards: readonly string[] = [], extra: Partial<De
 });
 const ally = (id: string): AnyCard => cardsById.get(id)!;
 const needs = (id: string, on: Deck) => allyNeedsOf(ally(id), on, env);
+const heroNamed = (name: string): string =>
+  POOL_CARDS.find((card) => card.type === "hero_identity" && card.name === name)!.id as string;
+
+const YOU = { kind: "identityOf", player: { kind: "controller" } };
+/** A pack's ally whose one ability is `effects`, in the official pool with any `more` cards. */
+const packAlly = (effects: unknown, more: readonly AnyCard[] = []) => {
+  const abilities = [{ id: "x.t.01.ability" }];
+  const card = { ...ally("01002"), id: "x.t.01", name: "Tester", aspect: "basic", abilities } as unknown as AnyCard;
+  const definition = { trigger: { kind: "response", on: { on: "cardEntersPlay" } }, effects: [effects] };
+  return {
+    card,
+    env: {
+      ...env,
+      cardsById: new Map([...cardsById, ...[card, ...more].map((one) => [one.id as string, one] as const)]),
+      abilities: { ...env.abilities, "x.t.01.ability": definition } as unknown as AbilityRegistry,
+    },
+  };
+};
+const readying = (query: unknown): unknown => ({ kind: "ready", target: { kind: "each", query } });
+const ifThen = (condition: unknown, otherwise?: unknown): unknown => ({
+  kind: "if",
+  condition,
+  then: [{ kind: "draw" }],
+  ...(otherwise ? { otherwise: [otherwise] } : {}),
+});
 
 describe("allyNeedsOf on the real card pool", () => {
-  it("knows the identity used below is a hero", () => {
-    for (const id of NAMED) expect(cardsById.get(id)?.type).toBe("hero_identity");
-  });
-
   it.each([
     ["43003", "character", ["X-23"]],
     ["06002", "character", ["Thor", "Odinson"]],
-    ["35003", "character", ["Wolverine"]],
     ["60007", "character", ["Daredevil"]],
     ["42002", "identity", ["Angel", "Archangel"]],
+    ["13002", "identityTrait", ["GIANT", "TINY"]],
     ["25003", "ownCards", ["Valkyrie"]],
     ["30002", "ownCards", ["Spider-Ham"]],
     ["33002", "ownCards", ["Cyclops"]],
     ["51002", "ownCards", ["BLACK PANTHER"]],
     ["34003", "card", ["Phoenix Force"]],
+    ["21005", "form", ["energy"]],
+    ["26003", "form", ["Intangible", "Dense"]],
+    ["50036", "form", ["suit"]],
   ])("%s in another hero's deck needs %s %j", (id, kind, names) => {
     expect(needs(id, deck(NEBULA, [id]))).toMatchObject([{ kind, names }]);
   });
 
   it("is quiet for an ally of the deck's own hero", () => {
-    for (const id of ["43003", "06002", "35003", "60007", "42002", "25003", "30002", "33002", "51002", "34003"]) {
+    const allies = ["43003", "06002", "60007", "42002", "13002", "25003", "30002", "33002", "51002", "34003"];
+    for (const id of [...allies, "21005", "26003", "50036"]) {
       const owner = String((ally(id) as { aspect: string }).aspect).slice("hero:".length);
       expect(needs(id, deck(owner, [id])), id).toEqual([]);
     }
   });
 
   it("is quiet for allies that work for anyone", () => {
-    // Black Cat, Nova Prime, Wong, Wasp, Angel ("ready your identity"), and two aspect allies named after heroes.
-    for (const id of ["01002", "17002", "09002", "12002", "41003", "49014", "49015"])
+    // Black Cat, Nova Prime, Wong, Angel ("ready your identity"), and two aspect allies named after heroes.
+    for (const id of ["01002", "17002", "09002", "41003", "49014", "49015"])
       expect(needs(id, deck(NEBULA, [id])), id).toEqual([]);
   });
 
-  it("is quiet when the hero is the one named, whoever's set the ally is from", () => {
-    const jubilee = POOL_CARDS.find((card) => card.type === "hero_identity" && card.name === "Jubilee")!;
-    expect(needs("35003", deck(jubilee.id as string, ["35003"]))).toEqual([]);
+  it("is quiet when the ally is itself one of the names its text takes: Jubilee's Wolverine or Jubilee", () => {
+    expect(needs("35003", deck(NEBULA, ["35003"]))).toEqual([]);
+  });
+
+  it("asks for a trait only of a hero who has it on no face: Ant-Man and Wasp are both Giant and Tiny", () => {
+    for (const hero of ["Ant-Man", "Wasp"]) expect(needs("13002", deck(heroNamed(hero), ["13002"])), hero).toEqual([]);
+  });
+
+  it("takes either trait of an 'or', and a card of the deck that gives one: Honorary X-Men for Colossus", () => {
+    expect(needs("32048", deck(SPIDER_MAN, ["32048"]))).toMatchObject([
+      { kind: "identityTrait", names: ["MUTANT", "X-MEN"] },
+    ]);
+    // Cable is X-Force and Mutant, Cyclops X-Men.
+    for (const hero of ["Cable", "Cyclops"]) expect(needs("32048", deck(heroNamed(hero))), hero).toEqual([]);
+    const honorary = POOL_CARDS.find((card) => card.name === "Honorary X-Men")!.id as string;
+    expect(needs("32048", deck(SPIDER_MAN, ["32048", honorary]))).toEqual([]);
+  });
+
+  it("asks nothing of a hero who only lacks an exemption: Gilgamesh's extra cost for those who are no Eternal", () => {
+    expect(needs("59025", deck(NEBULA, ["59025"]))).toEqual([]);
   });
 
   it("is quiet when the deck holds an ally of that title", () => {
@@ -71,6 +115,74 @@ describe("allyNeedsOf on the real card pool", () => {
   });
 });
 
+describe("allyNeedsOf on a community pack's cards", () => {
+  const vivian = ally("26003");
+  const form = (over: object): AnyCard =>
+    ({ ...cardsById.get("26002")!, id: "x.t.02", aspect: "basic", ...over }) as unknown as AnyCard;
+  const withForm = (card: AnyCard, held: readonly string[]) =>
+    allyNeedsOf(vivian, deck(NEBULA, ["26003", ...held]), {
+      ...env,
+      cardsById: new Map([...cardsById, ["x.t.02", card]]),
+    });
+
+  it("counts a form card of that name in the deck or the hero's own set, on either face, of the same type", () => {
+    expect(withForm(form({}), ["x.t.02"])).toEqual([]);
+    expect(withForm(form({ aspect: `hero:${NEBULA}`, name: "Solid" }), [])).toEqual([]);
+    expect(withForm(form({}), [])).toMatchObject([{ kind: "form" }]);
+    const suit = [{ name: "form", formType: "suit" }];
+    expect(withForm(form({ keywords: suit, flipSide: undefined }), ["x.t.02"])).toMatchObject([{ kind: "form" }]);
+  });
+
+  it("counts the hero's own traits, either side, where the text takes the identity", () => {
+    const attorney = (categories: readonly string[]) => packAlly(readying({ categories, trait: "ATTORNEY" }));
+    const either = attorney(["hero", "ally"]);
+    expect(allyNeedsOf(either.card, deck(heroNamed("She-Hulk")), either.env)).toEqual([]);
+    expect(allyNeedsOf(either.card, deck(NEBULA), either.env)).toMatchObject([{ names: ["ATTORNEY"] }]);
+    const alliesOnly = attorney(["ally"]);
+    expect(allyNeedsOf(alliesOnly.card, deck(heroNamed("She-Hulk")), alliesOnly.env)).toHaveLength(1);
+  });
+
+  it("does not read a 'not' as a need", () => {
+    const { card, env: pack } = packAlly(ifThen({ kind: "not", of: { kind: "faceNamed", of: YOU, name: "Angel" } }));
+    expect(allyNeedsOf(card, deck(NEBULA), pack)).toEqual([]);
+  });
+
+  it("does not ask for what only chooses between two effects", () => {
+    const giant = { kind: "hasTrait", of: YOU, trait: "GIANT" };
+    const both = packAlly(ifThen(giant, { kind: "draw" }));
+    expect(allyNeedsOf(both.card, deck(NEBULA), both.env)).toEqual([]);
+    const one = packAlly(ifThen(giant));
+    expect(allyNeedsOf(one.card, deck(NEBULA), one.env)).toHaveLength(1);
+  });
+
+  it("reads what a face is named, or its trait, only of your own identity", () => {
+    for (const of of [{ kind: "eventTarget" }, { kind: "identityOf", player: { kind: "eventPlayer" } }])
+      for (const condition of [
+        { kind: "faceNamed", of, name: "Angel" },
+        { kind: "hasTrait", of, trait: "GIANT" },
+      ]) {
+        const { card, env: pack } = packAlly(ifThen(condition));
+        expect(allyNeedsOf(card, deck(NEBULA), pack)).toEqual([]);
+      }
+  });
+
+  it("matches 'Black Panther/T'Challa' as the game does: that identity, or the T'Challa ally", () => {
+    const { card, env: pack } = packAlly(
+      readying({ categories: ["identity", "ally"], titled: { names: ["Black Panther/T'Challa"] } }),
+    );
+    const [tchalla, shuri] = ["T'Challa", "Shuri"].map(
+      (name) => POOL_CARDS.find((one) => one.type === "hero_identity" && one.alterEgo.faceName === name)!.id as string,
+    );
+    expect(allyNeedsOf(card, deck(tchalla!), pack)).toEqual([]);
+    expect(allyNeedsOf(card, deck(NEBULA, ["51002"]), pack)).toEqual([]);
+    // Shuri is the other Black Panther, and has the T'Challa ally in her own set.
+    expect(allyNeedsOf(card, deck(shuri!), pack)).toEqual([]);
+    expect(allyNeedsOf(card, deck(NEBULA), pack)).toMatchObject([
+      { kind: "character", names: ["Black Panther/T'Challa"] },
+    ]);
+  });
+});
+
 describe("the words", () => {
   it("does not claim more than the deck shows", () => {
     expect(allyNeedLines(ally("43003"), deck(NEBULA), env)).toEqual([
@@ -78,53 +190,105 @@ describe("the words", () => {
     ]);
     expect(allyNeedLines(ally("06002"), deck(NEBULA), env)[0]).toContain("looks for Thor or Odinson,");
     expect(allyNeedLines(ally("51002"), deck(NEBULA), env)[0]).toContain("Black Panther cards among your own");
+    expect(allyNeedLines(ally("50036"), deck(NEBULA), env)[0]).toContain("looks for your suit form,");
+    expect(allyNeedLines(ally("13002"), deck(NEBULA), env)).toEqual([
+      "Ant-Man asks for an identity with the Giant or Tiny trait, and this deck's hero doesn't have it.",
+    ]);
     expect(allyNeedMark(ally("43003"), deck(NEBULA), env)).toBe("Not in this deck: X-23");
     expect(allyNeedMark(ally("01002"), deck(NEBULA), env)).toBeNull();
   });
 
-  it("says it in Spanish", () => {
+  it("keeps two marks on one ally apart", () => {
+    const { card, env: pack } = packAlly([
+      readying({ categories: ["ally"], titled: { names: ["X-23"] } }),
+      ifThen({ kind: "faceNamed", of: YOU, name: "Angel" }),
+    ]);
+    expect(allyNeedMark(card, deck(NEBULA), pack)).toBe("Not in this deck: X-23 · This hero isn't Angel");
+  });
+
+  it("says it in Spanish, with the name each face prints", async () => {
     useSpanish();
     try {
-      expect(allyNeedLines(ally("43003"), deck(NEBULA), { ...env, lang: "es" })).toEqual([
-        "Honey Badger busca a X-23, que no está en este mazo. Esa parte de la carta solo funciona si X-23 está en la mesa.",
+      await loadCardText("es");
+      const es = { ...env, lang: "es" as const };
+      expect(allyNeedLines(ally("43003"), deck(NEBULA), es)).toEqual([
+        "Honey Tejón busca a X-23, que no está en este mazo. Esa parte de la carta solo funciona si X-23 está en la mesa.",
       ]);
-      expect(allyNeedMark(ally("06002"), deck(NEBULA), { ...env, lang: "es" })).toBe(
-        "No está en este mazo: Thor u Odinson",
+      const mark = (id: string) => allyNeedMark(ally(id), deck(NEBULA), es);
+      expect(mark("06002")).toBe("No está en este mazo: Thor u Odinson");
+      expect(mark("42002")).toBe("Este héroe no es Ángel o Arcángel");
+      expect(mark("32032")).toBe("Este héroe no tiene la forma Sólida o En fase");
+      expect(mark("34003")).toBe("No está en este mazo: Fuerza Fénix");
+      expect(mark("21005")).toBe("Este héroe no tiene la forma de energía");
+      expect(mark("32048")).toBe("Este héroe no tiene el rasgo Mutante o X-Men");
+    } finally {
+      useEnglish();
+    }
+  });
+
+  it("says one ally in a sentence, and any number of them in one line of the same length", () => {
+    const X23_ONLY = deckAllyNeedLines(deck(NEBULA, ["58031"], { cameoAlly: cardId("43003") }), env);
+    expect(X23_ONLY).toEqual(allyNeedLines(ally("43003"), deck(NEBULA), env));
+    const two = deck(NEBULA, ["58031", "06002"], { cameoAlly: cardId("43003") });
+    expect(deckAllyNeedLines(two, env)).toEqual(["Lady Sif and Honey Badger look for things this deck doesn't have."]);
+    const four = deck(NEBULA, ["58031", "06002", "25003", "51002"], { cameoAlly: cardId("43003") });
+    expect(deckAllyNeedLines(four, env)).toEqual([
+      "Lady Sif, Annabelle Riggs and 2 more look for things this deck doesn't have.",
+    ]);
+    useSpanish();
+    try {
+      expect(deckAllyNeedLines(four, { ...env, lang: "es" })[0]).toMatch(
+        / y 2 más buscan cosas que este mazo no tiene\.$/,
       );
     } finally {
       useEnglish();
     }
   });
 
-  it("covers the deck's allies and Cameo's planned one, once each", () => {
-    const planned = deck(NEBULA, ["58031", "06002"], { cameoAlly: cardId("43003") });
-    const lines = deckAllyNeedLines(planned, env);
-    expect(lines.map((line) => line.split(" looks")[0])).toEqual(["Lady Sif", "Honey Badger"]);
-    // Without Cameo in the deck the plan is not shown anywhere, so it says nothing either.
+  it("says an ally both in the deck and planned for Cameo once, and a plan only while Cameo is in the deck", () => {
+    const both = deck(NEBULA, ["58031", "43003"], { cameoAlly: cardId("43003") });
+    expect(deckAllyNeedLines(both, env)).toHaveLength(1);
+    expect(deckAllyNeedLines(both, env)[0]).toContain("Honey Badger looks for X-23");
     expect(deckAllyNeedLines(deck(NEBULA, [], { cameoAlly: cardId("43003") }), env)).toEqual([]);
   });
 
   it("finds exactly these official allies in a deck of none of their heroes", () => {
     const found = POOL_CARDS.filter(
-      (card) => card.type === "ally" && allyNeedsOf(card, deck("01001a"), env).length > 0,
+      // Wasp (12002) is scripted "Giant, otherwise ...", so she reads as working for anyone; her card says otherwise.
+      (card) => card.type === "ally" && card.id !== "12002" && allyNeedsOf(card, deck(SPIDER_MAN), env).length > 0,
     ).map((card) => `${card.id} ${card.name}`);
     expect(found).toMatchInlineSnapshot(`
       [
         "06002 Lady Sif",
+        "13002 Ant-Man",
+        "21005 Blue Marvel",
+        "21065 Martinex",
         "26003 Vivian",
         "25003 Annabelle Riggs",
         "30002 Captain Americat",
         "31003 VEN#m",
         "32032 Lockheed",
+        "32048 Colossus",
         "33002 Phoenix",
+        "33019 Angel",
         "34003 Cyclops",
-        "35003 Jubilee",
+        "34021 Storm",
+        "35021 Colossus",
         "42002 Psylocke",
+        "42011 Elixir",
         "43003 Honey Badger",
+        "45021 Marrow",
         "46003 Snow Clone",
         "48002 Daytripper",
+        "49021 White Queen",
+        "49033 Surge",
+        "49034 Anole",
+        "49035 Bling!",
+        "49036 Indra",
+        "50036 Maria Hill",
         "51002 T'Challa",
         "60007 Elektra",
+        "61025 Hellcat",
       ]
     `);
   });
