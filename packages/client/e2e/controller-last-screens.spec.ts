@@ -192,6 +192,14 @@ test.describe("the opening hand with a controller", () => {
         "A on Mulligan resolves the mulligan",
         30_000,
       );
+      // The new hand waits with the ring on Continue (#1827), and A takes it to the next seat's mulligan.
+      await waitFor(
+        async () => ((await setup(page, (d) => d.focus())) === "continue" ? true : null),
+        "Continue has the ring",
+        30_000,
+      );
+      await page.waitForTimeout(500);
+      await press(page, A, async () => (await setup(page, (d) => d.route().includes("confirm"))) === true);
       expect(errors).toEqual([]);
     });
   }

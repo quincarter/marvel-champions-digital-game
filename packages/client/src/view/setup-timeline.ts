@@ -76,8 +76,6 @@ export const SETUP_TIMING = {
   /** A hand dealt later, with nothing swapped. */
   in: 950,
   inGap: 140,
-  /** How long the new hand is looked at before it comes down. */
-  rest: 710,
   /** When the line saying what was drawn comes up. */
   drewAt: 540,
   /** The hand coming down to its place for the first turn. */
@@ -201,7 +199,8 @@ export function swapPlan(out: number, incoming: number): SwapPlan {
   return {
     outs,
     ins,
-    total: out > 0 ? landed + T.rest : landed,
+    // No rest after it: a new hand waits for the player (`view/mulligan-review.ts`).
+    total: landed,
     cues: byTime([
       ...(outs[0] ? [{ at: outs[0].start, name: "card-discarded" as const }] : []),
       ...ins.map((span) => ({ at: span.start, name: "card-dealt" as const })),

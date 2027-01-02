@@ -18,8 +18,15 @@ export interface PowerCell {
   readonly word: { readonly x: number; readonly y: number; readonly width: number };
 }
 
+/** A place in the block: a power's, or the name plate's, which takes one like any other. */
+type Slot = PowerBurst | "name";
+type SlotCell = Omit<PowerCell, "key"> & { readonly key: Slot };
+type Slots = Omit<BasicPowersLayout, "cells" | "plate"> & { readonly cells: readonly SlotCell[] };
+
 export interface BasicPowersLayout {
   readonly cells: readonly PowerCell[];
+  /** Where an ally standing in is named, ahead of its numbers; absent for the identity's own. */
+  readonly plate?: Rect;
   /** The Change form button: under the bursts, or the last of the row. */
   readonly flip: Rect;
   /** One row of controls, Change form among them: too low for a button under the bursts. */
@@ -47,7 +54,7 @@ export const powersSayStats = (
   basics !== undefined && (!isPowerRow(basics) || (lowTable === true && basics.width >= ROW_SAYS_STATS && !asking));
 
 /** DEF, which is never pressed, is left to the hero's card, unless the row speaks for his side (`forSide`). */
-function powerRow(area: Rect, powers: readonly PowerBurst[], forSide: boolean): BasicPowersLayout {
+function powerRow(area: Rect, powers: readonly Slot[], forSide: boolean): Slots {
   const shown = forSide ? powers : powers.filter((key) => key !== "defend");
   const count = shown.length + 1;
   const width = Math.min(ROW_MAX_WIDTH, Math.floor((area.width - ROW_GAP * (count - 1)) / count));
@@ -60,7 +67,7 @@ function powerRow(area: Rect, powers: readonly PowerBurst[], forSide: boolean): 
   return {
     row: true,
     flip: at(shown.length),
-    cells: shown.map((key, index): PowerCell => {
+    cells: shown.map((key, index): SlotCell => {
       const rect = at(index);
       const cx = rect.x + width / 2;
       const radius = Math.min(rect.height - WORD_HEIGHT - 2, width - 8) / 2;
@@ -87,8 +94,23 @@ const FLIP_BESIDE = { width: 112, height: 44, gap: 14 } as const;
 /** How far the controls stand off the screen's edge and foot, as far as there is room. */
 const INSET = 12;
 
-/** `forSide`: a row says every stat, for a hero whose own side does not (`powersSayStats`). */
-export function basicPowersLayout(area: Rect, powers: readonly PowerBurst[], forSide = false): BasicPowersLayout {
+/**
+ * `forSide`: a row says every stat, for a hero whose own side does not (`powersSayStats`). `named`: the numbers are an
+ * ally's, so a name plate takes the first place.
+ */
+export function basicPowersLayout(
+  area: Rect,
+  powers: readonly PowerBurst[],
+  forSide = false,
+  named = false,
+): BasicPowersLayout {
+  const all = slotLayout(area, named ? ["name", ...powers] : powers, forSide);
+  const plate = all.cells.find((cell) => cell.key === "name")?.rect;
+  const cells = all.cells.filter((cell): cell is PowerCell => cell.key !== "name");
+  return { cells, flip: all.flip, row: all.row, ...(plate ? { plate } : {}) };
+}
+
+function slotLayout(area: Rect, powers: readonly Slot[], forSide: boolean): Slots {
   if (isPowerRow(area)) return powerRow(area, powers, forSide);
   const count = Math.max(1, powers.length);
   const across = count * CELL_MAX_WIDTH + (count - 1) * CELL_GAP;
@@ -101,7 +123,7 @@ export function basicPowersLayout(area: Rect, powers: readonly PowerBurst[], for
   const cellWidth = Math.min(CELL_MAX_WIDTH, Math.floor((area.width - left - CELL_GAP * (count - 1)) / count));
   const size = Math.max(0, Math.min(cellHeight - WORD_HEIGHT, cellWidth - 4, BURST_MAX));
   const top = area.y + area.height - foot - under - cellHeight;
-  const cells = powers.map((key, index): PowerCell => {
+  const cells = powers.map((key, index): SlotCell => {
     const rect: Rect = {
       x: area.x + left + index * (cellWidth + CELL_GAP),
       y: top,

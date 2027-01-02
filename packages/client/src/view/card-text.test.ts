@@ -296,6 +296,10 @@ describe("Spanish icon words", () => {
     expect(cardTextDisplayEs("gasta recursos [energy][mental][physical]")).toBe(
       "gasta recursos energía, mental y físico",
     );
+    // "de" goes only before a single energy icon, whose words begin with it; a run keeps the card's own "de".
+    expect(cardTextDisplayEs("un recurso de [energy].")).toBe("un recurso de energía.");
+    expect(cardTextDisplayEs("una carga de [energy][mental].")).toMatch(/^una carga de (?!de )/);
+    expect(cardTextDisplayEs("una carga de [energy][mental].")).toContain("carga de ");
     expect(cardTextDisplayEs("[star][boost]")).toBe("★ icono de Aumento");
   });
 

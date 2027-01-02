@@ -81,6 +81,19 @@ export function reviewHandleRect(viewport: Rect, top: number, bottom: number): R
 /** Below this much of the play area in view, the handle hides until the table scrolls back to it. */
 const MIN_PLAY_BAND = 80;
 
+/**
+ * The handle's band with a bar grown up over the table (a pay step's lines): it ends above the bar's words, and with
+ * too little left the handle hides, as it does for too little of the play area.
+ */
+export function handleBandAbove(
+  band: { readonly top: number; readonly bottom: number },
+  strip: Rect | null,
+): { readonly top: number; readonly bottom: number } | null {
+  if (!strip || strip.y >= band.bottom) return band;
+  const bottom = strip.y - 4;
+  return bottom - band.top < MIN_PLAY_BAND ? null : { top: band.top, bottom };
+}
+
 /** What the handle wants of a villain's picture, and the least it takes where his name and statuses leave no more. */
 const SIDE_HANDLE = 44;
 const SIDE_HANDLE_LEAST = 30;

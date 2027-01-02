@@ -5,6 +5,7 @@ import {
   handleWords,
   reviewHandleBand,
   SIDE_HANDLE_ROOM,
+  handleBandAbove,
   reviewHandleRect,
   showReviewHandle,
   slideOffset,
@@ -109,5 +110,17 @@ describe("villain review", () => {
       top: 440,
       bottom: 690,
     });
+  });
+});
+
+describe("the review handle beside a pay step", () => {
+  const band = { top: 100, bottom: 500 };
+  const bar = (y: number): Rect => ({ x: 0, y, width: 390, height: 200 });
+
+  it("ends above a bar grown up over the table, and hides where too little is left", () => {
+    expect(handleBandAbove(band, null)).toEqual(band);
+    expect(handleBandAbove(band, bar(600))).toEqual(band);
+    expect(handleBandAbove(band, bar(440))).toEqual({ top: 100, bottom: 436 });
+    expect(handleBandAbove(band, bar(150))).toBeNull();
   });
 });
