@@ -169,6 +169,12 @@ describe("deckHistoryOf: a copy (#1827)", () => {
     expect(history.carried).toEqual({ games: 2, wins: 1 });
   });
 
+  test("is dated after every game its parent's row counts, one still being played too", () => {
+    const active = game("p", 90, A, { status: "active", outcome: null });
+    expect(historyOf([...saves, active], copy).parentNewestStart).toBe(90);
+    expect(historyOf([], copy).parentNewestStart).toBeNull();
+  });
+
   test("a parent never played with the copied list still shows what the copy changed", () => {
     const history = historyOf([game("c", 70, B)], copy);
     expect(rows(history)).toEqual([
@@ -178,47 +184,79 @@ describe("deckHistoryOf: a copy (#1827)", () => {
   });
 });
 
-describe("deckHistoryOf: games that say less than their list (#1827)", () => {
-  const inRun = (start: number, cards: readonly string[], run = "r1"): SaveMeta =>
-    game("d", start, cards, { campaignId: run });
-  const since = (at: number): Partial<Deck> => ({ updatedAt: new Date(at).toISOString() });
+describe("deckHistoryOf: a campaign's games (#1827)", () => {
+  type Campaign = { readonly granted?: readonly string[]; readonly removed?: readonly unknown[] };
+  /** A game of a run: `granted` is in its list, as the campaign deals it. */
+  const inRun = (start: number, cards: readonly string[], { granted = [], removed }: Campaign = {}): SaveMeta => {
+    const meta = game("d", start, [...cards, ...granted], { campaignId: "r1" });
+    const campaign = { seats: [{ grantedCardIds: granted }], ...(removed ? { removedFromCampaign: removed } : {}) };
+    return { ...meta, config: { ...meta.config, campaign } } as unknown as SaveMeta;
+  };
+  const savedAt = (at: number): Partial<Deck> => ({ updatedAt: new Date(at).toISOString() });
+  const counts = (history: DeckHistory) => history.versions.map((v) => [v.games, v.campaign, v.current]);
 
-  test("a campaign played before the deck was edited is a version of its own, not the list made later", () => {
-    const history = historyOf([inRun(20, A), inRun(30, [...A, "reward"])], deckOf("d", B, since(100)));
-    expect(rows(history)).toEqual([
-      [2, 2, null],
-      [0, 0, ["x1", "c1"]],
-    ]);
-    // Cards only taken out since: still not the list it has now.
-    const cut = historyOf([inRun(20, A)], deckOf("d", A.slice(1), since(100)));
-    expect(rows(cut).map(([games]) => games)).toEqual([1, 0]);
+  test("count for the deck's own list, whatever the run gave by then and whenever the deck was last saved", () => {
+    const run = [
+      inRun(20, A, { granted: ["reward1"] }),
+      inRun(30, A, { granted: ["reward1", "reward2"] }),
+      inRun(40, A, { granted: ["reward2"] }),
+    ];
+    // A rename or the record switch saves the deck again, and its list is the same.
+    for (const at of [1, 25, 100]) expect(counts(historyOf(run, deckOf("d", A, savedAt(at))))).toEqual([[3, 3, true]]);
   });
 
-  test("a campaign is the newest list it can have grown from, or exactly the one it was played with", () => {
-    const more = [...A, "x1"];
-    const saves = [game("d", 10), game("d", 20, more), inRun(30, [...more, "reward"]), inRun(40, A, "r2")];
-    expect(rows(historyOf(saves, deckOf("d", more, since(15)))).map(([games]) => games)).toEqual([2, 2]);
+  test("a reward the deck has a copy of already is one copy more, not the deck's own", () => {
+    expect(counts(historyOf([inRun(20, A, { granted: ["c1"] })], deckOf("d", A)))).toEqual([[1, 1, true]]);
   });
 
-  test("a campaign is filed whole under the version it grew from, rewards and all", () => {
-    const history = historyOf(
-      [game("d", 10), inRun(20, [...A, "reward1"]), inRun(30, [...A, "reward1", "reward2"])],
-      deckOf("d", A),
-    );
-    expect(history.versions.map((v) => [v.games, v.campaign])).toEqual([[3, 2]]);
-  });
-
-  test("a campaign too far from every version is one of its own", () => {
-    const far = ["y1", "y2", "y3", "y4", "y5", "y6", "c7", "c8"];
-    const history = historyOf([inRun(20, far), inRun(30, [...far, "reward"])], deckOf("d", A));
-    expect(history.versions.map((v) => [v.games, v.campaign])).toEqual([
-      [2, 2],
-      [0, 0],
+  test("count for the new list once the deck is loaded again along the way, and for the old one before", () => {
+    const run = [inRun(20, A, { granted: ["reward1"] }), inRun(30, B, { granted: ["reward1"] })];
+    expect(counts(historyOf(run, deckOf("d", B, savedAt(100))))).toEqual([
+      [1, 1, false],
+      [1, 1, true],
     ]);
   });
 
-  test("a precon's games are its published list, on its own row and on a copy's", () => {
-    const precon = deckOf("pre", A, { source: { kind: "precon", starterDeckId: "pre" } as never });
+  test("of its parent's run stay one version on a copy made along the way, rewards left out", () => {
+    const run = [inRun(20, A, { granted: ["reward1"] }), inRun(30, A, { granted: ["reward1", "reward2"] })];
+    const copy = deckOf("c", B, { lineage: lineageOfCopy(deckOf("d", A, savedAt(25)), 50) });
+    expect(historyOf(run, copy).versions.map((v) => [v.games, v.parent, v.changes?.added.length])).toEqual([
+      [2, true, undefined],
+      [0, false, 1],
+    ]);
+  });
+
+  test("with a card removed count for the list it was removed from, and a card added in its place is an edit", () => {
+    const removed = [{ cardId: "c1" }];
+    const short = inRun(30, A.slice(1), { granted: ["reward1"], removed });
+    expect(counts(historyOf([inRun(20, A), short], deckOf("d", A)))).toEqual([[2, 2, true]]);
+    // Before any other game of it: the list the deck still has.
+    expect(counts(historyOf([short], deckOf("d", A)))).toEqual([[1, 1, true]]);
+    expect(counts(historyOf([inRun(20, A), inRun(30, B, { removed })], deckOf("d", A)))).toEqual([
+      [1, 1, true],
+      [1, 1, false],
+    ]);
+    // One face of it removed: no deck lost the card.
+    const faced = inRun(20, A.slice(1), { removed: [{ cardId: "c1", face: "c1b" }] });
+    expect(counts(historyOf([faced], deckOf("d", A)))).toEqual([
+      [1, 1, false],
+      [0, 0, true],
+    ]);
+  });
+
+  test("of a save from before campaigns named their rewards count for the list it has", () => {
+    const old = game("d", 20, [...A, "reward1"], { campaignId: "r1" });
+    expect(counts(historyOf([old], deckOf("d", A)))).toEqual([
+      [1, 1, false],
+      [0, 0, true],
+    ]);
+  });
+});
+
+describe("deckHistoryOf: a precon's games (#1827)", () => {
+  const precon = deckOf("pre", A, { source: { kind: "precon", starterDeckId: "pre" } as never });
+
+  test("are its published list, on its own row and on a copy's", () => {
     const saves = [game("pre", 10), game("pre", 20)];
     expect(historyOf(saves, precon, "starter:pre").versions).toMatchObject([
       { games: 2, published: true, current: true },
@@ -229,5 +267,11 @@ describe("deckHistoryOf: games that say less than their list (#1827)", () => {
       [2, 2, null],
       [0, 0, ["x1", "c1"]],
     ]);
+  });
+  test("dealt as a list are the same version, whatever printing a pack's option gave it", () => {
+    const meta = game("pre", 20);
+    const seat = { identityCardId: "spidey", deck: A, aspects: ["justice"], deckId: "pre", identityPrinting: "lost" };
+    const dealt = { ...meta, config: { ...meta.config, players: [seat] } } as unknown as SaveMeta;
+    expect(rows(historyOf([game("pre", 10), dealt], precon, "starter:pre"))).toEqual([[2, 2, null]]);
   });
 });

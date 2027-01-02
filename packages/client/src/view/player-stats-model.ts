@@ -241,7 +241,7 @@ export interface DeckView {
   }[];
   /** Every game of the deck, whatever the filter: what moving its games to another deck moves (#1827). */
   readonly allGames: number;
-  /** What tells the versions of the deck's own games apart (`versionCountOf`): the first game of each list and run. */
+  /** What tells the versions of the deck's own games apart (`versionCountOf`): the list of each, oldest game first. */
   readonly lists: readonly PlayedGame[];
   /** Games moved here from another record, by the key they were recorded under (#1827). */
   readonly assigned: readonly { readonly from: string; readonly name: string; readonly games: number }[];
@@ -309,8 +309,8 @@ interface GameFacts {
   readonly at: number;
   /** When the game began, which no backfill moves (`at` is the save's last write). */
   readonly startedAt: number;
-  /** The campaign run it was played in, or null. */
-  readonly campaignId: string | null;
+  /** The cards its campaign had removed from the game by then. */
+  readonly removed: readonly string[];
   readonly round: number;
   readonly scenarioId: string;
   /** What the villain section groups by: the scenario and any villain choice its setup made. */
@@ -376,18 +376,38 @@ const chosenAspects = (meta: SaveMeta, index: number): Pick<SeatFacts, "deckAspe
 /** The aspects of the deck a seat played. */
 const deckAspectsOf = (seat: SeatFacts): readonly string[] => seat.deckAspects ?? seat.aspects;
 
+/** `cards` without one copy for each of `granted`. */
+function withoutGrants(cards: readonly string[], granted: readonly string[]): readonly string[] {
+  const left = [...granted];
+  return cards.filter((id) => {
+    const at = left.indexOf(id);
+    if (at >= 0) left.splice(at, 1);
+    return at < 0;
+  });
+}
+
 /**
- * A seat's deck list in its game's config (`config.players[i]` is the summary's seat `i`); an old save can lack one. The
- * deck's own list where the game was dealt another, with a card replaced for that game alone.
+ * A seat's own deck list in its game's config (`config.players[i]` is the summary's seat `i`); an old save can lack one.
+ * What the game was dealt, less what was there for that game or its campaign alone: a card replaced or left out
+ * (`ownList`), and a campaign's rewards, which the campaign names by seat. An improved card is a reward's other face.
  */
-const listOf = (player: CorePlayer | undefined): SeatFacts["list"] =>
-  player && !("starterDeckId" in player) && player.deck
-    ? {
-        cards: player.ownList ?? player.deck,
-        ...(player.aspects ? { aspects: player.aspects } : {}),
-        ...(player.identityPrinting !== undefined ? { identityPrinting: player.identityPrinting } : {}),
-      }
-    : null;
+function listOf(meta: SaveMeta, index: number, deckKey: string): SeatFacts["list"] {
+  const player = meta.config.players[index];
+  if (!player || "starterDeckId" in player || !player.deck) return null;
+  // No player picks a precon's printing: one on its seat is a pack option's.
+  const printing = deckKey.startsWith("starter:") ? undefined : player.identityPrinting;
+  return {
+    cards: withoutGrants(player.ownList ?? player.deck, meta.config.campaign?.seats?.[index]?.grantedCardIds ?? []),
+    ...(player.aspects ? { aspects: player.aspects } : {}),
+    ...(printing !== undefined ? { identityPrinting: printing } : {}),
+  };
+}
+
+/** The cards gone from the campaign when the game began; one with a face named left no deck. */
+const removedIn = (meta: SaveMeta): readonly string[] =>
+  (meta.config.campaign?.removedFromCampaign ?? []).flatMap(({ cardId, face }) =>
+    face === undefined ? [cardId as string] : [],
+  );
 
 const ASPECT_LABELS: Readonly<Record<string, string>> = {
   aggression: "Aggression",
@@ -463,20 +483,20 @@ function seatsOf(meta: SaveMeta, names: StatsNames): SeatFacts[] {
   const own = names.forSave?.(meta) ?? names;
   const detailed = meta.summary?.seats;
   if (detailed) {
-    return detailed.flatMap((seat, index): SeatFacts[] =>
-      seat.satOut || !isMySeatIndex(meta, index)
-        ? []
-        : [
-            {
-              identityCardId: seat.identityCardId,
-              aspects: seat.aspects,
-              ...chosenAspects(meta, index),
-              summary: seat,
-              list: listOf(meta.config.players[index]),
-              ...deckOfSeat(meta, index, seat.identityCardId, seat.aspects, own),
-            },
-          ],
-    );
+    return detailed.flatMap((seat, index): SeatFacts[] => {
+      if (seat.satOut || !isMySeatIndex(meta, index)) return [];
+      const deck = deckOfSeat(meta, index, seat.identityCardId, seat.aspects, own);
+      return [
+        {
+          identityCardId: seat.identityCardId,
+          aspects: seat.aspects,
+          ...chosenAspects(meta, index),
+          summary: seat,
+          list: listOf(meta, index, deck.deckKey),
+          ...deck,
+        },
+      ];
+    });
   }
   return meta.config.players.flatMap((player: CorePlayer, index): SeatFacts[] => {
     if (!isMySeatIndex(meta, index)) return [];
@@ -494,14 +514,15 @@ function seatsOf(meta: SaveMeta, names: StatsNames): SeatFacts[] {
           ]
         : [];
     }
+    const deck = deckOfSeat(meta, index, player.identityCardId, player.aspects ?? [], own);
     return [
       {
         identityCardId: player.identityCardId,
         aspects: player.aspects ?? [],
         ...chosenAspects(meta, index),
         summary: null,
-        list: listOf(player),
-        ...deckOfSeat(meta, index, player.identityCardId, player.aspects ?? [], own),
+        list: listOf(meta, index, deck.deckKey),
+        ...deck,
       },
     ];
   });
@@ -522,7 +543,7 @@ function factsOf(meta: SaveMeta, names: StatsNames): GameFacts | null {
     result: meta.status,
     at: meta.updatedAt,
     startedAt: meta.createdAt,
-    campaignId: meta.campaignId ?? null,
+    removed: removedIn(meta),
     round: meta.round,
     scenarioId: meta.config.scenarioId,
     villainKey: [meta.config.scenarioId, meta.config.villainSetId ?? "", meta.config.villainCardId ?? ""].join("|"),
@@ -1725,7 +1746,9 @@ export interface SeatGame {
   readonly startedAt: number;
   readonly won: boolean;
   readonly campaignId: string | null;
-  /** The list it was played with; null for a precon dealt by its id. */
+  /** The cards its campaign had removed from the game by then. */
+  readonly removed: readonly string[];
+  /** The deck's own list in it (`listOf`); null for a precon dealt by its id. */
   readonly list: {
     readonly cards: readonly { readonly cardId: CardId; readonly quantity: number }[];
     /** Null where the game did not record them. */
@@ -1748,6 +1771,7 @@ export function seatGamesOf(saves: readonly SaveMeta[], names: StatsNames): Seat
       startedAt: meta.createdAt,
       won: meta.status === "won",
       campaignId: meta.campaignId ?? null,
+      removed: game!.removed,
       list: listedCardsOf(seat),
       plays: seat.summary?.plays ?? {},
       activations: seat.summary?.activations ?? {},
@@ -1755,17 +1779,18 @@ export function seatGamesOf(saves: readonly SaveMeta[], names: StatsNames): Seat
   });
 }
 
-/** The first of `entries` (newest first) for each list and campaign run, oldest first. */
+/** The lists of `entries`, oldest first, one for games in a row with the same. */
 function listsOf(entries: readonly { game: GameFacts; seat: SeatFacts }[]): PlayedGame[] {
-  const first = new Map<string, PlayedGame>();
+  const out: PlayedGame[] = [];
+  let last = "";
   for (const { game, seat } of [...entries].sort((a, b) => a.game.startedAt - b.game.startedAt)) {
     const list = listedCardsOf(seat);
     if (!list) continue;
-    const run = game.campaignId === null ? null : `${game.campaignId}|${seat.movedFrom ?? seat.deckKey}`;
-    const key = run ?? listKeyOf(list);
-    if (!first.has(key)) first.set(key, { startedAt: game.startedAt, run, list });
+    const key = [listKeyOf(list), ...game.removed].join();
+    if (key !== last) out.push({ list, removed: game.removed });
+    last = key;
   }
-  return [...first.values()];
+  return out;
 }
 
 /** How many cards a deck's strip shows. */

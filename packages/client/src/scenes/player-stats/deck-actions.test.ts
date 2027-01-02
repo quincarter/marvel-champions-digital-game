@@ -202,10 +202,9 @@ describe("a deck row's History button (#1827)", () => {
     deckActionsOf(row({ id: "custom:tempo", lists }), withListed(d), options).some(
       ({ stop }) => stop === "history:custom:tempo",
     );
-  const played = (cardId: string, startedAt = 10, run: string | null = null): DeckView["lists"][number] => ({
-    startedAt,
-    run,
+  const played = (cardId: string, removed: readonly string[] = []): DeckView["lists"][number] => ({
     list: { cards: [{ cardId: cardId as CardId, quantity: 2 }] },
+    removed,
   });
 
   test("is there for two lists, or one since changed, and not for a deck that never changed", () => {
@@ -216,11 +215,10 @@ describe("a deck row's History button (#1827)", () => {
     expect(offered(listed, [])).toBe(false);
   });
 
-  test("counts a campaign played before an edit, and not the cards a campaign added", () => {
-    const at = (updatedAt: number): Deck => ({ ...listed, updatedAt: new Date(updatedAt).toISOString() });
-    expect(offered(at(100), [played("b", 10, "r1")])).toBe(true);
-    const cards = [...listed.cards, { cardId: "r" as CardId, quantity: 1 }];
-    expect(offered(at(5), [{ ...played("a", 10, "r1"), list: { cards } }])).toBe(false);
+  test("is not there for a card a campaign removed", () => {
+    const both = { ...listed, cards: [...listed.cards, { cardId: "r" as CardId, quantity: 1 }] } as Deck;
+    expect(offered(both, [played("a", ["r"])])).toBe(false);
+    expect(offered(both, [played("a")])).toBe(true);
   });
 
   test("is there for every copy, so its record can be turned off", () => {

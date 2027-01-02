@@ -75,7 +75,10 @@ export async function seedCopiedDeck(page: Page): Promise<void> {
           {
             id: `e2e-history-${i}`,
             schema: SAVE_SCHEMA,
-            config: { scenarioId: "rhino", difficulty: "standard", players: [seat], seed: i },
+            config: {
+              ...{ scenarioId: "rhino", difficulty: "standard", players: [seat], seed: i },
+              ...(reward ? { campaign: { seats: [{ grantedCardIds: [reward] }] } } : {}),
+            },
             createdAt: day(on),
             updatedAt: day(on) + 3_600_000,
             status: won ? "won" : "lost",

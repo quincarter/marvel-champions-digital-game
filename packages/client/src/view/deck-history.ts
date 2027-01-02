@@ -1,7 +1,7 @@
 /**
  * A deck's history (issue #1827 §1.3): the versions it was played in, what changed in each, and the results of each.
  * Worked out from the card list every game recorded, so nothing logs edits: a version is one card list, in the order
- * they were first played (`deck-versions.ts` says which one a campaign counts for). An edit no game was played with
+ * they were first played (`deck-versions.ts` says what a campaign changes in it). An edit no game was played with
  * doesn't show, apart from the list the deck has now.
  *
  * A precon's game records no list: on a copy it is the precon as the copy recorded it, on the precon itself the list it
@@ -14,8 +14,9 @@ import type { Deck, DeckCardEntry } from "@mc/content";
 import { resolveDeckAssignments, type AssignedKeys, type DeckAssignments } from "../platform/deck-assignments.js";
 import { deckKeyOf, deckKeyToString, isMySeatIndex, rawDeckKeyOfSeat } from "./deck-attribution.js";
 import { carriedKeysOf, lineageOf, listChangesOf, listKeyOf, type ListChanges } from "./deck-lineage.js";
-import { filedListsOf, listedSince } from "./deck-versions.js";
+import { filedListsOf } from "./deck-versions.js";
 import { seatGamesOf, type SeatGame, type StatsNames } from "./player-stats-model.js";
+import { resultsHistoryOf } from "./results-history.js";
 
 export interface HistoryList {
   readonly cards: readonly DeckCardEntry[];
@@ -33,8 +34,8 @@ export interface DeckHistoryQuery {
   readonly carried: Readonly<Record<string, number>>;
   /** Whether it does: its versions then hold those games too. */
   readonly keep: boolean;
-  /** The list the deck has now, and since when; null for a deck that is gone. */
-  readonly now: (HistoryList & { readonly at: number }) | null;
+  /** The list the deck has now; null for a deck that is gone. */
+  readonly now: HistoryList | null;
   /** The decks it was copied from, nearest first, as they were then. */
   readonly from: readonly (HistoryList & { readonly key: string; readonly at: number })[];
 }
@@ -68,7 +69,7 @@ export interface DeckVersion {
 export interface DeckHistory {
   /** Any game of its own was begun, finished or not. */
   readonly started: boolean;
-  /** When the newest game of the deck it was copied from began (`copiedAt`). */
+  /** When the newest game of the deck it was copied from began, as its row in Decks counts them (`copiedAt`). */
   readonly parentNewestStart: number | null;
   readonly own: { readonly games: number; readonly wins: number };
   /** The games it carries on, or would. */
@@ -98,7 +99,7 @@ export function historyQueryOf(
     assigned: resolveDeckAssignments(stored, isLive),
     carried: deck ? carriedKeysOf(deck, stored, isLive) : {},
     keep: line?.keep ?? false,
-    now: deck && { ...listOfDeck(deck), at: listedSince(deck) },
+    now: deck && listOfDeck(deck),
     from: (line?.from ?? []).map((ancestor) => ({ ...listOfDeck(ancestor), key: ancestor.key, at: ancestor.at })),
   };
 }
@@ -166,12 +167,8 @@ export function deckHistoryOf(saves: readonly SaveMeta[], names: StatsNames, que
     return copied ?? (raw === query.key ? query.now : null);
   };
   const filedLists = filedListsOf<HistoryList>(
-    filed.map((game) => ({
-      startedAt: game.startedAt,
-      run: game.campaignId === null ? null : `${game.campaignId}|${game.raw}`,
-      list: game.list ?? unlisted(game.raw),
-    })),
-    [...(query.keep ? query.from : []), ...(query.now ? [query.now] : [])].map((list) => ({ list, since: list.at })),
+    filed.map((game) => ({ list: game.list ?? unlisted(game.raw), removed: game.removed })),
+    [...(query.now ? [query.now] : []), ...(query.keep ? query.from : [])],
   );
   filed.forEach((game, at) => {
     const version = versionOf(filedLists[at]!);
@@ -232,9 +229,7 @@ export function deckHistoryOf(saves: readonly SaveMeta[], names: StatsNames, que
         return raw !== null && ownerOf(raw) === query.key;
       }),
     ),
-    parentNewestStart: seats
-      .filter((game) => game.raw === query.from[0]?.key)
-      .reduce<number | null>((newest, game) => Math.max(newest ?? game.startedAt, game.startedAt), null),
+    parentNewestStart: query.from[0] ? newestStartOf(saves, names, query.assigned, query.from[0].key) : null,
     own: tallyOf(own),
     carried: tallyOf(carried),
     versions: shown,
@@ -248,6 +243,17 @@ export function deckHistoryOf(saves: readonly SaveMeta[], names: StatsNames, que
     ),
   };
 }
+
+/** When the newest game of the record `key` began: the same number Duplicate in Decks dates a copy by. */
+const newestStartOf = (
+  saves: readonly SaveMeta[],
+  names: StatsNames,
+  assigned: AssignedKeys,
+  key: string,
+): number | null =>
+  resultsHistoryOf(saves, (id) => names.starterDeck(id) !== undefined, { assigned, carries: {} }).decks.find(
+    (record) => deckKeyToString(record.key) === key,
+  )?.newestStart ?? null;
 
 /** The record key of `deck`, as the Decks tab files it. */
 export const historyKeyOf = (deck: Pick<Deck, "id" | "source">): string => deckKeyToString(deckKeyOf(deck));
