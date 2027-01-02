@@ -171,6 +171,10 @@ const SUPPORTS = {
     "keeps-strong",
     rule({ kind: "keepsGivingStatus", status: "empowered", target: { categories: ["identity"] } }),
   ),
+  neverWeak: support(
+    "never-weak",
+    rule({ kind: "cannotHaveStatus", statuses: ["weakened"], target: { categories: ["identity"] } }),
+  ),
   // Once each: "… , ready your identity and make another basic attack with it", and so on.
   againAfter: support("again-after", once("response", yourAttack, READY_YOU, ATTACK_AGAIN)),
   againBefore: support("again-before", once("interrupt", yourAttack, READY_YOU, ATTACK_AGAIN)),
@@ -1012,6 +1016,11 @@ describe("weakened against empowered", () => {
     const after = run(t.state, [thwart(t, t.ally)]);
     expect(held(after.state, t.hero)).toEqual({ weakened: 1, empowered: 0 });
     expect(after.events.filter((e) => e.type === "statusGiven")).toHaveLength(1);
+  });
+
+  it("a rule keeping a card the character cannot have keeps nothing, so the other one applies", () => {
+    const t = table(["neverWeak", "keepsWeak", "keepsStrong"]);
+    expect(held(run(t.state, [thwart(t, t.ally)]).state, t.hero)).toEqual({ weakened: 0, empowered: 1 });
   });
 
   it("the one that applied first holds after its card is spent, whatever order the two cards are in play", () => {

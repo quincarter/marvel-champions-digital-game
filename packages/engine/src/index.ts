@@ -178,7 +178,12 @@ export type {
 } from "./villain/audit.js";
 export { auditVillainPhases } from "./villain/audit.js";
 export { stepOneThreatOf, stepOneThreats, stepThreeDealCount, type StepOneThreat } from "./villain/step-one-threat.js";
-export { comingActivations, comingActivationStat, type ComingActivations } from "./villain/coming-activations.js";
+export {
+  comingActivations,
+  comingActivationStat,
+  statusCancelsComing,
+  type ComingActivations,
+} from "./villain/coming-activations.js";
 
 export type {
   ActionRef,
@@ -705,7 +710,7 @@ export { preview } from "./preview.js";
 
 /** The defend prompt's options as damage ranges over the facedown boost cards, plus the attack arithmetic they share. */
 export type { BoostBound, BoostScope, DefendBand, DefendOptionPreview, PlannedAttack } from "./defend-preview.js";
-export { defendPreview, plannedAttackDamage } from "./defend-preview.js";
+export { comingDefenseOf, defendPreview, plannedAttackDamage } from "./defend-preview.js";
 /** The player's own abilities the windows of a defense, and of its damage, may offer: what the defend prompt reminds of. */
 export type { DefenseWindowAhead, PlannedDefense } from "./defense-windows.js";
 export { damagePreventionAhead, defenseWindowsAhead, plannedDefender } from "./defense-windows.js";

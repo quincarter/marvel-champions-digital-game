@@ -38,7 +38,7 @@ import {
 } from "../query.js";
 import { type Ctx, emit, moveCard, pushFrames, updateFrame, updateInstance } from "../ctx.js";
 import { announceDeckTops } from "../deck-top.js";
-import { heldStatusCapacity } from "../keywords.js";
+import { heldStatusCapacity, statusCapacity } from "../keywords.js";
 import type { InstanceId } from "../ids.js";
 import {
   activeAbilityRefs,
@@ -319,14 +319,17 @@ function applyKeptStatuses(ctx: Ctx): void {
   const rules = activeRules(ctx.state, ctx.deps, "keepsGivingStatus");
   // Two rules keeping a character both weakened and empowered would trade cards on every pass, without end. No official
   // text covers it: the one that applied first holds while it applies, and the other gives nothing (an engine call,
-  // #1827). Recorded, since the order rules are read in changes as cards enter play.
+  // #1827). Recorded, since the order rules are read in changes as cards enter play. A rule keeping a card the
+  // character cannot have ("cannot be weakened") gives nothing, so it holds nothing either.
   const before = ctx.state.keptOpposedStatuses;
   const kept: Record<InstanceId, StatusName> = {};
   for (const { rule, context } of rules) {
     if (!STATUS_RULES[rule.status].opposes) continue;
-    for (const id of cardsInPlay(ctx.state))
-      if (matchesQuery(ctx.state, id, rule.target, context) && (!kept[id] || before?.[id] === rule.status))
-        kept[id] = rule.status;
+    for (const id of cardsInPlay(ctx.state)) {
+      if (kept[id] && before?.[id] !== rule.status) continue;
+      if (!matchesQuery(ctx.state, id, rule.target, context)) continue;
+      if (statusCapacity(ctx.state, id, rule.status, ctx.deps, context.selfInstanceId) > 0) kept[id] = rule.status;
+    }
   }
   recordKept(ctx, kept);
   for (const { rule, context } of rules) {

@@ -84,7 +84,9 @@ export const McKeywordCardStyles = [
     }
     :host([tone="stunned"]) .tail,
     :host([tone="confused"]) .tail,
-    :host([tone="tough"]) .tail {
+    :host([tone="tough"]) .tail,
+    :host([tone="weakened"]) .tail,
+    :host([tone="empowered"]) .tail {
       opacity: 0.9;
     }
   `,

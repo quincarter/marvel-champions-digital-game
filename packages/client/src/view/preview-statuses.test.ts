@@ -8,6 +8,7 @@ import type {
   ChoicePrompt,
   AbilityDefinition,
   CardInstance,
+  EffectSpec,
   EngineDeps,
   GameEvent,
   GameState,
@@ -225,5 +226,19 @@ describe("manual adjust, reading the cards", () => {
     const added = { ...first, instanceId: "added" as InstanceId, cardId: card };
     const joined = { ...game, instances: { ...game.instances, [added.instanceId]: added } };
     expect([...previewStatusesOf(joined, deps)]).toEqual(["weakened"]);
+  });
+
+  test("a status only the scenario gives, by a rule, its setup text or a setup option, is read too", () => {
+    const text = { text: "", citation: "" };
+    const gives = { kind: "giveStatus", target: { kind: "villain" }, status: "weakened" } as unknown as EffectSpec;
+    const scenarios: readonly Partial<GameState["scenarioRules"]>[] = [
+      { rules: [{ kind: "keepsGivingStatus", status: "weakened", target: { categories: ["villain"] } }] },
+      { setupInstructions: [{ id: "setup", ...text, effects: [gives] }] },
+      { setupOptions: [{ option: "option", amount: 1, ...text, effects: [gives] }] },
+    ];
+    for (const more of scenarios) {
+      const ruled = { ...game, scenarioRules: { ...game.scenarioRules, ...more } };
+      expect([...previewStatusesOf(ruled, POOL_DEPS)], Object.keys(more)[0]).toEqual(["weakened"]);
+    }
   });
 });

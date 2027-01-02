@@ -68,11 +68,14 @@ export interface AdjustModel {
 
 const STATUSES: readonly AdjustableStatus[] = STATUS_NAMES;
 
-/** What each card's abilities can give, per registry: by card, so a card that joins the game later is read too. */
-const givenByCard = new WeakMap<object, WeakMap<object, readonly AdjustableStatus[]>>();
+/**
+ * What each card's abilities, and each game's scenario rules, can give, per registry: by card, so a card that joins the
+ * game later is read too.
+ */
+const givenBySource = new WeakMap<object, WeakMap<object, readonly AdjustableStatus[]>>();
 
-/** The preview statuses one card's abilities give, by an effect, a cost or a division of status cards. */
-function previewGivesOf(card: object, deps: EngineDeps): readonly AdjustableStatus[] {
+/** The preview statuses these rules, effects and costs give: by an effect, a cost or a division of status cards. */
+function previewGivesOf(parts: readonly unknown[]): readonly AdjustableStatus[] {
   const found = new Set<AdjustableStatus>();
   const preview = (status: unknown): void => {
     const name = STATUS_NAMES.find((each) => each === status);
@@ -88,32 +91,38 @@ function previewGivesOf(card: object, deps: EngineDeps): readonly AdjustableStat
     for (const cost of costs) preview((cost as { status?: unknown } | undefined)?.status);
     Object.values(node).forEach(readGives);
   };
-  const readCard = (value: unknown): void => {
-    if (typeof value !== "object" || value === null) return;
-    for (const [key, child] of Object.entries(value)) {
-      if (key === "abilities" && Array.isArray(child))
-        for (const ref of child) readGives(deps.abilities[(ref as { id: string }).id]);
-      else readCard(child);
-    }
-  };
-  readCard(card);
+  parts.forEach(readGives);
   return [...found];
 }
 
+/** The abilities a card names, on any of its faces or stages. */
+function abilitiesOf(card: unknown, deps: EngineDeps): readonly unknown[] {
+  if (typeof card !== "object" || card === null) return [];
+  return Object.entries(card).flatMap(([key, child]) =>
+    key === "abilities" && Array.isArray(child)
+      ? child.map((ref) => deps.abilities[(ref as { id: string }).id])
+      : abilitiesOf(child, deps),
+  );
+}
+
 /**
- * The preview statuses (#1827) a card of this game can give: only a pack's can, so a game without one is not offered
- * them. The official cards that name them only count or discard them, which is why this looks for a give.
+ * The preview statuses (#1827) a card of this game, or its scenario, can give: only a pack's can, so a game without one
+ * is not offered them. The official cards that name them only count or discard them, so this looks for a give.
  */
 export function previewStatusesOf(game: GameState, deps: EngineDeps): ReadonlySet<AdjustableStatus> {
-  let byCard = givenByCard.get(deps.abilities);
-  if (!byCard) givenByCard.set(deps.abilities, (byCard = new WeakMap()));
+  let bySource = givenBySource.get(deps.abilities);
+  if (!bySource) givenBySource.set(deps.abilities, (bySource = new WeakMap()));
   const found = new Set<AdjustableStatus>();
+  const read = (source: object, parts: () => readonly unknown[]): void => {
+    let gives = bySource.get(source);
+    if (!gives) bySource.set(source, (gives = previewGivesOf(parts())));
+    for (const status of gives) found.add(status);
+  };
+  const { rules, setupInstructions, setupOptions } = game.scenarioRules;
+  read(game.scenarioRules, () => [rules, setupInstructions, setupOptions]);
   for (const cardId of new Set(Object.values(game.instances).map((instance) => instance.cardId))) {
     const card = game.cardPool[cardId];
-    if (!card) continue;
-    let gives = byCard.get(card);
-    if (!gives) byCard.set(card, (gives = previewGivesOf(card, deps)));
-    for (const status of gives) found.add(status);
+    if (card) read(card, () => abilitiesOf(card, deps));
   }
   return found;
 }

@@ -149,20 +149,32 @@ export function comingActivations(state: GameState, deps: EngineDeps, playerId: 
   const activation = activationAgainst(player);
   const villainId = activatingVillain(state, playerId);
   if (!villainId) return null;
-  // It spends its stun or confuse on the first player it would attack or scheme against (RRG 1.8 "Stunned", p. 41;
-  // "Confused", p. 14).
   const earlier = activationsBefore(state, villainId, playerId);
   const enemies = [villainId, ...player.playArea.filter((id) => isMinion(state, id))];
   if (answeredInPlay(state, deps, new Set([activation, ...earlier]), enemies)) return null;
   const enemyIds = enemies.filter(
     (id) =>
       !cannotActivate(state, deps, id) &&
-      ((id === villainId && earlier.includes(activation)) ||
-        !statusActive(state, id, activation === "attack" ? "stunned" : "confused", deps)) &&
+      !statusCancelsComing(state, deps, id, playerId, activation) &&
       !dashedStatSkipsActivation(state, deps, id, activation),
   );
   return { activation, enemyIds };
 }
+
+/**
+ * Whether `enemyId` would spend a stun or confuse in place of its attack or scheme against this player in the next
+ * villain phase. The villain spends it on the first player it would attack or scheme against, so one against an earlier
+ * player takes it (RRG 1.8 "Stunned", p. 41; "Confused", p. 14).
+ */
+export const statusCancelsComing = (
+  state: GameState,
+  deps: EngineDeps,
+  enemyId: InstanceId,
+  playerId: PlayerId,
+  activation: "attack" | "scheme",
+): boolean =>
+  statusActive(state, enemyId, activation === "attack" ? "stunned" : "confused", deps) &&
+  !activationsBefore(state, enemyId, playerId).includes(activation);
 
 /**
  * The ATK or SCH of `enemyId`'s attack or scheme against this player in the next villain phase, as the table stands:

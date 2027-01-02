@@ -17,6 +17,7 @@ import {
   type GameState,
   type InstanceId,
   type PlayerId,
+  type StatusName,
 } from "@mc/engine";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { POOL_DEPS } from "../content/pool.js";
@@ -129,7 +130,7 @@ function withVillainStunned(state: GameState): GameState {
   return withStatus(state, activeVillain(state).instanceId, "stunned");
 }
 
-function withStatus(state: GameState, id: InstanceId, status: "stunned" | "weakened" | "empowered"): GameState {
+function withStatus(state: GameState, id: InstanceId, status: StatusName): GameState {
   const instance = state.instances[id]!;
   return {
     ...state,
@@ -284,6 +285,23 @@ describe("schemeFinishHint", () => {
     expect(schemeFinishHint(assault, POOL_DEPS, me)!.safeAction?.label).toBe(`Thwart first −${profile.atk}`);
   });
 
+  test("'Thwart first' counts the thwarting hero's or ally's own status cards", () => {
+    const hero = base.players[0]!.identity.instanceId;
+    const thw = characterProfile(base, hero, CORE_DEPS)!.thw;
+    const ready = withMainSchemeThreat(base, threatShortOfTarget(base, stepOneThreatOf(base)));
+    const label = (state: GameState) => schemeFinishHint(state, CORE_DEPS, me)!.safeAction?.label;
+    expect(label(withStatus(ready, hero, "empowered"))).toBe(`Thwart first −${thw + 1}`);
+    // Spider-Man's 1 THW comes to nothing, and a confused thwart removes no threat: neither is offered.
+    expect(thw).toBe(1);
+    expect(label(withStatus(ready, hero, "weakened"))).toBeUndefined();
+    expect(label(withStatus(ready, hero, "confused"))).toBeUndefined();
+    const ally = instanceId(`ally-test-${me}`);
+    const helped = withAllyInPlay(ready, me);
+    const allyThw = characterProfile(helped, ally, CORE_DEPS)!.thw;
+    expect(label(helped)).toBe(`Thwart first −${allyThw}`);
+    expect(label(withStatus(helped, ally, "empowered"))).toBe(`Thwart first −${allyThw + 1}`);
+  });
+
   test("fires when threat plus next villain phase's step-1 threat reaches the target", () => {
     const step1 = stepOneThreatOf(base);
     const state = withMainSchemeThreat(base, threatShortOfTarget(base, step1));
@@ -391,6 +409,16 @@ describe("lethalHint", () => {
     }
   });
 
+  test("counts the ±1 of the hero's own card on the DEF it defends with", () => {
+    const engaged = withMinionEngaged(base, me, { atk: 9 });
+    const hero = base.players[0]!.identity.instanceId;
+    const villainAtk = characterProfile(base, activeVillain(base).instanceId, CORE_DEPS)!.atk;
+    const dealt = 9 - characterProfile(base, hero, CORE_DEPS)!.def + villainAtk;
+    const weakened = withStatus(withHeroHpRemaining(engaged, dealt + 1), hero, "weakened");
+    expect(lethalHint(weakened, CORE_DEPS, me)?.facts.bestCaseDamage).toBe(dealt + 1);
+    expect(lethalHint(withStatus(withHeroHpRemaining(engaged, dealt), hero, "empowered"), CORE_DEPS, me)).toBeNull();
+  });
+
   test("does not fire at full health", () => {
     const state = withHeroDamage(base, me, 0, false);
     expect(lethalHint(state, CORE_DEPS, me)).toBeNull();
@@ -467,6 +495,18 @@ describe("schemeCloseHint", () => {
     const weakened = withStatus(withMainSchemeThreat(base, threatShortOfTarget(base, coming)), villain, "weakened");
     expect(schemeFinishHint(weakened, CORE_DEPS, me)).toBeNull();
     expect(schemeCloseHint(weakened, CORE_DEPS, me)?.facts.away).toBe(1);
+  });
+
+  test("a confused villain spends its card in place of the scheme, so its SCH is not counted", async () => {
+    await intoTurn(false);
+    const villain = activeVillain(base).instanceId;
+    const sch = characterProfile(base, villain, CORE_DEPS)!.sch;
+    expect(sch).toBe(1);
+    const coming = stepOneThreatOf(base) + sch;
+    const confused = withStatus(withMainSchemeThreat(base, threatShortOfTarget(base, coming)), villain, "confused");
+    expect(schemeFinishHint(confused, CORE_DEPS, me)).toBeNull();
+    expect(flipDangerHint(confused, CORE_DEPS, me, "endTurn")).toBeNull();
+    expect(schemeCloseHint(confused, CORE_DEPS, me)?.facts.projected).toBe(coming - sch);
   });
 
   test("crisis in play: the safe action never offers 'Thwart first' against the main scheme", () => {

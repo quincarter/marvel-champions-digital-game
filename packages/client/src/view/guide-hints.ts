@@ -5,11 +5,11 @@
  * better card) than it needs to.
  *
  * Each heuristic is a pure function over engine queries only — `characterProfile`, `comingActivationStat`,
- * `mainSchemeValue`, `iconsInPlay`, `legalActions`, `schemePanel` — never its own arithmetic over hidden state. In
- * particular nothing here reads a facedown boost card or the encounter deck's order (`view/visibility.ts`'s rule):
- * `schemeFinishHint` stops at "the villain's own SCH plus what's already on the table", and `lethalHint` stops at the
- * villain's and engaged minions' own ATK against the best possible block, exactly as §5.2 specifies, so a boost card
- * that hasn't been flipped never moves the number a hint shows.
+ * `basicPowerStatOf`, `comingDefenseOf`, `mainSchemeValue`, `iconsInPlay`, `legalActions`, `schemePanel` — never its
+ * own arithmetic over hidden state. In particular nothing here reads a facedown boost card or the encounter deck's
+ * order (`view/visibility.ts`'s rule): `schemeFinishHint` stops at "the villain's own SCH plus what's already on the
+ * table", and `lethalHint` stops at the villain's and engaged minions' own ATK against the best possible block, exactly
+ * as §5.2 specifies, so a boost card that hasn't been flipped never moves the number a hint shows.
  *
  * `hintsFor` is the one export a controller (G9b) calls: it picks which heuristics apply to the command about to
  * go out (`HintTrigger`), and drops anything the player has silenced or that the guide level says should stay
@@ -17,9 +17,11 @@
  */
 import {
   activeVillain,
+  basicPowerStatOf,
   cardOf,
   characterProfile,
   comingActivationStat,
+  comingDefenseOf,
   getPlayer,
   hasKeyword,
   iconsInPlay,
@@ -30,6 +32,7 @@ import {
   remainingHitPoints,
   satisfies,
   statusActive,
+  statusCancelsComing,
   type EngineDeps,
   type GameState,
   type InstanceId,
@@ -39,7 +42,6 @@ import {
   type PlayerState,
   type ResourcePool,
 } from "@mc/engine";
-import { thwartUsesAtk } from "./attacker-choice.js";
 import { schemePanel } from "./board-model.js";
 import { cardName } from "./names.js";
 import type { PaymentView } from "./payment-model.js";
@@ -74,13 +76,17 @@ function stepOneThreatOf(state: GameState, deps: EngineDeps): number {
   );
 }
 
-/** What that step 1 adds, plus the villain's scheme against a player in alter-ego form. */
-function projectedThreatOf(state: GameState, deps: EngineDeps, player: PlayerState): number {
-  const villain = activeVillain(state);
-  const schemes = !villain.defeated && player.identity.form === "alterEgo";
-  const sch = schemes ? comingActivationStat(state, deps, villain.instanceId, player.playerId, "scheme") : 0;
-  return stepOneThreatOf(state, deps) + sch;
+/** The villain's SCH if it schemes against this player next villain phase: 0 for one that is confused. */
+function villainSchemeOf(state: GameState, deps: EngineDeps, playerId: PlayerId): number {
+  const { instanceId, defeated } = activeVillain(state);
+  if (defeated || statusCancelsComing(state, deps, instanceId, playerId, "scheme")) return 0;
+  return comingActivationStat(state, deps, instanceId, playerId, "scheme");
 }
+
+/** What that step 1 adds, plus the villain's scheme against a player in alter-ego form. */
+const projectedThreatOf = (state: GameState, deps: EngineDeps, player: PlayerState): number =>
+  stepOneThreatOf(state, deps) +
+  (player.identity.form === "alterEgo" ? villainSchemeOf(state, deps, player.playerId) : 0);
 
 /**
  * Ending the turn, with the main scheme's threat plus the minimum visible threat next villain phase adds (step
@@ -117,8 +123,11 @@ export function schemeFinishHint(state: GameState, deps: EngineDeps, playerId: P
   };
 }
 
-/** The best legal basic thwart's own THW (its ATK against an assault scheme) against the main scheme, or 0 when none is legal — shared by
- * `schemeFinishHint` and `schemeCloseHint`, whose safe actions both offer "Thwart first −N". */
+/**
+ * What the best legal basic thwart would remove from the main scheme: its THW (its ATK against an assault scheme) as
+ * that thwart will read it, the ±1 of a weakened or empowered card in, and nothing from a confused character. 0 when
+ * none is legal. Shared by `schemeFinishHint` and `schemeCloseHint`, whose safe actions both offer "Thwart first −N".
+ */
 function bestThwartOf(
   state: GameState,
   deps: EngineDeps,
@@ -132,16 +141,15 @@ function bestThwartOf(
           (entry) => entry.action.kind === "basicThwart" && entry.targets.includes(mainSchemeInstanceId),
         )
       : [];
-  return thwartMatches.reduce((max, entry) => {
-    const action = entry.action;
-    return action.kind === "basicThwart"
-      ? Math.max(
-          max,
-          (thwartUsesAtk(state, deps, [mainSchemeInstanceId])
-            ? characterProfile(state, action.instanceId, deps)?.atk
-            : characterProfile(state, action.instanceId, deps)?.thw) ?? 0,
-        )
-      : max;
+  return thwartMatches.reduce((max, { action }) => {
+    if (action.kind !== "basicThwart") return max;
+    const { value, replacedBy } = basicPowerStatOf(state, deps, playerId, {
+      characterInstanceId: action.instanceId,
+      power: "thwart",
+      targetInstanceId: mainSchemeInstanceId,
+      useAtk: false,
+    });
+    return replacedBy ? max : Math.max(max, value);
   }, 0);
 }
 
@@ -227,7 +235,8 @@ function queuedAttacksAgainst(state: GameState, deps: EngineDeps, playerId: Play
 /**
  * The damage the hero still takes after the best possible block: every ally in play blocks one attack, largest
  * first (an ally with Overkill's attacker passes the excess over the ally's remaining HP to the hero, RRG 1.8
- * "Overkill", p. 31); the hero defends one remaining attack, reduced by DEF; anything left over hits unblocked. By
+ * "Overkill", p. 31); the hero defends one remaining attack, reduced by `heroDef`, its DEF with the ±1 of its own
+ * weakened or empowered card (an ally's defense uses no basic power, so spends none); the rest hits unblocked. By
  * end of turn every hero and ally is ready (RRG 1.8 "End of Player Phase" step 3, p. 14 — simultaneous readying —
  * so a currently-exhausted hero or ally is not excluded here).
  */
@@ -283,7 +292,7 @@ export function lethalHint(state: GameState, deps: EngineDeps, playerId: PlayerI
   const totalAtk = attackers.reduce((sum, a) => sum + a.atk, 0);
 
   const allies = player.playArea.filter((id) => cardOf(state, id)?.type === "ally");
-  const bestCaseDamage = bestBlockDamage(state, deps, attackers, allies, heroProfile.def);
+  const bestCaseDamage = bestBlockDamage(state, deps, attackers, allies, comingDefenseOf(state, deps, heroId));
   if (bestCaseDamage < currentHp) return null;
 
   const legal = legalActions(state, playerId, deps);
@@ -332,8 +341,9 @@ export function flipDangerHint(
   if (remaining <= 0) return null;
 
   const villain = activeVillain(state);
-  if (villain.defeated) return null;
-  const villainSch = comingActivationStat(state, deps, villain.instanceId, playerId, "scheme");
+  // A confused villain does not scheme, so the form makes no difference.
+  if (villain.defeated || statusCancelsComing(state, deps, villain.instanceId, playerId, "scheme")) return null;
+  const villainSch = villainSchemeOf(state, deps, playerId);
   const projected = stepOneThreatOf(state, deps) + villainSch;
   if (projected < remaining) return null;
 

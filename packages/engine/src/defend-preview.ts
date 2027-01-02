@@ -145,6 +145,15 @@ export function plannedAttackDamage(
 }
 
 /**
+ * What `id`'s next basic defense would take off an attack: its DEF, with what a weakened or empowered card will make of
+ * it as it defends. 0 for a character that is no identity, whose defense reduces nothing.
+ */
+export function comingDefenseOf(state: GameState, deps: EngineDeps, id: InstanceId): number {
+  const profile = characterProfile(withActivationStatusToCome(state, deps, id, "defense", "def"), id, deps);
+  return profile?.kind === "identity" ? profile.def : 0;
+}
+
+/**
  * What an activation's ATK or SCH (`used`: its modifiers in, no boost icons yet) was made of, or null when there is
  * nothing to tell: no modifier, or a stat that is not its base plus its modifiers (doubled, capped, stopped at 0, or
  * another stat in its place), where a sum would be wrong.
@@ -734,15 +743,7 @@ function friendlyDefendPreview(
     const defenderInstanceId =
       option.ref.kind === "card" && inPlay.includes(option.ref.instanceId) ? option.ref.instanceId : null;
     const targetInstanceId = defenderInstanceId ?? targetCharacterInstanceId;
-    // With what a weakened or empowered card will make of its DEF as it defends.
-    const profile = defenderInstanceId
-      ? characterProfile(
-          withActivationStatusToCome(state, deps, defenderInstanceId, "defense", "def"),
-          defenderInstanceId,
-          deps,
-        )
-      : undefined;
-    const defenseReduction = profile?.kind === "identity" ? profile.def : 0;
+    const defenseReduction = defenderInstanceId ? comingDefenseOf(state, deps, defenderInstanceId) : 0;
     const extra = attackAdditionalDamage(state, deps, attackerId, targetInstanceId, frame.vars);
     const defendingPlayerId = (defenderInstanceId ? controllerOf(state, defenderInstanceId) : null) ?? targetPlayerId;
     const exhausts =
