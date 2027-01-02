@@ -351,6 +351,12 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
   let start = 0;
   /** When the motion is over at the latest: later with a power that takes longer than most. */
   let cap = LOOSE_MOTION_CAP_MS;
+  // Villains whose place the next one takes at the blow that beats them: one already in play, or one just brought in.
+  const brought = events.some((event) => event.type === "villainAdded" && !event.asStatusChange);
+  const replaced = new Set([
+    ...(input.campaign ?? []).flatMap((change) => (change.kind === "activated" ? [change.old] : [])),
+    ...events.flatMap((event) => (brought && event.type === "characterDefeated" ? [event.instanceId] : [])),
+  ]);
   const hitTimes = new Map<InstanceId, number>();
   for (const act of acts) {
     const thwart = act.tone === "threat";
@@ -410,7 +416,9 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     if (thwart) cues.push(cueFor("basic-thwart", next.hit));
     // Not on a scheme its excess damage thwarts, or a friend it also touches.
     const [struck, ...also] = act.damaged.filter((target) => card(target).role === "enemy");
-    const clip = struck !== undefined ? (input.power?.(act.card) ?? null) : null;
+    const power = struck !== undefined ? (input.power?.(act.card) ?? null) : null;
+    // A drawing to be read would be drawn on the villain who has just come in: the blow is the lunge alone.
+    const clip = power && powerHoldsMs(power) > 0 && act.damaged.some((target) => replaced.has(target)) ? null : power;
     // One the cap would cut short is left out. One longer than most may run past it by that much.
     const room = LOOSE_MOTION_CAP_MS + (clip ? powerExtraMs(clip) : 0);
     if (struck !== undefined && clip && next.hit + powerAfterMs(clip) <= room) {

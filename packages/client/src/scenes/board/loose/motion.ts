@@ -275,12 +275,10 @@ export class LooseMotion {
 
   /** Called as the scene is created, each time: its listeners on the page and the scene go with the scene. */
   attach(): void {
-    this.#closed = false;
     this.#scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.#closed = true;
       this.reset();
+      // Every picture still waiting for a frame gives up its place.
       releasePowers(this.#scene);
-      for (const go of this.#untilStill.splice(0)) go();
     });
   }
 
@@ -291,17 +289,14 @@ export class LooseMotion {
   readonly #untilStill: (() => void)[] = [];
   /** Since when one of them could have gone, had the table been still. */
   #waitedFrom: number | null = null;
-  /** With the table closed no frame comes to wait for. */
-  #closed = false;
   /**
-   * Calls back on a frame when nothing moves (`tick`), one caller a frame so two large pictures never share one, or
-   * once the table is closed. Actions that cut each other short leave no such frame: a picture that comes in meanwhile
-   * waits for the last. Something that never rests, such as the ring round a target, keeps one waiting
-   * `LONGEST_WAIT_MS` at most: on a slow screen it is different in every frame.
+   * Calls back on a frame when nothing moves (`tick`), one caller a frame so two large pictures never share one.
+   * Actions that cut each other short leave no such frame: a picture that comes in meanwhile waits for the last.
+   * Something that never rests, such as the ring round a target, keeps one waiting `LONGEST_WAIT_MS` at most: on a slow
+   * screen it is different in every frame.
    */
   readonly #whenStill: WhenStill = (go) => {
-    if (this.#closed) go();
-    else this.#untilStill.push(go);
+    this.#untilStill.push(go);
     return () => {
       const at = this.#untilStill.indexOf(go);
       if (at >= 0) this.#untilStill.splice(at, 1);
@@ -745,14 +740,14 @@ export class LooseMotion {
     this.finish();
   }
 
-  #landOne(still: boolean, free: boolean, opening: boolean): void {
+  #landOne(still: boolean, free: boolean, opening: boolean, drew: boolean): void {
     if (!free || this.#untilStill.length === 0 || (opening && !still)) {
       this.#waitedFrom = null;
       return;
     }
     const { now } = this.#scene.time;
     this.#waitedFrom ??= now;
-    if (!still && now - this.#waitedFrom < LONGEST_WAIT_MS) return;
+    if (drew || (!still && now - this.#waitedFrom < LONGEST_WAIT_MS)) return;
     this.#waitedFrom = null;
     this.#untilStill.shift()!();
   }
@@ -761,11 +756,11 @@ export class LooseMotion {
    * Once a frame: moves what is drawn, fires what is due and meets the plan's moments. `still`: nothing else on screen
    * moves either. `free`: no finger is down, and no other motion plays on the table.
    * `opening`: a scene opens, or has still to, which can be a whole decision away: a still frame is as good as any.
+   * `drew`: the table was built on this frame already, which is enough to do. The next one takes the picture.
    */
-  tick(still: boolean, free: boolean, opening: boolean): void {
+  tick(still: boolean, free: boolean, opening: boolean, drew: boolean): void {
     const paid = this.#pay();
-    // A frame that builds the table has enough to do.
-    this.#landOne(still, free && !paid && !this.#plan, opening);
+    this.#landOne(still, free && !this.#plan, opening, drew || paid);
     const plan = this.#plan;
     if (!plan) return;
     const shown = this.#clock.at;

@@ -388,6 +388,20 @@ describe("loose card motion", () => {
       expect(made.flown.has(id("minion"))).toBe(true);
     });
 
+    it("leaves out a drawing on a villain whose place the next one takes, and no other power", () => {
+      const list = events(damage("hero", "villain"), { type: "characterDefeated", instanceId: "villain" });
+      const campaign = [{ kind: "activated" as const, card: id("minion"), old: id("villain") }];
+      const draws = { power: () => "deadpool" as const };
+      const made = plan(list, { ...draws, campaign })!;
+      expect(powers(made)).toEqual([]);
+      expect(actsOf(made.acts, "lunge")).toHaveLength(1);
+      expect(powers(plan(list, draws))).toHaveLength(1);
+      expect(powers(plan(list, { power, campaign }))).toHaveLength(1);
+      const next = { type: "villainAdded", instanceId: "minion" };
+      expect(powers(plan([...list, ...events(next)], draws))).toEqual([]);
+      expect(powers(plan([...list, ...events({ ...next, asStatusChange: true })], draws))).toHaveLength(1);
+    });
+
     it("plays for the damage of a card that first removes threat", () => {
       const list = events(
         played("kick"),

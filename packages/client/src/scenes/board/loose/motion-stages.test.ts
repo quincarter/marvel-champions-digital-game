@@ -118,7 +118,7 @@ describe("a motion drawn over pictures", () => {
   const land = () => motion.land(events, game, { frame, model, game });
   const tick = (ms = 16): void => {
     clock.now += ms;
-    motion.tick(true, true, false);
+    motion.tick(true, true, false, false);
   };
   const until = (ms: number): void => {
     while (motion.running && motion.debug().at! < ms) tick();

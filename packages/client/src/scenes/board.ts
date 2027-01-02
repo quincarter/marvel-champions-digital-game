@@ -1248,7 +1248,9 @@ export class BoardScene extends Phaser.Scene {
     this.#swap.update();
     // A finger that rests on a card it holds moves nothing, and is about to.
     const moving = this.#swap.playing || this.#villainMotion?.running || this.#motion.moving;
-    this.#motion.loose.tick(frameStill(), !this.input.activePointer.isDown && !moving, this.#scenery?.opening ?? false);
+    const free = !this.input.activePointer.isDown && !moving;
+    this.#motion.loose.tick(frameStill(), free, this.#scenery?.opening ?? false, this.#drewTable);
+    this.#drewTable = false;
     this.#aim?.tick();
     this.#pull?.tick();
     // A layout picked anywhere (Table view, Settings, another device) plays the same switch here.
@@ -3465,12 +3467,16 @@ export class BoardScene extends Phaser.Scene {
     return padded;
   }
 
+  /** The table was drawn since the last frame's tick of the motion. */
+  #drewTable = false;
+
   /** False where the draw was put off. */
   #draw(): boolean {
     // A row scrolled by `#viewHeldChange` asks for a draw from inside this one.
     if (this.#revealing) return false;
     // While cards move nothing builds the table: the draw is made as the motion ends (`board/loose/motion.ts`).
     if (this.#villainReplay === null && this.#motion.loose.defer()) return false;
+    this.#drewTable = true;
     this.#drawnInput = inputSignature(inputDevice());
     this.#fullAsks.clear();
     this.#art.tableDrawing();
