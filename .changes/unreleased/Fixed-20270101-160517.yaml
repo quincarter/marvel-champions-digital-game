@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Cards that move threat place only the threat that really left its scheme: when the removal is cancelled or takes less, no extra threat appears on the other scheme (#1827).'
+time: 2027-01-01T16:05:17.8558734-05:00

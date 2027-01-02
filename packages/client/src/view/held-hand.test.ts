@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { heldButtons, heldHand, LEAST_WIDTH } from "./held-hand.js";
+import { HELD_CAPTION, heldButtons, heldHand, LEAST_WIDTH } from "./held-hand.js";
 import { rectsOverlap, type Rect } from "./layout.js";
 
 const PHONES = [
@@ -183,4 +183,92 @@ test.each([
   expect(at.confirm.y).toBe(bare.confirm.y);
   expect(at.confirm.height).toBe(bare.confirm.height);
   expect(at.source!.y).toBe(bare.title.y);
+});
+
+describe("the yellow box in its corner, over a hand that keeps its place", () => {
+  const corner = { x: 1040, width: 400, bottom: 900, floor: 730 };
+  const table = { viewport: { x: 0, y: 0, width: 1440, height: 900 }, hero: null, piles: null, corner };
+
+  test("a few cards stand on the hand, beside the box", () => {
+    const { cards, panel } = heldHand({ ...table, count: 3 });
+    expect(panel.x + panel.width).toBe(1440);
+    expect(panel.y + panel.height).toBe(900);
+    for (const card of cards) {
+      expect(card.y + card.height).toBe(730);
+      expect(rectsOverlap(card, panel)).toBe(false);
+    }
+  });
+
+  test("words under the cards have their room over the hand and the box", () => {
+    for (const input of [
+      { ...table, count: 3 },
+      { viewport: { x: 0, y: 0, width: 375, height: 667 }, hero: null, piles: null, count: 3 },
+    ]) {
+      const { cards, panel } = heldHand({ ...input, captions: true });
+      const bare = heldHand(input);
+      const foot = Math.max(...bare.cards.map((card) => card.y + card.height));
+      for (const card of cards) {
+        const whole = { ...card, height: card.height + HELD_CAPTION };
+        expect(whole.y + whole.height).toBeLessThanOrEqual(foot);
+        expect(rectsOverlap(whole, panel)).toBe(false);
+      }
+    }
+  });
+
+  test("cards that would be too small beside the box stand over it", () => {
+    const viewport = { x: 0, y: 0, width: 1024, height: 768 };
+    const at = { x: 624, width: 400, bottom: 768, floor: 620 };
+    const { cards, panel } = heldHand({ ...table, viewport, corner: at, count: 7 });
+    expect(cards.every((card) => card.y + card.height <= panel.y)).toBe(true);
+    expect(cards[0]!.width).toBeGreaterThanOrEqual(96);
+  });
+
+  test.each([
+    [656, 768, 256],
+    [756, 820, 356],
+  ])("keeps its own size where a docked log leaves a table %i wide", (width, height, x) => {
+    const viewport = { x: 0, y: 0, width, height };
+    const at = { x, width: 400, bottom: height, floor: height - 150 };
+    const { cards, panel } = heldHand({ ...table, viewport, corner: at, count: 3 });
+    const { confirm, peek } = heldButtons(panel, viewport, { decline: false, back: true, peek: true, corner: true });
+    for (const part of [confirm, peek!]) expect(inside(part, panel)).toBe(true);
+    for (const card of cards) expect(rectsOverlap(card, panel)).toBe(false);
+  });
+
+  test("a row too long for the table scrolls in a strip of its own, never under the box", () => {
+    for (const width of [820, 1024, 1440]) {
+      const viewport = { x: 0, y: 0, width, height: 900 };
+      const at = { ...corner, x: width - 400 };
+      const { row, panel } = heldHand({ ...table, viewport, corner: at, count: 30 });
+      expect(row).not.toBeNull();
+      expect(rectsOverlap(row!, panel)).toBe(false);
+    }
+  });
+
+  test("never leaves a strip of the row beside it too narrow for two cards", () => {
+    const viewport = { x: 0, y: 0, width: 912, height: 720 };
+    const sides = {
+      hero: { x: 0, y: 500, width: 149, height: 100 },
+      villain: { x: 712, y: 500, width: 200, height: 100 },
+    };
+    const inSight = [{ x: 300, y: 200, width: 120, height: 170 }];
+    const at = { x: 208, width: 400, bottom: 720, floor: 580 };
+    const { cards, row } = heldHand({ ...table, viewport, sides, inSight, corner: at, count: 3 });
+    expect(row?.width ?? Infinity).toBeGreaterThanOrEqual(cards[0]!.width * 2);
+  });
+
+  test.each([
+    [false, false],
+    [true, true],
+  ])("its picture, words and buttons keep apart (decline %s, back %s)", (decline, back) => {
+    const { panel } = heldHand({ ...table, count: 3 });
+    const at = heldButtons(panel, table.viewport, { decline, back, source: true, peek: true, corner: true });
+    const parts = [at.title, at.source, at.words, at.confirm, at.decline, at.back, at.peek].filter(
+      (part): part is Rect => part !== null,
+    );
+    for (const [i, part] of parts.entries()) {
+      expect(inside(part, panel)).toBe(true);
+      for (const other of parts.slice(i + 1)) expect(rectsOverlap(part, other)).toBe(false);
+    }
+  });
 });

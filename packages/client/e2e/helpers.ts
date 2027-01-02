@@ -674,6 +674,17 @@ export async function clickHandCard(page: Page, code: string): Promise<Rect> {
   return clickFocus(page, `card:${id}`);
 }
 
+/** True while a table of loose cards asks a warning ("End your turn?") in its yellow box; `bar:0` is its yes. */
+export const warnedInBox = (page: Page): Promise<boolean> =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __mcBoardDebug?: { selectionKind(): string } }).__mcBoardDebug?.selectionKind() ===
+      "warned",
+  );
+
+/** Waits until the warning in the yellow box takes its yes: in its first 300 ms it ignores one, as a second press would be. */
+export const warningTakesAPress = (page: Page): Promise<void> => page.waitForTimeout(400);
+
 /**
  * Presses End turn on the board until the game has reacted (the end-turn confirm, a decision sheet or the villain
  * phase is up), then answers the end-turn confirm if one came. Waits on those states, so a hint that does or does not
@@ -682,7 +693,10 @@ export async function clickHandCard(page: Page, code: string): Promise<Rect> {
 export async function pressEndTurn(page: Page): Promise<void> {
   const reacted = async (): Promise<boolean> => {
     const scenes = await activeScenes(page);
-    return ["EndTurnConfirmOverlay", "ChoiceOverlay", "VillainPhaseOverlay"].some((s) => scenes.includes(s));
+    return (
+      ["EndTurnConfirmOverlay", "ChoiceOverlay", "VillainPhaseOverlay"].some((s) => scenes.includes(s)) ||
+      (await warnedInBox(page))
+    );
   };
   await pressUntil(page, () => clickFocus(page, "basic:endTurn"), reacted, "End turn is pressed");
   if (await isSceneUp(page, "EndTurnConfirmOverlay")) {
@@ -691,6 +705,14 @@ export async function pressEndTurn(page: Page): Promise<void> {
       () => clickText(page, "End turn", { sceneKey: "EndTurnConfirmOverlay" }),
       async () => !(await isSceneUp(page, "EndTurnConfirmOverlay")),
       "the end-turn confirm is answered",
+    );
+  } else if (await warnedInBox(page)) {
+    await warningTakesAPress(page);
+    await pressUntil(
+      page,
+      () => clickFocus(page, "bar:0"),
+      async () => !(await warnedInBox(page)),
+      "the end-turn question is answered in the yellow box",
     );
   }
 }
@@ -724,6 +746,19 @@ export async function startTutorialFromTitle(page: Page): Promise<void> {
     until: async () => (await activeScenes(page)).includes("Board"),
     untilLabel: "Start the fight reaches Board",
   });
+}
+
+/** The tutorial up to its first play: its first lesson only looks around the table, one Got it per step. */
+export async function startTutorialAtFirstPlay(page: Page): Promise<void> {
+  await startTutorialFromTitle(page);
+  await waitFor(async () => (await guideStepId(page)) === "table-villain" || null, "the look around the table", 20000);
+  for (const next of ["table-scheme", "table-identity", "table-hand", "table-encounter", "play-aunt-may"]) {
+    await clickText(page, "Got it", {
+      sceneKey: "Board",
+      until: async () => (await guideStepId(page)) === next,
+      untilLabel: `Got it opens ${next}`,
+    });
+  }
 }
 
 export interface Stop {

@@ -19,7 +19,9 @@ import {
   type CardSelector,
   type DamageCostPick,
   type EffectSpec,
+  type PlayerRef,
   type EventPattern,
+  type TargetQuery,
   type ValueSpec,
 } from "@mc/engine";
 
@@ -67,6 +69,7 @@ export function validateDefinition(definition: AbilityDefinition): readonly stri
   checkPaidAmountReads(definition, problems);
   checkLabels(definition, problems);
   checkBoostCards(definition, problems);
+  checkDamageMoves(definition, problems);
   checkMoments(definition, problems);
   checkEncounterDeckDiscard(definition, problems);
   checkLastingEncounterWouldDiscard(definition.effects, "definition.effects", problems);
@@ -1811,6 +1814,115 @@ function nestedLists(effect: EffectSpec): (readonly EffectSpec[])[] {
 }
 
 /**
+ * `allEffects` with the lists `nestedLists` does not open, post-"then" text and a pass over several cards. Read by the
+ * checks of moves of damage alone: the older checks reading them would refuse packs that load today.
+ */
+function effectsWithMoves(effects: readonly EffectSpec[]): EffectSpec[] {
+  return effects.flatMap((effect) => [
+    effect,
+    ...effectsWithMoves(
+      effect.kind === "then" || effect.kind === "forEachCardPass" ? effect.effects : nestedLists(effect).flat(),
+    ),
+  ]);
+}
+
+const movesDamage = (effect: EffectSpec): boolean =>
+  effect.kind === "moveDamage" || (effect.kind === "attack" && effect.moveDamageFrom !== undefined);
+
+const FRIENDLY_CHARACTERS: readonly string[] = ["identity", "hero", "alterEgo", "ally"];
+
+/** A choice of cards that fills a slot: a `chooseTarget` effect, or a pick made in paying the cost. */
+interface SlotChoice {
+  readonly slot: string;
+  readonly query: TargetQuery;
+  readonly count?: number | ValueSpec;
+  readonly min?: number;
+  readonly max?: number;
+}
+
+/** Every pick inside a cost that binds the cards it chose to a slot (`AbilityCost.exhaustCards`, `chooseTarget`, …). */
+function costChoices(cost: unknown): readonly SlotChoice[] {
+  if (Array.isArray(cost)) return cost.flatMap(costChoices);
+  if (cost === null || typeof cost !== "object") return [];
+  if ("slot" in cost && "query" in cost) return [cost as SlotChoice];
+  return Object.values(cost).flatMap(costChoices);
+}
+
+/** Whether the choice may bind more than one card. A cost's pick has a `min`, and no cap without a `max`. */
+const choosesSeveral = ({ count = 1, min, max }: SlotChoice): boolean => {
+  const chosen = typeof count === "object" && count.kind === "const" ? count.value : count;
+  return (min === undefined ? chosen : max) !== 1;
+};
+
+/**
+ * A move needs two placements: damage cannot move to where it is (RRG 1.8 "Move", p. 30). It goes from one character to
+ * one other, so an end that names several (`each(...)`, a choice of more than one) would silently move to or from the
+ * first. An "(attack)" ability's damage to an enemy is its attack's (RRG 1.8 "Attack (Player Ability Type)", p. 10), so
+ * a move to one is `attack.moveDamageFrom`, which a cancelled attack leaves unmade: `moveDamage` would heal its source
+ * all the same. A cost is paid in full or not at all (RRG 1.8 "Cost", p. 13), which the engine does not judge for a
+ * move, and no official card pays with one.
+ */
+function checkDamageMoves(definition: AbilityDefinition, problems: string[]): void {
+  const effects = effectsWithMoves(definition.effects);
+  const lists = [definition, ...effects.flatMap((effect) => (effect.kind === "chooseOne" ? effect.options : []))];
+  if (lists.some((list) => effectsWithMoves(list.effects.slice(0, list.costEffects ?? 0)).some(movesDamage)))
+    problems.push("costEffects: a move of damage cannot be a cost; write it as part of the effect");
+  /** The choices that fill a slot; null when something else fills it, or nothing this reads does. */
+  const choicesOf = (slot: string): readonly SlotChoice[] | null => {
+    const fills = effects.filter((effect) => "slot" in effect && effect.slot === slot);
+    const choices = fills.flatMap((effect) => (effect.kind === "chooseTarget" ? [effect] : []));
+    if (choices.length < fills.length) return null;
+    const all = [...choices, ...costChoices(definition.cost).filter((choice) => choice.slot === slot)];
+    return all.length > 0 ? all : null;
+  };
+  const onlyFriendly = (ref: MoveEnd): boolean => {
+    if (ref.kind === "self" || ref.kind === "identityOf") return true;
+    const choices = ref.kind === "slot" ? choicesOf(ref.slot) : null;
+    return (
+      choices?.every(
+        ({ query: { categories = [] } }) =>
+          categories.length > 0 && categories.every((category) => FRIENDLY_CHARACTERS.includes(category)),
+      ) ?? false
+    );
+  };
+  const several = (ref: MoveEnd): boolean =>
+    ref.kind === "each" ||
+    (ref.kind === "identityOf" && namesSeveralPlayers(ref.player, several)) ||
+    (ref.kind === "slot" && (choicesOf(ref.slot)?.some(choosesSeveral) ?? false));
+  for (const effect of effects) {
+    if (effect.kind !== "moveDamage" && (effect.kind !== "attack" || !movesDamage(effect))) continue;
+    const [from, to] = [effect.moveDamageFrom!, effect.target];
+    if (several(from) || several(to))
+      problems.push(
+        effect.kind === "attack"
+          ? "attack: with moveDamageFrom, damage moves from one character to one enemy; choose one of each with chooseTarget"
+          : "moveDamage: damage moves from one character to one other; choose one of each with chooseTarget",
+      );
+    if (effect.kind === "attack") continue;
+    if (definition.label?.includes("attack") && !onlyFriendly(to))
+      problems.push(
+        "moveDamage: damage an (attack) ability moves to an enemy is its attack's; use attack(n, enemy, { moveDamageFrom })",
+      );
+    if (JSON.stringify(from) === JSON.stringify(to))
+      problems.push("moveDamage: the damage is moved from a character to that same character");
+  }
+}
+
+/**
+ * Whether the reference may name more than one player: "each player", "each other player", "each player who …", or the
+ * player of each card where `several` says it names several cards.
+ */
+function namesSeveralPlayers(player: PlayerRef, several: (ref: MoveEnd) => boolean): boolean {
+  if (player.kind === "orElse")
+    return namesSeveralPlayers(player.first, several) || namesSeveralPlayers(player.otherwise, several);
+  if (player.kind === "controllerOf") return several(player.target);
+  if (player.kind === "engagedWith") return several(player.of);
+  return ["each", "others", "team", "where"].includes(player.kind);
+}
+
+type MoveEnd = Extract<EffectSpec, { kind: "moveDamage" }>["target"];
+
+/**
  * An attack/thwart effect is what the engine resolves as the labeled action, so
  * it must sit on an ability with that label (stunned/confused cancel it). The
  * converse isn't required: a label can decorate other effects (Emergency is a
@@ -2109,6 +2221,8 @@ function bindsOf(effect: EffectSpec, scope: Scope): void {
     case "friendlyCharacterAttacks":
     case "dealIndirectDamage":
     case "moveThreat":
+    // `<bind>.amount` moved, `<bind>.dealt.…` what the damage did.
+    case "moveDamage":
     case "divide":
     // `<bind>.amount` prevented, `<bind>.made` set shuffled in (docs/phase7-wave4.md §3.20, §3.18).
     case "preventDamage":

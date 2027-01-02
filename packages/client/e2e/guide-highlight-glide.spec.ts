@@ -11,7 +11,7 @@ import {
   pressKey,
   pressUntil,
   settle,
-  startTutorialFromTitle,
+  startTutorialAtFirstPlay,
   trackPageErrors,
   waitFor,
 } from "./helpers.js";
@@ -119,7 +119,7 @@ test.describe("a next target on top of the last one", () => {
     const errors = trackPageErrors(page);
     await installPageHelpers(page);
     await page.goto("/");
-    await startTutorialFromTitle(page);
+    await startTutorialAtFirstPlay(page);
     await waitFor(stepIs(page, "play-aunt-may"), "the Paying for cards lesson", 20000);
     await waitFor(() => highlight(page), "the ring is on Aunt May", 20000);
     await settle(page);

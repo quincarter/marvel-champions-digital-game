@@ -143,6 +143,7 @@ import { drawFlipCard } from "../ui/flip-card.js";
 import { cardArt, drawArt } from "../art/card-art.js";
 import { gameDeps } from "../content/game-deps.js";
 import { accent, border, hit, ink, signal, surface, typeRole } from "../tokens.js";
+import { GuideStampGlide } from "../ui/guide-glide-run.js";
 import { bindHoldTarget } from "../ui/hold-target.js";
 import { textStyle } from "../ui/theme.js";
 import { McScrollRegion } from "../ui/scroll-region.js";
@@ -150,7 +151,7 @@ import { McButton, fitText, fitWrapped, label, paintPanel } from "../ui/widgets.
 import { flipPeekEdge, peekBannerLayout, peekEdge, peekMoveLabel } from "../view/peek-banner.js";
 import { inspectModel } from "../view/inspect-model.js";
 import type { FormFactor, Rect } from "../view/layout.js";
-import { formFactorFor, isSmallScreen } from "../view/layout.js";
+import { formFactorFor, isSmallScreen, sheetFormFactorFor } from "../view/layout.js";
 import { drawGuideStrip, GUIDE_STRIP_HEIGHT } from "../ui/guide-strip.js";
 import { abilityFaceOf } from "../view/board-model.js";
 import { inPlayCounterNote, tileCounterNote } from "../view/choice-tile-notes.js";
@@ -1387,6 +1388,21 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#draw();
   }
 
+  /** This draw left the whole table to a question it asks on its own cards (#1829). */
+  #cardsAside = false;
+
+  asideForCards(): boolean {
+    return this.#cardsAside;
+  }
+
+  /** The open decision is one the table asks on its own cards: lit up, from the hand, or out over the table (#1829). */
+  #asksCardsOnTheTable(): boolean {
+    const state = this.#latest;
+    const choice = state?.game?.pendingChoice;
+    if (!state || !choice || this.#review || choice.playerId !== state.perspectiveId) return false;
+    return inlineInterruptFor(choice, state.perspectiveId) === null && this.#boardScene()?.asksCardsItself() === true;
+  }
+
   /** The hero cards of a pick of players are flying home: the table holds still under them until they land. */
   #pickFlying = false;
 
@@ -1654,7 +1670,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const choice = state?.game?.pendingChoice;
     if (!state || !choice || this.#review || !dockableDecision(choice.prompt.kind)) return null;
     if (choice.playerId !== state.perspectiveId || this.#expanded.has(choice.choiceId)) return null;
-    if (inlineInterruptFor(choice, state.perspectiveId) !== null) return null;
+    if (inlineInterruptFor(choice, state.perspectiveId) !== null || this.#asksCardsOnTheTable()) return null;
     if (this.#decisionAhead() || this.#guideActive()) return null;
     const { width, height } = this.scale.gameSize;
     const kind = villainPresentationFor({
@@ -1671,6 +1687,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   /** A docked decision tucked away (HIDE on the rail, PEEK AT TABLE on a phone): its sheet stays hidden under the phase. */
   #decisionTucked(): boolean {
     if (!(this.#hidden || this.#peeking || this.#logView)) return false;
+    // The table asks it whether the phase is hidden or not.
+    if (!this.#logView && this.#asksCardsOnTheTable()) return false;
     const state = this.#latest;
     const choice = state?.game?.pendingChoice;
     if (!state || !choice || choice.playerId !== state.perspectiveId) return false;
@@ -2539,6 +2557,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (this.#drawing) return;
     this.#drawing = true;
     const presentationBefore = this.#presentation;
+    const asideBefore = this.#cardsAside;
     const revealedBefore = this.#revealed;
     try {
       resetHoverCards(this);
@@ -2559,6 +2578,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         this.#drawPanel();
         this.#drawSpotlight();
       }
+      if (this.#spotlight === null) this.#drawGuideStamp();
       // Back from Watch again: the keys and the pad are on it, not on the button the phase's Skip has become.
       if (this.#again && this.#backAt === null && this.#spotlight === null && !this.#watchingAgain()) {
         this.#backAt = this.time.now;
@@ -2569,6 +2589,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // yet, and the sheet would jump to full screen and back. The redraw that ends the spotlight publishes it.
       if (this.#spotlight === null) this.#publishDecisionDock();
       this.#publishSheetHost();
+      // The question waits hidden until the table is its own.
+      if (this.#cardsAside !== asideBefore && this.scene.isActive(SCENES.choice))
+        (this.scene.get(SCENES.choice) as ChoiceOverlay).refresh();
       // The decision sheet normally wins the top z-order, so what must be acted on is never under the narration; what
       // this screen answers itself keeps it on top. Judged here, from the panel just drawn (`#panelAsking`): judged
       // before the draw, the sheet came up over the panel's own question for a frame.
@@ -2651,6 +2674,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // Whatever draws the step panel marks the table again; every other presentation leaves it unmarked.
     this.#boardScene()?.setVillainMarks([]);
     this.#panelAsking = false;
+    this.#cardsAside = false;
     // Already fading out (Skip, Continue, Esc, or the auto-close timer) — a
     // beat arriving mid-fade must not redraw the panel out from under the tween.
     if (this.#motion.leaving) return;
@@ -2696,7 +2720,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     destroyChildren(this);
 
     const { width, height } = this.scale.gameSize;
-    const formFactor = formFactorFor(width, height);
+    const guidedSmall = isSmallScreen(formFactorFor(width, height)) && this.#boardScene()?.guideStripContent() != null;
+    // A lesson's strip takes the height an upright phone's stack needs on a small phone held sideways.
+    const formFactor = (guidedSmall ? sheetFormFactorFor : formFactorFor)(width, height);
     const phone = formFactor === "phone";
     const reveal = revealOf(this.#walkthrough, this.#revealed);
     const boostCount = reveal.current?.activation?.boosts.length ?? 0;
@@ -2718,7 +2744,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     }
 
     // Guided mode G7c (`docs/guided-mode.md` §4 "Left for G7"): on desktop/tablet landscape this full-bleed panel
-    // used to draw straight over Board's own guide rail, hiding lesson 4's copy entirely — so it leaves the
+    // used to draw straight over Board's own guide rail, hiding the lesson's copy entirely — so it leaves the
     // rail's own reserved width clear instead of covering it (`BoardScene.guideRailWidth`). On a small screen
     // there's no rail to leave room for, but there's also no room for the full callout — a compact bottom strip
     // (`ui/guide-strip.ts`) takes a fixed slice of the *height* instead, inside this same panel rather than a
@@ -2729,7 +2755,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const stripHeight = guideStrip ? GUIDE_STRIP_HEIGHT : 0;
     const bounds: Rect = { x: guideRailWidth, y: 0, width: width - guideRailWidth, height: height - stripHeight };
     const loose = boardScene?.looseCardsShown() === true;
-    const layout = villainPhaseLayout(bounds, formFactor, loose && pausedInline ? 0 : boostCount);
+    const layout = villainPhaseLayout(bounds, formFactor, loose && pausedInline ? 0 : boostCount, guideStrip !== null);
     // Docked beside the table (D1/D2) unless the player turned the docked table off, or this form factor's docked
     // shape is not drawn yet; then the full-screen panel below. The recap and the viewer's own defend dock too
     // (B1/B2, TB1-TB3), and widen the dock for it, until the player presses EXPAND for the full-screen screens.
@@ -2836,8 +2862,15 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const coversPick =
       kind === "full" &&
       (this.#pickFlying || (this.#drawnForPick && !this.#placement().recapOnTop && this.#spotlight === null));
+    // A question about cards is asked by the table itself, which has the whole screen for it until it is answered.
+    this.#cardsAside =
+      !this.#logView &&
+      this.#asksCardsOnTheTable() &&
+      !this.#placement().recapOnTop &&
+      this.#spotlight === null &&
+      !this.#motion.leaving;
     const lookedPast = this.#pickAside !== null && this.#pickAside === game.pendingChoice?.choiceId;
-    if (!this.#logView && (lookedPast || coversPick)) {
+    if (!this.#logView && (lookedPast || coversPick || this.#cardsAside)) {
       boardScene?.setVillainDock(null);
       this.#presentation = "hidden";
       return;
@@ -3089,8 +3122,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       ink.secondary,
     );
 
-    if (!phone) this.#drawStepStrip(layout.stepStrip, reveal.steps);
-    else this.#drawStepLine(layout.stepLine, reveal.steps);
+    if (!phone) {
+      if (layout.stepStrip.height > 0) this.#drawStepStrip(layout.stepStrip, reveal.steps);
+    } else this.#drawStepLine(layout.stepLine, reveal.steps);
 
     // `this.#walkthrough.pausedAt`, not `reveal.current?.pause`: the engine's own `game.pendingChoice` and this
     // are set together the instant `choiceRequested` arrives (`appendWalkthrough`), but the *reveal* cursor
@@ -3113,7 +3147,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // The inline interrupt window takes over the whole main column (and, on
       // phone, the rail too — P09's "full-bleed interrupt") rather than
       // fighting the breakdown/queued layout for room it doesn't have.
-      const mergedBottom = phone ? layout.phaseLog.y + layout.phaseLog.height : layout.queued.y + layout.queued.height;
+      // On a screen too low for the step strip it takes the footer's row as well, or its cards would have no room.
+      const mergedBottom = phone
+        ? layout.phaseLog.y + layout.phaseLog.height
+        : layout.stepStrip.height > 0
+          ? layout.queued.y + layout.queued.height
+          : layout.footer.y + layout.footer.height;
       const merged: Rect = {
         x: layout.happeningNow.x,
         y: layout.happeningNow.y,
@@ -3343,6 +3382,29 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   /** Whether this device was asked a pick on the hero cards when the phase last drew. */
   #drawnForPick = false;
 
+  /** The interrupt the guide wants a `GUIDE PICK` stamp on (`BoardGuideMount`), and its stamp, gliding in. */
+  #guidePickOptionId: string | null = null;
+  #guideStamp = new GuideStampGlide();
+
+  /** Sets (or clears, with `null`) which interrupt gets the guide's stamp. Redraws only when that changes. */
+  setGuidePick(optionId: string | null): void {
+    if (this.#guidePickOptionId === optionId) return;
+    this.#guidePickOptionId = optionId;
+    this.#guideStamp = new GuideStampGlide();
+    if (this.scene.isActive() && !this.#motion.leaving) this.#draw();
+  }
+
+  /** The guide's stamp on the button it recommends, whichever shape of the panel drew that button. */
+  #drawGuideStamp(): void {
+    const button = this.#guidePickOptionId && this.#route?.rectOf(`interrupt:${this.#guidePickOptionId}`);
+    if (button) this.#guideStamp.draw(this, "guidePick", button, this.#boardScene()?.guideHighlightRect() ?? null);
+  }
+
+  /** What the guide strip says changed under this screen (a step was acknowledged or skipped on it). */
+  refreshGuideStrip(): void {
+    if (!this.#motion.leaving) this.#draw();
+  }
+
   /** A seat changed hands (the Board calls it): the phase steps off a pick that is now this device's, or comes back. */
   seatsChanged(): void {
     if (this.#motion.leaving || this.#picksPlayersOnTheTable() === this.#drawnForPick) return;
@@ -3402,7 +3464,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (!state || !choice || this.#review || this.#guideActive() || this.#motion.leaving) return false;
     if (choice.playerId !== state.perspectiveId || inlineInterruptFor(choice, state.perspectiveId) !== null)
       return false;
-    if (this.#heldChoiceId() !== null || this.#decisionAhead()) return false;
+    if (this.#heldChoiceId() !== null || this.#decisionAhead() || this.#asksCardsOnTheTable()) return false;
     return this.#dockedDefendId() === null && this.#dockedDecisionId() === null;
   }
 
@@ -4809,6 +4871,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         panelRect: () => panel,
         presentation: () => this.#presentation,
         useRect: () => layout.interrupt?.use ?? null,
+        focusKey: () => this.#route?.focused ?? null,
         nextRect: () => stops.get("next")?.rect ?? null,
         heldBoostId: () => heldBoost,
         logTexts: () => log.map((line) => line.text),

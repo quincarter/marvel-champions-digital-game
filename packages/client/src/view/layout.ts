@@ -561,6 +561,16 @@ export function formFactorFor(width: number, height: number): FormFactor {
 }
 
 /**
+ * The form factor of a sheet that stacks its sections on a phone: a small phone held sideways (an iPhone SE's 667x375)
+ * is a phone by its width, and has no height to stack them in, so the sheet takes a wider phone's sideways shape.
+ */
+export function sheetFormFactorFor(width: number, height: number): FormFactor {
+  const formFactor = formFactorFor(width, height);
+  const sideways = height < PHONE_LANDSCAPE_MAX_HEIGHT && width > height;
+  return formFactor === "phone" && sideways ? "phoneLandscape" : formFactor;
+}
+
+/**
  * A landscape table under this height that is not a phone's: couch mode at its largest, or a low window. An 11 inch
  * tablet's page in Chrome is about 1130 by 585, and a page that wide has room for whole cards a little lower.
  */

@@ -10,7 +10,7 @@ import {
   pressKey,
   pressUntil,
   settle,
-  startTutorialFromTitle,
+  startTutorialAtFirstPlay,
   trackPageErrors,
   waitFor,
 } from "./helpers.js";
@@ -28,8 +28,8 @@ test("clicks outside the guide never land, however many there are, and the guide
   const errors = trackPageErrors(page);
   await installPageHelpers(page);
   await page.goto("/");
-  await startTutorialFromTitle(page);
-  await waitFor(async () => (await guideStepId(page)) === "play-aunt-may" || null, "lesson2 play-aunt-may step");
+  await startTutorialAtFirstPlay(page);
+  await waitFor(async () => (await guideStepId(page)) === "play-aunt-may" || null, "the first play");
   await settle(page);
 
   for (let press = 0; press < 4; press++) await clickFocus(page, "basic:changeForm");
@@ -56,10 +56,10 @@ test("Skip this step, Escape and Stop tutorial all release the player, and the g
   const errors = trackPageErrors(page);
   await installPageHelpers(page);
   await page.goto("/");
-  await startTutorialFromTitle(page);
+  await startTutorialAtFirstPlay(page);
 
   // "Skip this step" advances past the current lesson step without completing it.
-  await waitFor(async () => (await guideStepId(page)) === "play-aunt-may" || null, "lesson2 play-aunt-may step");
+  await waitFor(async () => (await guideStepId(page)) === "play-aunt-may" || null, "the first play");
   const beforeSkip = await guideStepId(page);
   await pressUntil(
     page,

@@ -7,6 +7,7 @@
  * still live, already partway through, at its anchor's current position.
  */
 
+import { clipHoverRect } from "../../view/card-hover.js";
 import type Phaser from "phaser";
 import {
   cardOf,
@@ -127,13 +128,19 @@ import { DEFEATED_BEAT_MS } from "../../view/loose-motion.js";
 import {
   cardSized,
   DRAW_SPREAD_MAX_MS,
+  flightOf,
   handArrivalsFrom,
   looseTravels,
   releaseMoves,
+  sidewaysOn,
   travelsFrom,
+  zoneKey,
   type LooseLook,
   type Travel,
 } from "../../view/travel.js";
+import type { FoundCard } from "../../view/found-cards.js";
+import type { ShuffledPile } from "../../view/deck-shuffles.js";
+import { drawShuffle, SHUFFLE_MS } from "./loose/deck-shuffle.js";
 import { pileKey, type BoardFrame } from "./context.js";
 import { LossCalloutStrip } from "./loss-callout.js";
 import { TableChangeMotion } from "./table-change-motion.js";
@@ -244,6 +251,8 @@ export class BoardMotion {
   #wakeNow = false;
   /** Travels still in flight, with when each started — the same trick as beats, so a redraw mid-flight re-derives the ghost's position instead of losing it. */
   #travels: { readonly travel: Travel; readonly startedAt: number }[] = [];
+  /** Where the cards found in a pile lay over the table, until a move of theirs has been flown (`foundLeave`). */
+  #foundAt: ReadonlyMap<InstanceId, Rect> = new Map();
   /** The tallest a flying card of a loose table is: a hand card. */
   #cardHeight = 0;
 
@@ -437,7 +446,7 @@ export class BoardMotion {
    * inside `BoardScene#draw`. A caller polling this every frame to notice the band clearing on its own timer
    * (`BoardGuideMount.pollBanner`) would otherwise deadlock: nothing re-triggers a redraw once the band visually
    * finishes, so `#phaseTransition` would sit stale forever and `isTransitioning()` would never flip back to
-   * `false` on its own. Found in browser verification: lesson 5's spotlight never appeared after round 2 began,
+   * `false` on its own. Found in browser verification: the thwarting lesson's spotlight never appeared after round 2 began,
    * because the round-2 band's own `#phaseTransition` never got cleared without some *other*, unrelated redraw.
    */
   isTransitioning(): boolean {
@@ -491,6 +500,7 @@ export class BoardMotion {
     this.forgetWaitingMoves();
     this.#awaitingRail = false;
     this.#travels = [];
+    this.#shuffles = [];
     this.#arriving.clear();
     this.#banners = [];
     this.#bannerPoll?.remove();
@@ -530,6 +540,7 @@ export class BoardMotion {
     this.forgetWaitingMoves();
     this.#awaitingRail = false;
     this.#travels = [];
+    this.#shuffles = [];
     this.#arriving.clear();
     this.loose.reset();
   }
@@ -952,6 +963,7 @@ export class BoardMotion {
   /** The phase was closed: what still waited is already where it lies. */
   forgetWaitingMoves(): void {
     this.#waiting = [];
+    this.#foundAt = new Map();
     this.#waited = [];
     this.#rejoining = [];
     this.#railAt = 0;
@@ -1476,6 +1488,138 @@ export class BoardMotion {
     );
   }
 
+  /** Cards on their way back into their pile are out of it again (Peek, and straight back): that flight ends. */
+  foundRise(cards: readonly FoundCard[]): void {
+    const rising = new Set(cards.map((card) => `found-${card.instanceId}`));
+    this.#travels = this.#travels.filter(({ travel }) => !rising.has(travel.id));
+  }
+
+  /**
+   * The cards found in a pile are off the table: answered, or put aside for a look at it. One still in its pile flies
+   * back into it, and one the answer moved leaves from where it lay.
+   */
+  foundLeave(
+    cards: readonly FoundCard[],
+    lay: ReadonlyMap<InstanceId, Rect>,
+    layout: BoardLayout,
+    frame: BoardFrame,
+    /** The window the row scrolled in: one scrolled out of it was not seen, and does not fly back. */
+    row: Rect | null = null,
+  ): void {
+    // They were just seen large: a strip of the ones discarded would only cover the table again.
+    this.#mills = this.#mills.filter(({ reveal }) => !reveal.discarded.every((card) => lay.has(card.instanceId)));
+    const { game } = appSession().store.state;
+    if (!game || appSession().settings.reducedMotion) return;
+    const startedAt = this.#scene.time.now;
+    const moved = new Map<InstanceId, Rect>();
+    for (const card of cards) {
+      const from = lay.get(card.instanceId);
+      // A villain is in no zone of its own.
+      const now = locateCard(game, card.instanceId) ?? (card.place ? card.pile : null);
+      if (!from || !now) continue;
+      if (zoneKey(now) !== zoneKey(card.pile)) {
+        moved.set(card.instanceId, from);
+        continue;
+      }
+      if (row && !clipHoverRect(from, row)) continue;
+      const to = this.homeOf(card, layout, frame);
+      if (!to) continue;
+      const travel: Travel = {
+        id: `found-${card.instanceId}`,
+        instanceId: card.instanceId,
+        from,
+        to,
+        delayMs: 0,
+        draw: false,
+        facedown: false,
+        shown: true,
+        picture: card.art ?? card.back,
+        spare: card.back,
+        ...(card.facedown ? { turnsTo: card.back } : {}),
+        art: null,
+      };
+      this.#travels.push({ travel, startedAt });
+    }
+    // One the player took back is where it was before the question, and no move of its own will come for it.
+    const told = new Set(
+      [...this.#pendingMoves, ...this.#waiting].flatMap((event) =>
+        event.type === "cardMoved" ? [event.instanceId] : [],
+      ),
+    );
+    this.#foundAt = new Map([...this.#foundAt, ...moved].filter(([id]) => told.has(id)));
+  }
+
+  /** Piles shuffled, in the order told; one with no start yet waits for the cards that were out of it. */
+  #shuffles: { readonly pile: ShuffledPile; startedAt: number | null }[] = [];
+  #shufflesPlayed = 0;
+  /** How many shuffles have begun on the screen, for tests. */
+  get shufflesPlayed(): number {
+    return this.#shufflesPlayed;
+  }
+
+  /** `piles` were shuffled by the command that just landed. What still plays goes on. */
+  shuffle(piles: readonly ShuffledPile[]): void {
+    if (appSession().settings.reducedMotion) return;
+    this.#shuffles.push(...piles.map((pile) => ({ pile, startedAt: null })));
+  }
+
+  /** Each card in the air and where it took off, for tests. */
+  get flights(): readonly (readonly [InstanceId, Rect])[] {
+    return this.#travels.map(({ travel }) => [travel.instanceId, travel.from]);
+  }
+
+  /** How long until the last of them is over; 0 with none on the table. */
+  get shuffleLeft(): number {
+    const now = this.#scene.time.now;
+    return Math.max(0, ...this.#shuffles.map(({ startedAt }) => (startedAt ?? now) + SHUFFLE_MS - now));
+  }
+
+  /**
+   * Each shuffled pile, once the cards that were out of it are back; on one the table does not draw, none. `under`
+   * cards about to be held up over the table, they are drawn as the table's own.
+   */
+  renderShuffles(frame: BoardFrame, under = false): void {
+    // The old table is still shown: nothing has come back yet.
+    if (this.loose.holding) return;
+    const now = this.#scene.time.now;
+    this.#shuffles = this.#shuffles.filter(
+      ({ pile, startedAt }) => pileDrawn(pile.zone, frame) && (startedAt === null || now - startedAt < SHUFFLE_MS),
+    );
+    for (const shuffle of this.#shuffles) {
+      const lies = pileDrawn(shuffle.pile.zone, frame)!;
+      if (shuffle.startedAt === null) {
+        const landed = this.#travels.map(({ travel, startedAt }) => startedAt + travel.delayMs + travelMs(travel));
+        shuffle.startedAt = Math.max(now, ...landed);
+        this.#scene.time.delayedCall(shuffle.startedAt - now, () => {
+          if (!this.#shuffles.includes(shuffle)) return;
+          this.#shufflesPlayed += 1;
+          appSession().music?.playAnimationSound("deck-shuffle");
+        });
+      }
+      const { back } = shuffle.pile;
+      drawShuffle(this.#scene, cardSized(lies, lies.height), back, now - shuffle.startedAt, under ? 0 : 890);
+    }
+  }
+
+  /**
+   * Where a card asked about over the table belongs: its pile, or its own place in play, or the card that stands for
+   * it.
+   */
+  homeOf({ instanceId, pile, place }: FoundCard, layout: BoardLayout, frame: BoardFrame): Rect | null {
+    const at = place && (frame.hitRects.get(instanceId) ?? (place.near ? frame.hitRects.get(place.near) : undefined));
+    return at ? cardSized(at, layout.zones.hand?.height ?? at.height) : this.pileRect(pile, layout, frame);
+  }
+
+  /** Where a card out of `zone` comes from on this draw: its pile, or what stands for one not on the screen. */
+  pileRect(zone: ZoneId, layout: BoardLayout, frame: BoardFrame): Rect | null {
+    const { perspectiveId } = appSession().store.state;
+    const scenario =
+      zone.kind === "scenarioDeck" ? frame.pileRects.get(pileKey(zone.kind, undefined, zone.name)) : null;
+    const pile = scenario ?? (perspectiveId === null ? null : pileAnchor(zone, layout, perspectiveId, frame));
+    // Another player's piles are stood for by their whole panel, which is no size for a card.
+    return pile && cardSized(pile, layout.zones.hand?.height ?? pile.height);
+  }
+
   /**
    * Consumes the pending moves (if this is the first draw since they landed)
    * and turns them into travels, using `previous` for "where a card was" and
@@ -1499,10 +1643,15 @@ export class BoardMotion {
   ): void {
     // While the old table is still shown, what moved has nowhere new to land yet.
     if ((this.#pendingMoves.length === 0 && this.#waiting.length === 0) || this.loose.holding) return;
+    const due = this.#movesDue(behind);
     // A card picked and discarded has a longer way of its own on a table of loose cards.
-    const events = this.#movesDue(behind).filter(
+    const events = due.filter(
       (event) => !(layout.looseCards && event.type === "cardMoved" && this.#tables.chosen.has(event.instanceId)),
     );
+    const foundAt = this.#foundAt;
+    // A move that still waits for the table leaves from there once it is due.
+    const gone = new Set(due.flatMap((event) => (event.type === "cardMoved" ? [event.instanceId] : [])));
+    this.#foundAt = new Map([...foundAt].filter(([id]) => !gone.has(id)));
     if (events.length === 0) return;
 
     const perspectiveId = appSession().store.state.perspectiveId;
@@ -1510,6 +1659,7 @@ export class BoardMotion {
 
     const anchorBefore = (instanceId: InstanceId, zone: ZoneId): Rect | null =>
       this.loose.droppedFrom(instanceId) ??
+      foundAt.get(instanceId) ??
       previous.hitRects.get(instanceId) ??
       pileAnchor(zone, layout, perspectiveId, previous);
     // A card dealt facedown flies to its player's pile even when it is already in play by now (dealt and revealed in
@@ -1529,7 +1679,7 @@ export class BoardMotion {
     };
 
     const now = this.#scene.time.now;
-    const moves = travelsFrom(events, anchorBefore, anchorAfter, artOf);
+    const moves = travelsFrom(events, anchorBefore, anchorAfter, artOf, (id) => foundAt.has(id));
     const travels = layout.looseCards
       ? looseTravels(events, moves, (id) => this.#lookOf(id), { seat: perspectiveId, replaying, spotlit })
       : moves;
@@ -1554,13 +1704,11 @@ export class BoardMotion {
     const game = appSession().store.state.game;
     const card = game ? cardOf(game, instanceId) : undefined;
     const held = game ? getInstance(game, instanceId) : undefined;
-    const encounter = held?.ownerId === null || card?.type === "treachery" || card?.type === "minion";
+    const flight = flightOf(card?.type, held);
     const look: LooseLook = {
       face: (game && artFor(card, faceOf(game, instanceId))) ?? null,
-      back: encounter ? CARD_BACKS.encounter : CARD_BACKS.player,
-      facedown: held?.facedownAs !== undefined,
-      encounter,
-      character: card?.type === "ally" || card?.type === "minion" || held?.facedownAs !== undefined,
+      back: flight.encounter ? CARD_BACKS.encounter : CARD_BACKS.player,
+      ...flight,
     };
     const art = cardArt(this.#scene);
     art.request(this.#scene, look.face);
@@ -1616,6 +1764,8 @@ export class BoardMotion {
   #retargeted(travel: Travel, live: BoardFrame, perspectiveId: PlayerId | null): Travel {
     // A tilted card's hit rect is the box around it: the ghost takes the card's own size.
     const to = live.handTurns.get(travel.instanceId)?.rect ?? live.hitRects.get(travel.instanceId) ?? travel.to;
+    // One that lay over the table leaves from there, not from the deck.
+    if (travel.shown) return { ...travel, to };
     const from =
       (perspectiveId !== null ? live.pileRects.get(pileKey("deck", perspectiveId)) : undefined) ?? travel.from;
     return { ...travel, from, to };
@@ -1679,7 +1829,13 @@ export class BoardMotion {
         const size = (rect: Rect): Rect => cardSized(rect, this.#cardHeight || rect.height);
         // Into the hand held large it lands at the size the card will lie there.
         const large = live.heldArriving?.has(travel.instanceId) === true;
-        travel = { ...travel, from: size(travel.from), to: large ? travel.to : size(travel.to) };
+        travel = {
+          ...travel,
+          from: travel.shown ? travel.from : size(travel.from),
+          to: large ? travel.to : size(travel.to),
+        };
+        if (travel.shown && travel.from.width > travel.from.height)
+          travel = { ...travel, to: sidewaysOn(planned.to, travel.from, travel.to) };
       }
       // Into a fanned hand, the ghost turns as it flies, to land as the card will lie.
       const tilt = travel.draw ? (live.handTurns.get(travel.instanceId)?.angle ?? 0) : 0;
@@ -1723,10 +1879,26 @@ export class BoardMotion {
           .fillRect(-halfW, -halfH, travel.from.width, travel.from.height);
       ghost?.lineStyle(3, accent.heroRed.hex, 0.85).strokeRect(-halfW, -halfH, travel.from.width, travel.from.height);
 
+      const turned = travel.turnsTo
+        ? drawArt(
+            scene,
+            cardArt(scene).request(scene, travel.turnsTo),
+            { x: -halfW, y: -halfH, width: travel.from.width, height: travel.from.height },
+            { fit: "cover" },
+          )
+        : null;
+      const turning = image && turned ? scene.add.container(0, 0, [image, turned]) : null;
+      const turnTo = (at: number): void => {
+        turning?.setScale(Math.abs(Math.cos(Math.PI * at)), 1);
+        image?.setVisible(at < 0.5);
+        turned?.setVisible(at >= 0.5);
+      };
+      if (turning) turnTo(progress);
+
       const container = scene.add.container(
         lerp(fromCenter.x, toCenter.x, progress),
         lerp(fromCenter.y, toCenter.y, progress),
-        [...(image ? [image] : []), ...(ghost ? [ghost] : [])],
+        [...(turning ? [turning] : image ? [image] : []), ...(ghost ? [ghost] : [])],
       );
       container.setScale(lerp(1, scaleTo.x, progress), lerp(1, scaleTo.y, progress));
       container.setDepth(900).setAngle(lerp(0, tilt, progress));
@@ -1740,14 +1912,28 @@ export class BoardMotion {
         angle: tilt,
         duration: remaining,
         ease: "Quad.easeOut",
+        ...(turning
+          ? { onUpdate: (tween: Phaser.Tweens.Tween) => turnTo(progress + (1 - progress) * tween.progress) }
+          : {}),
         onComplete: () => container.destroy(),
       });
     }
   }
 }
 
+/** Where a deck is drawn on this table; null for one that is not. */
+function pileDrawn(zone: ZoneId, frame: BoardFrame): Rect | null {
+  const seat = "playerId" in zone ? zone.playerId : undefined;
+  const name = "name" in zone ? zone.name : undefined;
+  return frame.pileRects.get(pileKey(zone.kind as Parameters<typeof pileKey>[0], seat, name)) ?? null;
+}
+
+/** A large card crosses the table to its place at the pace it came up. */
+const FOUND_FLIGHT_MS = 380;
+
 /** How long one travel's flight runs: a draw takes a beat longer than a card moving between two zones. */
 function travelMs(travel: Travel): number {
+  if (travel.shown) return FOUND_FLIGHT_MS;
   return travel.draw ? motion.cardDrawMs : motion.cardMoveMs;
 }
 

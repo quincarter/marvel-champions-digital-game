@@ -70,17 +70,17 @@ import { t } from "../i18n/translate.js";
  * `TableSetupScene`'s own hand-off target, `SCENES.setupDeal`, mid-mulligan.
  */
 /**
- * `?screen=debrief`'s own sample `RoundDebriefData`: the real five tutorial lessons (`TUTORIAL_LESSONS`), the
- * first four marked done and the fifth left `"upcoming"` — `view/round-debrief-model.ts#lessonRowsOf` turns that
+ * `?screen=debrief`'s own sample `RoundDebriefData`: the real tutorial lessons (`TUTORIAL_LESSONS`), round 1's
+ * six marked done and the seventh left `"upcoming"` — `view/round-debrief-model.ts#lessonRowsOf` turns that
  * into the "up next" row — plus a couple of synthetic round-1 events (Black Cat played and declared as a
  * defender) so "Worth remembering" has something to say.
  */
 function devRoundDebriefData(isFinal: boolean): RoundDebriefData {
   // `&final=1` shows every lesson done, matching the tutorial's own last debrief (`scenes/board/guide-mount.ts
-  // #tryShowDebrief`'s `allDone`) — otherwise the usual "lessons 1-4 done, lesson 5 up next" sample below.
+  // #tryShowDebrief`'s `allDone`) — otherwise the usual "round 1's lessons done, the next one up next" sample below.
   const lessons: readonly LessonListEntry[] = TUTORIAL_LESSONS.map((lesson, index) => ({
     lesson,
-    status: isFinal || index < 4 ? "done" : "upcoming",
+    status: isFinal || index < 6 ? "done" : "upcoming",
   }));
   const blackCat = instanceId("dev:black-cat");
   const player = playerId("dev:player");
@@ -303,7 +303,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // `?screen=holdondemo`: the "Hold on!" overlay dev demo (guided mode G9b, `docs/guided-mode.md` §4).
   if (screen === "holdondemo") return { key: SCENES.holdOnDemo, data: {} };
   // `?screen=debrief[&final=1]`: the round debrief dev demo (guided mode G8, `docs/guided-mode.md` §4) — sample
-  // data for round 1, lessons 1-4 done, lesson 5 up next, the same state the real end-of-round-1 debrief shows.
+  // data for round 1, lessons 1-6 done, lesson 7 up next, the same state the real end-of-round-1 debrief shows.
   // `&final=1` shows every lesson done instead, the state the tutorial's own last debrief shows ("Keep playing ▸"
   // in place of "Round N ▸"). No live game underneath: "Round N+1 ▸"/"Keep playing ▸" and "Replay a lesson" both
   // just log to the console here.
@@ -1507,6 +1507,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=ability-drag`: Iron Man in hero form with upgrades and a support to drag onto their targets
+  // (`store/dev-ability-drag-game.ts`). `&pick=two`: Captain Marvel with a card that has two Actions to use.
+  if (screen === "board" && params.get("fixture") === "ability-drag") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startAbilityDragGame, startTwoActionsGame } = await import("../store/dev-ability-drag-game.js");
+      await (params.get("pick") === "two" ? startTwoActionsGame : startAbilityDragGame)(store);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=slingshot`: Maria Hill's first turn with Slingshot and Energy in hand, so a tap on Slingshot asks "Play it" or
   // her Action (issue #634, `store/dev-slingshot-game.ts`).
   if (screen === "board" && params.get("fixture") === "slingshot") {
@@ -1664,13 +1675,41 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     if (!gameRunning(appSession().store)) await startPlayerPickDevGame(pick, intParam(params.get("seats"), 2));
     return { key: SCENES.board, data: {} };
   }
-  // `&fixture=hand-pick&pick=cards|cost|cost-two|research|meditate|bunker` (#659): a question about the hand alone (`store/dev-hand-pick-game.ts`).
+  // `&fixture=hand-pick&pick=cards|cost|cost-two|research|meditate|bunker` (#659): a question about the hand
+  // alone (`store/dev-hand-pick-game.ts`).
   if (screen === "board" && params.get("fixture") === "hand-pick") {
     const { HAND_PICKS, startHandPickDevGame } = await import("../store/dev-hand-pick-game.js");
     await startHandPickDevGame(HAND_PICKS.find((pick) => pick === params.get("pick")) ?? "cards");
     return { key: SCENES.board, data: {} };
   }
-  // `&fixture=asked-box&pick=effects|response|scheme[&seats=2]` (#659): a question asked beside its card
+  // `&fixture=deck-pick&pick=few|covered|covered-many|many|look|discard|order` (#1829): a question about cards
+  // found in a deck (`store/dev-deck-pick-game.ts`).
+  if (screen === "board" && params.get("fixture") === "deck-pick") {
+    const { DECK_PICKS, startDeckPickDevGame } = await import("../store/dev-deck-pick-game.js");
+    await startDeckPickDevGame(DECK_PICKS.find((pick) => pick === params.get("pick")) ?? "few");
+    return { key: SCENES.board, data: {} };
+  }
+  // `&fixture=villain-pay|villain-search` (#1829): a payment or a search in the villain phase
+  // (`store/dev-villain-pay-game.ts`).
+  const villainAsks = params.get("fixture");
+  if (screen === "board" && (villainAsks === "villain-pay" || villainAsks === "villain-search")) {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const games = await import("../store/dev-villain-pay-game.js");
+      const start = villainAsks === "villain-pay" ? games.startVillainPayGame : games.startVillainSearchGame;
+      // The walkthrough only collects beats while Board is mounted.
+      onceBoardIsUp(await start(store));
+    }
+    return { key: SCENES.board, data: {} };
+  }
+  // `&fixture=flyout&pick=patrol|target|target-many|target-discard|apartment|mixed` (#1829): cards that come out over
+  // the table to be picked (`store/dev-flyout-game.ts`).
+  if (screen === "board" && params.get("fixture") === "flyout") {
+    const { FLYOUTS, startFlyoutDevGame } = await import("../store/dev-flyout-game.js");
+    await startFlyoutDevGame(FLYOUTS.find((pick) => pick === params.get("pick")) ?? "patrol");
+    return { key: SCENES.board, data: {} };
+  }
+  // `&fixture=asked-box&pick=effects|response|abilities|number|scheme[&seats=2]` (#659): a question asked beside its card
   // (`store/dev-asked-box-game.ts`).
   if (screen === "board" && params.get("fixture") === "asked-box") {
     const { ASKED_BOXES, startAskedBoxDevGame } = await import("../store/dev-asked-box-game.js");

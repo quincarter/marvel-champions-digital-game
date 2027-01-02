@@ -16,8 +16,8 @@ import {
   settle,
   type Picker,
 } from "../../../testing/harness.js";
-import { driveEventsPicking } from "../../../testing/staging.js";
-import { BP_DEPS, bpGame, bpHeroGame } from "../testing.js";
+import { driveEventsPicking, withDamage } from "../../../testing/staging.js";
+import { BP_DEPS, attachUpgrade, bpGame, bpHeroGame } from "../testing.js";
 import { BLACK_PANTHER_EVENTS, BLACK_PANTHER_EVENTS_SKIPPED } from "./events.js";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -195,6 +195,17 @@ describe(`${FOREVER} (Wakanda Forever! 51005): resolve the Special on each Black
       st.pendingChoice!.prompt.kind === "orderSpecials" ? [byCode(CLAWS), byCode(GENIUS)] : firstLegal(st),
     );
     expect([damage(state), threat(state)]).toEqual([2, SCHEME_THREAT - 2]);
+  });
+  it("the Core Vibranium Suit (01049) as the final step moves 2 damage from the hero to Rhino; with none, nothing", () => {
+    const hero = bpHeroGame({ swap: { "51015": "01049" } });
+    const { state: suited } = attachUpgrade(hero, "01049");
+    for (const [hurt, left, dealt] of [
+      [3, 1, 2],
+      [0, 0, 0],
+    ] as const) {
+      const { state } = playEvent(withDamage(suited, identityOf(suited), hurt), "51005", 1);
+      expect([inst(state, identityOf(state)).damage, damage(state)]).toEqual([left, dealt]);
+    }
   });
 });
 

@@ -184,22 +184,26 @@ describe("mc-stats-list: Show more", () => {
   });
 });
 
-describe("mc-stats-list: a deck's Showcase", () => {
-  const showcase = { deckKey: "custom:d1", label: "Showcase", accessibleLabel: "Showcase: Tempo" };
+describe("mc-stats-list: a deck's buttons", () => {
+  const action = (stop: string, detail: StatsEventDetail) => ({ stop, label: stop, accessibleLabel: stop, detail });
+  const actions = [
+    action("showcase:custom:d1", { type: "showcase", deckKey: "custom:d1" }),
+    action("unassign:loose:a:justice", { type: "unassign", deckKey: "loose:a:justice" }),
+  ];
 
-  it("stands beside the deck's row as its own stop and says which deck", async () => {
+  it("stand beside the deck's row, each its own stop that says what it was pressed for", async () => {
     const el = await list((l) => {
-      l.blocks = [{ kind: "stat", id: "deck:custom:d1", row: row("deck:custom:d1"), showcase }];
+      l.blocks = [{ kind: "stat", id: "deck:custom:d1", row: row("deck:custom:d1"), actions }];
     });
-    const button = el.shadowRoot!.querySelector<HTMLElement>("mc-button")!;
-    expect(button.getAttribute("data-stop")).toBe("showcase:custom:d1");
+    const buttons = [...el.shadowRoot!.querySelectorAll<HTMLElement>("mc-button")];
+    expect(buttons.map((button) => button.getAttribute("data-stop"))).toEqual(actions.map((a) => a.stop));
     const said: StatsEventDetail[] = [];
     el.addEventListener("mc-player-stats", (event) => said.push(event.detail));
-    button.click();
-    expect(said).toEqual([{ type: "showcase", deckKey: "custom:d1" }]);
+    for (const button of buttons) button.click();
+    expect(said).toEqual(actions.map((a) => a.detail));
   });
 
-  it("is not there for a row with none", async () => {
+  it("are not there for a row with none", async () => {
     const el = await list();
     expect(el.shadowRoot!.querySelector("mc-button")).toBeNull();
   });

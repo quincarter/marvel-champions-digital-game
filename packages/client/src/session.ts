@@ -128,7 +128,7 @@ export interface AppSession {
    */
   guidedRunAlreadyDone: readonly string[] | undefined;
   /**
-   * Which guided run `guidedRun` is (guided mode G10d, `docs/guided-mode.md` §4 G10d): the five-lesson tutorial
+   * Which guided run `guidedRun` is (guided mode G10d, `docs/guided-mode.md` §4 G10d): the tutorial
    * (`guide/tutorial-lessons.ts`), or one aspect's "Try it" game (`guide/aspect-lessons.ts`) started from
    * `scenes/aspect-lesson.ts`'s own "Try it ▸". A parallel field rather than folding the aspect into `guidedRun`
    * itself, so every existing tutorial call site (`guide/start-tutorial.ts`, the dev jumps in `scenes/boot.ts`)

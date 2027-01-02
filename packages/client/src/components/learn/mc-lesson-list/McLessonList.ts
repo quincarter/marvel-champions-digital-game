@@ -6,7 +6,7 @@ import type { LessonListProps } from "./mc-lesson-list.types.js";
 
 /**
  * # Lesson list
- * THE BASICS on the How to play hub: its label over the tutorial's five lessons (`mc-lesson-row`), one per line. A press on
+ * THE BASICS on the How to play hub: its label over the tutorial's lessons (`mc-lesson-row`), one per line. A press on
  * a row is `{ type: "lesson", id }` as `mc-learn`.
  *
  * @element mc-lesson-list

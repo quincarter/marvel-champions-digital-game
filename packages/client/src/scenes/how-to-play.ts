@@ -3,8 +3,8 @@
  * the tutorial", the round debrief's "Replay a lesson", a finished Try-it's "Lessons" and the aspect chips' own
  * "Aspects ▸" all open. `view/how-to-play-model.ts`'s own header has the content split the hub shows.
  *
- * **THE BASICS**: the tutorial's five lessons, each showing ✓ done or a yellow "NEXT" stamp on the first one not done.
- * Lesson 1 ("How to win") opens `scenes/how-to-win.ts` with `backTo: "howToPlay"`; lessons 2 to 5 start the tutorial game
+ * **THE BASICS**: the tutorial's lessons, each showing ✓ done or a yellow "NEXT" stamp on the first one not done.
+ * Lesson 1 ("How to win") opens `scenes/how-to-win.ts` with `backTo: "howToPlay"`; the others start the tutorial game
  * straight at that lesson's checkpoint (`guide/start-tutorial.ts`, G6c part 2) and go to the Board. **ASPECTS**: the
  * aspect rows, each opening `scenes/aspect-lesson.ts` with `backTo: "howToPlay"`. **REFERENCE**: "Rules & glossary" opens
  * the Rules reference over the hub. **NEW IN EACH BOX**: one row per unlocked box page (`scenes/new-in-box.ts`). A red

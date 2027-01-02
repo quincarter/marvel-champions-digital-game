@@ -46,7 +46,12 @@ const stats = (over: Partial<PlayerStats> = {}): PlayerStats =>
     ...over,
   }) as unknown as PlayerStats;
 
-function setup(data: PlayerStatsData = {}, stops: string[] = [], decks?: () => Promise<StatsDecks>) {
+function setup(
+  data: PlayerStatsData = {},
+  stops: string[] = [],
+  decks?: () => Promise<StatsDecks>,
+  moves: { assign?: () => boolean; unassign?: () => boolean } = {},
+) {
   const store = new PlayerStatsStore(new PlayerStatsState(data));
   const changed = vi.spyOn(store, "changed");
   const leave = vi.fn();
@@ -77,6 +82,7 @@ function setup(data: PlayerStatsData = {}, stops: string[] = [], decks?: () => P
     page: () => page,
     close,
     ...(decks ? { decks } : {}),
+    ...moves,
   });
   return {
     flow,
@@ -537,5 +543,137 @@ describe("PlayerStatsFlow: a deck's Showcase", () => {
     await flush();
     s.flow.heard({ type: "showcase", deckKey: "custom:d1" });
     expect(s.leave).not.toHaveBeenCalled();
+  });
+});
+
+describe("moving games to a deck (#1827)", () => {
+  const saved = [{ id: "d1", name: "Tempo", identityCardId: "01001a", aspects: [] }];
+  const decks = Object.assign(new Map(saved.map((d) => [`custom:${d.id}`, d])), { saved }) as unknown as StatsDecks;
+  const loose = { id: "loose:01001a:", name: "Loose", identityCardId: "01001a", aspects: [], allGames: 2 };
+
+  async function asked() {
+    const assign = vi.fn(() => true);
+    const unassign = vi.fn(() => true);
+    const t = setup({}, [], async () => decks, { assign, unassign });
+    const loading = t.flow.load();
+    t.reads[0]!.resolve(stats({ decks: [{ ...loose, assigned: [] }] as never }));
+    await loading;
+    return { ...t, assign, unassign };
+  }
+
+  it("asks first, then moves the games and reads them again; Back steps out without moving", async () => {
+    const t = await asked();
+    t.flow.heard({ type: "assign", deckKey: loose.id });
+    expect(t.flow.moreOpen()).toBe(true);
+    t.flow.heard({ type: "assign-pick", deckKey: "custom:d1" });
+    t.flow.back();
+    t.flow.back();
+    expect(t.flow.moreOpen()).toBe(false);
+    expect(t.leave).not.toHaveBeenCalled();
+    expect(t.assign).not.toHaveBeenCalled();
+    t.flow.heard({ type: "assign", deckKey: loose.id });
+    t.flow.heard({ type: "assign-pick", deckKey: "custom:d1" });
+    t.flow.heard({ type: "assign-confirm" });
+    expect(t.assign).toHaveBeenCalledWith(loose.id, "custom:d1");
+    expect(t.reads).toHaveLength(2);
+    expect(t.flow.moreOpen()).toBe(false);
+  });
+
+  it("undo moves them back and reads them again", async () => {
+    const t = await asked();
+    t.flow.heard({ type: "unassign", deckKey: loose.id });
+    expect(t.unassign).toHaveBeenCalledWith(loose.id);
+    expect(t.reads).toHaveLength(2);
+  });
+});
+
+describe("PlayerStatsFlow: an undo that can't be saved (#1827)", () => {
+  it("says so in the dialog, and Back closes it to the Undo button", async () => {
+    const s = setup({}, [], undefined, { unassign: () => false });
+    s.keys();
+    void s.flow.load();
+    s.reads[0]!.resolve(stats());
+    await flush();
+    s.flow.heard({ type: "unassign", deckKey: "loose:a:" });
+    const model = s.flow.build({ width: 1440, height: 980 }, {
+      leases: { begin: () => {} },
+      glyphs: {},
+      sync: null,
+    } as never).model;
+    expect(model.assign?.intro).toBe("This device could not undo the choice.");
+    expect(model.assign?.confirm).toBeNull();
+    s.flow.back();
+    s.drawn();
+    await flush();
+    expect(s.focusKey).toHaveBeenLastCalledWith("unassign:loose:a:");
+  });
+});
+
+describe("PlayerStatsFlow: an undo under a filter (#1827)", () => {
+  const withMoved = stats({
+    decks: [{ id: "custom:d1", assigned: [{ from: "loose:a:", name: "Old", games: 1 }] }],
+  } as unknown as Partial<PlayerStats>);
+
+  it.each([
+    [["assign:loose:a:", "row:deck:custom:d1", "tab:decks"], "assign:loose:a:"],
+    [["row:deck:custom:d1", "tab:decks"], "row:deck:custom:d1"],
+    [["tab:decks"], "tab:decks"],
+  ])("puts the ring on a stop that is there (%j)", async (there, wanted) => {
+    const s = setup({}, there, undefined, { unassign: () => true });
+    s.keys();
+    void s.flow.load();
+    s.reads[0]!.resolve(withMoved);
+    await flush();
+    s.flow.heard({ type: "unassign", deckKey: "loose:a:" });
+    s.reads[1]!.resolve(stats());
+    await flush();
+    s.drawn();
+    await flush();
+    expect(s.focusKey).toHaveBeenLastCalledWith(wanted);
+  });
+});
+
+describe("PlayerStatsFlow: decks read before the startup packs were in (#1827)", () => {
+  it("reads them again once the packs have loaded", async () => {
+    let loaded = (): void => {};
+    const packsPending = new Promise<void>((resolve) => (loaded = resolve));
+    const read = vi.fn(async () =>
+      read.mock.calls.length === 1 ? Object.assign(new Map(), { packsPending }) : new Map(),
+    );
+    const s = setup({}, [], read as never);
+    void s.flow.load();
+    await flush();
+    expect(read).toHaveBeenCalledTimes(1);
+    loaded();
+    await flush();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("PlayerStatsFlow: a move under a filter (#1827)", () => {
+  const saved = [{ id: "d1", name: "Tempo", identityCardId: "01001a", aspects: [], source: { kind: "userBuilt" } }];
+  const decks = Object.assign(new Map(saved.map((d) => [`custom:${d.id}`, d])), { saved }) as unknown as StatsDecks;
+  const loose = { id: "loose:01001a:", name: "Loose", identityCardId: "01001a", aspects: [], allGames: 2 };
+
+  it.each([
+    [["row:deck:custom:d1", "tab:decks"], "row:deck:custom:d1"],
+    [["tab:decks"], "tab:decks"],
+  ])("puts the ring on a stop that is there (%j)", async (there, wanted) => {
+    const s = setup({}, there, async () => decks, { assign: () => true });
+    s.keys();
+    void s.flow.load();
+    s.reads[0]!.resolve(stats({ decks: [{ ...loose, assigned: [] }] as never }));
+    await flush();
+    s.flow.heard({ type: "assign", deckKey: loose.id });
+    s.flow.heard({ type: "assign-pick", deckKey: "custom:d1" });
+    s.flow.heard({ type: "assign-confirm" });
+    s.reads[1]!.resolve(stats());
+    await flush();
+    // The question's own focus moves are drawn too.
+    for (let i = 0; i < 3; i++) {
+      s.drawn();
+      await flush();
+    }
+    expect(s.focusKey).toHaveBeenLastCalledWith(wanted);
   });
 });

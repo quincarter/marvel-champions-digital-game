@@ -32,6 +32,8 @@ export interface EndTurnConfirmData {
   readonly confirmLabel?: string;
   /** A second way to say yes, between Cancel and the confirm (Remove and keep out): its words and what it does. */
   readonly altLabel?: string;
+  /** Only the two buttons answer, not Start, B or a press beside the box (`ConfirmScene.buttonsOnly`). */
+  readonly buttonsOnly?: boolean;
   readonly onAlt?: () => void;
   /** The scene that asked: its pointer input is off while this is up. */
   readonly from: string;
@@ -51,6 +53,9 @@ export class EndTurnConfirmOverlay extends ConfirmScene {
 
   create(data: EndTurnConfirmData): void {
     this.#data = data;
+    // Phaser keeps the scene between two questions.
+    this.buttonsOnly = data.buttonsOnly ?? false;
+    this.startConfirms = !this.buttonsOnly;
     this.begin(data.from);
   }
 

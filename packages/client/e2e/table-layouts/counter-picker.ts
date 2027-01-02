@@ -3,7 +3,7 @@ import { settle } from "../helpers.js";
 import { installWave6Helpers, visibleTexts } from "../wave6-helpers-a.js";
 import { openApp } from "../wave6-helpers-b.js";
 import { boardUp, press, startDevGame, waitForBoardText } from "../x-men-helpers.js";
-import { swipeOnto } from "./collapsed-choice.js";
+import { swipeOnto } from "./villain-pick.js";
 import { keepLayoutIn } from "./layout-helpers.js";
 
 interface Debug {

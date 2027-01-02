@@ -134,6 +134,27 @@ describe("BoardController guard warning", () => {
     expect(stub.dispatch).toHaveBeenCalledTimes(2);
   });
 
+  test("in the yellow box it is asked again after it went unanswered, and not after a Cancel", async () => {
+    const stub = install();
+    const controller: BoardController = new BoardController(
+      host((title, sentence, confirmLabel, onConfirm, onCancel) =>
+        controller.askInBox({ title, sentence, confirmLabel, cancelLabel: "Cancel", onConfirm, onCancel }),
+      ),
+    );
+    // A teammate's command brings a new state under the question.
+    const first = send(controller);
+    controller.reset();
+    await first;
+    const second = send(controller);
+    expect(controller.warning()?.title).toBe("Guard");
+    controller.cancel();
+    await second;
+    expect(stub.dispatch).not.toHaveBeenCalled();
+    await send(controller);
+    expect(controller.warning()).toBeNull();
+    expect(stub.dispatch).toHaveBeenCalledTimes(1);
+  });
+
   test("resetGuardWarnings() lets the dialog show again", async () => {
     install();
     const confirm = confirming();

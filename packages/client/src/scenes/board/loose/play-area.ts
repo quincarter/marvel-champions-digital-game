@@ -130,7 +130,7 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
   // The cards lie as groups that fan out once one of them is out, or once they cannot all lie whole.
   const grouped = opened || layout.mode === "crowded" || (!row && counted.length > 0);
   drawHeaderLine(ctx, { ...rect, x: inner.x - 4, width: inner.width + 8 }, inner, model, grouped ? null : layout.end);
-  const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
+  const paying = payingCards((ctx.handAsk?.hand?.payment ?? ctx.controller.paymentView())?.tableSources ?? []);
   if (row) {
     drawCampaignTiles(ctx, row.tiles, campaign);
     drawCountedTiles(ctx, row.tiles.slice(campaign.length), counted);
@@ -166,7 +166,7 @@ function drawGroupedPlayArea(
   counted: readonly CountedCard[],
 ): void {
   ctx.playAreaShuffle.reset();
-  const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
+  const paying = payingCards((ctx.handAsk?.hand?.payment ?? ctx.controller.paymentView())?.tableSources ?? []);
   const { opened } = ctx.stacks;
   const countedIn = (group: PlayGroup): readonly CountedCard[] => (group === "upgrade" ? counted : []);
   const held = PLAY_GROUPS.map((group) => ({

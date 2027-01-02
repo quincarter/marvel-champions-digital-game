@@ -56,7 +56,9 @@ if (bundles.length === 0) {
   console.log("[assets] nothing to fetch (MC_ASSETS=none)");
   process.exit(0);
 }
-const unpacked = bundles.filter((b) => !b.sha256);
+// A new bundle's first files come with its pull request in incoming/, before anything of it is packed.
+const incoming = mapIncoming(manifest, await listFiles(path.join(root, INCOMING_DIR)));
+const unpacked = bundles.filter((b) => !b.sha256 && !incoming.files.some(({ bundle }) => bundle === b));
 if (unpacked.length > 0) {
   console.error(`[assets] not packed yet (no sha256 in the manifest): ${unpacked.map((b) => b.name).join(", ")}`);
   process.exit(1);
@@ -65,13 +67,13 @@ if (unpacked.length > 0) {
 const cache = cacheDir();
 const state = await readState(root);
 state.bundles ??= {};
-let stale = 0;
+/** Names of the bundles `--check` finds out of date. */
+const stale = new Set();
 let keptTotal = 0;
 
 // incoming/ (scripts/assets-incoming.mjs): a pull request's new media, laid over the bundles at the end. A file laid
 // there by an earlier fetch whose incoming copy is gone now (another branch checked out, or packed and merged) is
 // taken away again, if untouched since, and its bundle is installed again so the bundle's own file comes back.
-const incoming = mapIncoming(manifest, await listFiles(path.join(root, INCOMING_DIR)));
 const overlay = incoming.files.filter(({ bundle }) => bundles.includes(bundle));
 const overlaid = new Set(overlay.map((f) => f.rel));
 state.incoming ??= {};
@@ -92,13 +94,14 @@ if (!check) {
 }
 
 for (const bundle of bundles) {
+  if (!bundle.sha256) continue;
   if (await isCurrent(root, bundle, state)) {
     console.log(`[assets] ${bundle.name}: up to date`);
     continue;
   }
   if (check) {
     console.log(`[assets] ${bundle.name}: not current`);
-    stale++;
+    stale.add(bundle.name);
     continue;
   }
   const { dir, files } = await unpackedBundle(bundle);
@@ -140,8 +143,23 @@ for (const bundle of bundles) {
   }
 }
 
-if (check && stale > 0) {
-  console.error(`[assets] ${stale} bundle(s) not current: run pnpm assets:fetch`);
+if (check) {
+  const unplaced = new Set();
+  for (const { rel, bundle } of overlay) {
+    const [ours, placed] = await Promise.all(
+      [path.join(root, INCOMING_DIR, ...rel.split("/")), path.join(root, ...rel.split("/"))].map((file) =>
+        fs.readFile(file).catch(() => null),
+      ),
+    );
+    if (!placed || !ours?.equals(placed)) unplaced.add(bundle.name);
+  }
+  for (const name of unplaced) {
+    console.log(`[assets] ${name}: files in incoming/ not placed, or changed since`);
+    stale.add(name);
+  }
+}
+if (check && stale.size > 0) {
+  console.error(`[assets] ${stale.size} bundle(s) not current: run pnpm assets:fetch`);
   process.exit(1);
 }
 if (keptTotal > 0) console.warn(`[assets] done, keeping ${keptTotal} locally changed file(s)`);

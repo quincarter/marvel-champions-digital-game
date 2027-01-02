@@ -1,9 +1,9 @@
 /**
  * How to play, the hub's page: only composes. The ink header (the close and the title), then one natively scrolling body:
- * THE BASICS (the five lessons), ASPECTS and REFERENCE (side by side on a wide screen, stacked on a narrow one), NEW IN EACH
- * BOX (the box pages the player has unlocked, in the same two columns) and the red Continue learning. Each part is its own
- * element in `components/learn/`; this file registers them once (shared `@mc/ui` elements are defined by the ui entry) and
- * holds only what crosses them: the `mode` the scene sets from the screen's shape.
+ * THE BASICS (the tutorial's lessons), ASPECTS and REFERENCE (side by side on a wide screen, stacked on a narrow one),
+ * NEW IN EACH BOX (the box pages the player has unlocked, in the same two columns) and the red Continue learning. Each
+ * part is its own element in `components/learn/`; this file registers them once (shared `@mc/ui` elements are defined
+ * by the ui entry) and holds only what crosses them: the `mode` the scene sets from the screen's shape.
  *
  * In: `mode` and the `model`. Out: `mc-learn` (`LearnEventDetail`) from the parts. `scroller` is the body's native scroll
  * container, for the pad's stick and the scroll position kept across a visit to a lesson.
