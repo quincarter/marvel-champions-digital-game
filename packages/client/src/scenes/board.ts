@@ -634,7 +634,7 @@ const WHOLE_LOG_INTENTS: ReadonlySet<GamepadIntent> = new Set<GamepadIntent>([
 export class BoardScene extends Phaser.Scene {
   /** Team-Ups present in the latest state (relevant to this game, both characters in play in any form). */
   #teamUps: readonly TeamUpPair[] = [];
-  /** Keys of the present pairs the engine lets a player play cards for now (both showing the hero side). */
+  /** Each present pair, by key, and who of it still needs hero form: nobody where its cards can be played now. */
   #teamUpMissing: ReadonlyMap<string, readonly string[]> = new Map();
   /** Seats showing an alter-ego that holds a present pair up (they carry the yellow blurb). */
   #teamUpWaiting: ReadonlySet<string> = new Set();

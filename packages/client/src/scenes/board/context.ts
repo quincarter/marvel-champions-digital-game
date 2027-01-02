@@ -71,7 +71,10 @@ export interface BoardFrame {
    * this, or a row as wide as a band of the table comes up larger than the card ever should (`hoverCardSize`).
    */
   readonly hoverSizeRects: Map<InstanceId, Rect>;
-  /** Where the first player token lies on an identity that keeps a place for it; absent, over the card's top left corner. */
+  /**
+   * The first player token's anchor where it is not the identity's hit rect: a place kept for it, or a row of Other heroes
+   * at a plain row's height.
+   */
   readonly tokenSpots: Map<InstanceId, Rect>;
   /**
    * What A (or Enter) on an idle card does instead of opening Inspect, by card: the scheme stack's front card fans the
