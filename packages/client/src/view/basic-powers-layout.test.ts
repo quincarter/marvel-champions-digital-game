@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { basicPowersLayout, commitBarLayout } from "./basic-powers-layout.js";
-import type { Rect } from "./layout.js";
+import { rectsOverlap, type Rect } from "./layout.js";
 
 const inside = (inner: Rect, outer: Rect): boolean =>
   inner.x >= outer.x &&
@@ -83,5 +83,23 @@ describe("commitBarLayout", () => {
     const at = commitBarLayout(bar, "none");
     expect(at.undo).toBeNull();
     expect(at.endTurn.width).toBe(bar.width - 16);
+  });
+});
+
+describe("a block named for an ally (#1827)", () => {
+  it.each([
+    ["stacked", { x: 0, y: 0, width: 360, height: 130 }],
+    ["one row", { x: 0, y: 0, width: 260, height: 56 }],
+  ])("puts the name plate ahead of the numbers, clear of every control (%s)", (_name, area) => {
+    const { plate, cells, flip } = basicPowersLayout(area, ["thwart", "attack"], false, true);
+    expect(cells.map((cell) => cell.key)).toEqual(["thwart", "attack"]);
+    expect(plate).toBeDefined();
+    for (const rect of [...cells.map((cell) => cell.rect), flip]) expect(rectsOverlap(plate!, rect)).toBe(false);
+    expect(plate!.x).toBeLessThan(cells[0]!.rect.x);
+    expect(plate!.x + plate!.width).toBeLessThanOrEqual(area.x + area.width);
+  });
+
+  it("has no plate for the identity's own numbers", () => {
+    expect(basicPowersLayout({ x: 0, y: 0, width: 360, height: 130 }, ["thwart"]).plate).toBeUndefined();
   });
 });

@@ -22,6 +22,8 @@ const app = vi.hoisted(() => ({
     obligations: unknown[];
   },
   mulligan: null as null | { choiceId: string; playerId: string },
+  reviewing: null as string | null,
+  continues: 0,
   /** Every card ghost made, with whether it is on screen. */
   ghosts: [] as { name: string; shown: boolean }[],
   /** A table with the hero and the villain on two sides, and the hero's as last drawn. */
@@ -100,6 +102,8 @@ vi.mock("./ghosts.js", () => ({
 vi.mock("./mulligan-box.js", async (original) => ({
   ...(await original<typeof import("./mulligan-box.js")>()),
   measureBoxText: () => ({ heading: 120, words: () => 34 }),
+  drawMulliganBox: () => {},
+  drawHandHeading: () => {},
 }));
 vi.mock("../setup-panels.js", () => ({
   drawBacks: () => {},
@@ -122,6 +126,7 @@ vi.mock("../../ui/tap.js", () => ({ onTap: () => {} }));
 vi.mock("../../ui/theme.js", () => ({ textStyle: () => ({}) }));
 vi.mock("../../ui/widgets.js", () => ({
   fitText: () => {},
+  fitWrapped: () => {},
   McButton: class {
     readonly pressZone = { getBounds: () => null };
   },
@@ -188,6 +193,8 @@ const host: SetupTableHost = {
   refusal: () => null,
   mulligan: () => app.mulligan as ReturnType<SetupTableHost["mulligan"]>,
   drawMulliganCard: () => {},
+  reviewing: () => app.reviewing as ReturnType<SetupTableHost["reviewing"]>,
+  drawContinue: () => void app.continues++,
   drawCommit: () => {},
   drawSeatColumn: () => {},
   inspect: () => {},
@@ -221,6 +228,8 @@ beforeEach(() => {
   app.width = 1440;
   app.choose = () => Promise.resolve();
   app.mulligan = null;
+  app.reviewing = null;
+  app.continues = 0;
   app.ghosts = [];
   app.sides = null;
   app.left = 0;
@@ -283,6 +292,21 @@ describe("the table as it is set", () => {
     expect(motionOf(made)).toBe("opening");
     made.finish();
     expect(motionOf(made)).toBe("swap");
+  });
+
+  it("holds the new hand with Continue under it until the setup screen lets go", async () => {
+    const made = await table("p1");
+    draw(made);
+    made.finish();
+    // The mulligan is answered and the game has moved on; this seat's new hand is still unread (#1827).
+    app.reviewing = "p1";
+    app.state.game = game(null);
+    draw(made);
+    expect(app.continues).toBe(1);
+    expect(motionOf(made)).toBeNull();
+    app.reviewing = null;
+    draw(made);
+    expect(app.continues).toBe(1);
   });
 
   it("finishes one motion for one press, not the queued one with it", async () => {
