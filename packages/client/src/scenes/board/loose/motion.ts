@@ -23,7 +23,7 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { artFor, artLanguageNow, CARD_BACKS, facesArtFor, printedFaceCodeOf } from "../../../art/art-source.js";
-import { bakedBadge } from "../../../art/baked-badge.js";
+import { addRoundPicture } from "../../../art/baked-badge.js";
 import { cardArt, drawArt } from "../../../art/card-art.js";
 import { gameDeps } from "../../../content/game-deps.js";
 import { appSession } from "../../../session.js";
@@ -1591,8 +1591,7 @@ export class LooseMotion {
       // A card's picture is in its upper half: the middle of the whole face is its text.
       const side = source.width * 0.8;
       const art = { x: source.width * 0.1, y: source.height * 0.08, width: side, height: side };
-      const baked = bakedBadge(scene, key, source, 256, true, art);
-      parts.push(scene.add.image(0, 0, baked).setDisplaySize(radius * 2, radius * 2));
+      parts.push(addRoundPicture(scene, { key, x: -radius, y: -radius, diameter: radius * 2, square: art }));
     }
     const ring = scene.add.graphics();
     ring.lineStyle(Math.max(4, radius * 0.12), GOLD, 1).strokeCircle(0, 0, radius);

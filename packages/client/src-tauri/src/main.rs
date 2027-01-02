@@ -2,6 +2,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+  let context = tauri::generate_context!();
+  // An uninstaller asks the game to delete what it downloaded (media_folder.rs): no window, and nothing else started.
+  if let Some(code) = marvel_champions_lib::remove_media_if_asked(&context.config().identifier) {
+    std::process::exit(code);
+  }
   // Linux: the webview plays audio through GStreamer's PulseAudio sink (PipeWire's pulse server on the Steam Deck and
   // Bazzite). Its default buffer is short enough that the game's audio crackled and popped there (the owner,
   // 2026-10-24); a longer one costs a few tens of milliseconds of latency nobody hears in a card game. Set before the
@@ -21,5 +26,5 @@ fn main() {
   if std::env::var_os("GDK_BACKEND").is_none() {
     std::env::set_var("GDK_BACKEND", "x11,wayland");
   }
-  marvel_champions_lib::run(tauri::generate_context!());
+  marvel_champions_lib::run(context);
 }

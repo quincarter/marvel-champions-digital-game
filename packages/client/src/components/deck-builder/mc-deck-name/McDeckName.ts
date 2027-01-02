@@ -13,18 +13,24 @@ import type { DeckNameModel } from "./mc-deck-name.types.js";
  *
  * @element mc-deck-name
  * @prop model - The field (`DeckNameModel`).
+ * @attr on-dark - On the wide rail's ink ground: the field alone, which says what it is itself.
  * @fires mc-deck-builder - `name` `{ text }`.
  */
 export class McDeckName extends BuilderElement {
   static override styles = [ThemeStyles, McDeckNameStyles];
 
-  static override properties: PropertyDeclarations = { model: { attribute: false } };
+  static override properties: PropertyDeclarations = {
+    model: { attribute: false },
+    onDark: { type: Boolean, attribute: "on-dark", reflect: true },
+  };
 
   declare model: DeckNameModel | null;
+  declare onDark: boolean;
 
   constructor() {
     super();
     this.model = null;
+    this.onDark = false;
   }
 
   get field(): McSearchField | null {
@@ -34,7 +40,7 @@ export class McDeckName extends BuilderElement {
   override render() {
     const model = this.model;
     if (!model) return nothing;
-    return html`<div class="label">${model.label}</div>
+    return html`${this.onDark ? nothing : html`<div class="label">${model.label}</div>`}
       <mc-search-field
         data-stop="name"
         .debounce=${0}

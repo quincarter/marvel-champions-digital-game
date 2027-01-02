@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { CorePlayer } from "@mc/cards";
 import type { SessionConfig } from "../engine/host.js";
 import { SAVE_SCHEMA, type SaveMeta, type SaveStatus } from "../engine/game-storage.js";
-import { deckKeyToString, resultsHistoryOf } from "./results-history.js";
+import { deckKeyToString, shownRecordOf, resultsHistoryOf } from "./results-history.js";
 
 const RHINO_STANDARD: SessionConfig = {
   scenarioId: "rhino",
@@ -262,6 +262,24 @@ test("a room game counts for the decks on this device's own seats only (issue #1
   expect(history.unattributedSeatCount).toBe(0);
 });
 
+test("a copy's record shows its parent's earlier games apart from its own (#1827)", () => {
+  const seat = (deckId: string) =>
+    config({ players: [{ identityCardId: "01001a", deck: [], aspects: ["justice"], deckId }] });
+  const saves = [
+    meta({ config: seat("old"), createdAt: 10 }),
+    meta({ config: seat("old"), createdAt: 70, status: "lost" }),
+    meta({ config: seat("copy"), createdAt: 60, status: "lost" }),
+  ];
+  const { decks } = resultsHistoryOf(saves, () => false, {
+    assigned: {},
+    carries: { "custom:copy": { "custom:old": 50 } },
+  });
+  const [copy, old] = decks;
+  expect(copy).toMatchObject({ wins: 0, losses: 1, newestStart: 60, carried: { wins: 1, losses: 0, gamesPlayed: 1 } });
+  expect(shownRecordOf(copy!)).toEqual({ wins: 1, losses: 1, gamesPlayed: 2 });
+  expect(shownRecordOf(old!)).toEqual({ wins: 1, losses: 1, gamesPlayed: 2 });
+});
+
 describe("resultsHistoryOf: games moved to a deck (#1827)", () => {
   const seats = (deckId?: string) =>
     config({
@@ -272,8 +290,8 @@ describe("resultsHistoryOf: games moved to a deck (#1827)", () => {
     const saves = [meta({ config: seats() }), meta({ config: seats("gone"), status: "lost" })];
     expect(resultsHistoryOf(saves).decks.map((d) => deckKeyToString(d.key))).toEqual(["custom:gone"]);
     const moved = resultsHistoryOf(saves, () => false, {
-      "loose:01001a:justice": "custom:d1",
-      "custom:gone": "custom:d1",
+      assigned: { "loose:01001a:justice": "custom:d1", "custom:gone": "custom:d1" },
+      carries: {},
     });
     expect(moved.decks.map((d) => [deckKeyToString(d.key), d.wins, d.losses])).toEqual([["custom:d1", 1, 1]]);
     expect(moved.unattributedGameCount).toBe(0);

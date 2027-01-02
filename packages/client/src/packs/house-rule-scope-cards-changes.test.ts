@@ -103,7 +103,12 @@ describe("withoutOffCards and the dealt game", () => {
       { identityCardId: "01001a", deck: ["01002"] },
     ];
     const out = withoutOffCards(seats, new Set(["x.hulk.01"]), () => undefined);
-    expect(out[0]).toEqual({ identityCardId: "10001a", deck: ["10002", "x.hulk.02"] });
+    expect(out[0]).toEqual({ ...seats[0], deck: ["10002", "x.hulk.02"], ownList: seats[0]!.deck });
+    // A list kept before (a card replaced for this game) is still the deck's own.
+    const replaced = { ...seats[0]!, ownList: ["10002", "10003"] };
+    expect(withoutOffCards([replaced], new Set(["x.hulk.01"]), () => undefined)[0]).toMatchObject({
+      ownList: ["10002", "10003"],
+    });
     expect(out[1]).toBe(seats[1]);
     expect(withoutOffCards(seats, new Set(), () => undefined)).toBe(seats);
   });
@@ -119,6 +124,7 @@ describe("withoutOffCards and the dealt game", () => {
     expect(off.players[1]).toEqual({
       identityCardId: "10001a",
       deck: ["10002", "10002"],
+      ownList: ["10002", "10002", "x.hulk.01"],
       aspects: ["protection"],
       deckId: "hulk-precon",
       deckName: "Hulk",

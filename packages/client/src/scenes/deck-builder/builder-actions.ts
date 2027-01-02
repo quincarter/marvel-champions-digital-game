@@ -53,6 +53,7 @@ import { t } from "../../i18n/translate.js";
 import { deckStorage } from "../../session.js";
 import { BEFORE_LOAD_ID, loadActionModel, loadChoicesOf } from "./model-load.js";
 import { campaignDeckContextWithGrants, loadOverDraft, undoLoad } from "../../view/campaign-deck-edit-model.js";
+import { withRecordKept } from "../../view/deck-lineage.js";
 import { againstStepOf } from "../../view/deck-insights.js";
 import type { BuilderState } from "./builder-state.js";
 import { cardById, heroSearchDocuments, poolVillainNames } from "./pool-data.js";
@@ -236,6 +237,9 @@ export class BuilderActions {
       case "freeze":
         void freezeDeck(host);
         break;
+      case "keep-record":
+        if (state.deck && !state.busy) host.setDeck(withRecordKept(state.deck, detail.keep));
+        break;
       case "save":
         void saveDeck(host);
         break;
@@ -310,6 +314,10 @@ export class BuilderActions {
     state.startFor = null;
     state.deck = newBuilderDeck(identity, starter);
     state.savedDeck = null;
+    state.savedFirstHere = false;
+    state.recordFacts = null;
+    state.recordFactsRead = null;
+    this.#host.readRecordFacts();
     this.#host.resetPool();
     this.#host.compose();
   }
@@ -335,6 +343,7 @@ export class BuilderActions {
     screen.launch(SCENES.cameoPick, {
       from: screen.key,
       deck,
+      lifts: state.lifts(),
       onPick: (ally) => {
         if (screen.alive() && state.deck && !state.busy) this.#host.setDeck(setCameoAlly(state.deck, ally));
       },

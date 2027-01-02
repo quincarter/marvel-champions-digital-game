@@ -89,6 +89,26 @@ describe("loadDeckInsights", () => {
   });
 });
 
+describe("loadDeckCounts", () => {
+  test("gives the insights and every deck's record, from the worker or worked out here", async () => {
+    const { loadDeckCounts } = await import("./player-stats-client.js");
+    const game = {
+      ...{ id: "g", status: "won", round: 3, createdAt: 1, updatedAt: 2 },
+      config: { scenarioId: "rhino", difficulty: "standard", players: [{ deck: [], deckId: "pre" }] },
+    } as never;
+    const here = await loadDeckCounts([game], ["pre"], () => null);
+    expect(here.results.decks).toMatchObject([{ key: { kind: "starter", starterDeckId: "pre" }, wins: 1 }]);
+    const asked: unknown[] = [];
+    const worker = fakeWorker("answer");
+    worker.postMessage = (request) => {
+      asked.push(request.precons);
+      queueMicrotask(() => worker.onmessage?.({ data: { insights: here.insights, results: here.results } }));
+    };
+    await expect(loadDeckCounts([game], ["pre"], () => worker)).resolves.toEqual(here);
+    expect(asked).toEqual([["pre"]]);
+  });
+});
+
 describe("main-thread fallback names", () => {
   const PACK = {
     id: "sample",

@@ -41,7 +41,8 @@ between machines or app versions can corrupt them.
 
 The pictures and music the desktop app downloads are not saves. They sit in a `media` folder of their own
 (`%LOCALAPPDATA%\com.quincarter.marvelchampions\media` on Windows, `~/.local/share/com.quincarter.marvelchampions/media`
-on Linux, `~/Library/Application Support/com.quincarter.marvelchampions/media` on macOS), and removing them leaves your
+on Linux, `~/Library/Application Support/com.quincarter.marvelchampions/media` on macOS),
+or in [the folder you chose](downloads.md#choosing-where-the-pictures-and-music-are-kept), and removing them leaves your
 saves alone: see [Uninstalling](downloads.md#uninstalling).
 
 ## Keeping a copy

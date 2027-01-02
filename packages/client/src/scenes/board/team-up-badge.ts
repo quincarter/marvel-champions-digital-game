@@ -15,7 +15,7 @@ import { ringLabel, teamUpBlurbFor } from "../../view/team-up-model.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitWrapped } from "../../ui/widgets.js";
 import { badgeLabelRect, type BadgeSlot } from "../../view/team-up-layout.js";
-import { BAKED_SIZE, bakedBadge } from "../../art/baked-badge.js";
+import { addRoundPicture } from "../../art/baked-badge.js";
 import type { Rect } from "../../view/layout.js";
 import { onTap } from "../../ui/tap.js";
 
@@ -37,8 +37,6 @@ export interface RingOptions {
   readonly onOpen: (pairKey: string) => void;
   /** Redraw once a closeup that was still loading arrives. */
   readonly onReady: () => void;
-  /** Mask shapes the board destroys before its next draw. */
-  readonly masks: Phaser.GameObjects.Graphics[];
   /** Reports where a ring's pair can be focused by keyboard (the first ring of each pair); the board draws its focus ring there. */
   readonly onFocusRect?: (pairKey: string, rect: Rect) => void;
 }
@@ -55,14 +53,13 @@ const RING_WIDTH = 3;
 const LABEL_DEPTH = 900;
 
 /**
- * The closeup alone, in a circle on an ink ground, with the accent ring: what a ring is made of, and what the seat
- * screens' Team-Up pill wears. Nothing is interactive; `onReady` fires once a closeup still loading arrives.
+ * The closeup alone, in a circle on an ink ground, with the accent ring: what a ring is made of. Nothing is
+ * interactive; `onReady` fires once a closeup still loading arrives.
  */
-export function drawRingImage(
+function drawRingImage(
   scene: Phaser.Scene,
   slot: BadgeSlot,
   picture: Picture,
-  _masks: Phaser.GameObjects.Graphics[],
   onReady: () => void,
   quiet = false,
 ): void {
@@ -71,17 +68,12 @@ export function drawRingImage(
   ground.fillStyle(quiet ? surface.paper.hex : surface.ink.hex, 1).fillCircle(slot.cx, slot.cy, slot.radius);
   const key = ensurePictureLoaded(scene, picture, onReady);
   if (key) {
-    const source = scene.textures.get(key).getSourceImage() as { width: number; height: number };
-    const box: Rect = {
+    const image = addRoundPicture(scene, {
+      key,
       x: slot.cx - slot.radius,
       y: slot.cy - slot.radius,
-      width: slot.radius * 2,
-      height: slot.radius * 2,
-    };
-    // Baked once to a small square with the browser's own smoothing: sampling a large picture straight down to a
-    // chip aliases into noise on the GPU (no mipmaps), and the circle should read as two people.
-    const baked = bakedBadge(scene, key, source, BAKED_SIZE, true);
-    const image = scene.add.image(box.x, box.y, baked).setOrigin(0, 0).setDisplaySize(box.width, box.height);
+      diameter: slot.radius * 2,
+    });
     // The quiet state is greyed and lightly faded, and its ring dashed: shape differs, never color alone. The picture
     // must still read as the pair, so the fade stays light.
     if (quiet) image.setTint(0xd0d0d0).setAlpha(0.8);
@@ -136,7 +128,7 @@ export function drawTeamUpBlurb(scene: Phaser.Scene, x: number, y: number, width
  */
 export function drawTeamUpRing(scene: Phaser.Scene, slot: BadgeSlot, badge: TeamUpBadge, options: RingOptions): void {
   const viewport = scene.scale.gameSize;
-  drawRingImage(scene, slot, badge.picture, options.masks, options.onReady, !badge.playable);
+  drawRingImage(scene, slot, badge.picture, options.onReady, !badge.playable);
   const text = scene.add
     .text(0, 0, ringLabel(badge), textStyle(typeRole.label, surface.paper.hex))
     .setPadding(8, 5, 8, 5)

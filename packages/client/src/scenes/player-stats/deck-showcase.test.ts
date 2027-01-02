@@ -1,3 +1,4 @@
+import { lineageOfCopy } from "../../view/deck-lineage.js";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Deck } from "@mc/content";
 import type { PlayerStats } from "../../view/player-stats-model.js";
@@ -69,6 +70,22 @@ test("a row made of moved games shows the saved deck's aspect, not the one they 
   expect([moved!.aspects, moved!.detail]).toEqual([["aggression"], "Spider-Man · Agresividad · 2 partidas"]);
   const own = withCurrentNames({ decks: [{ ...view, movedOnly: false }] } as unknown as PlayerStats, decks, "es");
   expect(own.decks[0]!.detail).toBe(view.detail);
+});
+
+test("a copy's row says how many of its games are from the deck it came from (#1827)", async () => {
+  const copy = { ...mine, id: "copy", lineage: lineageOfCopy({ ...mine, name: "Old name" }, 5) } as unknown as Deck;
+  h.list.mockResolvedValue([{ ...mine, name: "Quiver" }, copy]);
+  const view = { id: "custom:copy", name: "x", detail: "3 games", carried: { games: 2, wins: 1 }, movedOnly: false };
+  const decks = await readStatsDecks();
+  const [row] = withCurrentNames({ decks: [view] } as unknown as PlayerStats, decks).decks;
+  expect(row!.detail).toBe("3 games · includes 2 games from Quiver");
+  h.list.mockResolvedValue([copy]);
+  const [orphan] = withCurrentNames({ decks: [view] } as unknown as PlayerStats, await readStatsDecks()).decks;
+  expect(orphan!.detail).toBe("3 games · includes 2 games from Old name");
+  const third = { ...copy, lineage: lineageOfCopy({ ...copy, id: "second" as never, name: "Second" }, 9) } as Deck;
+  h.list.mockResolvedValue([mine, third]);
+  const [several] = withCurrentNames({ decks: [view] } as unknown as PlayerStats, await readStatsDecks()).decks;
+  expect(several!.detail).toBe("3 games · includes 2 games from earlier decks");
 });
 
 test("a precon no game has used, holding only moved games, goes by its own name in the screen's language", async () => {

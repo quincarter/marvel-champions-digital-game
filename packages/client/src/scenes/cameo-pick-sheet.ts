@@ -11,6 +11,7 @@ import Phaser from "phaser";
 import "@mc/ui";
 import "../components/deck-builder/mc-cameo-picker/mc-cameo-picker.js";
 import type { CardId, Deck } from "@mc/content";
+import type { DeckLiftSettings } from "@mc/engine";
 import { artLanguageNow } from "../art/art-source.js";
 import { PictureLeases } from "../dom/picture-leases.js";
 import { currentPoolKey } from "../content/pool.js";
@@ -20,12 +21,16 @@ import { SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 import { cameoPickerModel, cameoSearchDocuments, type CameoNames } from "./deck-builder/model-cameo.js";
 import { cardById } from "./deck-builder/pool-data.js";
+import { allyNeedEnvNow } from "./deck-builder/ally-need-env.js";
+import { allyNeedMark } from "../view/ally-need-words.js";
 import { cardTextReady } from "../view/card-text.js";
 
 export interface CameoPickSheetData {
   /** The scene that asked: its pointer input is off while this is up. */
   readonly from: string;
   readonly deck: Deck;
+  /** The pack settings the builder judges the deck under. */
+  readonly lifts: DeckLiftSettings | undefined;
   /** An ally was chosen; the sheet is closing. */
   readonly onPick: (ally: CardId) => void;
   /** The sheet closed, by any route. */
@@ -130,6 +135,7 @@ export class CameoPickSheet extends OverlayScene<"mc-cameo-picker"> {
       { text: this.#query, ranked: this.#ranked },
       {
         ...this.#env(),
+        need: (ally, deck) => allyNeedMark(ally, deck, allyNeedEnvNow(this.#data.lifts)),
         scan: (source, missing) => {
           const held = this.#leases.image(source);
           return { src: held.src, missing, ...(held.retry !== undefined ? { retry: held.retry } : {}) };

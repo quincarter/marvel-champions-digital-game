@@ -1,35 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Uninstalling the .msi deletes the pictures and music the game downloaded (issue #1621), for the player who
-     uninstalls it: over a gigabyte that would otherwise stay in %LOCALAPPDATA%. Windows Installer has no page to ask on
-     when it runs from Settings, so it is not asked; the game can download them again. Saves and settings stay.
+     uninstalls it: over a gigabyte that would otherwise stay in %LOCALAPPDATA%, or in the folder the player chose (#1827).
+     Windows Installer has no page to ask on when it runs from Settings, so it is not asked; the game can download them
+     again. Saves and settings stay.
 
-     A closed game may still be finishing a download (src/background.rs). It ends by itself within seconds of its program
-     being removed, so this waits a moment for one.
+     The game itself deletes them, run with the remove-media argument before its files go (src/media_folder.rs). Windows
+     Installer starts it directly, with no command line of cmd.exe and no path of the player's in it.
 
      Only on a real uninstall. An update removes the old version too, with UPGRADINGPRODUCTCODE set; and the -setup.exe
-     removes the .msi version before it installs, with a `keep-media` file there to say so (uninstall-media.nsh).
-     It runs as the player (Impersonate), once the uninstall has succeeded (commit), and a failure is ignored. -->
+     removes the .msi version before it installs, with a `keep-media` file there that the game heeds (uninstall-media.nsh).
+
+     It runs as the player (Impersonate), and a failure is ignored: the files then stay.
+
+     An uninstall that is cancelled or fails after this step puts the game back without them, and the game then downloads
+     them again. Only the game knows which files are its own, so they have to go while its program is still there; a copy of
+     the program, run once the uninstall is final, would be a lot of machinery for a cancel in those few seconds. -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Fragment>
     <!-- Empty: tauri.conf.json names it so that this fragment is linked in. -->
     <ComponentGroup Id="UninstallMedia" />
 
+    <!-- "Path" is the game's program in Tauri's own main.wxs, which starts it by that name too. -->
     <CustomAction
-      Id="SetDeleteMedia"
-      Property="DeleteMedia"
-      Value="&quot;[SystemFolder]cmd.exe&quot; /c tasklist | find &quot;marvel-champions.exe&quot; &gt;nul &amp;&amp; ping -n 7 127.0.0.1 &gt;nul &amp; if not exist &quot;[LocalAppDataFolder]com.quincarter.marvelchampions\keep-media&quot; rmdir /s /q &quot;[LocalAppDataFolder]com.quincarter.marvelchampions\media&quot;"
-    />
-    <CustomAction
-      Id="DeleteMedia"
-      BinaryKey="WixCA"
-      DllEntry="WixQuietExec"
-      Execute="commit"
+      Id="RemoveMedia"
+      FileKey="Path"
+      ExeCommand="--remove-media"
+      Execute="deferred"
       Impersonate="yes"
       Return="ignore"
     />
     <InstallExecuteSequence>
-      <Custom Action="SetDeleteMedia" Before="DeleteMedia">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
-      <Custom Action="DeleteMedia" Before="InstallFinalize">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="RemoveMedia" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
     </InstallExecuteSequence>
   </Fragment>
 </Wix>

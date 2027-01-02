@@ -89,8 +89,8 @@ type PromptKey<K extends Prompt["kind"]> = keyof Extract<Prompt, { kind: K }>;
  * `atLeast` are rules keys elsewhere in a state, and `chooseCards.ownHand` is in digests already written (#659).
  */
 const PRESENTATION_PROMPT_KEYS: { readonly [K in Prompt["kind"]]?: readonly PromptKey<K>[] } = {
-  chooseCards: ["purpose"],
-  chooseTarget: ["purpose", "ownHand"],
+  chooseCards: ["purpose", "cost"],
+  chooseTarget: ["purpose", "ownHand", "cost"],
   chooseCostCards: ["atLeast"],
 };
 

@@ -272,6 +272,7 @@ describe("an additional cost to attack one enemy: a basic attack", () => {
       slot: "discard",
       abilityId: null,
       purpose: "discard",
+      cost: true,
       ownHand: true,
     });
   });

@@ -3,10 +3,20 @@
  * which cards of the hand cannot be picked and why, and the count the panel says. Pure; the rules are the engine's own.
  */
 
-import { cardTotalFault, cardTotalOf, type ChoicePrompt, type InstanceId, type PendingChoice } from "@mc/engine";
+import {
+  cardOf,
+  cardTotalFault,
+  cardTotalOf,
+  type ChoicePrompt,
+  type GameState,
+  type InstanceId,
+  type PendingChoice,
+} from "@mc/engine";
 import { t, tPlural } from "../i18n/translate.js";
 import { cappedOptionIds, pickCapNoteOf, pickCapOf } from "./capped-pick.js";
 import { pickDiscardRangeWords, pickDiscardWords } from "./choice-confirm-words.js";
+import { optionLabelOf } from "./names.js";
+import { cardLabelIn } from "./option-label-text.js";
 
 /**
  * The end-of-turn discard, any other pick whose cards are discarded (a cost, or an effect), or an effect that picks from
@@ -51,6 +61,42 @@ export function heldTitleOf(choice: Pick<PendingChoice, "prompt" | "minSelection
   if (least === most) return pickDiscardWords(least);
   if (least > 0) return pickDiscardRangeWords(least, most);
   return t(most === 1 ? "handPick.titleMay" : "handPick.titleSome");
+}
+
+/** What `loneDiscardOf` reads of a choice; a caller that has only some of it asks the plain question. */
+type LoneAsk = Pick<PendingChoice, "prompt" | "minSelections"> &
+  Partial<Pick<PendingChoice, "maxSelections" | "options" | "playerId" | "onBehalfOf">>;
+
+/** A discard that comes down to one card of the player's own hand, to go or to stay. */
+export interface LoneDiscard {
+  /** What "Discard" answers; "Keep" answers with nothing. */
+  readonly optionId: string;
+  /** "Discard Backflip?" */
+  readonly title: string;
+}
+
+/**
+ * The one card an optional discard from one's own hand can take, asked as a plain yes or no on every table (#1827);
+ * null for any other question. A cost is not one, whichever prompt asks it: passing on it backs out of the ability or
+ * uses it for nothing, which "Keep" would not say.
+ */
+export function loneDiscardOf(state: GameState, choice: LoneAsk): LoneDiscard | null {
+  const { prompt, options = [], maxSelections = 0 } = choice;
+  const [only] = options;
+  const kind = heldKindOf(prompt);
+  if (prompt.kind === "chooseCostCards" || (kind !== "discard" && kind !== "discardPick")) return null;
+  if ((prompt.kind === "chooseCards" || prompt.kind === "chooseTarget") && prompt.cost) return null;
+  if (!only || options.length > 1 || choice.minSelections > 0 || maxSelections < 1) return null;
+  if (only.ref.kind !== "card" || only.picksMany || choice.onBehalfOf !== undefined) return null;
+  const { optionId, ref } = only;
+  const hand = state.players.find((player) => player.playerId === choice.playerId)?.hand ?? [];
+  if (!hand.includes(ref.instanceId)) return null;
+  // A card over the question's own limit cannot go, so there is nothing to ask of it.
+  if (heldBlockedOf({ prompt, maxSelections }, new Map([[ref.instanceId, optionId]]), [], [ref.instanceId]).size > 0)
+    return null;
+  // Named as its card is printed in the player's language, beside the card itself.
+  const name = cardLabelIn(cardOf(state, ref.instanceId), optionLabelOf(state, only));
+  return { optionId, title: t("handPick.titleOne", { name }) };
 }
 
 type Counted = Pick<PendingChoice, "prompt" | "minSelections" | "maxSelections">;

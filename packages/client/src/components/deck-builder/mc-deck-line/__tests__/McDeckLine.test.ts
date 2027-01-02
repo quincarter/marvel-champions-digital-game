@@ -27,6 +27,16 @@ describe("mc-deck-line", () => {
     expect(inner(el, ".qty")!.textContent).toBe("2");
   });
 
+  it("says what an ally lacks on a line of its own, apart from a campaign's note", async () => {
+    const el = await mount<McDeckLine>("mc-deck-line", {
+      model: line({ note: "Pinned.", need: "Not in this deck: X-23" }),
+    });
+    expect(inner(el, ".note")!.textContent).toBe("Pinned.");
+    expect(inner(el, ".need")!.textContent).toBe("Not in this deck: X-23");
+    const plain = await mount<McDeckLine>("mc-deck-line", { model: line() });
+    expect(inner(plain, ".need")).toBeNull();
+  });
+
   it("removes a copy when its minus is pressed", async () => {
     const el = await mount<McDeckLine>("mc-deck-line", { model: line() });
     const seen = builderEvents(el);

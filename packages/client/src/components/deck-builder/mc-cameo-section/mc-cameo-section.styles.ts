@@ -52,6 +52,13 @@ export const McCameoSectionStyles = [
       font-size: var(--mc-small-11, 11px);
       line-height: 1.3;
     }
+    /* Said in words, so it never rests on colour; italic sets it apart from the hero's name. */
+    .need {
+      font-size: var(--mc-small-11, 11px);
+      line-height: 1.3;
+      font-style: italic;
+      overflow-wrap: anywhere;
+    }
     .buttons {
       display: flex;
       flex-wrap: wrap;

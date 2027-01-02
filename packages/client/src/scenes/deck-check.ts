@@ -93,10 +93,10 @@ export interface DeckCheckSceneData {
    */
   readonly showcase?: true;
   /**
-   * `deck` is the card list a finished game recorded, not a deck that can be opened (#1827): the picture says the day,
-   * and "Show usage" reads the record under `deckKey`.
+   * `deck` is a card list finished games recorded, not a deck that can be opened (#1827): the picture says the day it
+   * was last played (null: never), and "Show usage" counts `usage`, its own games, or the record under a key.
    */
-  readonly asPlayed?: { readonly at: number; readonly deckKey: string };
+  readonly asPlayed?: { readonly at: number | null; readonly usage: ShowcaseUsage | { readonly deckKey: string } };
 }
 
 type Page = MountedElement<HTMLElementTagNameMap["mc-deck-check-page"]>;
@@ -371,8 +371,10 @@ export class DeckCheckScene extends Phaser.Scene {
   /** This deck's games, as the stats worker folds them (`view/deck-insights.ts`); null with none finished. */
   async #deckUsage(): Promise<ShowcaseUsage | null> {
     try {
+      const own = this.#asPlayed?.usage;
+      if (own && "games" in own) return own.games > 0 ? own : null;
       const insights = await deckInsightsNow(() => appSession().store.listSaves());
-      const play = insights.decks[this.#asPlayed?.deckKey ?? deckKeyToString(deckKeyOf(this.#deck))];
+      const play = insights.decks[own?.deckKey ?? deckKeyToString(deckKeyOf(this.#deck))];
       return play && play.games > 0 ? play : null;
     } catch {
       return null;
@@ -394,7 +396,7 @@ export class DeckCheckScene extends Phaser.Scene {
       cardsById: currentCardsById(),
       heroName: identityLabelOf(deckOptionOf(deck, currentPool(), POOL_VERSION, currentDeps()), language) ?? deck.name,
       language,
-      ...(this.#asPlayed ? { playedOn: dayOf(this.#asPlayed.at, language) } : {}),
+      ...(this.#asPlayed ? { playedOn: this.#asPlayed.at === null ? null : dayOf(this.#asPlayed.at, language) } : {}),
       corners: cardCorners(),
       usage,
       urlOf: (source) => {

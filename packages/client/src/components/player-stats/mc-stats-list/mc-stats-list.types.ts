@@ -9,9 +9,9 @@ import type { StatsShelfModel } from "../mc-stats-matchup-shelf/mc-stats-matchup
 import type { StatsTileModel } from "../mc-stats-overview/mc-stats-overview.types.js";
 import type { StatsRowModel } from "../mc-stats-row/mc-stats-row.types.js";
 
-/** One of a deck row's buttons (Showcase, moving its games to a deck, undoing that). */
+/** One of a deck row's buttons (Showcase, History, moving its games to a deck, undoing that). */
 export interface StatsRowAction {
-  /** Its focus stop: `showcase:<deckKey>`, `assign:<deckKey>` or `unassign:<fromKey>`. */
+  /** Its focus stop: `showcase:<deckKey>`, `history:<deckKey>`, `assign:<deckKey>` or `unassign:<fromKey>`. */
   readonly stop: string;
   readonly label: string;
   /** What a screen reader says: the words and the deck's name. */

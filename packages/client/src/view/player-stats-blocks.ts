@@ -106,6 +106,7 @@ export function dashboardBlocksOf(
     // Each deck: a row for its record (the hero's picture, which opens the hover), then its most played cards.
     const blocks: DashBlock[] = [];
     for (const deck of stats.decks) {
+      const wins = deck.carried?.wins ?? 0;
       blocks.push({
         kind: "stat",
         id: `deck:${deck.id}`,
@@ -114,7 +115,8 @@ export function dashboardBlocksOf(
           kind: "stat",
           id: `deck:${deck.id}`,
           label: deck.name,
-          value: `${deck.wins}–${deck.losses}`,
+          // The games a copy carries on show in its record; `detail` says where they are from.
+          value: `${deck.wins + wins}–${deck.losses + (deck.carried?.games ?? 0) - wins}`,
           detail: deck.detail,
           cardId: deck.identityCardId,
         },

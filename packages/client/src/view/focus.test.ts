@@ -11,6 +11,7 @@ import {
   BUTTON_ONLY_SELECTIONS,
   focusOrder,
   primaryPressOf,
+  questionStartFocus,
   sameTarget,
   stepFocus,
   turnKeyOf,
@@ -441,4 +442,41 @@ test("the × beside an empty play area's text is a stop after the table's cards,
     ).map((target) => target.kind);
   expect(route(true)).toEqual(["card", "card", "playAreaHint", "basic"]);
   expect(route(false)).not.toContain("playAreaHint");
+});
+
+describe("where a controller's ring goes as a question opens", () => {
+  const order: readonly FocusTarget[] = [
+    { kind: "card", instanceId: id("a") },
+    { kind: "card", instanceId: id("b") },
+    { kind: "bar", index: 0 },
+    { kind: "bar", index: 1 },
+    { kind: "cancel" },
+  ];
+  const stops = (pay: boolean) => [
+    { primary: true, enabled: pay },
+    { primary: false, enabled: true },
+  ];
+  const all = () => true;
+
+  test("the forward button once it can be pressed, else the first card", () => {
+    expect(questionStartFocus(order, stops(true), all)).toEqual({ kind: "bar", index: 0 });
+    expect(questionStartFocus(order, stops(false), all)).toEqual({ kind: "card", instanceId: "a" });
+  });
+
+  test("skips a card that shows no ring", () => {
+    const scrolled = (target: FocusTarget) => target.kind !== "card" || target.instanceId !== "a";
+    expect(questionStartFocus(order, stops(false), scrolled)).toEqual({ kind: "card", instanceId: "b" });
+  });
+
+  test("with the last card of the hand played, a card of the table", () => {
+    const idle = focusOrder({ kind: "idle", hand: [], music: true, table: [id("villain")] }, marksWith(["endTurn"]));
+    expect(questionStartFocus(idle, [], all)).toEqual({ kind: "card", instanceId: "villain" });
+  });
+
+  test("with buttons alone, the first that can be pressed, and Cancel when none can", () => {
+    const buttons = order.slice(2);
+    expect(questionStartFocus(buttons, stops(false), all)).toEqual({ kind: "bar", index: 1 });
+    expect(questionStartFocus([{ kind: "cancel" }], [], all)).toEqual({ kind: "cancel" });
+    expect(questionStartFocus(order, stops(true), () => false)).toBeNull();
+  });
 });

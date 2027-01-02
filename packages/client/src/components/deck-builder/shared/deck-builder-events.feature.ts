@@ -42,6 +42,9 @@ export const BUILDER_FEATURE = defineFeature<DeckBuilderEventDetail>(BUILDER_EVE
   name: {
     text: ["string"],
   },
+  "keep-record": {
+    keep: ["boolean"],
+  },
   tab: {
     tab: oneOfAt<DeckBuilderEventDetail, "tab", "tab">()(["deck", "games", "pool"]),
   },

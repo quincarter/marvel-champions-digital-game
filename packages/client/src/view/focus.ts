@@ -376,3 +376,24 @@ export function primaryPressOf(
     return { kind: "confirmPick" };
   return null;
 }
+
+/**
+ * Where the ring goes when the stop it was on is gone, or is no answer to the question now open: the forward button once
+ * it can be pressed, else the first card, else the first button that can be pressed, else the first stop. `ringable` is
+ * false for a stop the table shows no ring on (not drawn, or scrolled out of its row). Null when none can take it.
+ */
+export function questionStartFocus(
+  order: readonly FocusTarget[],
+  stops: readonly { readonly primary: boolean; readonly enabled: boolean }[],
+  ringable: (target: FocusTarget) => boolean,
+): FocusTarget | null {
+  const shown = order.filter(ringable);
+  const stopOf = (target: FocusTarget) => (target.kind === "bar" ? stops[target.index] : undefined);
+  return (
+    shown.find((target) => stopOf(target)?.primary && stopOf(target)?.enabled) ??
+    shown.find((target) => target.kind === "card") ??
+    shown.find((target) => stopOf(target)?.enabled) ??
+    shown[0] ??
+    null
+  );
+}

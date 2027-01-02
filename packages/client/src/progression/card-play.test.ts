@@ -5,7 +5,7 @@ import { loadSpanishSearch, resetSpanishSearchForTest } from "../view/spanish-se
 import { cardAboutOf, cardPlaySectionOf, deckInsightsNow } from "./card-play.js";
 
 const moved = vi.hoisted(() => ({ to: {} as Record<string, string> }));
-vi.mock("../view/assigned-decks-now.js", () => ({ assignedDecksNow: () => Promise.resolve(moved.to) }));
+vi.mock("../view/assigned-decks-now.js", () => ({ recordLinksNow: () => Promise.resolve(moved.to) }));
 
 const NAMES: StatsNames = {
   cardName: (id) => ({ spidey: "Spider-Man (Peter Parker)", webs: "Web-Shooter" })[id],

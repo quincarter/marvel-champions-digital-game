@@ -7,8 +7,10 @@
  */
 import type { CorePlayer } from "@mc/cards";
 import type { Deck } from "@mc/content";
+import { removedCardIdsOf } from "@mc/engine";
 import { isCommunityDeckId } from "../view/community-deck-id.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
+import type { ReplacedCard } from "../view/name-conflicts.js";
 
 /** The deck a seat's copy was taken from: a saved or a community deck by its own id, a precon by its starter deck id. */
 export interface SeatDeckSource {
@@ -24,13 +26,20 @@ export interface SeatDeckSource {
    * the deck is put in the seat, so it holds after its pack is removed, as the run itself does.
    */
   readonly shared?: true;
+  /** The cards replaced in the run's copy as it was signed: the deck itself still has the ones they took the place of. */
+  readonly replaced?: readonly ReplacedCard[];
+  /**
+   * The deck's own identity printing, null for the main one: a pack's option can leave it out of the run, and a deck
+   * loaded later plays the one its seat was signed with. Absent where it is not known, or is a precon's (`listOf`).
+   */
+  readonly printing?: string | null;
 }
 
 /** The source of a seat that plays `deck`. A precon keeps its starter deck id, as a room's seat does (`roomDeckOf`). */
-export function seatDeckSourceOf(deck: Pick<Deck, "id" | "name" | "source">): SeatDeckSource {
+export function seatDeckSourceOf(deck: Pick<Deck, "id" | "name" | "source" | "identityPrinting">): SeatDeckSource {
   if (deck.source.kind === "precon") return { deckId: deck.source.starterDeckId as string, shared: true };
-  if (isCommunityDeckId(deck.id as string)) return { deckId: deck.id as string, deckName: deck.name, shared: true };
-  return { deckId: deck.id as string, deckName: deck.name };
+  const own = { deckId: deck.id as string, deckName: deck.name, printing: deck.identityPrinting ?? null };
+  return isCommunityDeckId(own.deckId) ? { ...own, shared: true } : own;
 }
 
 /** `source` as the run records it, when all that is known of the deck is its id (an online edit). */
@@ -44,9 +53,17 @@ export function seatDeckSourceKnown(
 
 /** `CampaignRecord.seatDecks` for a new run's seats, numbered from 1 as the log numbers them. */
 export function seatDecksOf(
-  decks: readonly Pick<Deck, "id" | "name" | "source">[],
+  seats: readonly {
+    readonly deck: Pick<Deck, "id" | "name" | "source" | "identityPrinting">;
+    readonly replaced?: readonly ReplacedCard[];
+  }[],
 ): Readonly<Record<string, SeatDeckSource>> {
-  return Object.fromEntries(decks.map((deck, index) => [String(index + 1), seatDeckSourceOf(deck)]));
+  return Object.fromEntries(
+    seats.map(({ deck, replaced = [] }, index) => [
+      String(index + 1),
+      { ...seatDeckSourceOf(deck), ...(replaced.length > 0 ? { replaced } : {}) },
+    ]),
+  );
 }
 
 /**
@@ -85,26 +102,59 @@ export async function withCurrentDeckNames(
 }
 
 /**
+ * The list a seat's deck has itself, as `CorePlayer.ownList`: the cards replaced at signing put back, as far as the run
+ * still has their replacements. A copy the campaign granted is not one of those. A replacement the campaign removed since
+ * (`gone`) left with every copy, so all of its cards go back.
+ */
+function ownListOf(
+  player: Extract<CorePlayer, { readonly deck: readonly string[] }>,
+  replaced: readonly ReplacedCard[],
+  granted: readonly string[],
+  gone: ReadonlySet<string>,
+): Pick<typeof player, "ownList"> {
+  let list = [...(player.ownList ?? player.deck)];
+  let put = 0;
+  for (const { from, to, copies } of [...replaced].reverse()) {
+    if (gone.has(to)) {
+      list = [...list.filter((id) => id !== to), ...Array<string>(copies).fill(from)];
+      put += copies;
+      continue;
+    }
+    const held = list.filter((id) => id === to).length - granted.filter((id) => id === to).length;
+    for (let left = Math.min(copies, held); left > 0; left--, put++) list[list.indexOf(to)] = from;
+  }
+  return put > 0 ? { ownList: list } : {};
+}
+
+/**
  * The game's seats, each naming the deck its campaign seat plays; `config.players` is in the order of `record.seats`.
  * A precon's or a community deck's id goes on any seat. A saved deck counts only for the player it belongs to:
  * - a seat this device plays (`mine`) names this device's own decks (`SeatDeckSource.deckName`), never another player's;
  * - another player's seat carries the id alone, for their own device to know their deck by, unless the deck is this
  *   device's, which can be nobody else's.
+ * A seat that names its deck also says which list and printing that deck has, where the run was signed with another.
  */
 export function withSeatDecksNamed(
   players: readonly CorePlayer[],
-  record: Pick<CampaignRecord, "seats" | "seatDecks">,
+  record: Pick<CampaignRecord, "seats" | "seatDecks" | "attempt" | "removedFromCampaign">,
   mine: (seatNumber: number) => boolean = () => true,
 ): readonly CorePlayer[] {
+  const gone = removedCardIdsOf(record.removedFromCampaign);
   return players.map((player, index) => {
     const seatNumber = record.seats[index]?.seatNumber;
     const source = record.seatDecks?.[String(seatNumber)];
     if (seatNumber === undefined || !source || "starterDeckId" in player) return player;
-    const { deckId, deckName, shared } = source;
-    if (shared) return { ...player, deckId, ...(deckName ? { deckName } : {}) };
+    const { deckId, deckName, shared, printing } = source;
     const own = deckName !== undefined;
-    if (own !== mine(seatNumber)) return player;
-    return own ? { ...player, deckId, deckName } : { ...player, deckId };
+    if (!shared && own !== mine(seatNumber)) return player;
+    const granted = (record.attempt?.input.seats[index]?.grantedCardIds ?? []) as readonly string[];
+    return {
+      ...player,
+      ...ownListOf(player, source.replaced ?? [], granted, gone),
+      ...(printing !== undefined && printing !== (player.identityPrinting ?? null) ? { ownPrinting: printing } : {}),
+      deckId,
+      ...(deckName ? { deckName } : {}),
+    };
   });
 }
 
