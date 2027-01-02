@@ -793,7 +793,7 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
       HEART = [745, 810];
     /** Where the pen is on the card. */
     const pen = (q) => {
-      const spot = (x, y) => [G.x + x, G.y + y],
+      const spot = (x, y) => [G.x + x * 1.35, G.y + y * 1.35],
         k = cl((q - FACE[0]) / (FACE[1] - FACE[0])),
         a = k * Math.PI * 2 - Math.PI / 2;
       if (q < FACE[1]) return spot(58 * Math.cos(a), 6 + 63 * Math.sin(a));
@@ -803,9 +803,9 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
         [GRIN[0], -27, 26],
         [(GRIN[0] + GRIN[1]) / 2, 0, 35],
         [GRIN[1], 27, 26],
-        [HEART[0], 66, -82],
-        [HEART[1], 72, -76],
-        [1100, 100, -40],
+        [HEART[0], 54, -78],
+        [HEART[1], 60, -72],
+        [1100, 80, -40],
       ];
       const i = Math.max(0, stops.findIndex(([z]) => z >= q) - 1),
         u = cl((q - stops[i][0]) / (stops[i + 1][0] - stops[i][0]));
@@ -827,9 +827,9 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
                   `gouge(b,p,G+vec2(${x}.,${y}.),G+vec2(${z}.,${w}.),8.,P(${q - 30}.,${q + 40}.)*1.1,exp(-max(t-${q}.,0.)/220.),vec3(1.,.5,.4),fd);`,
               ).join("") +
               `
-                // a round head, two eyes, a grin and a heart
+                // a round head, two eyes, a grin and a heart, big enough to be seen round the damage's number
                 {
-                  vec2 w=p+(vec2(ns(p*.06),ns(p*.06+9.))-.5)*7.-G;
+                  vec2 w=(p+(vec2(ns(p*.06),ns(p*.06+9.))-.5)*7.-G)/1.35;
                   float d=9e3,k=P(${FACE[0]}.,${FACE[1]}.);
                   if(k>0.&&mod(atan(w.y-6.,w.x)+1.5708+TAU,TAU)<k*TAU*1.03)d=abs(length((w-vec2(0.,6.))*vec2(1.,.92))-58.);
                   float e0=length((w-vec2(-22.,-6.))*rot(.35)/vec2(.62,1.))-17.,e1=length((w-vec2(22.,-6.))*rot(-.35)/vec2(.62,1.))-17.;
@@ -842,7 +842,7 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
                   ov(b,vec3(.88,.03,.07),smoothstep(5.2,3.4,d)*fd*(.88+.16*ns(p*.3)));
                   if(t>${EYES[0][0]}.)ov(b,vec3(1.),smoothstep(-7.,-9.,e0)*fd);
                   if(t>${EYES[1][0]}.)ov(b,vec3(1.),smoothstep(-7.,-9.,e1)*fd);
-                  vec2 h=(w-vec2(66.,-82.))/(23.*max(.01,eo(P(${HEART[0]}.,${HEART[1]}.))));
+                  vec2 h=(w-vec2(54.,-78.))/(23.*max(.01,eo(P(${HEART[0]}.,${HEART[1]}.))));
                   float n=dot(h,h)-.62,q=n*n*n+h.x*h.x*h.y*h.y*h.y*1.3;
                   ov(b,vec3(.97),smoothstep(.5,.3,q)*step(${HEART[0]}.,t)*fd*.85);
                   ov(b,vec3(.95,.06,.25),smoothstep(.05,-.05,q)*step(${HEART[0]}.,t)*fd);
