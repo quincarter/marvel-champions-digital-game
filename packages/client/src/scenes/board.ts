@@ -7885,6 +7885,8 @@ export class BoardScene extends Phaser.Scene {
     if (this.#controller.readOnly || mode === "touch" || (mode !== "pad" && !from)) return null;
     if (this.#controller.selection.kind === "idle") {
       if (mode !== "pad" || !from || this.#tableViewCovered) return null;
+      // Docked beside the table, the villain phase has the presses and a ring of its own.
+      if (this.#villainDockRects?.panel) return null;
       // Scrolled off its row by the right stick: the card is still there, so the ring does not run off to another.
       if (from.kind === "card" && this.#scrollRowOf(from.instanceId)) return null;
     }

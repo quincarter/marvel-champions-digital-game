@@ -46,10 +46,11 @@ export class AskedRing {
     this.#pickedUp = this.placed;
   }
 
-  /** What covered the question went, perhaps by a press of A. `pad`: a controller is in use. */
-  uncovered(pad: boolean, now: number): void {
+  /** What covered the question went. `activatedAt`: the last press of A there, or anywhere. */
+  uncovered(activatedAt: number, now: number): void {
+    if (now - activatedAt >= INLINE_ARM_MS) return;
     if (this.placed) this.place(now);
-    else if (pad) this.#backAt = now;
+    else this.#backAt = now;
   }
 
   /** The question stepped aside to its banner, with the ring on `focus`, one of its own stops or nothing. */
@@ -77,6 +78,11 @@ export class AskedRing {
   stepped(): void {
     this.place(null);
     this.#backAt = null;
+  }
+
+  /** True just after a press brought the question back: a doubled B on the banner is not for the question either. */
+  justBack(now: number): boolean {
+    return this.#backAt !== null && now - this.#backAt < INLINE_ARM_MS;
   }
 
   /** A press of A or Enter at `now`. */

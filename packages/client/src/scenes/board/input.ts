@@ -37,7 +37,7 @@ import { createPressGuard } from "../../view/pad-press-guard.js";
 import { padButtonClaimedElsewhere } from "../../view/pad-claim.js";
 import { createPadRepeater, scrollDelta, stickDirection } from "../../view/pad-repeat.js";
 import type { FocusDirection } from "../../view/spatial-nav.js";
-import { notePadInput } from "../../platform/input-device.js";
+import { notePadActivate, notePadInput } from "../../platform/input-device.js";
 import { appSession } from "../../session.js";
 import { SCENES } from "../keys.js";
 import { sceneInputCovered } from "../../dom/dom-region.js";
@@ -380,6 +380,7 @@ export function bindGamepad(scene: Phaser.Scene, binding: IntentBinding): void {
     const identity = identityOf(pad);
     notePadInput(identity);
     if (systemChordHeld(pad)) return;
+    if (GAMEPAD_BUTTON.a === meaningOfButton(pad, button)) notePadActivate();
     // The D-pad is polled below, so a press isn't delivered twice.
     if (DPAD_INDICES.has(button.index)) return;
     const frame = scene.game.loop.frame;

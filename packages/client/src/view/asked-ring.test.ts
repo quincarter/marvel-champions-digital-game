@@ -25,20 +25,21 @@ describe("the ring of a question asked on the table", () => {
     expect(ring.press(1000)).toBe("stop");
   });
 
-  test("the wait starts again once what covered the question has gone", () => {
+  test("the wait starts again when a press of A uncovers the question, wherever its ring is", () => {
     ring.place(0);
-    // A controller picked up by the very press that uncovered it is no exception.
+    // A controller picked up by that very press is no exception.
     ring.pickedUp();
-    ring.uncovered(true, 5000);
+    ring.uncovered(4900, 5000);
+    expect(ring.press(5001)).toBe("none");
+    ring.stepped();
+    ring.uncovered(4900, 5000);
     expect(ring.press(5001)).toBe("none");
   });
 
-  test("so it does on a stop the player went to, for a controller alone", () => {
+  test("B out of a card just read leaves A free to pick it", () => {
     ring.stepped();
-    ring.uncovered(false, 5000);
+    ring.uncovered(1000, 5000);
     expect(ring.press(5001)).toBe("stop");
-    ring.uncovered(true, 5000);
-    expect(ring.press(5001)).toBe("none");
   });
 
   test("the press that picks a controller up means what it does with nothing in focus", () => {
@@ -76,6 +77,15 @@ describe("the ring of a question asked on the table", () => {
     ring.peeked(card);
     ring.back(false, 2000);
     expect(ring.press(2001)).toBe("stop");
+  });
+
+  test("a doubled B on the banner goes back, and does no more", () => {
+    ring.peeked(card);
+    ring.pressedBack();
+    ring.back(true, 2000);
+    ring.place(2000);
+    expect(ring.justBack(2001)).toBe(true);
+    expect(ring.justBack(2000 + INLINE_ARM_MS)).toBe(false);
   });
 
   test("a place the question chose is not the player's to go back to", () => {

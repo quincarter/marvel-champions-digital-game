@@ -295,7 +295,7 @@ import { foundEnough, foundQuestionOf } from "../view/found-cards.js";
 import { lookAtCaption, lookAtAdvisoryOf, lookAtGateOf, lookAtTitleOf } from "../view/look-at-choice.js";
 import { AskedRing } from "../view/asked-ring.js";
 import { stepFocus } from "../view/focus.js";
-import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
+import { inputDevice, lastPadActivate, onInputDeviceChange } from "../platform/input-device.js";
 import { directionOf, type GamepadIntent } from "../view/gamepad.js";
 import { spatialStep } from "../view/spatial-nav.js";
 import {
@@ -572,7 +572,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#wasCovered = covered;
     // The press that uncovered it, doubled, is no answer either: nor is one that shut Pause or a notice over it.
     const under = covered || DECISION_COVERS.some((key) => this.scene.isActive(key));
-    if (this.#wasUnder && !under) this.#ring.uncovered(inputDevice().mode === "pad", Date.now());
+    if (this.#wasUnder && !under) this.#ring.uncovered(lastPadActivate(), Date.now());
     this.#wasUnder = under;
     // The table moved under the box (a turned window, a new size, a log opened over it): the box follows.
     if (this.#askedAt && !this.#motion.leaving) {
@@ -660,6 +660,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#guideStamp = new GuideStampGlide();
     // A relaunch starts uncovered and shown, whatever the last run left (`update` hides a covered sheet).
     this.#wasCovered = false;
+    this.#wasUnder = false;
     this.#logLineMoved = false;
     this.#localMoved = false;
     this.#tableShown = null;
@@ -6116,8 +6117,9 @@ export class ChoiceOverlay extends Phaser.Scene {
           this.#boardScene()?.toggleLog();
           break;
         }
-        // Then the banner's Back.
-        if (this.#peekingAt !== null) {
+        // Then the banner's Back, and that press doubled does no more.
+        if (this.#ring.justBack(Date.now())) break;
+        if (this.#peekingAt !== null && this.#bannerOnly) {
           this.#ring.pressedBack();
           this.#peekPresses.get("peek-back")?.();
           break;
