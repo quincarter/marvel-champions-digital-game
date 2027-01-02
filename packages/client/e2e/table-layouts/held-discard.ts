@@ -126,6 +126,83 @@ function pickedAt(
   });
 }
 
+/**
+ * The last card of the hand is asked about by its name, with one press for each answer and nothing to pick first
+ * (#1827). Classic asks it on its decision sheet, the other tables with the card held large.
+ */
+export function lastCardTests(
+  keepLayout: (page: Page) => Promise<unknown>,
+  sizes: readonly { readonly width: number; readonly height: number }[],
+): void {
+  const open = async (page: Page, size: { width: number; height: number }) => {
+    await page.setViewportSize(size);
+    await keepLayout(page);
+    await endTurn(page, FIXTURE, 1);
+    const [card] = await handOf(page);
+    const name = await gameFacts<string>(
+      page,
+      "(s) => s.game.cardPool[s.game.instances[s.game.players[0].hand[0]].cardId].name",
+    );
+    expect(await hasText(page, `Discard ${name}?`), "asked by the card's name").toBe(true);
+    expect(await hasText(page, "select any number"), "nothing to count").toBe(false);
+    expect(await hasText(page, "Keep all"), "one card is not all").toBe(false);
+    return card!;
+  };
+  const answered = (page: Page) =>
+    waitFor(async () => (await pending(page)) !== "discardDownToHandSize", "the question answered");
+
+  for (const size of sizes) {
+    const at = `${size.width}x${size.height}`;
+    test(`one press discards the last card at ${at}`, async ({ page }) => {
+      test.setTimeout(150_000);
+      const errors = trackPageErrors(page);
+      const card = await open(page, size);
+      const discard = (await answer(page, "confirm"))!;
+      expectOnScreen(page, discard, "Discard");
+      await page.mouse.click(centre(discard).x, centre(discard).y);
+      await answered(page);
+      expect(await discardOf(page)).toEqual([card]);
+      expect(errors).toEqual([]);
+    });
+
+    test(`one press keeps the last card at ${at}`, async ({ page }) => {
+      test.setTimeout(150_000);
+      const errors = trackPageErrors(page);
+      const card = await open(page, size);
+      const keep = (await answer(page, "decline"))!;
+      expectOnScreen(page, keep, "Keep");
+      await page.mouse.click(centre(keep).x, centre(keep).y);
+      await answered(page);
+      expect(await discardOf(page)).toEqual([]);
+      expect(await handOf(page)).toContain(card);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("a stray Enter does not throw the last card away, and Enter on Discard does", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    const card = await open(page, sizes[0]!);
+    await page.keyboard.press("Enter");
+    await ready(page);
+    expect(await pending(page), "still asked").toBe("discardDownToHandSize");
+    expect(await handOf(page)).toEqual([card]);
+    const focused = () =>
+      page.evaluate(() =>
+        (window as unknown as { __mcChoiceDebug: { focusKey(): string | null } }).__mcChoiceDebug.focusKey(),
+      );
+    for (let i = 0; i < 6 && (await focused()) !== "confirm"; i++) {
+      await page.keyboard.press("Tab");
+      await settle(page);
+    }
+    expect(await focused(), "Discard with the ring, and no card picked").toBe("confirm");
+    await page.keyboard.press("Enter");
+    await answered(page);
+    expect(await discardOf(page)).toEqual([card]);
+    expect(errors).toEqual([]);
+  });
+}
+
 export function heldDiscardPhoneTests(keepLayout: (page: Page) => Promise<unknown>): void {
   for (const size of [
     { width: 375, height: 667, cards: 8 },
@@ -134,6 +211,7 @@ export function heldDiscardPhoneTests(keepLayout: (page: Page) => Promise<unknow
     { width: 860, height: 360, cards: 6 },
   ])
     pickedAt(keepLayout, size);
+  lastCardTests(keepLayout, [{ width: 375, height: 667 }]);
 
   for (const { width, height } of [
     { width: 375, height: 667 },
@@ -178,9 +256,10 @@ export function heldDiscardTests(keepLayout: (page: Page) => Promise<unknown>): 
     { width: 768, height: 1024, cards: 9 },
     { width: 1024, height: 768, cards: 5 },
     { width: 1440, height: 900, cards: 8 },
-    { width: 2560, height: 957, cards: 1 },
+    { width: 2560, height: 957, cards: 2 },
   ])
     pickedAt(keepLayout, size);
+  lastCardTests(keepLayout, [{ width: 2560, height: 957 }]);
 
   test("the hand is picked from with the keys alone, and each card can be read", async ({ page }) => {
     test.setTimeout(150_000);

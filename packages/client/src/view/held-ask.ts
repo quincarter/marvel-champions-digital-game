@@ -15,6 +15,7 @@ import {
   heldEnough,
   heldPickLinesOf,
   heldTitleOf,
+  loneDiscardOf,
   type HeldKind,
 } from "./held-pick.js";
 import type { HandQuestion } from "./table-question.js";
@@ -79,16 +80,22 @@ export function handAskOf(
   title: string,
 ): HeldAsk {
   const { prompt } = choice;
+  // One card to go or to stay is asked by its name: nothing to count, and Discard needs no pick first.
+  const lone = loneDiscardOf(state, choice);
   const discard =
-    prompt.kind === "discardDownToHandSize" ? heldDiscardWordsOf(prompt.handSize, choice, selected.length) : null;
+    prompt.kind === "discardDownToHandSize" && !lone
+      ? heldDiscardWordsOf(prompt.handSize, choice, selected.length)
+      : null;
   const hand = state.players.find((player) => player.playerId === choice.playerId)!.hand;
   return {
     title: discard?.title ?? title,
-    peekTitle: heldTitleOf(choice),
-    count: discard?.line ?? heldPickLinesOf(choice, selected).join("  ·  "),
+    peekTitle: lone?.title ?? heldTitleOf(choice),
+    count: lone ? "" : (discard?.line ?? heldPickLinesOf(choice, selected).join("  ·  ")),
     tag: t(kind === "cards" ? "handPick.pickedTag" : "handPick.discardTag"),
     blocked: heldBlockedOf(choice, question.optionIds, selected, hand),
     stem: t(kind === "cards" ? "handPick.fromHandStem" : "choice.words.discardStem"),
-    confirm: { label: heldConfirmLabelOf(kind, selected.length), enough: heldEnough(choice, selected.length) },
+    confirm: lone
+      ? { label: t("handPick.discard"), enough: true }
+      : { label: heldConfirmLabelOf(kind, selected.length), enough: heldEnough(choice, selected.length) },
   };
 }
