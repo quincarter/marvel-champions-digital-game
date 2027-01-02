@@ -4017,8 +4017,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "beat.resolved": "RESUELTO",
   "teamUp.ring": "Equipo: {pair}",
   "teamUp.ringActive": "Equipo activo: {pair}",
+  "teamUp.ringWaiting": "Equipo: {pair} (necesita forma de héroe)",
   "teamUp.needsHero": "Equipo: necesita forma de héroe",
   "teamUp.needsHeroShort": "Equipo: pasa a héroe",
+  "teamUp.heroForm": "Pasa a héroe",
   "teamUp.word": "Equipo",
   "teamUp.tagReady": "▶ Equipo",
   "teamUp.rule":

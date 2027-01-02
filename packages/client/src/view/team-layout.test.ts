@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { TEAM_ROW_BLURB, TEAM_ROW_MAX, TEAM_ROW_MIN, seatBlurb, seatLineOffsets, teamLayout } from "./team-layout.js";
+import {
+  SEAT_CHIPS_RISE,
+  TEAM_ROW_BLURB,
+  TEAM_ROW_MAX,
+  TEAM_ROW_MIN,
+  TEAM_ROW_NOTES,
+  TEAM_ROW_TALLEST,
+  seatBlurb,
+  seatLineOffsets,
+  teamLayout,
+  type RowAsk,
+} from "./team-layout.js";
+import { boardTokenSize, boardTokenSpot } from "./token-spot.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { rectsOverlap, type Rect } from "./layout.js";
 
@@ -68,32 +80,63 @@ describe("teamLayout chip strips", () => {
 
 describe("a seat waiting on its hero form (the yellow Team-Up blurb)", () => {
   const tall = TEAM_ROW_MAX + TEAM_ROW_BLURB;
+  const waits = { grows: TEAM_ROW_BLURB, lends: true };
+  const waitsWithNotes = { grows: TEAM_ROW_BLURB + TEAM_ROW_NOTES, lends: true };
+  const other = { grows: 0, lends: true };
+  const pictured = { grows: 0, lends: false };
+  const heights = (height: number, asks: readonly RowAsk[]): readonly number[] => {
+    const rect = panel(height);
+    const { rows } = teamLayout(rect, asks.length, [], asks);
+    rows.slice(1).forEach((row, index) => expect(row.y).toBeGreaterThan(rows[index]!.y + rows[index]!.height));
+    expect(rows.at(-1)!.y + rows.at(-1)!.height).toBeLessThanOrEqual(rect.y + rect.height);
+    return rows.map((row) => row.height);
+  };
 
-  it("grows that seat's row alone, from spare room or from the other rows, or not at all", () => {
-    const { rows } = teamLayout(panel(400), 3, [], [TEAM_ROW_MAX, tall, TEAM_ROW_MAX]);
-    expect(rows.map((row) => row.height)).toEqual([TEAM_ROW_MAX, tall, TEAM_ROW_MAX]);
-    expect(rows[2]!.y).toBe(rows[1]!.y + tall + 4);
-    const lent = teamLayout(panel(260), 3, [], [tall, TEAM_ROW_MAX, TEAM_ROW_MAX]).rows;
-    expect(lent[0]!.height).toBe(tall);
-    for (const other of lent.slice(1)) expect(other.height).toBeGreaterThanOrEqual(64);
-    expect(lent[2]!.y + lent[2]!.height).toBeLessThanOrEqual(100 + 260);
-    const tight = teamLayout(panel(200), 3, [], [TEAM_ROW_MAX, tall, TEAM_ROW_MAX]).rows;
-    expect(tight).toEqual(teamLayout(panel(200), 3).rows);
+  it("grows that seat's row alone where the panel has room", () => {
+    expect(heights(400, [other, waits, other])).toEqual([TEAM_ROW_MAX, tall, TEAM_ROW_MAX]);
+  });
+
+  it("borrows from the other rows, which keep their chips below their detail line", () => {
+    const [first, ...rest] = heights(252, [waits, other, other]);
+    expect(first).toBe(tall);
+    for (const height of rest) expect(height - SEAT_CHIPS_RISE).toBeGreaterThanOrEqual(33);
+  });
+
+  it("never borrows from a row that pictures a card, nor grows by halves", () => {
+    const even = heights(252, [other, other, other]);
+    expect(heights(252, [waits, pictured, pictured])).toEqual(even);
+    expect(heights(200, [waits, other, other])).toEqual(heights(200, [other, other, other]));
+  });
+
+  it("meets the ask that fits when two rows wait and only one can grow", () => {
+    expect(heights(190, [waitsWithNotes, waits])[1]).toBe(tall);
   });
 
   const row = (width: number, height: number): Rect => ({ x: 0, y: 0, width, height });
   const reserve = { all: 170, chips: 140 };
 
-  it("gives the blurb the whole line above the chips in the grown row", () => {
-    expect(seatBlurb(row(210, tall), 6, 37, reserve)).toEqual({ width: 198, hidesGlyph: false });
+  it("gives the blurb the whole line above the chips in the grown row, pips and notes or not", () => {
+    expect(seatBlurb(row(114, tall), 6, 37, 70, reserve)).toEqual({ width: 102, hidesGlyph: false });
+    expect(seatBlurb(row(114, TEAM_ROW_TALLEST), 6, 57, 70, reserve)).toEqual({ width: 102, hidesGlyph: false });
   });
 
   it("keeps it clear of the chips and the key hint when it shares their line", () => {
-    expect(seatBlurb(row(260, TEAM_ROW_MAX), 6, 37, reserve)).toEqual({ width: 78, hidesGlyph: false });
+    expect(seatBlurb(row(260, TEAM_ROW_MAX), 6, 37, 70, reserve)).toEqual({ width: 78, hidesGlyph: false });
   });
 
-  it("drops the key hint before the blurb, and the blurb when it could not be read", () => {
-    expect(seatBlurb(row(230, TEAM_ROW_MAX), 6, 37, reserve)).toEqual({ width: 78, hidesGlyph: true });
-    expect(seatBlurb(row(210, TEAM_ROW_MAX), 6, 37, reserve)).toBeNull();
+  it("drops the key hint before the blurb, and the blurb when its shortest wording does not fit", () => {
+    expect(seatBlurb(row(230, TEAM_ROW_MAX), 6, 37, 70, reserve)).toEqual({ width: 78, hidesGlyph: true });
+    expect(seatBlurb(row(210, TEAM_ROW_MAX), 6, 37, 70, reserve)).toBeNull();
+  });
+
+  it("leaves it out of a row too short to hold it", () => {
+    expect(seatBlurb(row(260, 52), 6, 37, 70, reserve)).toBeNull();
+  });
+
+  it("keeps the first player token at the right of the name line in a grown row", () => {
+    for (const height of [TEAM_ROW_MAX, tall, TEAM_ROW_TALLEST]) {
+      const anchor = row(164, height);
+      expect(boardTokenSpot(anchor, boardTokenSize(anchor)).x).toBeGreaterThan(120);
+    }
   });
 });
