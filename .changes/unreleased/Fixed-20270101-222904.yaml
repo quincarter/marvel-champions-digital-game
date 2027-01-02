@@ -1,3 +1,3 @@
 kind: Fixed
-body: 'Five browser tests no longer fail now and then: pulling a card out of the hand, hovering cards in the villain phase, a guest''s Concede in an online room, and starting the villain phase or opening its log.'
+body: Eight browser tests that failed now and then, or no longer matched the game, pass again. They cover dragging a card, the villain phase, online rooms and offline play.
 time: 2027-01-01T22:29:04.2696851-05:00

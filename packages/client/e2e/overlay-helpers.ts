@@ -34,6 +34,22 @@ export const villainDebugRect = (page: Page, name: string): Promise<Rect | null>
     name,
   );
 
+/**
+ * Waits until an interrupt window that has just come up takes a press. It ignores one for its first moment, counted on
+ * the game's clock, which runs behind the real one while frames are slow. The moment is `INLINE_ARM_MS`
+ * (`view/villain-walkthrough.ts`), written out here because that module only loads in the page.
+ */
+export async function interruptArmed(page: Page): Promise<void> {
+  const clock = (): Promise<number> =>
+    page.evaluate(() => {
+      const game = (window as unknown as { __mcGame: { scene: { getScene(key: string): { time: { now: number } } } } })
+        .__mcGame;
+      return game.scene.getScene("VillainPhaseOverlay").time.now;
+    });
+  const from = await clock();
+  await waitFor(async () => (await clock()) - from > 500 || null, "the interrupt window takes a press");
+}
+
 export const continueRect = (page: Page): Promise<Rect | null> =>
   page.evaluate(
     () =>

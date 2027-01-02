@@ -35,7 +35,7 @@ test("offline: a single-player game with watching on starts, plays, saves and re
       }),
     );
   });
-  await page.goto("/?screen=table-setup");
+  await page.goto("/?screen=table-setup&seed=3");
   await waitForScene(page, "Setup", 30000);
   await settle(page);
 

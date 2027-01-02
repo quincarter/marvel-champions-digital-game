@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, clickFocus, focusRect, pressAt, settle, waitFor } from "./helpers.js";
-import { villainDebugRect } from "./overlay-helpers.js";
+import { interruptArmed, villainDebugRect } from "./overlay-helpers.js";
 import { installPad, padTap } from "./pad-e2e-helpers.js";
 import { installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
 import { declineMulligans, openApp, startGame, type Rect } from "./wave6-helpers-b.js";
@@ -207,6 +207,7 @@ test("A starts the villain phase, and the defend panel's Confirm wears its glyph
   await padTap(page, A);
   const resolve = await waitFor(() => villainDebugRect(page, "resolveRect"), "A started the phase", 15_000);
   // Reach the defend panel: the interrupt and the notice are answered with the mouse (they have their own specs).
+  await interruptArmed(page);
   await settle(page);
   await pressAt(page, resolve.x + resolve.width / 2, resolve.y + resolve.height / 2);
   const answer = await waitFor(() => villainDebugRect(page, "answerRect"), "the defend notice", 15_000);
