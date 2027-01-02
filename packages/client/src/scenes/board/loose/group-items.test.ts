@@ -1,0 +1,47 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import type { CharacterPanel, SchemePanel } from "../../../view/board-model.js";
+import type { BoardDrawContext } from "../context.js";
+import { attachmentItem, schemeItem } from "./group-items.js";
+
+const drawn = vi.hoisted(() => [] as unknown[][]);
+const noted =
+  (name: string) =>
+  (...args: unknown[]) =>
+    void drawn.push([name, ...args.slice(1)]);
+
+vi.mock("../character-panel.js", () => ({ drawCharacter: () => {}, isOwed: () => false }));
+vi.mock("../hand.js", () => ({ drawPayMark: () => {} }));
+vi.mock("../stat-chip.js", () => ({ drawStatChip: () => {} }));
+vi.mock("../zones.js", () => ({ drawAttachedCard: (...args: unknown[]) => noted("whole")(...args) }));
+vi.mock("./health-bar.js", () => ({ drawHealthBar: () => {} }));
+vi.mock("./marks.js", () => ({ drawCardMarks: () => {} }));
+vi.mock("./play-area.js", () => ({ drawCounterBadges: () => {} }));
+vi.mock("./scheme-tile.js", () => ({ saysMore: (_ctx: unknown, scheme: SchemePanel) => scheme.tuckedCount > 0 }));
+vi.mock("./stacks.js", () => ({ paintStrip: () => {} }));
+vi.mock("./tiles/tile-parts.js", () => ({ drawTilePlate: () => {} }));
+vi.mock("./tiles/picture-tile.js", () => ({
+  drawPictureTile: (...args: unknown[]) => noted("tile")(...args),
+}));
+
+beforeEach(() => void drawn.splice(0));
+
+const at = (stackFront?: BoardDrawContext["stackFront"]) => ({ stackFront }) as BoardDrawContext;
+
+it("draws a scheme's whole card smaller in front of a stack whose player asked for it, unless its tile says more", () => {
+  const scheme = (tuckedCount: number) => schemeItem({ instanceId: "s", tuckedCount } as unknown as SchemePanel);
+  const small = { x: 0, y: 0, width: 130, height: 93 };
+  expect(scheme(0).hasCard!(at(), small)).toBe(false);
+  expect(scheme(0).hasCard!(at("card"), small)).toBe(true);
+  expect(scheme(1).hasCard!(at("card"), small)).toBe(false);
+});
+
+it("shows an attachment as zoomed-in art with what it has to say, where the player asked for that", () => {
+  const chip = { instanceId: "a", name: "Armor", counters: [{ name: "armor", count: 2 }], damage: 1, tucked: [] };
+  const item = attachmentItem(chip as unknown as CharacterPanel["attachments"][number], "villain" as never);
+  const rect = { x: 0, y: 0, width: 60, height: 84 };
+  item.tile(at(), rect, rect);
+  item.tile(at("art"), rect, rect);
+  expect(drawn.map(([name]) => name)).toEqual(["whole", "tile"]);
+  expect(drawn[1]![2]).toMatchObject({ instanceId: "a", name: "Armor", counters: [{ count: 2 }] });
+  expect(drawn[1]![3]).toMatchObject({ host: "villain" });
+});

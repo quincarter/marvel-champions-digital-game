@@ -9,9 +9,10 @@ import { engagedChipRows } from "../../../view/engaged-chips.js";
 import { footPlateRects, guardWord, withoutGuard } from "../../../view/foot-plates.js";
 import type { Rect } from "../../../view/layout.js";
 import { schemePlates } from "../../../view/scheme-plates.js";
+import { attachmentPanel } from "../../../view/tile-panels.js";
 import type { PlateTone } from "../../../view/tile-plates.js";
 import type { PaymentSourceView } from "../../../view/payment-model.js";
-import { drawCharacter } from "../character-panel.js";
+import { drawCharacter, isOwed } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawPayMark } from "../hand.js";
 import { drawStatChip } from "../stat-chip.js";
@@ -216,17 +217,16 @@ export function attachmentItem(attachment: CharacterPanel["attachments"][number]
     drawAttachedCard(ctx, rect, attachment, host);
     drawCardMarks(ctx, rect, id);
   };
-  const strip = (ctx: BoardDrawContext, rect: Rect, shown: Rect): void =>
-    drawCardStrip(ctx, rect, shown, id, attachment.art, attachment.exhausted === true, host);
   return {
     id,
     whole: paint,
-    tile: (ctx, rect, shown) => {
+    tile: (ctx, rect) => {
       if (ctx.stackFront !== "art") return paint(ctx, rect);
-      strip(ctx, rect, shown);
-      drawCardMarks(ctx, rect, id);
+      const { panel, lead, losing } = attachmentPanel(attachment, isOwed(ctx, attachment));
+      drawPictureTile(ctx, rect, panel, { lead, ...(losing ? { losing } : {}), host });
     },
-    strip,
+    strip: (ctx, rect, shown) =>
+      drawCardStrip(ctx, rect, shown, id, attachment.art, attachment.exhausted === true, host),
   };
 }
 

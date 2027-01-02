@@ -232,6 +232,30 @@ it("turns the moving picture with a card that exhausts meanwhile, and sets off t
   expect(lens.rotation).toBeCloseTo(0.2);
 });
 
+it("shakes the moving picture with its card, at the size that holds it, and sets off from there", () => {
+  const { draw, frame } = table();
+  const motion = new GroupMotion();
+  draw(motion, 0, "strip", strip);
+  const nudge = new Made("Container");
+  const held = (list: Made[]): Made => nudge.set({ list });
+  const { card, lens } = draw(motion, 1, "whole", whole, held);
+  const moving = card.list!.find((made) => made.list?.some(({ crop }) => crop.length > 0))!;
+  frame(FAN_MS / 2);
+  const rest = moving.x;
+  nudge.x = 8;
+  frame(0);
+  expect(moving.x).toBeCloseTo(rest + 8);
+  nudge.set({ x: 0, scaleX: 0.95 });
+  frame(0);
+  expect(moving.scaleX).toBeCloseTo(0.95);
+  expect(lens()).not.toBeNull();
+  nudge.set({ x: 8, scaleX: 1 });
+  frame(FAN_MS);
+  // Its strip starts where the shaken card is, 8 to the right of its place.
+  const next = draw(motion, 2, "strip", strip);
+  expect(next.lens()!.x).toBeCloseTo(whole.x + 8);
+});
+
 it("takes the old picture away, ground and all, where the new look has none", () => {
   const { draw } = table();
   const motion = new GroupMotion();
@@ -393,6 +417,37 @@ it("lays a loose card's picture under its old words, and those under its new one
   expect(list.indexOf(ghost!)).toBe(2);
   expect(list.indexOf(image)).toBe(3);
   expect(list[1]!.list!.some(({ crop }) => crop.length > 0)).toBe(true);
+});
+
+it("leaves what lies behind a loose card behind its moving picture, and drops what lay behind its old one", () => {
+  const { scene, list } = table();
+  const motion = new GroupMotion();
+  const draw = (version: number, rect: Rect) => {
+    const made = () => {
+      const edge = new Made("Graphics");
+      const image = new Made("Image").set({ x: rect.x, y: rect.y }).setScale(rect.width / SCAN.width);
+      tagPicture(image, { window: rect, parts: [] });
+      return [edge, image] as const;
+    };
+    const [edge, image] = made();
+    for (const each of [edge, image]) nameForSlide(each, "villain");
+    list.splice(0, Infinity, edge, image);
+    motion.drawing();
+    const old = motion.looks("villain", { look: "whole", rect, draw: () => {} }, version, false) ? made() : null;
+    if (old) {
+      const ghost = new Made("Container").set({ list: [...old] });
+      list.push(ghost);
+      motion.ghost("villain", ghost as never);
+    }
+    motion.drawn(scene as never, version, () => rect, [], false);
+    return { edge, image, old };
+  };
+  draw(0, whole);
+  const { edge, image, old } = draw(1, { x: 0, y: 0, width: 60, height: 90 });
+  const lens = list.findIndex((made) => made.list?.some(({ crop }) => crop.length > 0));
+  expect(lens).toBeGreaterThan(list.indexOf(edge));
+  expect(lens).toBeLessThan(list.indexOf(image));
+  expect(old![0].alpha).toBeCloseTo(0);
 });
 
 it("knows a card's box as its own, and what holds one, and nothing else", () => {

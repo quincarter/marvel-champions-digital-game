@@ -291,7 +291,9 @@ function drawCard(
   // Moving each object would fight a hit card's shake, which drives its x to 0 (`turnSideways`).
   const face = scene.add.container(-middle.x, -middle.y, scene.children.list.slice(from));
   const box = scene.add.container(middle.x, middle.y, [face]);
-  const ghost = ghostOf(ctx, id, { look, rect, draw: (at) => item[look]({ ...at, ...wanted }, rect, shown) });
+  // A card that is not drawn whole there (a scheme with more to say) says what its tile says.
+  const drawnAs = look === "whole" && item.hasCard?.(cardCtx, rect) === false ? "tile" : look;
+  const ghost = ghostOf(ctx, id, { look: drawnAs, rect, draw: (at) => item[look]({ ...at, ...wanted }, rect, shown) });
   if (ghost) face.add(ghost);
   box.setAngle(angle);
   nameForSlide(box, id);

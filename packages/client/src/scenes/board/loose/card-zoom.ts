@@ -67,6 +67,8 @@ function straight(lie: Lie, rect: Rect): Rect {
 interface Leaf {
   readonly object: Movable;
   readonly lie: Lie;
+  /** Drawn before the card's picture, so it lies behind that (what is attached to the villain). */
+  readonly behind: boolean;
   x: number;
   y: number;
   scaleX: number;
@@ -109,6 +111,7 @@ export function readCard(objects: readonly Movable[], rect: Rect): Anatomy {
     if (tag && !picture) {
       const image = object as unknown as Phaser.GameObjects.Image;
       picture = { image, tag, holders, lie };
+      leaves.forEach((leaf, index) => (leaves[index] = { ...leaf, behind: true }));
       for (const part of tag.parts) hidden.add(part);
       const window = straight(lie, tag.window);
       const middle = middleOf(tag.window);
@@ -131,7 +134,7 @@ export function readCard(objects: readonly Movable[], rect: Rect): Anatomy {
     // A press zone is where the card ends up from the start.
     if (object.type === "Zone") return;
     const { x, y, scaleX, scaleY, alpha = 1 } = object;
-    leaves.push({ object, lie, x, y, scaleX, scaleY, alpha, put: null });
+    leaves.push({ object, lie, behind: false, x, y, scaleX, scaleY, alpha, put: null });
   };
   for (const object of objects) read(object, FLAT, []);
   const plates = new Map<string, { rect: Rect; leaves: Leaf[] }>();
@@ -163,15 +166,14 @@ function carriedSince({ tag, holders, lie }: NonNullable<Anatomy["picture"]>): L
   return { x: is.x - was.x, y: is.y - was.y, turn: now.turn - lie.turn, scale: now.scale / lie.scale };
 }
 
-/** The shape of a card by now, when it has turned or finished turning since it was drawn. */
-export function turnedSince({ shape, picture }: Pick<Anatomy, "shape" | "picture">): CardShape {
+/** `shape`, which a card has or is passing through, as its own containers have carried it since it was drawn. */
+export function carriedShape(shape: CardShape, picture: Anatomy["picture"]): CardShape {
   if (!picture || picture.holders.length === 0) return shape;
-  const { turn, scale } = carriedSince(picture);
-  if (turn === 0 && scale === 1) return shape;
+  const { x, y, turn, scale } = carriedSince(picture);
   const middle = middleOf(shape.window);
   const sized = (rect: Rect): Rect => ({
-    x: middle.x + (rect.x - middle.x) * scale,
-    y: middle.y + (rect.y - middle.y) * scale,
+    x: middle.x + (rect.x - middle.x) * scale + x,
+    y: middle.y + (rect.y - middle.y) * scale + y,
     width: rect.width * scale,
     height: rect.height * scale,
   });
@@ -288,7 +290,8 @@ export class CardZoom {
       for (const leaf of leaves) putPlate(leaf, rect, at, kept ? 0 : goes);
     }
     const carry = this.#carry(was.shape, now, this.#wholes.was);
-    for (const leaf of was.rest) carryLeaf(leaf, carry, goes);
+    // What lay behind its picture would cover the moving one, which lies under all of the old look.
+    for (const leaf of was.rest) carryLeaf(leaf, carry, leaf.behind ? 0 : goes);
   }
 
   /** What is on a whole card is as good as printed there; on a cut of the art it keeps its size, along the foot. */

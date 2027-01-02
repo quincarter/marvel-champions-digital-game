@@ -23,7 +23,7 @@ import { FAN_MS } from "../../../view/stack-fan.js";
 import type { StackState } from "../../../view/stack-state.js";
 import { swipeEase } from "../../../view/stack-slide.js";
 import { slideKeyOf } from "../slide-tag.js";
-import { CardZoom, readCard, turnedSince, type Anatomy, type Movable } from "./card-zoom.js";
+import { CardZoom, carriedShape, readCard, type Anatomy, type Movable } from "./card-zoom.js";
 
 /** Where a card (or a heading) lies, and how it leans. */
 export interface Pose {
@@ -59,7 +59,7 @@ interface Seen {
   readonly shape: CardShape;
   readonly angle: number;
   readonly plates: ReadonlyMap<string, Rect>;
-  /** What it was drawn with, which may have turned since (`turnedSince`). */
+  /** What it was drawn with, which may have turned since (`carriedShape`). */
   readonly anatomy: Anatomy | null;
 }
 
@@ -197,9 +197,7 @@ export class GroupMotion {
     const share = this.#share();
     const starts = this.#willMove(version, still);
     const going = !starts && !still && share < 1;
-    const before = new Map(
-      [...this.#seen].map(([key, seen]) => [key, seen.anatomy ? { ...seen, shape: turnedSince(seen.anatomy) } : seen]),
-    );
+    const before = this.#seen;
     const under = this.#starts;
     const live = this.#moving;
     this.#version = version;
@@ -275,8 +273,9 @@ export class GroupMotion {
   /** From where a card sets off: its place at rest, or wherever it is by now when it is turned round on the way. */
   #startOf(key: string, last: Seen, under: Start | undefined, live: Moving | undefined, share: number): Start {
     const was = this.#losing.get(key) ?? null;
-    if (!under || share >= 1) return { ...last, was, old: 1, fresh: 0 };
-    const shape = shapeAt(startShape(under.shape, last.shape), last.shape, share);
+    const picture = last.anatomy?.picture ?? null;
+    if (!under || share >= 1) return { ...last, shape: carriedShape(last.shape, picture), was, old: 1, fresh: 0 };
+    const shape = carriedShape(shapeAt(startShape(under.shape, last.shape), last.shape, share), picture);
     const midway = live?.zoom?.live;
     const now = this.#looks.get(key);
     // Turned back to the look it was losing, it still shows some of that.
@@ -308,8 +307,11 @@ export class GroupMotion {
     const looks = { now: this.#looks.get(key)?.look ?? "whole", was: start.was?.look };
     const zoom = new CardZoom({ ...start, shape: from }, now, was, looks);
     const lens = zoom.lens(scene);
-    // The picture lies under everything, and what the card still says of its old look under what it says now.
-    const foot = drawn ? 0 : Math.min(...objects.map((object) => scene.children.getIndex(object)));
+    // The picture lies under everything but what was drawn behind it, and under what the card says now lies what it
+    // still says of its old look.
+    const own = now.picture ? [now.picture.holders[0] ?? now.picture.image, ...now.picture.tag.parts] : objects;
+    const indexes = own.map((object) => scene.children.getIndex(object)).filter((index) => index >= 0);
+    const foot = Math.min(...indexes);
     for (const made of [ghost, lens]) {
       if (!made) continue;
       // `addAt` leaves one that is in the card already, as its old look is, where it was.
