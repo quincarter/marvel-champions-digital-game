@@ -3071,7 +3071,7 @@ export function controllerOf(state: GameState, id: InstanceId): PlayerId | null 
  * The player an event's source card acts for: its controller, else the player the rules name for an uncontrolled card
  * (`uncontrolledYouOf`: the holder of an obligation, RRG 1.8 "Obligation", p. 30; the controller of the player card an
  * attachment is on, "Attachment", p. 8), so damage or a threat removal from such a card is that player's and a defeat
- * it causes names them (`characterDefeated.defeatedByPlayerId`). An upgrade its own cost discarded still acts for the
+ * it causes names them (`characterDefeated.defeatedByPlayerId`). An upgrade that left play while attached acts for the
  * player who controlled it where it was attached, not its owner (`upgradeBearing`). Null for every other encounter
  * card. An event no player makes (`noPlayer` on a `dealDamage` or `removeThreat` event; owner decision,
  * docs/phase7-wave7.md §4.1 Q2) names nobody whoever the card speaks to.
