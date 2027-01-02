@@ -14,13 +14,15 @@ export const MARKS_SHARE = 0.5;
 export const POWER_LEAD_MS = 560;
 /** How many a sheet holds, whatever the clip's pace. */
 export const FRAMES = 54;
+/** How long most are seen after the hit. */
+const USUAL_AFTER_MS = 1100;
 /** How many frames a second a clip has until each moment, in ms from the hit; it is over at the last. */
 type Pace = readonly { readonly until: number; readonly fps: number }[];
 /** Most of them are around the strike, where things move fast. */
 const PACE: Pace = [
   { until: -200, fps: 30 },
   { until: 260, fps: 60 },
-  { until: 1100, fps: 17 },
+  { until: USUAL_AFTER_MS, fps: 17 },
 ];
 /** In a frame's own pixels: the middle of what is hit, how tall that is, and where the figure stands. */
 export const HIT = { x: 456.6, y: 130.8, height: 174 } as const;
@@ -48,6 +50,8 @@ interface ClipSpec {
   readonly marksFrom?: number;
   /** One with more to see after the blow than most takes longer over it, with the same number of frames. */
   readonly pace?: Pace;
+  /** Until when a card it defeats stays on the table under what it shows there, in ms from the hit. */
+  readonly holds?: number;
   /** Its mark is a print of the figure, so it is turned as that is. */
   readonly prints?: true;
 }
@@ -64,10 +68,12 @@ const SPECS = {
     marks: true,
     pace: [
       { until: -200, fps: 25 },
-      { until: 380, fps: 33 },
-      { until: 1690, fps: 18 },
-      { until: 2250, fps: 4 },
+      { until: 380, fps: 36 },
+      { until: 1690, fps: 17 },
+      // One finished picture for the rest of it.
+      { until: 2250, fps: 3 },
     ],
+    holds: 2100,
   },
   drs: {},
   echo: { marks: true },
@@ -108,6 +114,9 @@ export const CLIPS: Readonly<Record<PowerClip, ClipSpec>> = SPECS;
 const paceOf = (clip: PowerClip): Pace => CLIPS[clip].pace ?? PACE;
 /** When a clip is over, in ms from the hit. */
 export const powerAfterMs = (clip: PowerClip): number => paceOf(clip).at(-1)!.until;
+
+/** How much longer than most a clip takes, which its motion may take longer too. */
+export const powerExtraMs = (clip: PowerClip): number => Math.max(0, powerAfterMs(clip) - USUAL_AFTER_MS);
 
 const timesOf = new Map<Pace, readonly number[]>();
 /** When each frame of a clip is, in ms from the hit. */

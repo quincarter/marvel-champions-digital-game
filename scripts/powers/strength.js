@@ -115,7 +115,9 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
         const pn = pin("hulkling", 560, 330);
         const body = way.at,
           open = Math.sin((Math.PI / 2) * cl((t + 520) / 260)),
-          flap = 0.25 * Math.sin(t / 70);
+          flap = 0.25 * Math.sin(t / 70),
+          // swept back as he strikes
+          fold = (q) => cl((q + 110) / 110);
         for (const side of [1, -1]) {
           const at = (q) => {
             const a = body(q),
@@ -123,8 +125,9 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
             return {
               x: c[0],
               y: c[1],
-              s: a.s * 1.05,
-              r: a.r + (side > 0 ? 0.75 - open * 0.55 : -0.9 + open * 0.2) + flap * side,
+              s: a.s * (0.9 - 0.15 * fold(q)),
+              r:
+                a.r + (side > 0 ? 0.75 - open * 0.55 : -0.9 + open * 0.2) + flap * side * (1 - fold(q)) - 0.8 * fold(q),
             };
           };
           G2(`hklw`, `if(uAl>0.)figure(b,p,vec3(.5,1.,.3),G,.35);`, t, {
@@ -320,17 +323,17 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
           u = cl((q + 430) / 430),
           k = Math.pow(u, 2.6),
           b = cl((q - 200) / 380),
-          a = lerpA(-2.35, -0.44, k) - Math.sin((Math.PI / 2) * b) * 0.9 + (q > 0 ? -0.05 * Math.exp(-q / 50) : 0),
+          a = lerpA(-2.35, -0.44, k) - Math.sin((Math.PI / 2) * b) * 0.35 + (q > 0 ? -0.05 * Math.exp(-q / 50) : 0),
           hx = A.x + lerpA(-70, 62, k),
-          hy = A.y + lerpA(-60, -50, k);
-        return { x: hx, y: hy, s: 0.27 * cl((q + 520) / 160), r: a + Math.PI - 0.445 };
+          hy = A.y + lerpA(10, -50, k);
+        return { x: hx, y: hy, s: lerpA(0.17, 0.27, k * k) * cl((q + 520) / 160), r: a + Math.PI - 0.445 };
       };
       G2(
         "hermo",
         `
           if(t>-260.&&t<120.){
             vec2 h=uQ.xy,d=p-h;
-            float r=length(d),a=atan(d.y,d.x),lead=uQ.z;
+            float r=length(d)/uQ.w,a=atan(d.y,d.x),lead=uQ.z;
             float k=mod(lead-a+TAU,TAU);
             b+=vec3(1.,.75,.25)*exp(-k*2.2)*smoothstep(300.,420.,r)*smoothstep(480.,440.,r)*.75*P(-260.,-120.)*(1.-P(20.,120.))
               *(.6+.6*ns(vec2(r*.12,2.)));
@@ -371,7 +374,7 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
           pin: pin("mace", 560, 385),
           at: swing,
           al: S.al(t) * cl((t + 500) / 80),
-          q: [swing(t).x, swing(t).y, swing(t).r - Math.PI + 0.445, 0],
+          q: [swing(t).x, swing(t).y, swing(t).r - Math.PI + 0.445, Math.max(0.01, swing(t).s / 0.27)],
         },
       );
     },
@@ -696,7 +699,7 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
         b = cl((t - 190) / 260),
         ang =
           lerpA(-3.35, -0.5, k) -
-          Math.sin((Math.PI / 2) * b) * 1.1 +
+          Math.sin((Math.PI / 2) * b) * 0.3 +
           (t > 0 ? -0.07 * Math.exp(-t / 60) * Math.cos(t / 22) : 0);
       const al = S.al(t) * cl((t + 430) / 70) * (1 - cl((t - 330) / 120));
       G2(
@@ -711,6 +714,12 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
               float q=length(d)-R;
               ov(b,vec3(.05,.03,.02),smoothstep(7.,4.,q)*smoothstep(-12.,-8.,q)*o_);
               ov(b,mix(vec3(1.,.86,.15),vec3(1.,.45,.1),smoothstep(-50.,0.,q)),smoothstep(-5.,-8.,q)*o_*.95);
+            }
+            if(t>-130.&&t<0.){
+              vec2 d=p-uQ.xy;
+              float r=length(d)/uQ.w,a=mod(atan(d.y,d.x)-uQ.z+3.1416*4.,TAU);
+              b+=vec3(1.,.95,.8)*smoothstep(TAU-1.3,TAU,a)*smoothstep(250.,300.,r)*smoothstep(520.,460.,r)
+                *step(.55,ns(vec2(r*.09,2.)))*.5*P(-130.,-60.);
             }
             if(uK2>0.){
               vec2 q=(p-uQ.xy)*rot(uQ.z);
@@ -743,12 +752,6 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
               ov(b,vec3(.04,.02,.01),smoothstep(5.5,2.5,d)*uK2);
               ov(b,m,smoothstep(0.,-1.5,d)*uK2);
               ov(b,vec3(.04,.02,.01),smoothstep(2.4,.8,abs(face))*step(d,0.)*uK2);
-            }
-            if(t>-130.&&t<0.){
-              vec2 d=p-uQ.xy;
-              float r=length(d)/uQ.w,a=mod(atan(d.y,d.x)-uQ.z+3.1416*4.,TAU);
-              b+=vec3(1.,.95,.8)*smoothstep(TAU-1.3,TAU,a)*smoothstep(250.,300.,r)*smoothstep(520.,460.,r)
-                *step(.55,ns(vec2(r*.09,2.)))*.5*P(-130.,-60.);
             }` +
           SPARKS("vec3(1.,.85,.3)") +
           `
@@ -820,7 +823,7 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
           G2(
             "dpc",
             `
-              float fd=1.-P(2080.,2230.);` +
+              float fd=1.;` +
               CUTS.map(
                 ([q, x, y, z, w]) =>
                   `gouge(b,p,G+vec2(${x}.,${y}.),G+vec2(${z}.,${w}.),8.,P(${q - 30}.,${q + 40}.)*1.1,exp(-max(t-${q}.,0.)/220.),vec3(1.,.5,.4),fd);`,

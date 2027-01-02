@@ -19,7 +19,7 @@ import {
   SPEND_MS,
 } from "./loose-throw.js";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
-import { POWER_LEAD_MS, powerAfterMs, type PowerClip } from "./power-clips.js";
+import { CLIPS, POWER_LEAD_MS, powerAfterMs, powerExtraMs, type PowerClip } from "./power-clips.js";
 import type { CampaignChange } from "./loose-campaign-changes.js";
 import { planCampaignMotion, stillCampaign, type CampaignAct } from "./loose-campaign-motion.js";
 import {
@@ -349,6 +349,8 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
   let holding: InstanceId | null = null;
   let releaseAt = 0;
   let start = 0;
+  /** When the motion is over at the latest: later with a power that takes longer than most. */
+  let cap = LOOSE_MOTION_CAP_MS;
   const hitTimes = new Map<InstanceId, number>();
   for (const act of acts) {
     const thwart = act.tone === "threat";
@@ -409,8 +411,10 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     // Not on a scheme its excess damage thwarts, or a friend it also touches.
     const [struck, ...also] = act.damaged.filter((target) => card(target).role === "enemy");
     const clip = struck !== undefined ? (input.power?.(act.card) ?? null) : null;
-    // One the cap would cut short is left out.
-    if (struck !== undefined && clip && next.hit + powerAfterMs(clip) <= LOOSE_MOTION_CAP_MS) {
+    // One the cap would cut short is left out. One longer than most may run past it by that much.
+    const room = LOOSE_MOTION_CAP_MS + (clip ? powerExtraMs(clip) : 0);
+    if (struck !== undefined && clip && next.hit + powerAfterMs(clip) <= room) {
+      cap = Math.max(cap, room);
       out.push({
         kind: "power",
         card: act.card,
@@ -529,8 +533,14 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
       out.find((each) => each.kind === "burst" && each.target === event.instanceId)?.start;
     // With its blow in an earlier command (a response came between), it goes at once.
     const byDrop = out.some((each) => each.kind === "lunge" && each.dropped && each.hit === struck);
-    const lift = struck === undefined ? 0 : struck + (byDrop ? DEFEAT_AFTER_DROP : DEFEAT_AFTER_HIT);
-    if (lift + DEFEAT_MS > LOOSE_MOTION_CAP_MS) continue;
+    // What a power draws on it is finished first.
+    const held = out.flatMap((each) =>
+      each.kind === "power" && [each.target, ...each.also].includes(event.instanceId)
+        ? [each.hit + (CLIPS[each.clip].holds ?? 0)]
+        : [],
+    );
+    const lift = struck === undefined ? 0 : Math.max(struck + (byDrop ? DEFEAT_AFTER_DROP : DEFEAT_AFTER_HIT), ...held);
+    if (lift + DEFEAT_MS > cap) continue;
     const victory = moved.kind === "victoryDisplay";
     // The table lets go of it at the first hit, or it is in the air from its own lunge: either way the copy takes over
     // there, so it never blinks out before its own blow.
@@ -575,7 +585,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     cues: cues.sort((a, b) => a.at - b.at),
     releaseAt,
     endAt: Math.min(
-      LOOSE_MOTION_CAP_MS,
+      cap,
       Math.max(special.endAt, closed, ...out.map((each) => each.end + (each.kind === "lunge" ? (each.rest ?? 0) : 0))),
     ),
     burst,

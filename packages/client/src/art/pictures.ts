@@ -106,7 +106,9 @@ export function isPictureSettled(scene: Phaser.Scene, key: string): boolean {
   return textures.exists(key) || !(inFlight.get(textures)?.has(key) ?? false);
 }
 
-/** `quiet`, when given, is waited for before the upload: a picture this large can hold the page for a tenth of a second. */
+/**
+ * `quiet`, when given, is waited for before the upload: a picture this large can hold the page for a tenth of a second.
+ */
 export function ensurePictureLoaded(
   scene: Phaser.Scene,
   picture: Picture,

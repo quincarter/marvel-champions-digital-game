@@ -352,6 +352,36 @@ describe("loose card motion", () => {
       expect(endOf("deadpool")).toBeGreaterThan(2000);
     });
 
+    it("plays a longer one past the cap by as much as it is longer, so a paid-for event has it too", () => {
+      const list = events(spent("res"), spent("res2"), spent("res3"), played("kick"), damage("hero", "villain"));
+      const made = plan(list, { power: () => "deadpool" })!;
+      const [act] = powers(made);
+      expect(act).toMatchObject({ clip: "deadpool", target: "villain" });
+      expect(made.endAt).toBe(act!.end);
+      expect(made.endAt).toBeGreaterThan(LOOSE_MOTION_CAP_MS);
+    });
+
+    it("keeps a card it defeats on the table until what it draws there has been read", () => {
+      const list = events(
+        damage("hero", "minion"),
+        { type: "characterDefeated", instanceId: "minion" },
+        {
+          type: "cardMoved",
+          instanceId: "minion",
+          from: { kind: "playArea", playerId: p1 },
+          to: { kind: "encounterDiscard" },
+          reason: "defeated",
+        },
+      );
+      const after = (clip: "thor" | "deadpool"): number => {
+        const made = plan(list, { power: () => clip })!;
+        return actsOf(made.acts, "defeat")[0]!.lift - powers(made)[0]!.hit;
+      };
+      expect(after("thor")).toBe(620);
+      // The heart is done at 1360.
+      expect(after("deadpool")).toBeGreaterThan(1360 + 500);
+    });
+
     it("plays for the damage of a card that first removes threat", () => {
       const list = events(
         played("kick"),
