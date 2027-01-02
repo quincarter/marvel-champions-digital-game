@@ -89,7 +89,9 @@ impl Saved {
       // Seen on another WebKit says nothing about this one, and the counts start again with it.
       "on" if words.get(2) != Some(&webkit) => Saved::On(on),
       "on" => Saved::On(On { seen: true, starts: count(1), ..on }),
-      "new" => Saved::On(On { starts: count(1), tables: count(2), ..on }),
+      // Without a second count the first one was of something else, in the build before this.
+      "new" if words.len() > 2 => Saved::On(On { starts: count(1), tables: count(2), ..on }),
+      "new" => Saved::On(on),
       "failed" => Saved::Failed,
       _ => Saved::Off,
     }
@@ -450,6 +452,14 @@ mod tests {
         assert_eq!(read(path), Saved::On(DEFAULT_SEEN));
       }
     });
+  }
+
+  #[test]
+  fn a_choice_from_the_build_before_is_kept() {
+    for text in ["new 1", "new 2", "new 3"] {
+      assert_eq!(Saved::parse(text, "2.52.6"), Saved::On(CHOSEN));
+    }
+    assert_eq!(Saved::parse("on 0 2.52.6", "2.52.6"), Saved::On(SEEN));
   }
 
   #[test]

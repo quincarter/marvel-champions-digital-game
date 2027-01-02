@@ -42,7 +42,7 @@ describe("the question about the picture", () => {
   });
   afterEach(async () => {
     // A table ends the watch, and its listener with it.
-    router.hear({ route: { scene: "Board" } });
+    router.hear({ route: { scene: "Board", kind: "table" } });
     await vi.advanceTimersByTimeAsync(100);
     vi.useRealTimers();
   });
@@ -102,24 +102,54 @@ describe("the question about the picture", () => {
 
   it("counts a table once, also as the screen the game opened with", async () => {
     await watchPicture(gameWith([]).game);
-    router.hear({ route: { scene: "Board" } });
+    router.hear({ route: { scene: "Board", kind: "table" } });
     router.hear({ route: { scene: "Title" } });
-    router.hear({ route: { scene: "Board" } });
+    router.hear({ route: { scene: "Board", kind: "table" } });
     await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_table"]));
   });
 
-  it("takes a press on the first launch's download page for going on, not its opening by itself", async () => {
+  it("counts a table from the deal on, which draws the first cards", async () => {
     await watchPicture(gameWith([]).game);
-    for (const scene of ["Title", "MediaSetup", "Title"]) router.hear({ route: { scene } });
-    const page = document.createElement("mc-media-setup-route");
+    router.hear({ route: { scene: "Title", kind: "panel" } });
+    router.hear({ route: { scene: "SetupDeal", kind: "table" } });
+    await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_table"]));
+  });
+
+  it("does not hold a replay opened from a file against it", async () => {
+    await watchPicture(gameWith([]).game);
+    router.hear({ route: { scene: "ReplayVersus", kind: "panel" } });
+    await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
+  });
+
+  /** A page with a button on it. */
+  function pageWithButton(name: string) {
+    const page = document.createElement(name);
     const button = document.createElement("button");
     page.append(button);
     document.body.append(page);
+    return { page, button };
+  }
+
+  it("takes a press on Title for going on, by any device", async () => {
+    await watchPicture(gameWith([]).game);
+    const { page, button } = pageWithButton("mc-title-route");
     page.click();
     await vi.advanceTimersByTimeAsync(100);
     expect(shell.said).toEqual([]);
     button.click();
     button.click();
+    await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
+    page.remove();
+  });
+
+  it("takes only a click on the download page, not its opening by itself or a key pressed unseen", async () => {
+    await watchPicture(gameWith([]).game);
+    for (const scene of ["Title", "MediaSetup", "Title"]) router.hear({ route: { scene } });
+    const { page, button } = pageWithButton("mc-media-setup-route");
+    button.click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(shell.said).toEqual([]);
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail: 1 }));
     await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
     page.remove();
   });

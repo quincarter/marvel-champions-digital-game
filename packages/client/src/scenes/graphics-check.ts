@@ -28,9 +28,11 @@ const TABLE_UP_MS = 3000;
 const LOOK_EVERY_MS = 500;
 
 /**
- * Tells the shell how far the player gets, and asks the question when it is due. Only what they do themselves counts as
- * going on from the screen the game opened with (Title, or the one a link names): the first launch's download page
- * opens by itself, behind a blank window too, so there it takes a press on one of its buttons.
+ * Tells the shell how far the player gets, and asks the question when it is due. Going on is another screen than the one
+ * the game opened with (Title, or the one a link names), or a press on a button there, such as Settings, which is no
+ * screen of its own. The first launch's download page opens by itself, behind a blank window too, and Enter or A
+ * presses its main button unseen, so there it takes a click or a tap. A replay opened from a file shows its table over
+ * its own screen, where the question can't come up, so that launch is left out of the count.
  */
 export async function watchPicture(game: Phaser.Game): Promise<void> {
   if (!runningInLinuxDesktopApp()) return;
@@ -41,19 +43,21 @@ export async function watchPicture(game: Phaser.Game): Promise<void> {
     seen = true;
   };
   const pressed = (event: Event): void => {
-    const path = event.composedPath().filter((target) => target instanceof Element);
-    const onPage = path.some((target) => target.localName === "mc-media-setup-route");
-    if (onPage && path.some((target) => target.localName === "button")) goneOn();
+    const names = event.composedPath().map((target) => (target instanceof Element ? target.localName : ""));
+    // A key or a controller makes a click with no count of presses.
+    const pointer = event instanceof MouseEvent && event.detail > 0;
+    if (names.includes("button") && (pointer || !names.includes("mc-media-setup-route"))) goneOn();
   };
   document.addEventListener("click", pressed, true);
   const stop = appRouter().onChange(({ route }) => {
-    if (route.scene === SCENES.board) {
+    // The deal and the intro too: the deal draws the first cards.
+    if (route.kind === "table") {
       stop();
       document.removeEventListener("click", pressed, true);
       reportTableOpened();
     } else if (route.scene !== SCENES.mediaSetup) {
       first ??= route.scene;
-      if (route.scene !== first) goneOn();
+      if (route.scene !== first || route.scene === SCENES.replayVersus) goneOn();
     }
   });
   if ((await readGraphicsMode())?.ask) askOverTable(game);
