@@ -45,6 +45,7 @@ export const McSettingsMediaStyles = [
       line-height: 1.3;
       opacity: 0.75;
     }
+    .notice,
     .path,
     .status {
       overflow-wrap: anywhere;
