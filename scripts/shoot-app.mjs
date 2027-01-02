@@ -41,17 +41,7 @@
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-
-const SIZES = {
-  phone: { width: 390, height: 844 },
-  se: { width: 375, height: 667 },
-  pixel: { width: 412, height: 924 },
-  tablet: { width: 1024, height: 768 },
-  "tablet-portrait": { width: 768, height: 1024 },
-  desktop: { width: 1440, height: 980 },
-  ultrawide: { width: 3440, height: 1440 },
-  "ultrawide-low": { width: 2560, height: 1080 },
-};
+import { SIZES } from "./lib/screen-sizes.mjs";
 
 function parse(argv) {
   const options = {

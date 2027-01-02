@@ -298,7 +298,13 @@ export const loadArt = async (root, names) => {
     TX[n] = { o, w: b.width, h: b.height };
   }
 };
+/** With a list in `to`, what would be drawn is written there and nothing is drawn: `render.mjs --stale`. */
+export const drawn = { to: null };
 function gpu(k, body, t, o = {}) {
+  if (drawn.to) {
+    const { at, ...rest } = o;
+    return void drawn.to.push([body, t, rest, at ? [at(t), at(t - (o.blur ?? 18))] : null]);
+  }
   const g = prog(k, body);
   gl.useProgram(g);
   gl.viewport(0, 0, W, H);
@@ -847,6 +853,7 @@ function prog2(k, body) {
   return (PR[k] = g);
 }
 function G2(k, body, t, o = {}) {
+  if (drawn.to) return gpu(k, body, t, { al: 1, ...o });
   const g = prog2(k, body);
   gl.useProgram(g);
   const u = (n) => gl.getUniformLocation(g, n);
@@ -870,10 +877,11 @@ const pt = (n, A, pn, X, Y) => {
     dy = (q[1] - pn[1]) * m.h * A.s;
   return [A.x + dx * Math.cos(A.r) - dy * Math.sin(A.r), A.y + dx * Math.sin(A.r) + dy * Math.cos(A.r)];
 };
-const FIG = (lit, k) => `if(uAl>0.)figure(b,p,${lit},G,${k});`;
-const BOOM = (sz, c, f, a = 0.8) =>
-  `li=boom(p,G,s,${sz}.,${c},${f},sm,sd);ov(b,mix(vec3(.06),vec3(.5,.47,.45),sd),sm*.6);b+=li*${a};`;
-const FLASH = (c) => `{float r=length(p-G);b+=${c}*exp(-r*r/5000.)*exp(-max(t,0.)/45.)*step(0.,t)*.55;}`;
+const FIG = (lit, k, from = "G") => `if(uAl>0.)figure(b,p,${lit},${from},${k});`;
+const BOOM = (sz, c, f, a = 0.8, at = "G", s = "s") =>
+  `li=boom(p,${at},${s},${sz}.,${c},${f},sm,sd);ov(b,mix(vec3(.06),vec3(.5,.47,.45),sd),sm*.6);b+=li*${a};`;
+const FLASH = (c, at = "G", since = "t") =>
+  `{float r=length(p-${at});b+=${c}*exp(-r*r/5000.)*exp(-max(${since},0.)/45.)*step(0.,${since})*.55;}`;
 // hero leans out of the card and stands at (X,Y); pin is the firing hand
 const stand = (X, Y, s, o = {}) => {
   const i = o.in ?? -560,

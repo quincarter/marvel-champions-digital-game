@@ -14,9 +14,9 @@ describe("render.mjs", () => {
 
   it("has rendered every power again since its timing or its marks changed", async () => {
     const { CLIPS } = await import("../../packages/client/src/view/power-clips.ts");
-    const { madeFor, RENDERED } = await import("./rendered.mjs");
+    const { layoutOf, RENDERED } = await import("./rendered.mjs");
     const rendered = JSON.parse(await readFile(RENDERED, "utf8"));
-    const stale = Object.keys(CLIPS).filter((clip) => rendered[clip] !== madeFor(clip));
+    const stale = Object.keys(CLIPS).filter((clip) => rendered[clip]?.layout !== layoutOf(clip));
     assert.deepEqual(stale, [], `node scripts/powers/render.mjs --put ${stale.join(",")}`);
   });
 });

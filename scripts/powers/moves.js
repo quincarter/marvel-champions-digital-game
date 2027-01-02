@@ -213,13 +213,7 @@ export function moves(kit) {
     const burst = (q, to) => {
       const c = `(G+${at2(to)})`;
       const since = `(t-${fx(q)})`;
-      return (
-        BOOM(Math.round(w * 5.5), col, "false", 0.8).replace("boom(p,G,s,", `boom(p,${c},${since}/1000.,`) +
-        FLASH("vec3(1.1)")
-          .replace("p-G", `p-${c}`)
-          .replace("max(t,0.)", `max(${since},0.)`)
-          .replace("step(0.,t)", `step(0.,${since})`)
-      );
+      return BOOM(Math.round(w * 5.5), col, "false", 0.8, c, `${since}/1000.`) + FLASH("vec3(1.1)", c, since);
     };
     const ray = ({ q, to }, i) => {
       const go = `P(${fx(q - flight)},${fx(q)})`;
@@ -262,7 +256,8 @@ export function moves(kit) {
               FIG(
                 col,
                 `.14+.7*P(${fx(first - 300)},${fx(first - 90)})*(1.-P(${fx(last + 60)},${fx(last + 300)}))`,
-              ).replace(",G,", ",uQ.xy,")) +
+                "uQ.xy",
+              )) +
             (beam
               ? `b+=gather(p,uQ.xy,P(${fx(first - 420)},${fx(first - 90)}),${col});
                  b+=flare(p,uQ.xy,${fx(w * 2)},${col},
@@ -288,8 +283,8 @@ export function moves(kit) {
 
   /**
    * They throw the cut-out `thing` by its point `hold` from the hand at `hand`. It strikes each of `stops`, `[when,
-   * where]`, the one at 0 on what is hit, and is back in the hand at `home`; without that it stays where it ended. `held`
-   * is how far it is turned in the hand, and it goes round `turns` times on its way.
+   * where]`, the one at 0 on what is hit, and is back in the hand at `home`; without that it stays where it ended.
+   * `held` is how far it is turned in the hand, and it goes round `turns` times on its way.
    */
   const toss = ({
     name,

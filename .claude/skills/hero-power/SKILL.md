@@ -28,7 +28,7 @@ Work from the repository's root. Node runs as the machine has it (on the owner's
 ```bash
 pnpm assets:fetch                                          # the scans, once
 python scripts/powers/cut.py                               # everyone cut so far, once
-python scripts/powers/outline.py --cards "Thor"            # every painting of them, side by side
+python scripts/powers/outline.py --cards "Valkyrie"           # every painting of them, side by side
 python scripts/powers/outline.py 06012                     # the scan under a grid
 python scripts/powers/outline.py 06012 "115 165 185 160 …" # the outline through your points, and a picture of the cut
 ```
@@ -58,7 +58,8 @@ python scripts/powers/outline.py 06012 "115 165 185 160 …" # the outline throu
 | `toss`   | throws a thing that bounces and may come back          | `{ marks: true, prints: "figure" }`                                                                                                       |
 | `slam`   | comes down on it, and the table cracks                 | `{ marks: true, upright: true, stands: { x: 250, y: 175 }, dash: LEAP }`, and `way: { from: [287, -253], s: [0.05, 0.33], r: [-0.9, 0] }` |
 
-Put the power in the file of its kind: `strength.js`, `blades.js`, or a new one such as `webs.js` or `energy.js`.
+A working call of each move, with everything it needs, is in `samples` at the end of `moves.js`. Put the power in the file
+of its kind: `strength.js`, `blades.js`, or a new one such as `webs.js` or `energy.js`.
 
 ```js
 import { moves } from "./moves.js";
@@ -115,8 +116,10 @@ seconds: go round until it looks right there before rendering.
 - **Popping up.** The first frame is at -560: nothing may be there yet. They go as a whole, with what they hold.
 - **Shader numbers.** Put every number through `fx()` and point through `at2()`: `t--290.` does not compile. `out` is a
   reserved word, `pow` of a negative is not a number, and a comment inside a template may have no backtick.
-- **Line width.** The formatter leaves comments and shaders alone: keep them within 120 columns yourself (`check.py` lists
-  those that are not). Changing the code after `--put` means another `--put` only if the picture changes.
+- **A shared part.** Changing one in `moves.js` or `effects.js` changes every power drawn with it: `render.mjs --stale` names
+  those to render again. `strength.js` has a `SPARKS` and a `LIT` of its own, with other arguments.
+- **Line width.** The formatter leaves comments and shaders alone: keep them within 120 columns yourself. A test fails on
+  a wider one.
 
 ## 3. Render and check
 
@@ -133,9 +136,9 @@ runs out of the frame there: often sparks, which need less speed. Each thing it 
 ```bash
 pnpm dev                                                            # start it again after every --put
 node scripts/powers/film.mjs vision,nova --screens desktop          # every table that plays powers
-node scripts/powers/film.mjs vision,nova --screens phone
+node scripts/powers/film.mjs vision,nova --screens pixel
 node scripts/powers/film.mjs vision --screens all                   # the other screens, before the pull request
-node scripts/powers/film.mjs vision --minion --screens phone,tablet # a smaller target, beaten by the blow
+node scripts/powers/film.mjs vision --minion --screens pixel,tablet # a smaller target, beaten by the blow
 ```
 
 A film takes about 15 seconds, three at a time. There can only be one dev server for a checkout: if one runs on
@@ -146,7 +149,29 @@ once, and the mark lies where the blow landed. Film about a dozen at a time, and
 
 ## 5. Finish
 
-- `pnpm --filter @mc/client exec vitest run src/view/power-clips.test.ts src/scenes/board/loose`,
-  `pnpm test:scripts`, `pnpm typecheck`, `pnpm lint`, `pnpm fmt:check`, and the power and motion browser tests.
-- A changelog fragment (`changie new -k Added`), and the films on the pull request, computer and phone.
-- After it merges, the "Incoming media" workflow opens a pull request that packs the sheets. The release needs it.
+1. `node scripts/powers/render.mjs --stale`, `pnpm test:scripts`, `pnpm typecheck`, `pnpm lint`, `pnpm fmt:check`, and
+   `pnpm --filter @mc/client exec vitest run src/view/power-clips.test.ts src/scenes/board/loose`.
+2. The browser tests of `packages/client/e2e/table-layouts/`: `power` and `motion`, with their `.phone` versions.
+3. A changelog fragment (`changie new -k Added`).
+4. The pull request shows it moving, on a computer and a phone:
+
+   ```bash
+   node scripts/powers/film.mjs vision,nova --layouts playmat --reel docs/pr-screenshots/energy-powers
+   git add docs/pr-screenshots/energy-powers && git commit -m "Films for the pull request" && git rev-parse HEAD
+   git rm -r docs/pr-screenshots/energy-powers && git commit -m "Drop the pull request's films from the branch"
+   ```
+
+   GitHub plays the `.webp` on the page, so link each to its `.mp4`, both by the commit that has them (`<sha>`):
+
+   ```html
+   <a
+     href="https://github.com/quincarter/marvel-champions-digital-game/blob/<sha>/docs/pr-screenshots/energy-powers/desktop.mp4"
+     ><img
+       src="https://github.com/quincarter/marvel-champions-digital-game/raw/<sha>/docs/pr-screenshots/energy-powers/desktop.webp"
+       width="620"
+   /></a>
+   ```
+
+   Push, open the page and see that both play.
+
+5. After it merges, the "Incoming media" workflow opens a pull request that packs the sheets. The release needs it.

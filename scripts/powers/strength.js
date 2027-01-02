@@ -198,7 +198,8 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
         if (t > 0)
           G2(
             "colc",
-            `for(int i=0;i<4;i++)dent(b,p,G+vec2(-57.+38.*float(i),-8.+8.*abs(float(i)-1.5)),27.,float(i)+2.,1.-P(900.,1400.));`,
+            `for(int i=0;i<4;i++)
+              dent(b,p,G+vec2(-57.+38.*float(i),-8.+8.*abs(float(i)-1.5)),27.,float(i)+2.,1.-P(900.,1400.));`,
             t,
           );
       },
@@ -335,7 +336,8 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
             vec2 h=uQ.xy,d=p-h;
             float r=length(d)/uQ.w,a=atan(d.y,d.x),lead=uQ.z;
             float k=mod(lead-a+TAU,TAU);
-            b+=vec3(1.,.75,.25)*exp(-k*2.2)*smoothstep(300.,420.,r)*smoothstep(480.,440.,r)*.75*P(-260.,-120.)*(1.-P(20.,120.))
+            b+=vec3(1.,.75,.25)*exp(-k*2.2)*smoothstep(300.,420.,r)
+              *smoothstep(480.,440.,r)*.75*P(-260.,-120.)*(1.-P(20.,120.))
               *(.6+.6*ns(vec2(r*.12,2.)));
           }` +
           BOOM(150, "vec3(1.,.72,.25)", "false", 0.8) +
@@ -433,7 +435,8 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
                 float e=abs(y-yy)/max(w,.5),sc=.6+.6*abs(sin(x*.32+y*.25));
                 b+=(vec3(1.4,1.2,.75)*exp(-e*e*3.)*sc+vec3(1.,.6,.1)*exp(-e*.9)*.55)*(.55+.45*z)*on;
               }
-              b+=fire(exp(-abs(y)/(14.+18.*fbm(vec2(x*.03-t*.05,y*.04))))*smoothstep(hd-230.,hd,x)*smoothstep(hd+70.,hd,x)*.9)*on;
+              b+=fire(exp(-abs(y)/(14.+18.*fbm(vec2(x*.03-t*.05,y*.04))))
+                *smoothstep(hd-230.,hd,x)*smoothstep(hd+70.,hd,x)*.9)*on;
             }
           }` +
           BOOM(150, "vec3(1.,.6,.12)", "true", 0.55) +
@@ -616,7 +619,8 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
             `
               vec2 g=G+uK1*vec2(1.,0.)+uK2*vec2(0.,1.),h=uQ.xy;
               float z=uQ.z;
-              if(z<120.)for(int i=0;i<3;i++)b+=bolt(p,h,g,float(i)*5.+uQ.w,34.,2.,vec3(1.,.72,.1))*.8*(1.-max(z,0.)/120.);
+              if(z<120.)for(int i=0;i<3;i++)
+                b+=bolt(p,h,g,float(i)*5.+uQ.w,34.,2.,vec3(1.,.72,.1))*.8*(1.-max(z,0.)/120.);
               b+=sparks(p,g,z/1000.,uQ.w+2.,150.,vec3(1.,.75,.2),.5,240.);
               float r=length(p-g);
               b+=vec3(1.2,.95,.4)*exp(-r*r/700.)*exp(-max(z,0.)/50.)*step(0.,z);
@@ -681,7 +685,8 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
           G2(
             "winc",
             `
-              for(int i=0;i<4;i++)dent(b,p,G+vec2(-50.+33.*float(i),-26.+12.*float(i)),22.,float(i)+6.,1.-P(900.,1400.));
+              for(int i=0;i<4;i++)
+                dent(b,p,G+vec2(-50.+33.*float(i),-26.+12.*float(i)),22.,float(i)+6.,1.-P(900.,1400.));
               dent(b,p,G+vec2(-4.,34.),30.,2.,(1.-P(900.,1400.))*.7);`,
             t,
           );
@@ -709,7 +714,8 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
             if(t>0.){
               // a burst out of a comic
               vec2 d=p-G;
-              float a=atan(d.y,d.x),e=P(0.,110.),o_=1.-P(150.,300.),R=(112.+(78.+44.*h1(floor(a/TAU*12.+.5)))*pow(abs(fract(a/TAU*12.)-.5)*2.,1.35))*eo(e);
+              float a=atan(d.y,d.x),e=P(0.,110.),o_=1.-P(150.,300.),R=(112.+(78.+44.*h1(floor(a/TAU*12.+.5)))*
+                pow(abs(fract(a/TAU*12.)-.5)*2.,1.35))*eo(e);
               float q=length(d)-R;
               ov(b,vec3(.05,.03,.02),smoothstep(7.,4.,q)*smoothstep(-12.,-8.,q)*o_);
               ov(b,mix(vec3(1.,.86,.15),vec3(1.,.45,.1),smoothstep(-50.,0.,q)),smoothstep(-5.,-8.,q)*o_*.95);
@@ -822,15 +828,18 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
             "dpc",
             CUTS.map(
               ([q, x, y, z, w]) =>
-                `gouge(b,p,G+vec2(${x}.,${y}.),G+vec2(${z}.,${w}.),8.,P(${q - 30}.,${q + 40}.)*1.1,exp(-max(t-${q}.,0.)/220.),vec3(1.,.5,.4),1.);`,
+                `gouge(b,p,G+vec2(${x}.,${y}.),G+vec2(${z}.,${w}.),8.,
+                  P(${q - 30}.,${q + 40}.)*1.1,exp(-max(t-${q}.,0.)/220.),vec3(1.,.5,.4),1.);`,
             ).join("") +
               `
                 // a round head, two eyes, a grin and a heart, big enough to be seen round the damage's number
                 {
                   vec2 w=(p+(vec2(ns(p*.06),ns(p*.06+9.))-.5)*7.-G)/1.35;
                   float d=9e3,k=P(${FACE[0]}.,${FACE[1]}.);
-                  if(k>0.&&mod(atan(w.y-6.,w.x)+1.5708+TAU,TAU)<k*TAU*1.03)d=abs(length((w-vec2(0.,6.))*vec2(1.,.92))-58.);
-                  float e0=length((w-vec2(-22.,-6.))*rot(.35)/vec2(.62,1.))-17.,e1=length((w-vec2(22.,-6.))*rot(-.35)/vec2(.62,1.))-17.;
+                  if(k>0.&&mod(atan(w.y-6.,w.x)+1.5708+TAU,TAU)<k*TAU*1.03)
+                    d=abs(length((w-vec2(0.,6.))*vec2(1.,.92))-58.);
+                  float e0=length((w-vec2(-22.,-6.))*rot(.35)/vec2(.62,1.))-17.,
+                    e1=length((w-vec2(22.,-6.))*rot(-.35)/vec2(.62,1.))-17.;
                   if(t>${EYES[0][0]}.)d=min(d,e0);
                   if(t>${EYES[1][0]}.)d=min(d,e1);
                   float g=P(${GRIN[0]}.,${GRIN[1]}.)*54.-27.;
@@ -932,7 +941,8 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
               float a=smoothstep(1.5,-1.5,d)*dry*(1.-P(900.,1400.));
               for(int i=0;i<16;i++){
                 float f=float(i),an=h1(f)*TAU,l=58.+70.*h1(f+.4)*eo(P(0.,90.));
-                a=max(a,smoothstep(1.,-1.,length(p-G-vec2(0.,16.)-l*vec2(cos(an),sin(an)))-1.-3.5*h1(f+.7))*(1.-P(900.,1400.)));
+                a=max(a,smoothstep(1.,-1.,length(p-G-vec2(0.,16.)-l*vec2(cos(an),sin(an)))-1.-3.5*h1(f+.7))
+                  *(1.-P(900.,1400.)));
               }
               ov(b,vec3(.96,.96,.94)*(.86+.2*n),a*.95);`,
             t,

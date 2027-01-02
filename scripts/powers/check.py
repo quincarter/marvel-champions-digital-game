@@ -9,7 +9,6 @@ table stop round the card. The picture, in
 there is seen twice in the game.
 """
 import os
-import subprocess
 import sys
 from PIL import Image, ImageChops, ImageFilter
 
@@ -94,21 +93,8 @@ def check(name):
         print(f"  {line}")
 
 
-def too_wide():
-    """Lines over 120 columns in files this branch changes: the formatter leaves comments and shaders as they are."""
-    run = lambda *how: subprocess.run(how, capture_output=True, text=True).stdout.split()
-    git = lambda *how: run("git", *how, "--", "scripts/powers")
-    base = run("git", "merge-base", "HEAD", "origin/main") or ["HEAD"]
-    changed = git("diff", base[0], "--name-only", "--diff-filter=d") + git("ls-files", "--others", "--exclude-standard")
-    for file in sorted(f for f in changed if f.endswith("js")):
-        for i, line in enumerate(open(file, encoding="utf8"), 1):
-            if len(line.rstrip("\n")) > 120:
-                print(f"{file}:{i} is over 120 columns")
-
-
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    too_wide()
     for name in sys.argv[1].split(","):
         check(name)

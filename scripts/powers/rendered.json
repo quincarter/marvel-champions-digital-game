@@ -1,49 +1,190 @@
 {
-  "ant-man": "d4bc245239b8",
-  "black-panther": "adff817e2a1f",
-  "black-widow": "7073850ea456",
-  "captain-america": "ddaaf8b29919",
-  "captain-marvel": "94ac51844984",
-  "colossus": "45359c2ffa19",
-  "cyclops": "c65faa2c7a03",
-  "daredevil": "f983178e46fe",
-  "deadpool": "a1dd7f5d755e",
-  "drax": "da60e54d6d83",
-  "drs": "7bbe7ae91202",
-  "echo": "7ed0ea14ecd9",
-  "elektra": "06df4782fcec",
-  "gambit": "644efda336c8",
-  "gamora": "ca7c6954efe2",
-  "groot": "7234f4dae9dc",
-  "hawkeye": "c5317285bc00",
-  "hercules": "0a20124a35b5",
-  "hulk": "c09252fc9670",
-  "hulkling": "203a9b689026",
-  "iron-fist": "317e83cfaeca",
-  "iron-man": "178365e79d23",
-  "jessica-jones": "2bfcae705abf",
-  "luke-cage": "f91e32e8a73c",
-  "magik": "54669d3e1b93",
-  "magneto": "b0b2a2c8b5cd",
-  "msm": "f374e2f65592",
-  "nebula": "7c88399cc9bf",
-  "nick-fury": "911f09799d65",
-  "phoenix": "d59ff3128b7f",
-  "psylocke": "cfa062d6f9bd",
-  "rogue": "3ed08593925a",
-  "she-hulk": "5be266feabce",
-  "shuri": "3ec5927b3db6",
-  "spectrum": "33c14f55f029",
-  "spider-ham": "18c9ebdb4a94",
-  "spider-man": "3536e93803d0",
-  "spider-man-kick": "811e10e88d56",
-  "storm": "bcf6d153f0a8",
-  "thor": "dd70114516e8",
-  "tigra": "c65087bc1c47",
-  "valkyrie": "625fd81b4df6",
-  "venom": "8af05ef163dd",
-  "wasp": "2a04e07e28a3",
-  "winter-soldier": "5229ca1d9869",
-  "wolverine": "0afaf2c7e67c",
-  "x-23": "c8793f937ca2"
+  "ant-man": {
+    "layout": "d4bc245239b8",
+    "drawing": "67982f8788e6"
+  },
+  "black-panther": {
+    "layout": "adff817e2a1f",
+    "drawing": "1bd448691cf0"
+  },
+  "black-widow": {
+    "layout": "7073850ea456",
+    "drawing": "ce5ab3254f7b"
+  },
+  "captain-america": {
+    "layout": "ddaaf8b29919",
+    "drawing": "e1f334a3a1e9"
+  },
+  "captain-marvel": {
+    "layout": "94ac51844984",
+    "drawing": "223e760a0e68"
+  },
+  "colossus": {
+    "layout": "45359c2ffa19",
+    "drawing": "a6db40b5d2e9"
+  },
+  "cyclops": {
+    "layout": "c65faa2c7a03",
+    "drawing": "046a991af0ca"
+  },
+  "daredevil": {
+    "layout": "f983178e46fe",
+    "drawing": "bcd5f8f67859"
+  },
+  "deadpool": {
+    "layout": "a1dd7f5d755e",
+    "drawing": "27c35d581e23"
+  },
+  "drax": {
+    "layout": "da60e54d6d83",
+    "drawing": "c243bc6e2396"
+  },
+  "drs": {
+    "layout": "7bbe7ae91202",
+    "drawing": "9863e5f671ca"
+  },
+  "echo": {
+    "layout": "7ed0ea14ecd9",
+    "drawing": "e19965a2ae08"
+  },
+  "elektra": {
+    "layout": "06df4782fcec",
+    "drawing": "675759297cef"
+  },
+  "gambit": {
+    "layout": "644efda336c8",
+    "drawing": "7a11f4e0a483"
+  },
+  "gamora": {
+    "layout": "ca7c6954efe2",
+    "drawing": "ab5eddf0e572"
+  },
+  "groot": {
+    "layout": "7234f4dae9dc",
+    "drawing": "7b65f5988272"
+  },
+  "hawkeye": {
+    "layout": "c5317285bc00",
+    "drawing": "eafcc7c1f82f"
+  },
+  "hercules": {
+    "layout": "0a20124a35b5",
+    "drawing": "4f589bbd9117"
+  },
+  "hulk": {
+    "layout": "c09252fc9670",
+    "drawing": "7e08316ee258"
+  },
+  "hulkling": {
+    "layout": "203a9b689026",
+    "drawing": "3729efc3dea7"
+  },
+  "iron-fist": {
+    "layout": "317e83cfaeca",
+    "drawing": "a551b242aada"
+  },
+  "iron-man": {
+    "layout": "178365e79d23",
+    "drawing": "d6e299a65904"
+  },
+  "jessica-jones": {
+    "layout": "2bfcae705abf",
+    "drawing": "b938bd0e9594"
+  },
+  "luke-cage": {
+    "layout": "f91e32e8a73c",
+    "drawing": "26800c2669cd"
+  },
+  "magik": {
+    "layout": "54669d3e1b93",
+    "drawing": "58ab81db342f"
+  },
+  "magneto": {
+    "layout": "b0b2a2c8b5cd",
+    "drawing": "ff43aada5655"
+  },
+  "msm": {
+    "layout": "f374e2f65592",
+    "drawing": "dd7754b5ae05"
+  },
+  "nebula": {
+    "layout": "7c88399cc9bf",
+    "drawing": "fc948bbd72a5"
+  },
+  "nick-fury": {
+    "layout": "911f09799d65",
+    "drawing": "4613783a24c2"
+  },
+  "phoenix": {
+    "layout": "d59ff3128b7f",
+    "drawing": "e20f8ed35289"
+  },
+  "psylocke": {
+    "layout": "cfa062d6f9bd",
+    "drawing": "24fafe9358c9"
+  },
+  "rogue": {
+    "layout": "3ed08593925a",
+    "drawing": "34e5d7d58a23"
+  },
+  "she-hulk": {
+    "layout": "5be266feabce",
+    "drawing": "f224845d1a26"
+  },
+  "shuri": {
+    "layout": "3ec5927b3db6",
+    "drawing": "d774eb71fc46"
+  },
+  "spectrum": {
+    "layout": "33c14f55f029",
+    "drawing": "0376d2474e2b"
+  },
+  "spider-ham": {
+    "layout": "18c9ebdb4a94",
+    "drawing": "caec93352a56"
+  },
+  "spider-man": {
+    "layout": "3536e93803d0",
+    "drawing": "360033190d0a"
+  },
+  "spider-man-kick": {
+    "layout": "811e10e88d56",
+    "drawing": "bbba91dce536"
+  },
+  "storm": {
+    "layout": "bcf6d153f0a8",
+    "drawing": "1057879ee186"
+  },
+  "thor": {
+    "layout": "dd70114516e8",
+    "drawing": "8e5413b0147a"
+  },
+  "tigra": {
+    "layout": "c65087bc1c47",
+    "drawing": "f4c0a8dfb289"
+  },
+  "valkyrie": {
+    "layout": "625fd81b4df6",
+    "drawing": "b4de4d033140"
+  },
+  "venom": {
+    "layout": "8af05ef163dd",
+    "drawing": "c4e2b2063f7d"
+  },
+  "wasp": {
+    "layout": "2a04e07e28a3",
+    "drawing": "07bda632b63c"
+  },
+  "winter-soldier": {
+    "layout": "5229ca1d9869",
+    "drawing": "3933c3272561"
+  },
+  "wolverine": {
+    "layout": "0afaf2c7e67c",
+    "drawing": "ff21aa709c9e"
+  },
+  "x-23": {
+    "layout": "c8793f937ca2",
+    "drawing": "e0c3cc5d3ec9"
+  }
 }
