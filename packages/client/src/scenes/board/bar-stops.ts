@@ -28,7 +28,7 @@ export function addBarCancel(ctx: BoardDrawContext, options: McButtonOptions): M
 export function addBarButton(
   ctx: BoardDrawContext,
   options: McButtonOptions,
-  extra: { readonly primary?: boolean; readonly start?: boolean } = {},
+  extra: { readonly primary?: boolean; readonly start?: boolean; readonly key?: string } = {},
 ): McButton {
   const button = new McButton(ctx.scene, options);
   ctx.frame.buttons.push(button);
@@ -37,6 +37,7 @@ export function addBarButton(
     primary: extra.primary === true,
     enabled,
     start: extra.start === true,
+    ...(extra.key ? { key: extra.key } : {}),
   });
   if (extra.primary === true && enabled) ctx.hints.button(button, ["confirm"], "paper");
   return button;

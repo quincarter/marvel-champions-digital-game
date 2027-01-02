@@ -116,6 +116,13 @@ export class HandScroll {
     this.#contentRect = content;
   }
 
+  /** Back to the row's start, for a row of other cards: at once, and with nothing still carrying it. */
+  reset(): void {
+    this.#momentum.stop();
+    this.#glide = null;
+    this.#scrollX = 0;
+  }
+
   /** The right stick: `scrollBy`, after ending any flick still carrying the row, as a wheel gesture does. */
   padScroll(delta: number): void {
     this.#momentum.stop();

@@ -134,10 +134,11 @@ describe("Old Rivals: cards that need an enemy attack or 'the attacking enemy' (
     expect(offeredAbility(offered, `${COUNTER_PUNCH}.`)).toBe(false);
   });
 
-  it("Daredevil (31014) defending her attack moves no damage and deals none to her", () => {
+  it("Daredevil (31014) defending her attack is not offered: no attacking enemy to move the damage to", () => {
     const t = table();
     const placed = intoPlay(t.state, DAREDEVIL, {}, 3);
-    const { state, events } = reveal(placed.state, placed.id);
+    const { state, events, offered } = reveal(placed.state, placed.id);
+    expect(offeredAbility(offered, `${DAREDEVIL}.`)).toBe(false);
     expect(inst(state, placed.id).exhausted).toBe(true); // he did defend
     expect(events.some((e) => e.type === "damageHealed" && e.targetInstanceId === placed.id)).toBe(false);
     expect(events.some((e) => e.type === "damageDealt" && e.sourceInstanceId === placed.id)).toBe(false);

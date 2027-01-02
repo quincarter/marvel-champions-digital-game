@@ -14,6 +14,8 @@ import { detectPlatform } from "../platform/platform.js";
 import { canReadPowerSaving, powerSavingOn, powerSavingState } from "../platform/power-saving.js";
 import { drawsAtScreenDensity, screenEnvironment } from "../platform/screen-density.js";
 import { knownSteamInstall } from "../platform/steam-install.js";
+import { runningInLinuxDesktopApp } from "../platform/linux-desktop.js";
+import { knownGraphicsMode } from "../platform/graphics-mode.js";
 import { knownSteamAdd } from "../platform/steam-add.js";
 import { takesTouch } from "../platform/takes-touch.js";
 import { t } from "../i18n/translate.js";
@@ -29,6 +31,7 @@ import {
   serverBrandingRowInfoOf,
   displayModeRowInfoOf,
   frameRateRowInfoOf,
+  hardwareAccelerationRowInfoOf,
   gameVolumeRowInfoOf,
   renderScaleRowInfoOf,
   renderScaleRowShown,
@@ -141,6 +144,11 @@ export function settingsDeviceRowsFor(
     add(
       "frame-rate",
       frameRateRowInfoOf(settings, knownRefreshInfo()?.maxRefreshRate ?? null, powerSavingOn(), advice),
+    );
+    add("performance-test", { title: t("perf.title"), detail: t("perf.detail") });
+    add(
+      "hardware-acceleration",
+      hardwareAccelerationRowInfoOf(settings, knownGraphicsMode(), runningInLinuxDesktopApp()),
     );
   }
   add("couch-mode", couchModeRowInfoOf(settings, couchBaseOf(game)));

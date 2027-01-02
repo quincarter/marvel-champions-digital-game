@@ -15,6 +15,7 @@ import { glyphsFitOverTable } from "../../view/glyph-placement.js";
 import { glyphsForShortcut } from "../../view/input-glyph-model.js";
 import { formFactorFor } from "../../view/layout.js";
 import { looseTableUnder } from "./loose-table.js";
+import { anyPadButtonHeld, PressGuard } from "../press-guard.js";
 import { OverlayScene } from "./overlay-scene.js";
 
 export interface ConfirmContent {
@@ -36,11 +37,24 @@ export abstract class ConfirmScene extends OverlayScene<"mc-confirm-prompt"> {
   protected answerAlt(): void {}
   /** Whether Start answers yes from anywhere (End turn). */
   protected startConfirms = false;
+  /**
+   * For a question that comes up on its own while the player is busy: a press begun in its first half second is not taken,
+   * however late it lifts, and backing out (B, Escape, a press beside the box) leaves it unanswered (`dismissed`). Only its buttons answer.
+   */
+  protected buttonsOnly = false;
   /** Whether the confirming button wears a glyph (End turn: A on it, Start otherwise). */
   protected confirmGlyph = false;
 
+  /** The player backed out without a button, which says no unless the question is `buttonsOnly`. */
+  protected dismissed(): void {
+    if (this.buttonsOnly) this.close();
+    else this.answer(false);
+  }
+
   /** Mounts the box over `fromKey`'s scene and starts routing; call it from `create`. */
   protected begin(fromKey: string): void {
+    const guard = this.buttonsOnly ? this.#guard() : null;
+    const early = (): boolean => guard !== null && !guard.armed;
     this.openOverlay({
       tag: "mc-confirm-prompt",
       silence: fromKey,
@@ -48,19 +62,36 @@ export abstract class ConfirmScene extends OverlayScene<"mc-confirm-prompt"> {
       glyphs: true,
       redraw: () => this.#draw(),
       onPress: (key) => {
+        if (early()) return;
         if (key === "ok") this.answer(true);
         else if (key === "alt") this.answerAlt();
         else if (key === "cancel") this.answer(false);
       },
-      onDismiss: () => this.answer(false),
+      onDismiss: () => {
+        if (!early()) this.dismissed();
+      },
       route: {
+        ...(guard ? { blocked: early } : {}),
         // End turn's glyph is A while it has the ring and Start otherwise: the ring moved, so read it again.
         onFocusChange: () => this.#draw(),
-        onCancel: () => this.answer(false),
+        onCancel: () => this.dismissed(),
         ...(this.startConfirms ? { onPause: () => this.answer(true) } : {}),
       },
     });
     this.#draw();
+  }
+
+  /** Armed once the box has been up for half a second with no button or finger down. */
+  #guard(): PressGuard {
+    let down = false;
+    const listening = new AbortController();
+    const hear = (kind: string, now: boolean): void =>
+      window.addEventListener(kind, () => void (down = now), { capture: true, signal: listening.signal });
+    hear("pointerdown", true);
+    hear("pointerup", false);
+    hear("pointercancel", false);
+    this.events.once("shutdown", () => listening.abort());
+    return new PressGuard(this, 500, () => down || anyPadButtonHeld());
   }
 
   #glyphsOf(glyphs: ControlGlyphs, confirmLabel: string | null): ControlGlyphMap {
@@ -70,9 +101,11 @@ export abstract class ConfirmScene extends OverlayScene<"mc-confirm-prompt"> {
     const fits = glyphsFitOverTable(formFactorFor(width, height), looseTableUnder(this));
     glyphs.reset();
     const out: Record<string, NonNullable<ReturnType<ControlGlyphs["glyph"]>>> = {};
-    const cancelGlyph = fits
-      ? glyphs.glyph("cancel", ["cancel"], confirmLabel ? "paper" : "ink", hit.primary)
-      : undefined;
+    // B is not the "no" button of a `buttonsOnly` question.
+    const cancelGlyph =
+      fits && !this.buttonsOnly
+        ? glyphs.glyph("cancel", ["cancel"], confirmLabel ? "paper" : "ink", hit.primary)
+        : undefined;
     if (cancelGlyph) out.cancel = cancelGlyph;
     if (confirmLabel && this.confirmGlyph && fits) {
       const focused = this.route?.focused === "ok";

@@ -47,14 +47,21 @@ export const revealListStop = (page: StatsListPage, key: string): void => {
   stop?.element.scrollIntoView({ block: "center" });
 };
 
-const SHOWCASE = "showcase:";
+/** A deck row's own buttons (`StatsRowAction.stop`). */
+const DECK_ACTION = /^(showcase|assign|unassign):/;
 
 /** The stop Page Up / Page Down lands on in the list, from the one focused (or the matching end). */
 export function pagedKeyOf(page: StatsListPage, focused: string | null, direction: 1 | -1): string | undefined {
-  // A deck's Showcase button shares its row's line, so a page counts rows: from the button it counts from its row.
+  // A deck's buttons share its row's line, so a page counts rows: from a button it counts from its row.
   const all = listKeysOf(page);
-  const keys = all.filter((key) => !key.startsWith(SHOWCASE));
-  const from = focused?.startsWith(SHOWCASE) ? all[all.indexOf(focused) - 1] : focused;
+  const keys = all.filter((key) => !DECK_ACTION.test(key));
+  const from =
+    focused && DECK_ACTION.test(focused)
+      ? all
+          .slice(0, all.indexOf(focused))
+          .reverse()
+          .find((key) => !DECK_ACTION.test(key))
+      : focused;
   const at = keys.indexOf(from ?? "");
   const view = page.list?.scroller?.clientHeight ?? 300;
   const target = pageTarget(

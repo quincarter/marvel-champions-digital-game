@@ -116,6 +116,8 @@ export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly
   "card-size": ["zoom", "bigger", "smaller", "scale", "readable", "tiny"],
   "large-card-text": ["font", "text size", "readable", "accessibility", "bigger text"],
   "reduced-motion": ["animation", "motion sickness", "accessibility", "faster", "skip animation"],
+  "performance-test": ["fps", "frame rate", "stutter", "lag", "slow", "benchmark", "speed"],
+  "hardware-acceleration": ["gpu", "graphics", "webgl", "stutter", "lag", "performance"],
   "sharper-text": ["blurry", "crisp", "fuzzy", "resolution", "font"],
   "room-server": ["online", "self-hosted", "self hosted", "custom", "address", "url", "host", "multiplayer", "lan"],
   "server-branding": ["logo", "background", "picture", "image", "room server", "lobby", "online", "hide"],

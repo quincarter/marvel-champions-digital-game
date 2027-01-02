@@ -24,6 +24,7 @@ import { isNativeShell } from "../platform/platform.js";
 import { DOSSIER_SEEN_KEY } from "../platform/dossier-seen.js";
 import { STORY_PAGES_SEEN_KEY } from "../platform/story-pages-seen.js";
 import { RANK_SEEN_KEY } from "../platform/rank-seen.js";
+import { DECK_ASSIGNMENTS_KEY } from "../platform/deck-assignments.js";
 import { UNLOCK_SPLASH_SEEN_KEY } from "../platform/unlock-splash-seen.js";
 import { WATCH_HISTORY_KEY } from "../platform/watch-history.js";
 import { RETAINED_PROGRESS_PREFIX } from "../progression/retained-progress.js";
@@ -106,6 +107,8 @@ const PROGRESS_KEYS: ReadonlySet<string> = new Set([
   DOSSIER_SEEN_KEY,
   STORY_PAGES_SEEN_KEY,
   WATCH_HISTORY_KEY,
+  // The history these point into is taken from the file, so its choices are too (#1827).
+  DECK_ASSIGNMENTS_KEY,
 ]);
 
 const isProgressKey = (key: string): boolean =>

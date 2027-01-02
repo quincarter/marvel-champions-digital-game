@@ -5,7 +5,8 @@ import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * Statistics > Decks opens a deck's Showcase from the deck's own row (issue #1655), and closing it comes back to the
- * Decks tab. A deck since deleted keeps its record and has no button. On a phone a swipe up the list that lifts over
+ * Decks tab. A deck since deleted keeps its record, and its button shows the list its newest
+ * game recorded (#1827). On a phone a swipe up the list that lifts over
  * the button scrolls and opens nothing (#227).
  */
 
@@ -131,9 +132,9 @@ test("a deck's Showcase opens from its row in Statistics > Decks, and closing it
   const keys = (await routeStops(page, STATS))!.stops.map((stop) => stop.key);
   expect(keys).toContain(PRECON_BUTTON);
   expect(keys.some((key) => key.includes("e2e-deleted") && key.startsWith("row:"))).toBe(true);
-  expect(keys).not.toContain("showcase:custom:e2e-deleted");
+  expect(keys).toContain("showcase:custom:e2e-deleted");
 
-  for (const button of [SAVED_BUTTON, PRECON_BUTTON]) {
+  for (const button of [SAVED_BUTTON, PRECON_BUTTON, "showcase:custom:e2e-deleted"]) {
     await reveal(page, button);
     await clickStop(page, button, STATS);
     await waitForScene(page, "DeckCheck");

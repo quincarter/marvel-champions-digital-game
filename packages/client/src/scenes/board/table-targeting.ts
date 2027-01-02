@@ -30,6 +30,7 @@ import { type Point } from "../../view/side-panel-layout.js";
 import { tagSpot, type TagRoom } from "../../view/picture-tile.js";
 import type { PaymentView } from "../../view/payment-model.js";
 import { PICKED } from "../../view/table-question.js";
+import type { FoundCard } from "../../view/found-cards.js";
 import type { TargetingPanel } from "../../view/targeting-panel.js";
 import type { BoardDrawContext } from "./context.js";
 import { paintAimArrow } from "./drag-aim.js";
@@ -105,6 +106,8 @@ export interface TableAsk {
     readonly payment?: PaymentView;
     /** The hand lifts off the table and is held large, with its own panel of answers (`setup-table/held-hand.ts`). */
     readonly lift?: HandLift;
+    /** The cards held large are these, out of their piles, in place of the hand's own (#1829). */
+    readonly found?: readonly FoundCard[];
   };
   readonly question: string;
   readonly buttons: Pick<BoxPrompt, "primary" | "cancel" | "placed"> & { readonly onTitle?: (() => void) | undefined };

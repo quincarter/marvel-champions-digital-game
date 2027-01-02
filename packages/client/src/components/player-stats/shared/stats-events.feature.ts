@@ -59,6 +59,17 @@ export const STATS_FEATURE = defineFeature<StatsEventDetail>(STATS_EVENT, {
   showcase: {
     deckKey: ["string"],
   },
+  assign: {
+    deckKey: ["string"],
+  },
+  "assign-pick": {
+    deckKey: ["string"],
+  },
+  "assign-confirm": {},
+  "assign-cancel": {},
+  unassign: {
+    deckKey: ["string"],
+  },
   card: {
     cardId: ["string"],
     face: ["object", "undefined"],

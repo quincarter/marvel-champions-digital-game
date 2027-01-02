@@ -7,6 +7,7 @@
  */
 
 import type Phaser from "phaser";
+import { allInputHeld } from "../overlay/silenced-input.js";
 import { eventOnce } from "../../view/event-once.js";
 import { navIntentOf, typingInTextField } from "../../view/keyboard-intent.js";
 import type { KeyboardHand } from "../../view/input-shortcuts.js";
@@ -187,9 +188,11 @@ export function conflictPromptOwnsInput(scene: Phaser.Scene): boolean {
  * The one answer to "does this scene take keyboard and pad input right now?", read by every binding (the Board's, every
  * route's, the extra keys'): no when the sync prompt owns input (`conflictPromptOwnsInput`) or when a scene drawn above it
  * takes its input away (`sceneInputCovered`, the same policy the DOM guard and `aria-hidden` read; chrome scenes are the
- * exception). A pop-up therefore never needs to name the scenes under it, and one that omits `silence` still holds them.
+ * exception), or while something holds all input (`holdAllInput`). A pop-up therefore never needs to name the scenes
+ * under it, and one that omits `silence` still holds them.
  */
 export function inputOwnedElsewhere(scene: Phaser.Scene): boolean {
+  if (allInputHeld()) return true;
   const passes = scene.sys?.settings?.key === SCENES.board ? BOARD_INPUT_PASSES : undefined;
   return conflictPromptOwnsInput(scene) || sceneInputCovered(scene, passes);
 }

@@ -175,6 +175,7 @@ export default defineConfig({
         "trophy-room-lit-panel.spec.ts",
         "player-stats-lit-panel.spec.ts",
         "stats-deck-showcase.spec.ts",
+        "stats-assign-games.spec.ts",
         "power-stone-holder-stats.spec.ts",
         "crushing-blow-mixed-hand.spec.ts",
         "miles-morales-alter-ego-shuffle.spec.ts",

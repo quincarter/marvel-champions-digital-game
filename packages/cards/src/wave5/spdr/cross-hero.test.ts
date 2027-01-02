@@ -168,6 +168,34 @@ describe("Daredevil (31014), from Black Panther's own deck", () => {
     expect(inst(settled, daredevil).damage).toBe(damageAfterAttack - 1);
     expect(inst(settled, villain).damage).toBe(villainDamageBefore + 1);
   });
+
+  it("31014.daredevil-response: with no damage on him (his tough status card took the attack) it is not offered", () => {
+    const { state, cardInstanceId: daredevil } = playFromAnotherHerosDeck("31014", game, { setup: toHeroFirst });
+    const stacked = stackEncounterDeck(state, "01186", "01186");
+    const him = inst(stacked, daredevil);
+    const tough = {
+      ...stacked,
+      instances: { ...stacked.instances, [daredevil]: { ...him, damage: 0, statuses: { ...him.statuses, tough: 1 } } },
+    };
+    const atDefend = settle(
+      runWith(WAVE5_DEPS, tough, { type: "endTurn", playerId: P1 }),
+      firstLegal,
+      (s) => s.pendingChoice?.prompt.kind === "declareDefender",
+      WAVE5_DEPS,
+    );
+    const offered: string[] = [];
+    const settled = settle(
+      answer(atDefend, [daredevil], WAVE5_DEPS),
+      (s) => {
+        offered.push(...(s.pendingChoice?.options ?? []).map((o) => o.optionId));
+        return firstLegal(s);
+      },
+      undefined,
+      WAVE5_DEPS,
+    );
+    expect(inst(settled, daredevil)).toMatchObject({ damage: 0, statuses: { tough: 0 } });
+    expect(offered.filter((id) => id.includes("daredevil-response"))).toEqual([]);
+  });
 });
 
 /** Attaches `cardId` to `hostId`, facedown as a blank card — `../spdr/allies.test.ts`'s own `attachFacedown`

@@ -92,6 +92,18 @@ export type Selection =
       readonly command?: Command;
     }
   /**
+   * A warning before something goes out ("Exhaust Iron Man?", "End your turn?"), asked in the yellow box of a table of
+   * loose cards rather than over the table (`BoardController#askInBox`).
+   */
+  | {
+      readonly kind: "warned";
+      readonly warning: BoxWarning;
+      /** `performance.now()` as it was asked. */
+      readonly askedAt: number;
+      /** `SessionStore.seatChanges` as it was asked. */
+      readonly seats: number;
+    }
+  /**
    * Attack (or Thwart) was pressed while more than one character could make it — the hero and an ally, say — so
    * which one goes first is the player's call, not whichever `legalActions` listed first. Each attack is its own
    * action, so the order the player picks them in is the order their effects happen in.
@@ -128,7 +140,17 @@ export type Selection =
    * A hand card with an Action that works from the hand was tapped (Slingshot, issue #634): playing it or using that
    * Action is the player's call (`view/hand-use-choice.ts`), asked before anything is paid. Cancel sends nothing.
    */
-  | { readonly kind: "choosingHandUse"; readonly instanceId: InstanceId; readonly options: readonly HandUseOption[] }
+  | {
+      readonly kind: "choosingHandUse";
+      readonly instanceId: InstanceId;
+      readonly options: readonly HandUseOption[];
+      /** A card in play dropped here, where more than one of its abilities could go (`view/ability-aim.ts`). */
+      readonly target?: InstanceId;
+      /** The card was tapped in play (`BoardController#onCharacterTap`): reading it is one of the answers. */
+      readonly inPlay?: true;
+      /** `SessionStore.seatChanges` when it was asked: another seat shown takes the question away. */
+      readonly seats: number;
+    }
   /**
    * An ally that may go to the player's own area or to a scenario area (the mission area, MC45 p. 5) was chosen: where
    * it goes is the player's call, asked before its cost is priced since a reduction can read the destination
@@ -274,6 +296,17 @@ export function targetState(selection: Selection, id: InstanceId): TargetState {
     return selection.sources.some((source) => source.instanceId === id) ? "selected" : "unavailable";
   }
   return "rest";
+}
+
+/** A yes or no the table asks before it goes on, with its own words. */
+export interface BoxWarning {
+  readonly title: string;
+  readonly sentence: string;
+  readonly confirmLabel: string;
+  readonly cancelLabel: string;
+  readonly onConfirm: () => void;
+  /** The player backed out, or (`unanswered`) the game moved on under the question. */
+  readonly onCancel?: (unanswered?: boolean) => void;
 }
 
 /** `targetState` for a card's edge on the looser tables: gold while it is there to be picked, red once it is. */
