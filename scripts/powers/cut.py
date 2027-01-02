@@ -1,12 +1,13 @@
 """Cuts the powers' figures out of the card scans: a polygon round each, feathered, with a soft fade where the card's
 frame crops the painting. Writes `.media/powers/cut/`, for `render.mjs`. Needs Pillow and the scans (`pnpm assets:fetch`).
 
-  python scripts/powers/cut.py
+  python scripts/powers/cut.py [names, thor,storm]   # all of them without a name
 """
 import glob
 import json
 import math
 import os
+import sys
 from PIL import Image,ImageDraw,ImageFilter,ImageChops
 files={}
 for f in sorted(glob.glob('assets/card-art/**/*.*',recursive=True)):
@@ -107,15 +108,24 @@ def keyed(name, picture, mask):
     w, h = picture.size
     small = picture.resize((w // 3, h // 3), Image.BOX)
     key = Image.new("L", small.size, 255)
-    key.putdata([0 if KEY[name](*q) else 255 for q in small.getdata()])
+    key.putdata([0 if KEY[name](*q) else 255 for q in zip(*[iter(small.tobytes())] * 3)])
     edge = mask.resize(small.size).filter(ImageFilter.MinFilter(25 if name != "gam" else 61))
     key = ImageChops.lighter(key, edge).filter(ImageFilter.MedianFilter(5))
     key = key.resize((w, h), Image.BICUBIC).filter(ImageFilter.GaussianBlur(2))
     return ImageChops.multiply(mask, key)
 
 
+if len(sys.argv) > 2:
+    sys.exit("name them with commas and no spaces: thor,storm")
+names = sys.argv[1].split(",") if len(sys.argv) > 1 else list(C)
+unknown = [n for n in names if n not in C]
+if unknown:
+    sys.exit(f"no cut called {', '.join(unknown)}")
 meta = {}
-for n, c in C.items():
+if os.path.exists(f"{OUT}/meta.json"):
+    meta = {n: cut for n, cut in json.load(open(f"{OUT}/meta.json")).items() if n in C}
+for n in names:
+    c = C[n]
     a = Image.open(files[c["id"]]).convert("RGB")
     points = c["poly"] + [q for m in c.get("more", []) for q in m]
     x0 = max(0, min(p[0] for p in points) - 4)
@@ -143,4 +153,6 @@ for n, c in C.items():
         a = a.transpose(Image.FLIP_LEFT_RIGHT)
     a.save(f"{OUT}/{n}.png")
     meta[n] = dict(x0=x0, y0=y0, w=w, h=h, k=K, flip=c["flip"], W=x1 - x0)
-json.dump(meta, open(f"{OUT}/meta.json", "w"))
+    # With each picture: one that cannot be cut must not leave those before it with the wrong size
+    with open(f"{OUT}/meta.json", "w") as file:
+        json.dump(meta, file)

@@ -38,7 +38,7 @@ const STEADY: Pace = [
   { until: 690, fps: 44 },
   { until: USUAL_AFTER_MS, fps: 12 },
 ];
-/** The way there of one who first shows as they leap (`leap` in `scripts/powers/blades.js`). */
+/** The way there of one who first shows as they leap (`leap` in `scripts/powers/moves.js`). */
 const LEAP = [-440, -100] as const;
 /** In a frame's own pixels: the middle of what is hit, how tall that is, and where the figure stands. */
 export const HIT = { x: 456.6, y: 130.8, height: 174 } as const;

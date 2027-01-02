@@ -1,82 +1,8 @@
 /** The powers of claws, blades and weapons, drawn with the helpers of `effects.js`. */
-export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, stand }) {
+export function blades(kit) {
   const o = {};
-  const ease = (u) => 1 - Math.pow(1 - cl(u), 3);
-  /** A number for a shader: one below 0 in brackets, or `t-` before it would read as `t--`. */
-  const fx = (v) => (v < 0 ? `(${v.toFixed(3)})` : v.toFixed(3));
-  const at2 = ([x, y]) => `vec2(${fx(x)},${fx(y)})`;
-  const ON = "(1.-P(900.,1400.))";
-  /** While frames are few (until `way`, and from `out`) a figure is blurred over all the time between two of them. */
-  const between = (t, out, way = -999) => (t > out || t < way ? 77 : undefined);
-
-  /** A leap from the card that lands with its `px` on `to` at 0, hangs there and springs back at `off`. */
-  const leap = ({ from = [60, -40], to, s, r, arc = 80, lead = -440, pace = 2.4, off = 300, back = [-170, 110] }) => ({
-    at: (q) => {
-      const u = cl((q - lead) / -lead),
-        k = Math.pow(u, pace),
-        b = Math.pow(cl((q - off) / 320), 2);
-      return {
-        x: lerpA(F.x + from[0], G.x + to[0], k) + b * back[0],
-        y: lerpA(F.y + from[1], G.y + to[1], k) - Math.sin(Math.PI * k) * arc + b * back[1],
-        s: lerpA(s[0], s[1], Math.pow(u, 1.6)) * (1 - 0.4 * b),
-        r: lerpA(r[0], r[1], k),
-      };
-    },
-    al: (q) => Math.min(cl((q - lead) / 80), 1 - cl((q - off - 30) / 240)),
-  });
-
-  /** Where a thing thrown is at `q`, on its way past each `[when, where]`; the last stretch bends up by `arc`. */
-  const along = (q, path, arc) => {
-    const last = path.length - 2,
-      i = Math.min(
-        last,
-        Math.max(
-          0,
-          path.findLastIndex(([when]) => q >= when),
-        ),
-      ),
-      [a, [ax, ay]] = path[i],
-      [c, [cx, cy]] = path[i + 1],
-      k = cl((q - a) / (c - a));
-    return [lerpA(ax, cx, k), lerpA(ay, cy, k) - (i === last ? Math.sin(Math.PI * k) * arc : 0)];
-  };
-  /** A cut's points, further out from the middle of what is hit: an edge goes past the card, its mark does not. */
-  const far = (points, by) => points.map((at) => at.map((v) => v * by));
-
-  /** The flash of an edge through the air, from one point to another round what is hit, at `q`. */
-  const slash = (q, from, to, { col = "vec3(.75,.85,1.)", w = 7, bow = 26, quick = 75 } = {}) => `
-    if(t>${fx(q - 60)}&&t<${fx(q + 210)}){
-      vec2 a=G+${at2(from)},c=G+${at2(to)},d=normalize(c-a);
-      float k=P(${fx(q - 50)},${fx(q - 50 + quick)}),l=P(${fx(q)},${fx(q + 170)}),L=length(c-a),x=dot(p-a,d)/L;
-      float n=sin(3.1416*clamp(x,0.,1.)),y=dot(p-a,vec2(-d.y,d.x))+n*${fx(bow)},z=${fx(w)}*n;
-      float e=smoothstep(l-.05,l+.3,x)*smoothstep(k+.01,k-.04,x)*step(0.,x)*step(x,1.);
-      b+=(vec3(1.5)*exp(-y*y/(z*z+.5))+${col}*exp(-abs(y)/(z*2.+1.))*.75)*e;
-    }`;
-  /** A cut left in the card by that edge. */
-  const mark = (q, from, to, { col = "vec3(1.,.7,.4)", w = 8, hot = 200 } = {}) =>
-    `gouge(b,p,G+${at2(from)},G+${at2(to)},${fx(w)},P(${fx(q - 30)},${fx(q + 45)})*1.15,
-      exp(-max(t-${fx(q)},0.)/${fx(hot)}),${col},${ON});`;
-  /** The same for a hand of claws: `n` edges side by side, `gap` apart. */
-  const rake = (how, n, gap, q, from, to, opts) =>
-    Array.from({ length: n }, (_, i) => {
-      const len = Math.hypot(to[0] - from[0], to[1] - from[1]),
-        k = (i - (n - 1) / 2) * gap,
-        nx = (-(to[1] - from[1]) / len) * k,
-        ny = ((to[0] - from[0]) / len) * k;
-      return how(q + i * 7, [from[0] + nx, from[1] + ny], [to[0] + nx, to[1] + ny], opts);
-    }).join("");
-  const SPARKS = (q, seed, col, v = 250, at = [0, 0]) =>
-    `b+=sparks(p,G+${at2(at)},(t-${fx(q)})/1000.,${fx(seed)},${fx(v)},${col},.75,300.);`;
-  const LIT = (col, rest = 0.14) => FIG(col, `exp(-max(t,0.)/170.)*smoothstep(-70.,0.,t)+${rest}`);
-  /** Rings of light going out from a point, from `q` on. */
-  const RING = (q, c, col, R = 150, w = 3, long = 420) => `
-    {
-      float e=P(${fx(q)},${fx(q + long)});
-      if(e>0.&&e<1.){
-        float r=length(p-${c})-eo(e)*${fx(R)};
-        b+=${col}*(exp(-sq(r/${fx(w)}))+.35*exp(-abs(r)/${fx(w * 4)}))*pow(1.-e,1.4);
-      }
-    }`;
+  const { G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, stand } = kit;
+  const { ease, fx, at2, ON, between, leap, along, far, slash, mark, rake, SPARKS, LIT, RING } = kit;
 
   // Two claws of each hand in an X, and then the one in her foot
   {
