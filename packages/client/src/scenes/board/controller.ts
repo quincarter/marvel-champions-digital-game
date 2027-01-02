@@ -39,7 +39,8 @@ import {
   needsEventAbilityChoice,
   type EventAbilityOption,
 } from "../../view/event-ability-choice.js";
-import { handUseOptions, type HandUseOption } from "../../view/hand-use-choice.js";
+import { sourceCardPanelFor, type ChoiceSourcePanel } from "../../view/choice-source-panel.js";
+import { cardUseOptions, handUseOptions, useWordsOf, type HandUseOption } from "../../view/hand-use-choice.js";
 import {
   formEntries,
   formSources,
@@ -163,7 +164,7 @@ import {
 import { hintsFor, type Hint, type HintTrigger } from "../../view/guide-hints.js";
 import { guidePrefs } from "../../guide/guide-store.js";
 import { GuideGateHolder, type GuideGate } from "./guide-gate.js";
-import { BASIC_TO_KIND, basicKindOf, retarget, type Selection } from "./selection.js";
+import { BASIC_TO_KIND, basicKindOf, retarget, type BoxWarning, type Selection } from "./selection.js";
 import {
   costPickSlot,
   needsPlayAim,
@@ -209,6 +210,8 @@ export interface BoardControllerHost {
   smallScreen(): boolean;
   redraw(): void;
   inspect(id: InstanceId): void;
+  /** A tapped card in play asks how to use it in the table's yellow box, not on its own screen (loose cards, no lesson). */
+  usesCardsInBox?(): boolean;
   /** A press on a hand card the engine says cannot be played, with its reason. */
   refused?(instanceId: InstanceId, reason: IllegalReason): void;
   /** The board's own words for why a hand card cannot be played; the engine's message without it. */
@@ -233,7 +236,7 @@ export interface BoardControllerHost {
     sentence: string,
     confirmLabel: string,
     onConfirm: () => void,
-    onCancel: () => void,
+    onCancel: (unanswered?: boolean) => void,
   ): void;
   /** True while a guide step is active: `confirmExhaust` then auto-confirms, so the guard warning stays out of it. */
   guideStepActive?(): boolean;
@@ -341,6 +344,10 @@ export interface AbilityChoiceView {
 /** What the "Which one?" bar shows for a hand card with an Action that works from the hand: play it, or that Action. */
 export interface HandUseChoiceView {
   readonly subject: string;
+  /** The card in play asked about, pictured in the box with its ability's words; null for a hand card. */
+  readonly card: ChoiceSourcePanel | null;
+  /** The printed words of each ability there is to use, numbered as its answer where there are several. */
+  readonly words: readonly string[];
   readonly options: readonly HandUseOption[];
 }
 
@@ -469,9 +476,21 @@ const JUDGE_RETRIES = 3;
 const UNDO_NOTICE_MS = 3500;
 const UNDO_COOLDOWN_MS = 350;
 
+/** How long a warning in the yellow box takes no yes, so a double press never answers it unread. */
+export const WARNING_REST_MS = 300;
+
 export class BoardController {
   readonly #host: BoardControllerHost;
-  #selection: Selection = { kind: "idle" };
+  #held: Selection = { kind: "idle" };
+  get #selection(): Selection {
+    return this.#held;
+  }
+  /** Whatever takes a warning's place leaves it unanswered: what waited on the answer hears so. */
+  set #selection(next: Selection) {
+    const before = this.#held;
+    this.#held = next;
+    if (before.kind === "warned") before.warning.onCancel?.(true);
+  }
   #undoHover = false;
   #undoFocus = false;
   /** Worded when it is drawn, so a change of language rewords a notice still up. */
@@ -610,10 +629,50 @@ export class BoardController {
 
   /** Backs out of whatever mode is open, and redraws. */
   cancel(): void {
-    this.#selection = { kind: "idle" };
+    const warning = this.warning();
+    this.#held = { kind: "idle" };
     this.#aimedUse = null;
     this.#queuedBasic = null;
     this.#host.redraw();
+    warning?.onCancel?.();
+  }
+
+  /** Asks `warning` in the yellow box, with the table in view. A question already open is backed out of first. */
+  askInBox(warning: BoxWarning): void {
+    if (this.#selection.kind !== "idle") this.cancel();
+    this.#selection = { kind: "warned", warning, askedAt: performance.now(), seats: appSession().store.seatChanges };
+    this.#host.redraw();
+  }
+
+  /** The warning the yellow box is asking, or null. */
+  warning(): BoxWarning | null {
+    return this.#selection.kind === "warned" ? this.#selection.warning : null;
+  }
+
+  /**
+   * A warning, or how to use a card, is the business of the seat it was asked on: another seat shown takes it away.
+   * The screens that asked these before covered the table, so the seat could not change under them.
+   */
+  dropOtherSeatsQuestion(): void {
+    const { kind } = this.#selection;
+    if (kind !== "warned" && kind !== "choosingHandUse") return;
+    if (this.#selection.seats !== appSession().store.seatChanges) this.reset();
+  }
+
+  /** Another layout has just landed, maybe with no yellow box to ask these in: only some tables do (`usesCardsInBox`). */
+  dropBoxQuestion(): void {
+    const asked = this.#selection;
+    if (asked.kind === "warned" || (asked.kind === "choosingHandUse" && asked.inPlay)) this.reset();
+  }
+
+  /** The warning's yes. Not in its first moment: it can stand where the button that raised it was pressed twice. */
+  confirmWarning(): void {
+    if (this.#selection.kind !== "warned") return;
+    const { warning, askedAt } = this.#selection;
+    if (performance.now() - askedAt < WARNING_REST_MS) return;
+    this.#held = { kind: "idle" };
+    this.#host.redraw();
+    warning.onConfirm();
   }
 
   /**
@@ -904,9 +963,9 @@ export class BoardController {
       return;
     }
     if (this.tapInMode(focus.instanceId)) return;
-    // A card in play, with a usable ability or not, opens the card, whose sheet offers its abilities; so does any other
-    // card on the table (the villain, a scheme, an attachment), which is on the route to be read. A hand card is played,
-    // or asked about first when it also has an Action that works from the hand (`#offerHandUses`).
+    // A card in play opens, or asks how to use it (`onCharacterTap`); so does any other card on the table (the villain,
+    // a scheme, an attachment), which is on the route to be read. A hand card is played, or asked about first when it
+    // also has an Action that works from the hand (`#offerHandUses`).
     const inHand = this.#host.model()?.hand.some((card) => card.instanceId === focus.instanceId) ?? false;
     if (!inHand) this.onCharacterTap(focus.instanceId);
     else if (!this.#offerHandUses(focus.instanceId)) void this.playCard(focus.instanceId, { confirmFree: true });
@@ -983,10 +1042,15 @@ export class BoardController {
       if (this.#selection.schemeId === id) this.cancel();
       return true;
     }
+    // Only the box's own buttons answer a warning.
+    if (this.#selection.kind === "warned") return true;
     if (this.#selection.kind === "choosingHandUse") {
       // The card being asked about goes back on a second tap; the bar's buttons are the only way to answer.
-      if (this.#selection.instanceId === id) this.cancel();
-      return true;
+      const { instanceId, inPlay } = this.#selection;
+      if (instanceId !== id && !inPlay) return true;
+      this.cancel();
+      // Asked about a card in play, the player may only be looking around: another card is pressed as if nothing was asked.
+      return instanceId === id;
     }
     if (
       this.#selection.kind === "choosingAbility" ||
@@ -1216,7 +1280,13 @@ export class BoardController {
     if (uses.length > 1) {
       const entries = uses.map(({ entry }) => entry);
       const options = handUseOptions(table.state, source, false, entries, table.deps);
-      this.#selection = { kind: "choosingHandUse", instanceId: source, options, target };
+      this.#selection = {
+        kind: "choosingHandUse",
+        instanceId: source,
+        options,
+        target,
+        seats: appSession().store.seatChanges,
+      };
       this.#host.redraw();
       return;
     }
@@ -1694,6 +1764,7 @@ export class BoardController {
     }
     this.#selection = {
       kind: "choosingHandUse",
+      seats: appSession().store.seatChanges,
       instanceId,
       options: handUseOptions(game, instanceId, playable, abilities, gameDeps()),
     };
@@ -1710,16 +1781,27 @@ export class BoardController {
     this.#selection = { kind: "idle" };
     if (option.kind === "ability" && target !== undefined)
       await this.commitAbilityDrag(instanceId, [option.abilityId], target);
-    else if (option.kind === "play") await this.playCard(instanceId);
+    else if (option.kind === "read") {
+      this.#host.redraw();
+      this.#host.inspect(instanceId);
+    } else if (option.kind === "play") await this.playCard(instanceId);
     else this.useAbilityById(instanceId, option.abilityId);
   }
 
   /** The hand card's "Which one?" bar, or null when it isn't open. */
   handUseChoice(): HandUseChoiceView | null {
     if (this.#selection.kind !== "choosingHandUse") return null;
-    const { game } = appSession().store.state;
+    const { game, perspectiveId } = appSession().store.state;
     if (!game) return null;
-    return { subject: cardName(game, this.#selection.instanceId), options: this.#selection.options };
+    const { instanceId, options, inPlay } = this.#selection;
+    const deps = gameDeps();
+    const uses = options.map((option) => (option.kind === "ability" ? option.abilityId : null));
+    const card =
+      inPlay && perspectiveId !== null
+        ? sourceCardPanelFor(game, instanceId, perspectiveId, deps, null, uses.find((id) => id !== null) ?? null)
+        : null;
+    const words = card ? useWordsOf(game, card, uses, deps) : [];
+    return { subject: cardName(game, instanceId), card, words, options };
   }
 
   /**
@@ -2073,11 +2155,12 @@ export class BoardController {
   }
 
   /**
-   * A tap on a card in play, while idle: opens it in Inspect, and never uses it. A tap used to fire a card's one
-   * usable ability on the spot, and since most of those cost "exhaust this card", a stray tap on the hero or an
-   * ally exhausted it with no way back — reported from play, more than once. Inspect shows the card's full text
-   * and one button per usable ability (`inspectModel.abilities`, `scenes/inspect.ts`), so using one is a
-   * deliberate second tap on a button that names it, the same two steps a free hand card already takes.
+   * A tap on a card in play, while idle: opens it in Inspect, and never uses it. On a table of loose cards a card with
+   * an ability to use asks in the yellow box instead, with the table in view; reading the card is one of the answers.
+   * A tap used to fire a card's one usable ability on the spot, and since most of those cost "exhaust this card", a
+   * stray tap on the hero or an ally exhausted it with no way back — reported from play, more than once. Inspect shows
+   * the card's full text and one button per usable ability (`inspectModel.abilities`, `scenes/inspect.ts`), so using
+   * one is a deliberate second tap on a button that names it, the same two steps a free hand card already takes.
    */
   onCharacterTap(instanceId: InstanceId): void {
     // A card that takes A for something of its own on this draw (the scheme stack's cards) does that instead.
@@ -2086,7 +2169,26 @@ export class BoardController {
       own();
       return;
     }
-    this.#host.inspect(instanceId);
+    if (!this.offerCardUses(instanceId)) this.#host.inspect(instanceId);
+  }
+
+  /** Asks how to use this card in play; false where its own screen is what a tap opens. */
+  offerCardUses(instanceId: InstanceId): boolean {
+    const { game, inFlight } = appSession().store.state;
+    if (!game || inFlight || this.#readOnly || this.#selection.kind !== "idle") return false;
+    if (!this.#host.usesCardsInBox?.() || !this.#guideGate.allowsAbility(instanceId)) return false;
+    const abilities = this.usableAbilitiesFor(instanceId);
+    if (abilities.length === 0) return false;
+    const options = cardUseOptions(game, instanceId, abilities, gameDeps());
+    this.#selection = {
+      kind: "choosingHandUse",
+      instanceId,
+      options,
+      inPlay: true,
+      seats: appSession().store.seatChanges,
+    };
+    this.#host.redraw();
+    return true;
   }
 
   /** The Inspect sheet's ability picker reports its pick here; it never dispatches itself. */
@@ -2099,6 +2201,8 @@ export class BoardController {
     const entry = this.usableAbilitiesFor(instanceId).find((candidate) => candidate.action.abilityId === abilityId);
     this.#aimedUse = null;
     if (entry) void this.#useAbility(entry);
+    // No longer offered: the box that asked is closed already, so it is drawn away.
+    else this.#host.redraw();
   }
 
   /**
@@ -3175,7 +3279,7 @@ export class BoardController {
       if (smallHand || confirm) {
         const sentence = [smallHand, confirm?.sentence].filter((part) => part).join("\n\n");
         const send = (): void => void this.#dispatch(entry.example);
-        if (smallHand) this.#host.confirmEndTurn(sentence, send, "Are you sure?");
+        if (smallHand) this.#host.confirmEndTurn(sentence, send, t("confirm.smallHandTitle"));
         else this.#host.confirmEndTurn(sentence, send);
         return;
       }
@@ -3288,8 +3392,9 @@ export class BoardController {
       exhaust || aimed || host.guideStepActive?.()
         ? null
         : guardAttackWarningOf(game, gameDeps(), command, this.#guardWarned);
-    // Once per guard minion per game, whether the player confirms or cancels.
-    if (guard) this.#guardWarned.add(guard.guardInstanceId);
+    // Once per guard minion per game, whether the player confirms or cancels. One that went away unanswered (a
+    // teammate's command, another seat shown) was maybe never read: it is asked again.
+    const answered = (): void => void (guard && this.#guardWarned.add(guard.guardInstanceId));
     const warning = exhaust ?? guard;
     if (!warning) return null;
     return new Promise((resolve) => {
@@ -3297,8 +3402,14 @@ export class BoardController {
         exhaust ? t("confirm.exhaustHeroTitle", { hero: exhaust.heroName }) : t("confirm.guardAttackTitle"),
         warning.sentence,
         exhaust ? t("confirm.exhaustAnyway") : t("confirm.guardAttackAnyway"),
-        () => resolve(true),
-        () => resolve(false),
+        () => {
+          answered();
+          resolve(true);
+        },
+        (unanswered) => {
+          if (!unanswered) answered();
+          resolve(false);
+        },
       );
     });
   }

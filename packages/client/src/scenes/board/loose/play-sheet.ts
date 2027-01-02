@@ -415,6 +415,12 @@ export class PlaySheetOverlay extends Phaser.Scene {
     await appSession().store.resolveChoice(picks);
   }
 
+  /** As on the table: a card with an ability to use asks in the yellow box, which needs the table; others are read. */
+  #useOrInspect(controller: BoardDrawContext["controller"], id: InstanceId): void {
+    if (controller.offerCardUses(id)) this.#leaveNow();
+    else this.#inspect(id);
+  }
+
   #inspect(id: InstanceId): void {
     const siblings = this.#grid?.cells.map((cell) => cell.id) ?? [];
     this.scene.launch(SCENES.inspect, { instanceId: id, ...(siblings.includes(id) ? { siblings } : {}) });
@@ -736,7 +742,7 @@ export class PlaySheetOverlay extends Phaser.Scene {
             if (modeTap === "own") return onCardTap?.();
             // A payment or a target pick open on the table is answered first, as a tap there would.
             if (base.controller.tapInMode(id)) return this.#leaveNow();
-            this.#inspect(id);
+            this.#useOrInspect(base.controller, id);
           },
           onInspect: () => this.#inspect(id),
           key: `sheet:${id as string}`,
@@ -795,7 +801,7 @@ export class PlaySheetOverlay extends Phaser.Scene {
     const activate = (): void => {
       if (option !== undefined) this.#toggle(option);
       else if (context.controller.tapInMode(id)) this.#leaveNow();
-      else this.#inspect(id);
+      else this.#useOrInspect(context.controller, id);
     };
     stops.set(key, {
       rect: () => ({ ...rect, y: rect.y - this.#scroll.offsetPx }),

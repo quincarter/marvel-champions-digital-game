@@ -817,6 +817,7 @@ export class BoardScene extends Phaser.Scene {
     smallScreen: () => this.#layout?.smallScreen ?? false,
     redraw: () => this.#draw(),
     inspect: (id) => this.#inspect(id),
+    usesCardsInBox: () => this.#asksInBox(),
     refused: (id, reason) => this.#refuse(id, reason),
     refusalWords: (id, reason) => this.#refusalWordsOf(id, reason),
     inputBlocked: () => this.#inputBlocked(),
@@ -886,12 +887,32 @@ export class BoardScene extends Phaser.Scene {
       const pair = this.#teamUps.find((candidate) => candidate.key === pairKey);
       if (pair) this.#openTeamUpInfo(pair);
     },
-    confirmEndTurn: (sentence, onConfirm, title) => askToEndTurn(this, sentence, onConfirm, title),
+    confirmEndTurn: (sentence, onConfirm, title = t("confirm.title")) =>
+      this.#asksInBox()
+        ? this.#controller.askInBox({
+            title,
+            sentence,
+            confirmLabel: t("confirm.endTurn"),
+            cancelLabel: t("confirm.keepPlaying"),
+            onConfirm,
+          })
+        : askToEndTurn(this, sentence, onConfirm, title),
     // Like "Hold on!", an active guide step wins: its instruction goes out without the exhaust warning.
     confirmExhaust: (title, sentence, confirmLabel, onConfirm, onCancel) =>
       this.#guide?.hasCurrentStep()
         ? onConfirm()
-        : this.#askAboutDrop(() => askToConfirm(this, title, sentence, confirmLabel, onConfirm, onCancel)),
+        : this.#askAboutDrop(() =>
+            this.#asksInBox()
+              ? this.#controller.askInBox({
+                  title,
+                  sentence,
+                  confirmLabel,
+                  cancelLabel: t("confirm.cancel"),
+                  onConfirm,
+                  onCancel,
+                })
+              : askToConfirm(this, title, sentence, confirmLabel, onConfirm, onCancel),
+          ),
     guideStepActive: () => this.#guide?.hasCurrentStep() ?? false,
     confirmAdjustGame: (sentence, confirmLabel, onConfirm, onCancel) =>
       askToAdjustGame(this, sentence, confirmLabel, onConfirm, onCancel),
@@ -1017,6 +1038,7 @@ export class BoardScene extends Phaser.Scene {
     // A step may have landed on the old table while the new layout's code was loading: it ends before the new one draws.
     draw: () => {
       this.#villainMotion?.stop();
+      this.#controller.dropBoxQuestion();
       this.#redrawLaidOut();
     },
     redraw: () => this.#draw(),
@@ -2374,6 +2396,7 @@ export class BoardScene extends Phaser.Scene {
       const answers = played.every((entry) => entry.command?.type === "resolveChoice");
       appSession().music?.playEffects(this.#motion.loose.share(effects, cards, answers));
     }
+    this.#controller.dropOtherSeatsQuestion();
     this.#model = this.#modelOf(state);
     // A looked-at seat (`peekSeat`) is read-only: the acting seat's legal moves light nothing on its side of the table.
     this.#marks =
@@ -7247,6 +7270,11 @@ export class BoardScene extends Phaser.Scene {
     const count = this.children.list.length;
     drawPulledCard(this, this.#art, size, card);
     return this.children.list.slice(count);
+  }
+
+  /** A table of loose cards asks in its yellow box what the classic one and a lesson ask over the table. */
+  #asksInBox(): boolean {
+    return this.looseCardsShown() && !appSession().guidedRun;
   }
 
   /**

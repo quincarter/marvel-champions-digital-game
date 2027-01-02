@@ -56,6 +56,7 @@ import {
   drawPlayConfirmBar,
   drawSourceBar,
   drawThwartStatBar,
+  drawWarningBox,
 } from "./controller-bar.js";
 import { COST_HELP_NOTE_ROW, costChoiceBarHeight, drawCostChoiceBar, drawCostHelpBar } from "./cost-choice-bar.js";
 import { drawDiscardBar } from "./discard-bar.js";
@@ -205,6 +206,7 @@ function drawHandZone(
   const handUseChoice = ctx.controller.handUseChoice();
   const destinationChoice = ctx.controller.destinationChoice();
   const thwartStatChoice = ctx.controller.thwartStatChoice();
+  const warning = ctx.controller.warning();
   let top = rect.y + HAND_CAPTION_HEIGHT;
   let sortButton: { readonly rect: Rect; readonly container: Phaser.GameObjects.Container } | null = null;
   // A mode asks in the layout's prompt box, or in a strip `height` tall over the hand, which then starts under it.
@@ -231,7 +233,9 @@ function drawHandZone(
     return (ctx.frame.askStrip = at);
   };
   const ask = (): void => {
-    if (thwartStatChoice) {
+    if (warning) {
+      drawWarningBox(ctx, bar(BAR_HEIGHT), warning);
+    } else if (thwartStatChoice) {
       drawThwartStatBar(ctx, bar(BAR_HEIGHT), thwartStatChoice, tone);
     } else if (sourceChoice && foot) {
       // The Board asks it on the table, as it does a target (`BoardScene#drawTargetingPanel`).
