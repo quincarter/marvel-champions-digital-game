@@ -147,6 +147,7 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
       graphics_mode::graphics_mode,
       graphics_mode::set_graphics_mode,
       graphics_mode::graphics_mode_seen,
+      graphics_mode::graphics_mode_table,
       graphics_mode::graphics_mode_looks_right,
       hang_watchdog::hang_watchdog_beat,
       lan::lan_host_start,
