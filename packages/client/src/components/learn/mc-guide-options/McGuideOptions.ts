@@ -8,7 +8,7 @@ import type { GuideOptionsProps } from "./mc-guide-options.types.js";
 /**
  * # Guide options
  * The chooser's column: its one-line subtitle over the three guide levels as radio cards (`mc-guide-option`). On the wide
- * screen the recommended card also holds the tutorial's five lessons as small chips, in their real order. A tap on a card
+ * screen the recommended card also holds the tutorial's lessons as small chips, in their real order. A tap on a card
  * is `{ type: "option", value }` as `mc-learn`; the chosen level is the scene's, passed in each card's model.
  *
  * @element mc-guide-options

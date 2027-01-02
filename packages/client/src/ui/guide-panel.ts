@@ -31,6 +31,7 @@
  * **The Escape contract** mirrors G4a's own (`ui/guide-callout.ts`'s header): never returns without
  * acting — a tooltip closes first, then `onSkip` always counts the step as skipped.
  */
+import { t } from "../i18n/translate.js";
 import Phaser from "phaser";
 import { border, hit, ink, signal, surface, typeRole, type TypeSpec } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
@@ -81,6 +82,8 @@ const TICK_GAP = 4;
 
 export interface GuidePanelLessonRow {
   readonly id: string;
+  /** Its place in the run, from 1: the list may start partway through (`view/lesson-window.ts`). */
+  readonly number: number;
   readonly label: string;
   readonly status: "done" | "current" | "upcoming";
   /** "2 / 3" beside a current row's own label (D01). Ignored for done/upcoming rows. */
@@ -128,7 +131,7 @@ export interface McGuidePanelContent {
    * `secondaryLabel` when both happen to be set (never happens in practice: `secondaryLabel` only ever appears on
    * a lesson's first step, guided mode G7d, where `backLabel` is always null). */
   readonly backLabel?: string | null;
-  /** A second forward button beside the primary one — lesson 5's "How do I stop it?" (guided mode G7d,
+  /** A second forward button beside the primary one — the thwarting lesson's "How do I stop it?" (guided mode G7d,
    * `docs/guided-mode.md` §5.1 tile P03). Fires `McGuidePanelOptions.onSecondary`, not `onBack`. Shares the
    * footer's left-hand secondary slot with `backLabel`; see that field's own doc comment for why they never
    * collide in the tutorial's own data. */
@@ -253,7 +256,7 @@ export class McGuidePanel {
     objects.push(panel);
 
     const label = scene.add
-      .text(tabRect.x + tabRect.width / 2, tabRect.y + tabRect.height / 2, "GUIDE ▸", {
+      .text(tabRect.x + tabRect.width / 2, tabRect.y + tabRect.height / 2, t("lesson.guideOpen"), {
         ...textStyle(STAMP_TYPE, surface.inkOnHue.hex),
       })
       .setOrigin(0.5, 0.5)
@@ -309,7 +312,9 @@ export class McGuidePanel {
     const headerCy = rect.y + GUIDE_PANEL_HEADER_HEIGHT / 2;
     // The stamp label is measured first, so the ink box is sized to fit it (plus `STAMP_PAD` on each side)
     // instead of a fixed guess that can overflow a wider "GUIDE" rendering.
-    const stampLabel = scene.add.text(0, headerCy, "GUIDE", textStyle(STAMP_TYPE, surface.paper.hex)).setOrigin(0, 0.5);
+    const stampLabel = scene.add
+      .text(0, headerCy, t("lesson.guideStamp"), textStyle(STAMP_TYPE, surface.paper.hex))
+      .setOrigin(0, 0.5);
     const stampWidth = stampLabel.width + STAMP_PAD * 2;
     stampLabel.setPosition(rect.x + GUIDE_PANEL_PAD + STAMP_PAD, headerCy);
     panel
@@ -321,7 +326,9 @@ export class McGuidePanel {
     // width (`guidePanelContextLabelMaxWidthOf`) can account for the space Collapse actually needs — see that
     // model function's own doc comment for why (guided-mode.md §4 G10d fix: the label overlapped "‹ COLLAPSE").
     const side = this.#options.side ?? "left";
-    const collapseLabel = (content.collapseLabel ?? (side === "right" ? "Hide" : "Collapse")).toUpperCase();
+    const collapseLabel = (
+      content.collapseLabel ?? t(side === "right" ? "lesson.hide" : "lesson.collapse")
+    ).toLocaleUpperCase();
     const collapseGlyphText = side === "right" ? `${collapseLabel} ▸` : `‹ ${collapseLabel}`;
     const collapseText = scene.add
       .text(0, headerCy, collapseGlyphText, textStyle(STAMP_TYPE, surface.inkOnHue.hex))
@@ -386,7 +393,7 @@ export class McGuidePanel {
             .text(
               0,
               0,
-              (content.skipLabel ?? "Skip this step").toUpperCase(),
+              (content.skipLabel ?? t("lesson.skipStep")).toLocaleUpperCase(),
               textStyle(STAMP_TYPE, surface.inkOnHue.hex),
             )
             .setOrigin(0.5, 0.5)
@@ -396,7 +403,9 @@ export class McGuidePanel {
       // phone/tablet-portrait callout (`ui/guide-callout.ts`) keeps the × — that surface is already tight
       // with the `GUIDE` stamp, step label and "Skip this step" sharing one row at 390px.
       const stopMeasure = this.#options.onStop
-        ? scene.add.text(0, 0, "STOP TUTORIAL", textStyle(STAMP_TYPE, surface.inkOnHue.hex)).setOrigin(0.5, 0.5)
+        ? scene.add
+            .text(0, 0, t("lesson.stopTutorial").toLocaleUpperCase(), textStyle(STAMP_TYPE, surface.inkOnHue.hex))
+            .setOrigin(0.5, 0.5)
         : null;
 
       const headerExits = guidePanelHeaderExitsLayoutOf({
@@ -536,12 +545,12 @@ export class McGuidePanel {
     // --- Lesson list, drawn at its own rect. ---
     if (layout.lessonList) {
       let ly = layout.lessonList.y + GUIDE_PANEL_PAD * 0.5;
-      for (const [index, row] of lessonRows.entries()) {
+      for (const row of lessonRows) {
         const rowResult = this.#drawStatusRow(rect.x + GUIDE_PANEL_PAD, ly, innerWidth, {
           label: row.label,
           trailing: row.status === "current" ? (row.progress ?? null) : null,
           state: row.status,
-          index,
+          index: row.number - 1,
           onClick: this.#options.onLessonSelect ? () => this.#options.onLessonSelect?.(row.id) : null,
         });
         objects.push(...rowResult.objects);
@@ -585,7 +594,9 @@ export class McGuidePanel {
       tipBox.fillStyle(surface.ink.hex, 1).fillRect(ox, oy + cy, TIP_TAG_WIDTH, tipHeight);
       bodyObjects.push(tipBox);
       tipTag = scene.add
-        .text(ox + TIP_TAG_WIDTH / 2, oy + cy + tipHeight / 2, "TIP", { ...textStyle(STAMP_TYPE, surface.paper.hex) })
+        .text(ox + TIP_TAG_WIDTH / 2, oy + cy + tipHeight / 2, t("lesson.tip"), {
+          ...textStyle(STAMP_TYPE, surface.paper.hex),
+        })
         .setOrigin(0.5, 0.5)
         .setAngle(-90);
       bodyObjects.push(tipTag);

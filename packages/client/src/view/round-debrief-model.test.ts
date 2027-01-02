@@ -5,6 +5,9 @@
  * zero-cost card) come from the pool (`content/pool.ts`), the same "real data, not a hand-rolled mock" discipline
  * `how-to-win-model.test.ts` follows.
  */
+import { EngineSessionCore } from "../engine/session-core.js";
+import { TUTORIAL_CONFIG, TUTORIAL_SCRIPT } from "../guide/tutorial-config.js";
+import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import { describe, expect, test } from "vitest";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
 import { instanceId, playerId } from "@mc/engine";
@@ -20,7 +23,7 @@ import {
   roundDebriefLayout,
   roundDebriefLayoutRects,
   schemeGrewUnthwartedLine,
-  tookDamageWithoutDefendingLine,
+  undefendedAttackLine,
   worthRemembering,
 } from "./round-debrief-model.js";
 
@@ -82,13 +85,28 @@ describe("worthRemembering heuristics", () => {
     expect(worthRemembering(events, { [custom.id as string]: custom })).toContain("Custom Ally");
   });
 
-  test("tookDamageWithoutDefendingLine: fires on defenseDeclined", () => {
+  test("undefendedAttackLine: fires on defenseDeclined", () => {
     const events: readonly GameEvent[] = [{ type: "defenseDeclined", attackInstanceId: ATTACK_ID, playerId: P1 }];
-    expect(tookDamageWithoutDefendingLine(events)).toContain("without defending");
+    expect(undefendedAttackLine(events)).toContain("without defending");
   });
 
-  test("tookDamageWithoutDefendingLine: null with no defenseDeclined", () => {
-    expect(tookDamageWithoutDefendingLine([])).toBeNull();
+  test("undefendedAttackLine: an undefended attack a card prevented (Backflip) is not called a mistake", async () => {
+    const core = new EngineSessionCore();
+    await core.start(TUTORIAL_CONFIG);
+    const events: GameEvent[] = [];
+    TUTORIAL_SCRIPT.slice(0, 20).forEach((command, index) => {
+      const result = core.dispatch(command);
+      if (!result.ok) throw new Error(result.error.message);
+      if (index > 10) events.push(...result.snapshot.events);
+    });
+    expect(undefendedAttackLine(events)).toContain("still did nothing");
+    // A second attack, which nothing stopped.
+    const landed: GameEvent = { type: "defenseDeclined", attackInstanceId: ATTACK_ID, playerId: P1 };
+    expect(undefendedAttackLine([...events, landed])).toContain("without defending");
+  });
+
+  test("undefendedAttackLine: null with no defenseDeclined", () => {
+    expect(undefendedAttackLine([])).toBeNull();
   });
 
   test("schemeGrewUnthwartedLine: threat placed, none removed", () => {
@@ -174,14 +192,25 @@ describe("lessonRowsOf", () => {
     const rows = lessonRowsOf(entries(["done", l1], ["upcoming", l2], ["upcoming", l3]));
     expect(rows).toEqual([
       { id: "l1", title: "Lesson l1", status: "done" },
-      { id: "l2", title: "Lesson l2", status: "upNext", subline: "Next round" },
+      { id: "l2", title: "Lesson l2", status: "upNext", subline: "Next round · Lesson 2 of 3" },
       { id: "l3", title: "Lesson l3", status: "upcoming" },
     ]);
   });
 
-  test("no waitingCopy: a bare 'Next round' subline", () => {
-    const rows = lessonRowsOf(entries(["upcoming", lesson("l1")]));
-    expect(rows[0]!.subline).toBe("Next round");
+  test("a long run shows the five lessons around the next one, and its last five once it is over", () => {
+    const run = (done: number) =>
+      lessonRowsOf(
+        entries(
+          ...Array.from({ length: 11 }, (_, i): ["done" | "upcoming", Lesson] => [
+            i < done ? "done" : "upcoming",
+            lesson(`l${i + 1}`),
+          ]),
+        ),
+      );
+    expect(run(6).map((row) => row.id)).toEqual(["l6", "l7", "l8", "l9", "l10"]);
+    expect(run(6)[1]).toMatchObject({ status: "upNext", subline: "Next round · Lesson 7 of 11" });
+    expect(run(0).map((row) => row.id)).toEqual(["l1", "l2", "l3", "l4", "l5"]);
+    expect(run(11).map((row) => row.id)).toEqual(["l7", "l8", "l9", "l10", "l11"]);
   });
 
   test("every lesson done: no upNext row at all", () => {
@@ -198,7 +227,7 @@ describe("newOnBoardLines", () => {
 
   test("the run's last lesson just finished: the unlocked note", () => {
     const rows = entries(["done", lesson("l1")], ["done", lesson("l2")]);
-    expect(newOnBoardLines(rows)).toEqual(["The Log tab just unlocked."]);
+    expect(newOnBoardLines(rows)).toEqual(["The Log tab is open. It lists everything that has happened."]);
   });
 
   test("empty run: nothing to say", () => {
@@ -226,7 +255,7 @@ describe("roundDebriefContentOf", () => {
     const content = roundDebriefContentOf({ lessons, round: 1, events: [], level: "full" });
     expect(content.title).toBe("End of round 1");
     expect(content.lessons).toHaveLength(5);
-    expect(content.lessons[4]).toMatchObject({ status: "upNext", subline: "Next round" });
+    expect(content.lessons[4]).toMatchObject({ status: "upNext", subline: "Next round · Lesson 5 of 5" });
     expect(content.newOnBoard).toEqual(["The Log tab unlocks after lesson 5."]);
     expect(content.worthRemembering).toBe("A clean round — nothing to flag.");
     expect(content.level).toBe("full");
@@ -263,21 +292,33 @@ describe("roundDebriefLayout", () => {
     expect(layout.header.x).toBeGreaterThanOrEqual(layout.art.x + layout.art.width);
   });
 
-  test("no overlap among the non-art content regions, narrow and wide", () => {
-    for (const [w, h] of [
-      [390, 844],
-      [1024, 768],
-      [1440, 900],
-    ] as const) {
-      const layout = roundDebriefLayout(w, h, lessons);
+  test.each([
+    // The iPhone SE, with and without Safari's toolbar.
+    [375, 553],
+    [375, 667],
+    [390, 844],
+    [667, 331],
+    [667, 375],
+    [860, 360],
+    [768, 1024],
+    [1024, 768],
+    [1440, 900],
+  ])("nothing overlaps or leaves the screen at %ix%i, with the tutorial's own lessons", (width, height) => {
+    for (const done of [6, 9, TUTORIAL_LESSONS.length]) {
+      const rows = lessonRowsOf(
+        entries(
+          ...TUTORIAL_LESSONS.map((l, i) => [i < done ? "done" : "upcoming", l] as [LessonListEntry["status"], Lesson]),
+        ),
+      );
+      const layout = roundDebriefLayout(width, height, rows);
       const rects = roundDebriefLayoutRects(layout);
-      for (let i = 0; i < rects.length; i++) {
-        for (let j = i + 1; j < rects.length; j++) {
-          const a = rects[i]!;
-          const b = rects[j]!;
-          const overlaps = a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
-          expect(overlaps).toBe(false);
-        }
+      expect(layout.worthRemembering.height, "three lines under its heading").toBeGreaterThanOrEqual(76);
+      for (const [i, a] of rects.entries()) {
+        expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= width && a.y + a.height <= height).toBe(true);
+        for (const b of rects.slice(i + 1))
+          expect(a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y).toBe(
+            false,
+          );
       }
     }
   });

@@ -18,7 +18,10 @@ vi.mock("./tutorial-checkpoints.js", () => ({
   tutorialLessonsDoneBefore: () => ["how-to-win"],
 }));
 const overrides: (string | null)[] = [];
-vi.mock("./guide-store.js", () => ({ setGuideRunLevelOverride: (level: string | null) => overrides.push(level) }));
+vi.mock("./guide-store.js", async (original) => ({
+  ...(await original<typeof import("./guide-store.js")>()),
+  setGuideRunLevelOverride: (level: string | null) => overrides.push(level),
+}));
 
 const deferred = () => {
   let release!: () => void;
@@ -162,5 +165,21 @@ describe("startTutorialGame ownership", () => {
     expect(log).toEqual(["start", "a", "b", "c"]);
     expect(session.guidedRun).toBe(true);
     expect(session.guidedRunKind).toEqual({ kind: "tutorial" });
+  });
+
+  test("Continue resumes the newest tutorial game, from the lesson it was started at", async () => {
+    const { startTutorialGame } = await import("./start-tutorial.js");
+    const { guidePrefs, setGuidePrefs } = await import("./guide-store.js");
+    const { endTutorialRun, startTutorialRun } = await import("./guide-prefs.js");
+    setGuidePrefs(endTutorialRun(startTutorialRun(guidePrefs(), "an-older-game", ["how-to-win"]), "an-older-game"));
+    session.store = storeLogging([]);
+    const playing = { ...session.store.state, status: "playing" as const, gameId: "this-game" };
+    vi.spyOn(session.store, "state", "get").mockReturnValue(playing);
+    expect(await startTutorialGame({ startAtLesson: "paying-for-cards" })).toBe(true);
+    expect(guidePrefs().tutorial.run).toEqual({
+      gameId: "this-game",
+      lessonsDone: ["how-to-win"],
+      over: false,
+    });
   });
 });

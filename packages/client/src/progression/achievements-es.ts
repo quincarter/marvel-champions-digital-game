@@ -42,7 +42,7 @@ const FIXED_ES: Readonly<Record<string, readonly [string, string]>> = {
   "feat-fast-win": ["Listo en sesenta segundos", "Gana en la ronda 1 o 2."],
   "feat-how-to-play": [
     "Estudiando como el Doctor Extraño",
-    "Termina todo Aprende a jugar: las cinco lecciones básicas y la prueba de cada aspecto.",
+    "Termina todo Aprende a jugar: todas las lecciones básicas y la prueba de cada aspecto.",
   ],
   "iron-man-thanos": ["Te quiero 3000", "Asesta el golpe final a Thanos como Iron Man."],
   "feat-four-players": ["Demasiados cocineros", "Gana una partida de cuatro jugadores."],

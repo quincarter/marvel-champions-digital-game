@@ -90,6 +90,45 @@ describe("guideCalloutLayoutOf", () => {
     expect(layout.arrowX!).toBeLessThanOrEqual(layout.rect.x + layout.rect.width - 20);
   });
 
+  describe("on a phone held sideways, where it fits neither above nor below", () => {
+    // The mount clips the viewport above the hand, so a hand card's anchor lies under it.
+    const viewport = { x: 0, y: 0, width: 860, height: 195 };
+    const at = (x: number, width = 74) =>
+      guideCalloutLayoutOf({
+        viewport,
+        anchor: { x, y: 210, width, height: 90 },
+        width: 398,
+        height: 270,
+        preferredSide: "below",
+      });
+
+    it("stands beside the card it points at, never over it", () => {
+      const layout = at(308);
+      expect(layout.side).toBe("right");
+      expect(layout.rect.x).toBeGreaterThan(308 + 74);
+      expect(layout.rect.x + layout.rect.width).toBeLessThanOrEqual(860 - 16);
+      expect(layout.arrowX).toBeNull();
+      expect(layout.arrowY!).toBeGreaterThan(layout.rect.y);
+      expect(layout.arrowY!).toBeLessThan(layout.rect.y + layout.rect.height);
+    });
+
+    it("takes the left side when the right has no room", () => {
+      const layout = at(600);
+      expect(layout.side).toBe("left");
+      expect(layout.rect.x + layout.rect.width).toBeLessThan(600);
+    });
+
+    it("leaves most of a card in the middle in view, where neither side has the whole room", () => {
+      const { rect } = at(395);
+      const hidden = Math.min(rect.x + rect.width, 395 + 74) - Math.max(rect.x, 395);
+      expect(hidden).toBeLessThanOrEqual(74 / 3);
+    });
+
+    it("keeps above or below for a whole row, which has no side to stand on", () => {
+      expect(["above", "below"]).toContain(at(20, 820).side);
+    });
+  });
+
   it("centers near the bottom of the viewport with no arrow when there's no anchor", () => {
     const layout = guideCalloutLayoutOf({
       viewport: PHONE,
