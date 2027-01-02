@@ -109,7 +109,7 @@ describe("scopedHouseRulePack", () => {
       { starterDeckId: "starter" },
     ];
     const out = withoutCutPrintings(seats, new Set(["x.lost.01001a"]));
-    expect(out[0]).toEqual({ identityCardId: "01001a", deck: [] });
+    expect(out[0]).toEqual({ identityCardId: "01001a", deck: [], ownPrinting: "x.lost.01001a" });
     expect(out[1]).toBe(seats[1]);
     expect(withoutCutPrintings(seats, new Set())).toBe(seats);
   });
@@ -141,7 +141,7 @@ describe("embedding a scoped house rule in a game", () => {
       { ...base, players, houseRules: ["lost"] },
       values({ "spider-man": false, hulk: true }),
     );
-    expect(config.players[0]).toEqual({ identityCardId: "01001a", deck: [] });
+    expect(config.players[0]).toEqual({ identityCardId: "01001a", deck: [], ownPrinting: "x.lost.01001a" });
     expect(config.players[1]).toMatchObject({ identityPrinting: "x.lost.01019a" });
   });
 

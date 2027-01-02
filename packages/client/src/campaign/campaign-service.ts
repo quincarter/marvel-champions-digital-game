@@ -67,6 +67,7 @@ import {
   rewardsLeftOutSince,
   setRewardIncluded,
 } from "../view/campaign-deck-edit-model.js";
+import type { ReplacedCard } from "../view/name-conflicts.js";
 import { embeddedDefinitionOf, rememberRunPack } from "./pack-campaigns.js";
 import { openRunPacksNow, packsClashingWithRun, poolWithRunPacks, runPacksOf, setOpenRunPacks } from "./run-packs.js";
 import { t } from "../i18n/translate.js";
@@ -138,6 +139,8 @@ function rulePrintingFor(seat: CampaignSeatChoice, rulePacks: readonly PackRunti
 export interface CampaignSeatChoice {
   readonly identityCardId: CardId;
   readonly deck: Deck;
+  /** The cards replaced in `deck` for this run; the saved deck still has its own. */
+  readonly replaced?: readonly ReplacedCard[];
 }
 
 export interface StartCampaignInput {
@@ -391,7 +394,7 @@ export class CampaignService {
       ...(houseRules.length > 0 ? { houseRules, houseRulePacks } : {}),
       ...(pack ? { pack } : {}),
       ...(heroPacks.length > 0 ? { heroPacks } : {}),
-      seatDecks: seatDecksOf(seats.map((seat) => seat.deck)),
+      seatDecks: seatDecksOf(seats),
     };
     const stored = await this.storage.create(record);
     if (pack) rememberRunPack(pack, input.campaignId);

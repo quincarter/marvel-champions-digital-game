@@ -131,6 +131,13 @@ describe("deckHistoryOf: a deck edited in place (#1827)", () => {
     expect(rows(historyOf(saves, deckOf("d", A)))).toEqual([[1, 1, null]]);
   });
 
+  test("a printing a pack's option left out of the game is still the deck's", () => {
+    const played = game("d", 10);
+    const players = [{ ...played.config.players[0]!, ownPrinting: "x.lost" }];
+    const saves = [{ ...played, config: { ...played.config, players } } as SaveMeta];
+    expect(rows(historyOf(saves, deckOf("d", A, { identityPrinting: "x.lost" as CardId })))).toEqual([[1, 1, null]]);
+  });
+
   test("a game still being played makes it started, and counts nowhere", () => {
     const history = historyOf([game("d", 10, A, { status: "active", outcome: null })], deckOf("d", A));
     expect(history).toMatchObject({ started: true, own: { games: 0 } });
@@ -207,6 +214,13 @@ describe("deckHistoryOf: a campaign's games (#1827)", () => {
 
   test("a reward the deck has a copy of already is one copy more, not the deck's own", () => {
     expect(counts(historyOf([inRun(20, A, { granted: ["c1"] })], deckOf("d", A)))).toEqual([[1, 1, true]]);
+  });
+
+  test("with a card replaced as the run was signed count for the deck's own list, rewards left out", () => {
+    const meta = inRun(20, B, { granted: ["reward1"] });
+    const players = [{ ...meta.config.players[0]!, ownList: [...A, "reward1"] }];
+    const replaced = { ...meta, config: { ...meta.config, players } } as SaveMeta;
+    expect(counts(historyOf([replaced], deckOf("d", A)))).toEqual([[1, 1, true]]);
   });
 
   test("count for the new list once the deck is loaded again along the way, and for the old one before", () => {

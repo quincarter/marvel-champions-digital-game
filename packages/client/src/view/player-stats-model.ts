@@ -389,13 +389,14 @@ function withoutGrants(cards: readonly string[], granted: readonly string[]): re
 /**
  * A seat's own deck list in its game's config (`config.players[i]` is the summary's seat `i`); an old save can lack one.
  * What the game was dealt, less what was there for that game or its campaign alone: a card replaced or left out
- * (`ownList`), and a campaign's rewards, which the campaign names by seat. An improved card is a reward's other face.
+ * (`ownList`, `ownPrinting`), and a campaign's rewards, which the campaign names by seat. An improved card is a reward's
+ * other face.
  */
 function listOf(meta: SaveMeta, index: number, deckKey: string): SeatFacts["list"] {
   const player = meta.config.players[index];
   if (!player || "starterDeckId" in player || !player.deck) return null;
   // No player picks a precon's printing: one on its seat is a pack option's.
-  const printing = deckKey.startsWith("starter:") ? undefined : player.identityPrinting;
+  const printing = deckKey.startsWith("starter:") ? undefined : (player.ownPrinting ?? player.identityPrinting);
   return {
     cards: withoutGrants(player.ownList ?? player.deck, meta.config.campaign?.seats?.[index]?.grantedCardIds ?? []),
     ...(player.aspects ? { aspects: player.aspects } : {}),
