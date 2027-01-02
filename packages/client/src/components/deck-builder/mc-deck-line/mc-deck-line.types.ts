@@ -5,7 +5,7 @@ export interface DeckLineModel {
   readonly cardId: string;
   readonly name: string;
   readonly quantity: number;
-  /** In a campaign, why the line is pinned or a reward ("... one of your 50."), wrapped, not cut; null for a plain line. */
+  /** In a campaign, why the line is pinned or a reward ("... one of your 50."), wrapped, not cut; else null. */
   readonly note: string | null;
   /** What an ally's ability looks for and the deck lacks, in a few words, on its own line; null or absent: nothing. */
   readonly need?: string | null;

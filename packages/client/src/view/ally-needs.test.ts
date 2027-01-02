@@ -345,6 +345,38 @@ describe("allyNeedsOf on a community pack's cards", () => {
     expect(copies(2)).toEqual([]);
   });
 
+  it("counts the ally planned for Cameo, which is shuffled into the deck", () => {
+    const planned = (id: string) => deck(SPIDER_MAN, ["58031", "56052"], { cameoAlly: cardId(id) });
+    expect(needs("56052", deck(SPIDER_MAN, ["58031", "56052"]))).toHaveLength(1);
+    // Spider-Woman is an Avenger.
+    expect(needs("56052", planned("01011"))).toEqual([]);
+  });
+
+  it("counts the set-aside allies a card of the deck brings: New Recruits' X-Men", () => {
+    const storm = heroNamed("Storm");
+    expect(needs("36017", deck(storm, ["36017"]))).toHaveLength(1);
+    expect(needs("36017", deck(storm, ["36017", "49020"]))).toEqual([]);
+  });
+
+  it("counts a trait the deck's own printing of the hero gives by its ability", () => {
+    const main = cardsById.get(NEBULA)!;
+    if (main.type !== "hero_identity") throw new Error(NEBULA);
+    const hero = { ...main.hero, abilities: [{ id: "x.p.02.a" }] };
+    const printing = { id: "x.p.02", name: "Other", hero, alterEgo: main.alterEgo };
+    const printed = { ...main, alternatePrintings: [printing] } as unknown as AnyCard;
+    const effects = [{ kind: "grantTraitUntil", trait: "AVENGER", until: "endOfRound", target: YOU }];
+    const pack = {
+      ...env,
+      cardsById: new Map([...cardsById, [NEBULA, printed]]),
+      abilities: {
+        ...env.abilities,
+        "x.p.02.a": { trigger: { kind: "action" }, effects },
+      } as unknown as AbilityRegistry,
+    };
+    expect(allyNeedsOf(ally("12014"), deck(NEBULA), pack)).toHaveLength(1);
+    expect(allyNeedsOf(ally("12014"), deck(NEBULA, [], { identityPrinting: cardId("x.p.02") }), pack)).toEqual([]);
+  });
+
   it("takes a grant it cannot read as giving the trait, but not one that takes it away", () => {
     const giant = ifThen({ kind: "hasTrait", of: YOU, trait: "GIANT" });
     const withGrant = (grant: object) => {

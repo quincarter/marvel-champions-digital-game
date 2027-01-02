@@ -32,6 +32,7 @@ import {
   type TargetQuery,
   type TargetRef,
 } from "@mc/engine";
+import { plannedCameoAlly } from "./cameo.js";
 
 /**
  * - `character`: a hero by title ("ready X-23"); a hero or ally of that title at the table will do.
@@ -262,6 +263,8 @@ interface PoolIndex {
   readonly sets: ReadonlyMap<string, readonly AnyCard[]>;
   /** The cards a player's deck can hold, by title. */
   readonly titles: ReadonlyMap<string, readonly AnyCard[]>;
+  /** The set-aside cards a card brings (New Recruits' X-Men allies, by its title): they can't be on a deck list. */
+  readonly linked: ReadonlyMap<string, readonly AnyCard[]>;
 }
 
 const INDEXES = new WeakMap<ReadonlyMap<string, AnyCard>, PoolIndex>();
@@ -272,6 +275,7 @@ function indexOf(cardsById: ReadonlyMap<string, AnyCard>): PoolIndex {
   const identities: HeroIdentityCard[] = [];
   const sets = new Map<string, AnyCard[]>();
   const titles = new Map<string, AnyCard[]>();
+  const linked = new Map<string, AnyCard[]>();
   for (const card of cardsById.values()) {
     if (card.type === "hero_identity") {
       identities.push(card);
@@ -281,8 +285,12 @@ function indexOf(cardsById: ReadonlyMap<string, AnyCard>): PoolIndex {
     const owner = setOwnerOf(card);
     if (owner !== null) sets.set(owner, [...(sets.get(owner) ?? []), card]);
     titles.set(card.name, [...(titles.get(card.name) ?? []), card]);
+    for (const keyword of ("keywords" in card && card.keywords) || []) {
+      if (keyword.name !== "linked" || keyword.cardTitle === undefined) continue;
+      linked.set(keyword.cardTitle, [...(linked.get(keyword.cardTitle) ?? []), card]);
+    }
   }
-  const index = { identities, sets, titles };
+  const index = { identities, sets, titles, linked };
   INDEXES.set(cardsById, index);
   return index;
 }
@@ -300,7 +308,7 @@ export interface AllyNeedsEnv {
  */
 export function allyNeedsOf(
   ally: AnyCard,
-  deck: Pick<Deck, "identityCardId" | "identityPrinting" | "cards">,
+  deck: Pick<Deck, "identityCardId" | "identityPrinting" | "cards" | "cameoAlly">,
   env: AllyNeedsEnv,
 ): readonly AllyNeed[] {
   if (ally.type !== "ally") return [];
@@ -324,13 +332,17 @@ export function allyNeedsOf(
     .filter((card) => versions.includes(card.id))
     .map((card) => (printing !== undefined ? withIdentityPrinting(card, printing) : undefined) ?? card);
   const yourFaces = you.flatMap((card) => [...heroFacesOf(card), card.alterEgo]);
+  // Cameo shuffles its ally into the deck.
+  const planned = plannedCameoAlly(deck, env.cardsById);
   // The ally itself is not one of them, but another copy of it is.
-  const held = [
+  const own = [
     ...deck.cards.flatMap(({ cardId, quantity }) =>
       quantity > (cardId === ally.id ? 1 : 0) ? (env.cardsById.get(cardId as string) ?? []) : [],
     ),
     ...versions.flatMap((id) => index.sets.get(id as string) ?? []),
+    ...(planned && planned.id !== ally.id ? [planned] : []),
   ];
+  const held = [...own, ...own.flatMap((card) => index.linked.get(card.name) ?? [])];
   /** The held cards that can be played: one that first needs a Web-Warrior card is no way to play another such. */
   const playable = new Set<AnyCard>();
   /** The traits a grant could give your identity (with its own), and your cards. */
@@ -411,6 +423,7 @@ export function allyNeedsOf(
   };
 
   const give = (giver: AnyCard): void => {
+    const isYours = you.some((card) => card === giver);
     for (const { trait, traitsOf: copied, target = {} } of definitionsOf(giver, env.abilities).flatMap(grantsIn)) {
       const { kind, self } = target as Json;
       const toGiver = kind === "self" || self === true;
@@ -418,8 +431,8 @@ export function allyNeedsOf(
       const from = (copied ?? {}) as TargetQuery;
       const copiesYou = from.categories?.join() === "identity" && from.controller === "you";
       for (const given of trait ? [String(trait).toUpperCase()] : copiesYou ? [...yourTraits] : [ANY_TRAIT]) {
-        if (!toGiver || giver === identity) yourTraits.add(given);
-        if (toGiver ? giver !== identity : !isYou(target as TargetRef)) cardTraits.add(given);
+        if (!toGiver || isYours) yourTraits.add(given);
+        if (toGiver ? !isYours : !isYou(target as TargetRef)) cardTraits.add(given);
       }
     }
   };
@@ -428,7 +441,7 @@ export function allyNeedsOf(
   const known = (): number => playable.size + yourTraits.size + cardTraits.size;
   for (let before = -1; before < known();) {
     before = known();
-    give(identity);
+    you.forEach(give);
     for (const card of held) {
       const open = deckLiftHas(env.lifts?.on, card.id, "identityTrait");
       if (lacking(playAsks(card, env.abilities, open), true).length > 0) continue;

@@ -47,10 +47,10 @@ function campaignPoolView(): CampaignPoolView {
 /** Every card a campaign screen may name or offer. The same array until the loaded packs or the open run change. */
 export const campaignPool = (): readonly AnyCard[] => campaignPoolView().cards;
 
-/** The packs `campaignPool()` is made of: the open run's own copies, then the loaded ones it neither carries nor clashes with. */
+/** `campaignPool()`'s packs: the open run's own copies, then the loaded ones it neither carries nor clashes with. */
 export const campaignPacks = (): readonly PackRuntime[] => campaignPoolView().packs;
 
-/** `campaignPool()`'s cards and their abilities as the run's games deal them: its house rules' traits are on its heroes. */
+/** `campaignPool()`'s cards and abilities as the run's games deal them: its house rules' traits are on its heroes. */
 export const campaignPlayedPool = (): Pick<PoolView, "cardsById" | "deps"> =>
   openRunPacksNow().length === 0
     ? { cardsById: currentCardsById(), deps: currentDeps() }

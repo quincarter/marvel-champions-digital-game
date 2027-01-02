@@ -142,7 +142,7 @@ export function listAnd(words: readonly string[], lang: CardLanguage = languageN
   return listFormatOf(lang, "conjunction").format(words);
 }
 
-/** "a, b or c" in the current language, as `listAnd` writes its own (Spanish "a, b o c", with "u" before an "o" sound). */
+/** "a, b or c" in the current language, as `listAnd` does "and" (Spanish "a, b o c", with "u" before an "o" sound). */
 export function listOr(words: readonly string[], lang: CardLanguage = languageNow()): string {
   if (lang === "en") {
     return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} or ${words[words.length - 1]}`;
