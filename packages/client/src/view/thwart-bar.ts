@@ -13,6 +13,7 @@ import {
   type InstanceId,
   type LegalAction,
   type LegalActions,
+  type RemovalBlock,
 } from "@mc/engine";
 import { t } from "../i18n/translate.js";
 import { basicReasonWording, type Highlights } from "./highlights.js";
@@ -37,6 +38,12 @@ export function thwartRefusalWording(
   const cause = block && threatBlockCause(state, block);
   if (cause) return cause.charAt(0).toUpperCase() + cause.slice(1);
   return state.instances[schemeId]?.threat === 0 ? t("refusal.noThreat") : null;
+}
+
+/** The same for a card's own ability, from what the engine says keeps its removal off the scheme (`abilityTargets`). */
+export function abilityRemovalRefusal(state: GameState, schemeId: InstanceId, block: RemovalBlock | null): string {
+  const cause = block && threatBlockCause(state, { schemeInstanceId: schemeId, ...block });
+  return cause ? cause.charAt(0).toUpperCase() + cause.slice(1) : t("drag.threatStays");
 }
 
 /** The refused schemes of one basic thwart entry, each with its block; null when any of them is refused otherwise. */

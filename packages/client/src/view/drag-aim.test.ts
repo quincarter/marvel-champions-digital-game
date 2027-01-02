@@ -62,6 +62,7 @@ describe("what a drag starts", () => {
   it("says a character is exhausted, and has nothing for an alter-ego, a stranger or another's turn", () => {
     expect(start(turn([], [illegal("basicAttack", "hero", "already_exhausted", ["rhino"])]))).toEqual({
       kind: "exhausted",
+      id: id("hero"),
     });
     expect(start(turn([], [illegal("basicAttack", "hero", "wrong_form", ["rhino"])]))).toBeNull();
     expect(start(turn([legal("basicAttack", "ally")]))).toBeNull();

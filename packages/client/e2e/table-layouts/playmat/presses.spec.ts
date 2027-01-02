@@ -8,6 +8,7 @@ import {
   settle,
   trackPageErrors,
   waitFor,
+  warnedInBox,
 } from "../../helpers.js";
 import { gameFacts, openApp, type Rect } from "../../wave6-helpers-b.js";
 import { teamUpGone } from "../layout-helpers.js";
@@ -58,6 +59,7 @@ async function quiet(page: Page, after: string): Promise<void> {
   await settle(page);
   await page.waitForTimeout(400);
   expect(await overlays(page), after).toEqual([]);
+  expect(await warnedInBox(page), after).toBe(false);
   await fannedOut(page, null);
 }
 
@@ -87,7 +89,7 @@ test("a touch the system cancels presses nothing", async ({ page }) => {
   }
   // The same finger, lifted, does press.
   await finger(cdp, [await spot(page, "basic:endTurn")]);
-  await opens(page, "EndTurnConfirmOverlay");
+  await waitFor(async () => (await warnedInBox(page)) || null, "the yellow box asks about the turn");
   expect(errors).toEqual([]);
 });
 

@@ -48,7 +48,7 @@ const missing = (step: string): never => {
 };
 
 /** Plays `code` from the hand, paid with the other cards of the hand that are not in `keep`, fewest first. */
-async function play(store: SessionStore, turn: Turn, code: string, keep: readonly string[]): Promise<void> {
+export async function play(store: SessionStore, turn: Turn, code: string, keep: readonly string[]): Promise<void> {
   const game = store.state.game!;
   const entry = turn.legal.find(
     (each) => each.action.kind === "playCard" && codeOf(game, each.action.instanceId) === code,

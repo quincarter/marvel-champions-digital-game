@@ -24,8 +24,17 @@ export interface ReportStepperLayout {
   readonly picks: readonly { readonly index: number; readonly rect: Rect }[];
 }
 
+const perRowOf = (width: number, count: number): number =>
+  Math.max(1, Math.min(count, Math.floor((width + GAP) / (hit.target + GAP))));
+
+/** The height that holds the steps, the caption and every one of `count` quick numbers in `width`. */
+export function reportStepperHeight(width: number, count: number): number {
+  const rows = Math.ceil(count / perRowOf(width, count));
+  return hit.primary + CAPTION + rows * hit.target + (rows - 1) * GAP;
+}
+
 export function reportStepperLayout(area: Rect, count: number): ReportStepperLayout {
-  const perRow = Math.max(1, Math.min(count, Math.floor((area.width + GAP) / (hit.target + GAP))));
+  const perRow = perRowOf(area.width, count);
   const rows = Math.ceil(count / perRow);
   const picksHeight = rows * hit.target + (rows - 1) * GAP;
   const captioned = area.height >= hit.primary + CAPTION + picksHeight;
