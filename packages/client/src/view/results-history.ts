@@ -71,14 +71,17 @@
  * storage — or saying it no longer resolves — is for whatever reads
  * `decks` here.
  *
+ * **Games moved to a deck** (`platform/deck-assignments.ts`, issue #1827): a seat whose key, or whose loose key when it
+ * has none, is assigned counts in that deck instead.
+ *
  * **A game with N seats credits each *distinct* deck once, not once per
  * seat.** Two seats playing the same deck (if that's even legal) still only
  * add one win/loss/played to that deck's record for that game — the game
  * happened once.
  */
-import type { CorePlayer } from "@mc/cards";
 import type { SessionConfig } from "../engine/host.js";
-import { deckKeyOfId, isMySeatIndex } from "./deck-attribution.js";
+import type { AssignedKeys } from "../platform/deck-assignments.js";
+import { isMySeatIndex, rawDeckKeyOfSeat } from "./deck-attribution.js";
 import {
   isAdjustedSave,
   isCompetitiveSave,
@@ -117,6 +120,12 @@ export type DeckKey =
 /** A stable string form of `DeckKey`, safe to use as a `Map`/object key or a list `key` prop. */
 export function deckKeyToString(key: DeckKey): string {
   return key.kind === "starter" ? `starter:${key.starterDeckId}` : `custom:${key.deckId}`;
+}
+
+/** The key a record string names, or null for a loose one (no deck to file it under). */
+function deckKeyOfString(text: string | null): DeckKey | null {
+  if (text?.startsWith("starter:")) return { kind: "starter", starterDeckId: text.slice("starter:".length) };
+  return text?.startsWith("custom:") ? { kind: "custom", deckId: text.slice("custom:".length) } : null;
 }
 
 export interface DeckRecord {
@@ -162,12 +171,6 @@ function foldInto(tally: ScenarioTally, meta: SaveMeta): ScenarioTally {
   return { wins, losses, gamesPlayed, bestClearRounds };
 }
 
-/** The seat's deck key, or `null` when it's an unattributed custom seat (see doc comment). */
-function keyOfSeat(seat: CorePlayer, isPrecon: (deckId: string) => boolean): DeckKey | null {
-  if ("starterDeckId" in seat) return { kind: "starter", starterDeckId: seat.starterDeckId };
-  return seat.deckId ? deckKeyOfId(seat.deckId, isPrecon) : null;
-}
-
 interface MutableDeckRecord {
   wins: number;
   losses: number;
@@ -179,13 +182,15 @@ interface MutableDeckRecord {
 function seatKeysOf(
   meta: SaveMeta,
   isPrecon: (deckId: string) => boolean,
+  assigned: AssignedKeys,
 ): { readonly keys: ReadonlyMap<string, DeckKey>; readonly unattributedSeats: number } {
   const keys = new Map<string, DeckKey>();
   let unattributedSeats = 0;
-  for (const [index, seat] of meta.config.players.entries()) {
+  for (const index of meta.config.players.keys()) {
     // Another player's seat in a room game is their deck's game, as in Statistics.
     if (!isMySeatIndex(meta, index)) continue;
-    const key = keyOfSeat(seat, isPrecon);
+    const raw = rawDeckKeyOfSeat(meta, index, isPrecon);
+    const key = deckKeyOfString((raw === null ? undefined : assigned[raw]) ?? raw);
     if (key) keys.set(deckKeyToString(key), key);
     else unattributedSeats += 1;
   }
@@ -199,6 +204,7 @@ function seatKeysOf(
 export function resultsHistoryOf(
   saves: readonly SaveMeta[],
   isPrecon: (deckId: string) => boolean = () => false,
+  assigned: AssignedKeys = {},
 ): ResultsHistory {
   // A Try-it lesson is a teaching game, never a record row.
   const played = saves.filter(
@@ -222,7 +228,7 @@ export function resultsHistoryOf(
     scenario.byDifficulty.set(difficulty, foldInto(scenario.byDifficulty.get(difficulty) ?? emptyTally(), meta));
     scenario.combined = foldInto(scenario.combined, meta);
 
-    const { keys, unattributedSeats } = seatKeysOf(meta, isPrecon);
+    const { keys, unattributedSeats } = seatKeysOf(meta, isPrecon, assigned);
     if (unattributedSeats > 0) {
       unattributedGameCount += 1;
       unattributedSeatCount += unattributedSeats;

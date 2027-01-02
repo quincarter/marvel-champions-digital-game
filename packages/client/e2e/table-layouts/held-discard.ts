@@ -68,6 +68,8 @@ async function endTurn(page: Page, query: string, count: number): Promise<void> 
 }
 
 const FIXTURE = "screen=board&unlock=all&fixture=play-area-full&cards=6&enemies=1";
+/** The end of a turn with `cards` in hand, where the hand is held large for the discard. */
+export const endTurnOverHandSize = (page: Page, cards: number) => endTurn(page, FIXTURE, cards);
 /** Tony Stark's, the fixture's hero. */
 const HAND_SIZE = 6;
 

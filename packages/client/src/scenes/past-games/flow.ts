@@ -10,6 +10,8 @@
  * Each action runs against the epoch it began in (`current`): Back bumps it, so a Share or Export still running stands down
  * rather than say or draw anything for a screen that has gone.
  */
+import { assignedDeckNamesNow, hasAssignedDecks } from "../../view/assigned-decks-now.js";
+import { latestOnly } from "../../view/latest-only.js";
 import type { PastGamesEventDetail } from "../../components/past-games/shared/past-games-events.types.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { PictureLeases } from "../../dom/picture-leases.js";
@@ -24,6 +26,7 @@ import { PAST_GAME_NAMES } from "../../view/game-label-names.js";
 import {
   PAST_GAME_FILTERS,
   pastGameRowsOf,
+  type AssignedDeckNames,
   type PastGameFilter,
   type PastGameRow,
 } from "../../view/past-games-model.js";
@@ -76,6 +79,11 @@ export interface PastGamesDevice {
 export class PastGamesFlow {
   readonly #deps: PastGamesFlowDeps;
   #epoch = 0;
+  #assignedDeck: AssignedDeckNames | undefined;
+  /** The latest read of the moved games' deck names: an older one that answers late writes nothing. */
+  #namesRead: Promise<void> = Promise.resolve();
+  /** The lists of saves: one still waiting for the names never replaces a newer one. */
+  readonly #lists = latestOnly();
   readonly #actions: PastGamesActions;
 
   constructor(deps: PastGamesFlowDeps) {
@@ -138,6 +146,7 @@ export class PastGamesFlow {
       glyphs,
       removal: st.removal,
       folded: st.folded,
+      assignedDeck: this.#assignedDeck,
     });
     if (build.dropSelection) st.kept.selectedId = null;
     st.rows = build.rows;
@@ -149,14 +158,44 @@ export class PastGamesFlow {
 
   /** The saves are read: draw them, and bring a linked game to the middle of the list once its row is drawn. */
   loaded(saves: readonly SaveMeta[]): void {
+    if (this.#st.leaving) return;
+    const isLatest = this.#lists.next();
+    // Games moved to a deck are listed under its name from the first draw: a search for that deck, kept from the last
+    // visit, would otherwise find nothing and forget the picked game.
+    if (!hasAssignedDecks()) return this.#show(saves);
+    const visit = this.#epoch;
+    void this.#readAssigned().then(() => {
+      if (this.#current(visit) && isLatest()) this.#show(saves);
+    });
+  }
+
+  /** Reads the names again: a pack loaded or removed, or a sync, can change which deck moved games count in. */
+  async refreshNames(): Promise<void> {
+    const visit = this.#epoch;
+    await this.#readAssigned();
+    if (this.#current(visit)) this.#deps.store.changed();
+  }
+
+  #show(saves: readonly SaveMeta[]): void {
     const st = this.#st;
-    if (st.leaving) return;
     st.saves = saves;
     this.#deps.store.changed();
     void this.#deps.afterDraw().then((drawn) => {
       if (drawn) this.#revealSelected();
     });
     void this.#readFolded();
+  }
+
+  /** Names the decks games were moved to; a read that fails leaves each row with its own record. */
+  #readAssigned(): Promise<void> {
+    const visit = this.#epoch;
+    const read: Promise<void> = assignedDeckNamesNow().then((names) => {
+      // A newer read was asked for meanwhile: wait for its answer instead.
+      if (read !== this.#namesRead) return this.#namesRead;
+      if (this.#current(visit)) this.#assignedDeck = names;
+    });
+    this.#namesRead = read;
+    return read;
   }
 
   /** Reads which games the campaign logs hold; unread (or failed) leaves campaign games out of every removal. */
@@ -305,7 +344,10 @@ export class PastGamesFlow {
       // A partial failure may have deleted some games: read the list again so the counts are not stale.
       const left = await this.#deps.saves.list().catch(() => null);
       if (!this.#current(visit)) return;
-      if (left) st.saves = left;
+      if (left) {
+        this.#lists.next();
+        st.saves = left;
+      }
       removal.busy = false;
       removal.error = t("pastGames.remove.failed", { reason: cause instanceof Error ? cause.message : String(cause) });
       this.#deps.store.changed();
@@ -313,6 +355,7 @@ export class PastGamesFlow {
     }
     if (!this.#current(visit)) return;
     st.removal = null;
+    this.#lists.next();
     st.saves = saves;
     this.#deps.store.changed();
     this.#say(tPlural("pastGames.removed", deleted));
