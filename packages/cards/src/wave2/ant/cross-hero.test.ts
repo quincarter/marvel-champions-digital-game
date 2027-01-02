@@ -465,3 +465,25 @@ describe("Ant-Man's protection card, from Black Panther (Protection)'s own deck"
     expect(result.ok).toBe(false);
   });
 });
+
+describe("Wasp 12002 brought into another hero's game (Cameo, 58031)", () => {
+  it("does nothing for a hero with neither Giant nor Tiny form", () => {
+    // No deck but Ant-Man's may hold her, so Captain Marvel's Ant-Man ally becomes her once the game is up.
+    const { state: hand, id } = openHandFor("12011", CAP_MARVEL);
+    const wasp = BY_ID.get("12002")!;
+    const swapped = patchInstance({ ...hand, cardPool: { ...hand.cardPool, [wasp.id]: wasp } }, id, {
+      cardId: wasp.id,
+    });
+    // Threat to remove, or there would be nothing to offer either way.
+    const threatened = patchInstance(swapped, swapped.mainScheme.instanceId, { threat: 5 });
+    const { state: start, ids } = filler(threatened, 3, [id]);
+    let offered = false;
+    const watching: Picker = (state) => {
+      offered ||= state.pendingChoice!.options.some((o) => o.optionId.endsWith(":12002.wasp-response"));
+      return firstLegal(state);
+    };
+    const played = settle(runWith(PLAYABLE_DEPS, start, play(P1, id, ids)), watching, undefined, PLAYABLE_DEPS);
+    expect(playerOf(played, P1).playArea).toContain(id);
+    expect(offered).toBe(false);
+  });
+});
