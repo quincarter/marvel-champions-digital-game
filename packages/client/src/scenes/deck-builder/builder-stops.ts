@@ -141,6 +141,7 @@ export function buildStops(
         poolCardIds,
         deckListIds: ["deck-sort", "deck-review", ...cameoIds],
         showName: !state.campaign,
+        showKeepRecord: stops.has("keep-record"),
         showLoad: stops.has("load-deck"),
         showPreconClear: !state.campaign,
         showDelete: !state.campaign && state.savedDeck !== null,
@@ -171,6 +172,7 @@ export function buildStops(
         rewardIds,
         showDelete: !state.campaign && state.savedDeck !== null,
         showFreeze: state.campaign?.optionalFreeze?.eligible === true,
+        showKeepRecord: stops.has("keep-record"),
         showLoad: stops.has("load-deck"),
         gamesIds: keysWith(stops, "games:"),
       });

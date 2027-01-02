@@ -10,6 +10,7 @@
 import { aspectRankOf } from "./aspect-order.js";
 import { queryScoreOf } from "./deck-search.js";
 import {
+  deckFromStarterDeck,
   deckId,
   type AnyCard,
   type CardId,
@@ -40,6 +41,7 @@ import { perPlayerCostOf } from "./per-player-cost.js";
 import { artLanguageNow } from "../art/art-source.js";
 import type { CardLanguage } from "../art/card-language.js";
 import { deckHoldsCameo } from "./cameo.js";
+import { lineageOfCopy } from "./deck-lineage.js";
 import { t } from "../i18n/translate.js";
 import { matchesClauses, parsePoolQuery, type QueryClause } from "./pool-query.js";
 
@@ -206,7 +208,8 @@ export function copyNameOf(name: string, existingNames: readonly string[] = []):
  * "Duplicate" (W9): a new, independently-editable copy of `deck` — same identity, aspects and cards, a fresh id and
  * a name that says so. Always comes back `userBuilt`: duplicating a precon (never itself stored — `preconDecks`
  * derives it fresh every time) or an imported deck both produce a deck the player now owns and edits directly, not
- * a second copy still claiming to be that precon or that MarvelCDB import.
+ * a second copy still claiming to be that precon or that MarvelCDB import. `lineage` says which deck it came from,
+ * so its record can carry on (issue #1827).
  */
 export function duplicateDeck(deck: Deck, id: string, now: string, existingNames: readonly string[] = []): Deck {
   return {
@@ -220,6 +223,7 @@ export function duplicateDeck(deck: Deck, id: string, now: string, existingNames
     updatedAt: now,
     ...(deck.identityPrinting !== undefined ? { identityPrinting: deck.identityPrinting } : {}),
     ...(deck.cameoAlly !== undefined ? { cameoAlly: deck.cameoAlly } : {}),
+    lineage: lineageOfCopy(deck, Date.parse(now)),
   };
 }
 
@@ -777,6 +781,7 @@ export function startingDeckOf(
     name: copyNameOf(starter.name),
     aspects: [...starter.aspects],
     cards: starter.cards.map(({ cardId, quantity }) => ({ cardId, quantity })),
+    lineage: lineageOfCopy(deckFromStarterDeck(starter, poolVersion), Date.parse(now)),
   };
 }
 
@@ -810,6 +815,7 @@ export function hasUnsavedChanges(deck: Deck, saved: Deck | null): boolean {
   return (
     deck.name !== saved.name ||
     (deckHoldsCameo(deck) && deck.cameoAlly !== saved.cameoAlly) ||
+    deck.lineage?.keep !== saved.lineage?.keep ||
     deck.aspects.length !== saved.aspects.length ||
     deck.aspects.some((aspect, at) => saved.aspects[at] !== aspect) ||
     !sameCards(deck.cards, saved.cards)

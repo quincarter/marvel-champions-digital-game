@@ -9,7 +9,7 @@ import { statsInputOf } from "../player-stats-input.js";
 import { mem } from "../player-stats-state.js";
 import type { PlayerStatsData } from "../player-stats-state.js";
 import type { StatsDecks } from "./deck-showcase.js";
-import { PlayerStatsFlow, type StatsFlowPage } from "./flow.js";
+import { PlayerStatsFlow, type PlayerStatsFlowDeps, type StatsFlowPage } from "./flow.js";
 
 // The page model words everything through the card pool and the UI kit; nothing here draws.
 vi.mock("../../view/player-stats-page-model.js", () => ({ SIDE_LIST_MIN_SCREEN: 720, statsPageModelOf: () => ({}) }));
@@ -50,7 +50,7 @@ function setup(
   data: PlayerStatsData = {},
   stops: string[] = [],
   decks?: () => Promise<StatsDecks>,
-  moves: { assign?: () => boolean; unassign?: () => boolean } = {},
+  moves: Partial<Pick<PlayerStatsFlowDeps, "assign" | "unassign" | "history" | "keepRecord">> = {},
 ) {
   const store = new PlayerStatsStore(new PlayerStatsState(data));
   const changed = vi.spyOn(store, "changed");
@@ -675,5 +675,88 @@ describe("PlayerStatsFlow: a move under a filter (#1827)", () => {
       await flush();
     }
     expect(s.focusKey).toHaveBeenLastCalledWith(wanted);
+  });
+});
+
+describe("PlayerStatsFlow: a deck's History (#1827)", () => {
+  const copy = {
+    ...{ id: "d1", name: "Tempo", identityCardId: "01001a", aspects: [], cards: [], source: { kind: "userBuilt" } },
+    lineage: {
+      keep: true,
+      from: [{ key: "custom:p", name: "Webs", at: 5, identityCardId: "01001a", aspects: [], cards: [] }],
+    },
+  };
+  const decks = Object.assign(new Map([["custom:d1", copy]]), { saved: [copy] }) as unknown as StatsDecks;
+  const row = { id: "custom:d1", name: "Tempo", identityCardId: "01001a", assigned: [], versions: [] };
+  const counted = (games: number) =>
+    ({
+      parentName: "Webs",
+      history: {
+        ...{ started: false, parentNewestStart: null, own: { games, wins: 0 }, carried: { games: 2, wins: 1 } },
+        versions: [{ id: "v", current: true, list: null, games, wins: 0, playedTo: 7 }],
+      },
+    }) as never;
+  const modelOf = (s: ReturnType<typeof setup>) =>
+    s.flow.build({ width: 1440, height: 980 }, { leases: { begin: () => {} }, glyphs: {}, sync: null } as never).model
+      .history;
+
+  async function opened(moves: Parameters<typeof setup>[3], stops: string[] = ["history:custom:d1", "tab:decks"]) {
+    const s = setup({}, stops, async () => decks, moves);
+    void s.flow.load();
+    s.reads[0]!.resolve(stats({ decks: [row] as never }));
+    await flush();
+    s.flow.heard({ type: "history", deckKey: "custom:d1" });
+    return s;
+  }
+
+  it("says it is counting, shows the count, and Back closes it to its button", async () => {
+    const s = await opened({ history: async () => counted(3) });
+    s.keys();
+    expect(modelOf(s)?.message).toBe("Counting your games…");
+    await flush();
+    expect(modelOf(s)?.total).toBe("All together: 5 games · 20% won");
+    expect(s.flow.moreOpen()).toBe(true);
+    s.flow.back();
+    expect(s.leave).not.toHaveBeenCalled();
+    expect(s.flow.moreOpen()).toBe(false);
+    s.drawn();
+    await flush();
+    expect(s.focusKey).toHaveBeenLastCalledWith("history:custom:d1");
+  });
+
+  it("drops a count that an older request answers last", async () => {
+    const answers: ((read: never) => void)[] = [];
+    const s = await opened({ history: () => new Promise((resolve) => answers.push(resolve as never)) });
+    s.flow.heard({ type: "history", deckKey: "custom:d1" });
+    answers[1]!(counted(4));
+    await flush();
+    answers[0]!(counted(1));
+    await flush();
+    expect(modelOf(s)?.total).toContain("6 games");
+  });
+
+  it("stores the other answer and counts again, and says when it can't be saved", async () => {
+    const keepRecord = vi.fn(async (_id: string, keep: boolean) => ({ ...copy, lineage: { ...copy.lineage, keep } }));
+    const s = await opened({ history: async () => counted(3), keepRecord: keepRecord as never });
+    await flush();
+    s.flow.heard({ type: "history-keep", keep: false });
+    await flush();
+    expect(keepRecord).toHaveBeenCalledWith("d1", false);
+    expect(modelOf(s)?.keep?.checked).toBe(false);
+    expect(s.reads).toHaveLength(2);
+    const refused = await opened({ history: async () => counted(3), keepRecord: () => Promise.reject(new Error()) });
+    await flush();
+    refused.flow.heard({ type: "history-keep", keep: false });
+    await flush();
+    expect(modelOf(refused)).toMatchObject({ failed: true, keep: { checked: true } });
+    expect(refused.reads).toHaveLength(1);
+  });
+
+  it("opens the Showcase of the list the deck has now as the deck itself", async () => {
+    const s = await opened({ history: async () => counted(3) });
+    await flush();
+    s.flow.heard({ type: "history-showcase", version: 0 });
+    expect(s.leave.mock.calls[0]![0]).toBe(SCENES.deckCheck);
+    expect(s.leave.mock.calls[0]![1].deck).toBe(copy);
   });
 });

@@ -54,6 +54,7 @@ const build = (over: Partial<BuildModel> = {}): BuildModel => ({
     ],
   },
   name: { label: "Deck name", text: "My deck", placeholder: "Deck name", clearLabel: "Clear" },
+  keepRecord: null,
   legality: { text: "Legal: 40 cards", ok: true, frozen: null, dirty: null, status: null },
   rewards: null,
   tabs: {

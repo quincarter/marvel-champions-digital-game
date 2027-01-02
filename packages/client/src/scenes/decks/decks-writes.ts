@@ -7,10 +7,15 @@
  */
 import type { Deck, DeckId } from "@mc/content";
 import { POOL_VERSION } from "../../content/pool.js";
-import { t } from "../../i18n/translate.js";
+import { artLanguageNow } from "../../art/art-source.js";
+import { t, tPlural } from "../../i18n/translate.js";
 import { deckStorage } from "../../session.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import { duplicateDeck } from "../../view/deck-builder-model.js";
+import { historyKeyOf } from "../../view/deck-history.js";
+import { redated } from "../../view/deck-lineage.js";
+import { deckDisplayName } from "../../view/deck-names.js";
+import { deckKeyToString, shownRecordOf } from "../../view/results-history.js";
 import { addCommunityDeck, communityCredit, type CommunityOffer } from "../../view/community-decks-model.js";
 import type { DecksBook } from "./decks-book.js";
 import type { DecksState } from "./decks-state.js";
@@ -144,8 +149,18 @@ export function duplicateSavedDeck(w: DecksWriter, deck: Deck): Promise<void> {
   const { st } = w;
   if (st.busy) return Promise.resolve();
   const names = st.savedDecks.map((saved) => saved.name);
-  const copy = duplicateDeck(deck, crypto.randomUUID(), new Date().toISOString(), names);
-  return saveNew(w, copy, t("decks.duplicateFailed"), () => `Duplicated as "${copy.name}".`);
+  const record = st.history?.decks.find((r) => deckKeyToString(r.key) === historyKeyOf(deck));
+  const copy = redated(
+    duplicateDeck(deck, crypto.randomUUID(), new Date().toISOString(), names),
+    record?.newestStart ?? null,
+  );
+  const shown = record && shownRecordOf(record);
+  const games = shown ? shown.wins + shown.losses : 0;
+  return saveNew(w, copy, t("decks.duplicateFailed"), () =>
+    games > 0
+      ? tPlural("decks.duplicatedKept", games, { name: copy.name, deck: deckDisplayName(deck, artLanguageNow()) })
+      : t("decks.duplicated", { name: copy.name }),
+  );
 }
 
 /** Adds the player's own editable copy of a community deck. */

@@ -1207,7 +1207,10 @@ describe("games moved to a deck (#1827)", () => {
       [LOOSE, 2, 0],
       ["custom:d1", 0, 1],
     ]);
-    const [deck, ...rest] = playerStatsOf(saves, NAMES, {}, "en", { [LOOSE]: "custom:d1" }).decks;
+    const [deck, ...rest] = playerStatsOf(saves, NAMES, {}, "en", {
+      assigned: { [LOOSE]: "custom:d1" },
+      carries: {},
+    }).decks;
     expect(rest).toEqual([]);
     expect([deck!.id, deck!.wins, deck!.losses, deck!.allGames, deck!.name]).toEqual(["custom:d1", 2, 1, 3, "Mine"]);
     expect(deck!.assigned).toEqual([{ from: LOOSE, name: "Spider-Man · Justice", games: 2 }]);
@@ -1230,11 +1233,14 @@ describe("games moved to a deck (#1827)", () => {
       config: { ...mine.config, players: [{ ...mine.config.players[0]!, aspects: ["aggression"] }] as never },
       summary: summary({ seats: [seat({ deckId: "d1", deckName: "Mine", aspects: ["aggression"] })] }),
     };
-    const [deck] = playerStatsOf([aggression, moved], NAMES, {}, "en", { [LOOSE]: "custom:d1" }).decks;
+    const [deck] = playerStatsOf([aggression, moved], NAMES, {}, "en", {
+      assigned: { [LOOSE]: "custom:d1" },
+      carries: {},
+    }).decks;
     expect([deck!.aspects, deck!.movedOnly]).toEqual([["aggression"], false]);
     expect(deck!.detail).toContain("Aggression");
     expect(deck!.detail).not.toContain("Justice");
-    const [all] = playerStatsOf([moved], NAMES, {}, "en", { [LOOSE]: "custom:d1" }).decks;
+    const [all] = playerStatsOf([moved], NAMES, {}, "en", { assigned: { [LOOSE]: "custom:d1" }, carries: {} }).decks;
     expect(all!.movedOnly).toBe(true);
   });
 
@@ -1254,8 +1260,8 @@ describe("games moved to a deck (#1827)", () => {
     });
     const saves = [from("gone-a", "Tempo"), from("gone-b", "Brawl"), own()];
     const [deck] = playerStatsOf(saves, NAMES, {}, "en", {
-      "custom:gone-a": "custom:d1",
-      "custom:gone-b": "custom:d1",
+      assigned: { "custom:gone-a": "custom:d1", "custom:gone-b": "custom:d1" },
+      carries: {},
     }).decks;
     expect(deck!.assigned.map((moved) => moved.name)).toEqual(["Tempo", "Brawl"]);
     expect(deck!.name).toBe("Mine");
@@ -1276,6 +1282,50 @@ describe("games moved to a deck (#1827)", () => {
     const views = playerStatsOf([campaign(), newest, meta({ summary: summary() })], NAMES).decks;
     expect(views.find((d) => d.id === LOOSE)!.played).toMatchObject({ at: 999, cards: ["tac"] });
     expect(playerStatsOf([meta()], NAMES).decks[0]!.played).toBeNull();
+  });
+});
+
+describe("a copy that keeps its record (#1827)", () => {
+  const played = (deckId: string, startedAt: number, status: "won" | "lost" = "won"): SaveMeta =>
+    meta({
+      createdAt: startedAt,
+      status,
+      config: {
+        ...CONFIG,
+        players: [{ identityCardId: "spidey", deck: ["bot"], aspects: ["justice"], deckId, deckName: deckId }],
+      },
+      summary: summary({ seats: [seat({ deckId, deckName: deckId })] }),
+    });
+  const saves = [played("old", 10), played("old", 20, "lost"), played("old", 80), played("copy", 90)];
+  const links = {
+    assigned: {},
+    carries: { "custom:copy": { "custom:old": 50 }, "custom:fresh": { "custom:old": 50 } },
+  };
+  const stats = playerStatsOf(saves, NAMES, {}, "en", links);
+  const row = (id: string) => stats.decks.find((deck) => deck.id === id)!;
+
+  test("shows the parent's games from before it, kept apart from its own", () => {
+    expect([row("custom:copy").games, row("custom:copy").wins]).toEqual([1, 1]);
+    expect(row("custom:copy").carried).toEqual({ games: 2, wins: 1 });
+    expect(row("custom:copy").detail).toContain("3 games · 67% won");
+    expect(row("custom:old").carried).toBeNull();
+    expect(row("custom:old").games).toBe(3);
+  });
+  test("has a row before its first game", () => {
+    expect([row("custom:fresh").games, row("custom:fresh").carried?.games]).toEqual([0, 2]);
+  });
+  test("adds nothing to any total: every one is the same as with no copies", () => {
+    const { decks: _decks, ...totals } = stats;
+    const { decks: _plain, ...plain } = playerStatsOf(saves, NAMES);
+    expect(totals).toEqual(plain);
+    expect(stats.decks.reduce((sum, deck) => sum + deck.games, 0)).toBe(saves.length);
+  });
+  test("a game both decks sat at is the copy's own once, never carried into it too", () => {
+    const both = played("old", 10);
+    const config = { ...both.config, players: [...both.config.players, ...played("copy", 10).config.players] };
+    const table = { ...both, config, summary: summary({ seats: [seat({ deckId: "old" }), seat({ deckId: "copy" })] }) };
+    const copy = playerStatsOf([table], NAMES, {}, "en", links).decks.find((deck) => deck.id === "custom:copy")!;
+    expect([copy.games, copy.carried]).toEqual([1, null]);
   });
 });
 
@@ -1352,7 +1402,10 @@ describe("playerStatsOf: the key of games with no deck (#1827)", () => {
       summary: summary({ seats: [seat({ deck: ["webs"] })] }),
     });
     const names: StatsNames = { ...NAMES, starterDeckName: () => "Spider-Man starter" };
-    const [view] = playerStatsOf([save], names, {}, "en", { "starter:spidey-justice": "custom:d2" }).decks;
+    const [view] = playerStatsOf([save], names, {}, "en", {
+      assigned: { "starter:spidey-justice": "custom:d2" },
+      carries: {},
+    }).decks;
     expect(view!.assigned[0]!.name).toBe("Spider-Man starter");
   });
 });

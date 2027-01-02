@@ -7,6 +7,7 @@
 import type { Deck } from "@mc/content";
 import { POOL_VERSION } from "../../content/pool.js";
 import { startupPacksLoaded, startupPacksPending } from "../../packs/startup-packs.js";
+import { tPlural } from "../../i18n/translate.js";
 import { deckStorage } from "../../session.js";
 import { deckKeyToString } from "../../view/results-history.js";
 import type { CardLanguage } from "../../art/card-language.js";
@@ -15,6 +16,7 @@ import { deckDisplayName } from "../../view/deck-names.js";
 import type { DeckView, PlayerStats } from "../../view/player-stats-model.js";
 import { seatableDecksOf } from "../../view/seatable-decks.js";
 import type { DeckCheckSceneData } from "../deck-check.js";
+import { lineageOf } from "../../view/deck-lineage.js";
 import { deckKeyOf } from "../../view/deck-attribution.js";
 import { SCENES } from "../keys.js";
 import type { PlayerStatsData } from "../player-stats-state.js";
@@ -64,9 +66,20 @@ export function withCurrentNames(stats: PlayerStats, decks: StatsDecks, lang: Ca
       detail: [view.heroName, text, view.tally].filter((part) => part !== "").join(" · "),
     };
   };
+  /** What a copy's record carries on, and from which deck, under the name that deck has now if it still exists. */
+  const carriedOf = (view: DeckView): string | null => {
+    const parent = view.carried && lineageOf(decks.get(view.id)!)?.from[0];
+    if (!parent) return null;
+    const name = nameOf(parent.key) ?? parent.name;
+    return tPlural("stats.deckRow.carried", view.carried!.games, { name }, lang);
+  };
   return {
     ...stats,
-    decks: stats.decks.map((view) => ({ ...view, ...aspectsOf(view), name: nameOf(view.id) ?? view.name })),
+    decks: stats.decks.map((view) => {
+      const now = { ...view, ...aspectsOf(view), name: nameOf(view.id) ?? view.name };
+      const carried = decks.has(view.id) ? carriedOf(view) : null;
+      return carried ? { ...now, detail: `${now.detail} · ${carried}` } : now;
+    }),
   };
 }
 
@@ -82,12 +95,14 @@ export const showcaseFromStats = (
   deckKey: string,
   data: PlayerStatsData,
   playedAt?: number,
+  /** The stop it comes back to. */
+  focusKey: string = showcaseStop(deckKey),
 ): DeckCheckSceneData => ({
   deck,
   showcase: true,
   ...(playedAt === undefined ? {} : { asPlayed: { at: playedAt, deckKey } }),
   returnTo: {
     scene: SCENES.playerStats,
-    data: { ...data, tab: "decks", focusKey: showcaseStop(deckKey) } satisfies PlayerStatsData,
+    data: { ...data, tab: "decks", focusKey } satisfies PlayerStatsData,
   },
 });

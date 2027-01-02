@@ -13,12 +13,13 @@
  * Pure: the names come in through `StatsNames`, so the pool is read wherever this runs (the stats worker) and the tests
  * pass a small stand-in.
  */
+import type { CardId } from "@mc/content";
 import type { CorePlayer } from "@mc/cards";
 import { isCompetitiveSave, type SaveMeta } from "../engine/game-storage.js";
 import { deckAspectsOfSeat, isMySeatIndex, looseDeckKeyOf, rawDeckKeyOfSeat } from "./deck-attribution.js";
 import { isPastGame } from "./past-games-model.js";
 import type { GameSummary, SeatSummary } from "../engine/game-summary.js";
-import type { AssignedKeys } from "../platform/deck-assignments.js";
+import { carriedInto, NO_LINKS, versionKeyOf, type RecordLinks } from "./deck-lineage.js";
 import { dedupeRoomGames, isRoomCheatSave, villainNameOf } from "./deck-insights.js";
 import { localizedNameOf } from "./card-names.js";
 import { byDesigner, matchupsOf, winTierOf, type MatchupAxes, type Matchups, type WinTier } from "./matchup-grid.js";
@@ -211,9 +212,15 @@ export interface DeckView {
   readonly heroName: string;
   /** The deck's aspects as its newest own game chose them (`deckAspectsOfSeat`), not every aspect among its cards. */
   readonly aspects: readonly string[];
+  /** Its own games; the ones it carries on are in `carried`. */
   readonly games: number;
   readonly wins: number;
   readonly losses: number;
+  /**
+   * The games it carries on from the decks it was copied from (`deck-lineage.ts`), which are those decks' own: null with
+   * none. The row's words and `cards` count them with the rest; nothing may sum them over decks.
+   */
+  readonly carried: { readonly games: number; readonly wins: number } | null;
   /** "Spider-Man · Justice · 4 games · 75% won", for the row's second line. */
   readonly detail: string;
   /** The detail's last part, "2 games · 100% won". */
@@ -233,6 +240,8 @@ export interface DeckView {
   }[];
   /** Every game of the deck, whatever the filter: what moving its games to another deck moves (#1827). */
   readonly allGames: number;
+  /** The distinct card lists of the deck's own games (`versionKeyOf`), campaigns left out: what its History tells apart. */
+  readonly versions: readonly string[];
   /** Games moved here from another record, by the key they were recorded under (#1827). */
   readonly assigned: readonly { readonly from: string; readonly name: string; readonly games: number }[];
   /** The newest game's card list, for a Showcase when there is no deck to go back to; null with none recorded. */
@@ -297,6 +306,9 @@ interface GameFacts {
   readonly gameId: string | null;
   readonly result: "won" | "lost";
   readonly at: number;
+  /** When the game began, which no backfill moves (`at` is the save's last write). */
+  readonly startedAt: number;
+  readonly campaign: boolean;
   readonly round: number;
   readonly scenarioId: string;
   /** What the villain section groups by: the scenario and any villain choice its setup made. */
@@ -343,6 +355,8 @@ interface SeatFacts {
   readonly movedFrom?: string;
   /** The deck name a moved seat recorded, for its Undo button. */
   readonly movedName?: string | null;
+  /** The copies whose record shows this game too (`deck-lineage.ts`); the game is `deckKey`'s. */
+  readonly carriedIn?: readonly string[];
   /** The seat's full card list, one entry per copy, and its identity printing: null for a precon seat. */
   readonly list: { readonly cards: readonly string[]; readonly identityPrinting?: string } | null;
 }
@@ -355,9 +369,9 @@ const chosenAspects = (meta: SaveMeta, index: number): Pick<SeatFacts, "deckAspe
 /** The aspects of the deck a seat played. */
 const deckAspectsOf = (seat: SeatFacts): readonly string[] => seat.deckAspects ?? seat.aspects;
 
-/** A seat's card list in its game's config (`config.players[i]` is the summary's seat `i`). */
+/** A seat's card list in its game's config (`config.players[i]` is the summary's seat `i`); an old save can lack one. */
 const listOf = (player: CorePlayer | undefined): SeatFacts["list"] =>
-  player && !("starterDeckId" in player)
+  player && !("starterDeckId" in player) && player.deck
     ? {
         cards: player.deck,
         ...(player.identityPrinting !== undefined ? { identityPrinting: player.identityPrinting } : {}),
@@ -407,7 +421,7 @@ const MIN_SAMPLE = 3;
 
 const percent = (part: number, whole: number): string => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "–");
 /** "75%" as the language writes it ("75 %" in Spanish). */
-const shareOf = (part: number, whole: number, lang: CardLanguage): string =>
+export const shareOf = (part: number, whole: number, lang: CardLanguage): string =>
   new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 0 }).format(part / whole);
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 const record = (wins: number, losses: number): string => `${wins}–${losses}`;
@@ -496,6 +510,8 @@ function factsOf(meta: SaveMeta, names: StatsNames): GameFacts | null {
     gameId: isPastGame(meta) ? meta.id : null,
     result: meta.status,
     at: meta.updatedAt,
+    startedAt: meta.createdAt,
+    campaign: (meta.campaignId ?? null) !== null,
     round: meta.round,
     scenarioId: meta.config.scenarioId,
     villainKey: [meta.config.scenarioId, meta.config.villainSetId ?? "", meta.config.villainCardId ?? ""].join("|"),
@@ -1680,6 +1696,46 @@ function damageBySourceRowOf(games: readonly GameFacts[], names: StatsNames, lan
 }
 
 /** How many cards a deck's strip shows. */
+/** A seat's recorded list as decks write theirs. */
+const listedCardsOf = (seat: SeatFacts, list: NonNullable<SeatFacts["list"]>): NonNullable<SeatGame["list"]> => ({
+  ...list,
+  cards: list.cards.map((cardId) => ({ cardId: cardId as CardId, quantity: 1 })),
+  aspects: deckAspectsOf(seat),
+});
+
+/** One seat of one finished game, as the Decks tab counts it: what a deck's history is worked out from. */
+export interface SeatGame {
+  readonly saveId: string;
+  /** The key it was recorded under, before any move to another deck. */
+  readonly raw: string;
+  readonly at: number;
+  readonly startedAt: number;
+  readonly won: boolean;
+  readonly campaignId: string | null;
+  /** The list it was played with; null for a precon dealt by its id. */
+  readonly list: {
+    readonly cards: readonly { readonly cardId: CardId; readonly quantity: number }[];
+    readonly aspects: readonly string[];
+    readonly identityPrinting?: string;
+  } | null;
+}
+
+/** Every game the Decks tab counts, a seat each, whatever the filter. */
+export function seatGamesOf(saves: readonly SaveMeta[], names: StatsNames): SeatGame[] {
+  return dedupeRoomGames(saves).flatMap((meta) => {
+    const game = factsOf(meta, names);
+    return (game?.seats ?? []).map((seat): SeatGame => ({
+      saveId: meta.id,
+      raw: seat.deckKey,
+      at: meta.updatedAt,
+      startedAt: meta.createdAt,
+      won: meta.status === "won",
+      campaignId: meta.campaignId ?? null,
+      list: seat.list?.cards.length ? listedCardsOf(seat, seat.list) : null,
+    }));
+  });
+}
+
 const DECK_TOP = 8;
 
 /** How many games each record key holds, a seat each. */
@@ -1701,11 +1757,19 @@ function decksOf(
 ): DeckView[] {
   const heroName = (id: string): string => names.cardName(id) ?? id;
   const byDeck = new Map<string, { game: GameFacts; seat: SeatFacts }[]>();
+  const carriedBy = new Map<string, { game: GameFacts; seat: SeatFacts }[]>();
   for (const game of games)
     for (const seat of game.seats) {
       const list = byDeck.get(seat.deckKey);
       if (list) list.push({ game, seat });
       else byDeck.set(seat.deckKey, [{ game, seat }]);
+      for (const copy of seat.carriedIn ?? []) {
+        // A game the copy was played in itself is its own.
+        if (game.seats.some((other) => other.deckKey === copy)) continue;
+        const carried = carriedBy.get(copy);
+        if (!carried) carriedBy.set(copy, [{ game, seat }]);
+        else if (carried.at(-1)!.game !== game) carried.push({ game, seat });
+      }
     }
   const everyByDeck = new Map<string, { game: GameFacts; seat: SeatFacts }[]>();
   for (const game of every)
@@ -1734,14 +1798,20 @@ function decksOf(
     const local = localizedNameOf(id, lang);
     return local === null ? english : local + (local.includes("(") ? "" : (/ \(.*\)$/.exec(english)?.[0] ?? ""));
   };
-  const views = [...byDeck.entries()].map(([id, entries]): DeckView => {
-    const newest = [...entries].sort((a, b) => b.game.at - a.game.at)[0]!;
+  const ids = [...new Set([...byDeck.keys(), ...carriedBy.keys()])];
+  const views = ids.map((id): DeckView => {
+    const ownEntries = byDeck.get(id) ?? [];
+    const carried = carriedBy.get(id) ?? [];
+    const entries = [...ownEntries, ...carried];
+    // A copy not played yet is described by the games it carries on.
+    const newest = [...(ownEntries.length > 0 ? ownEntries : carried)].sort((a, b) => b.game.at - a.game.at)[0]!;
     const identityCardId = newest.seat.identityCardId;
     const hero = rowHero(identityCardId);
-    const all = [...everyByDeck.get(id)!].sort((a, b) => b.game.at - a.game.at);
+    const all = [...(everyByDeck.get(id) ?? [])].sort((a, b) => b.game.at - a.game.at);
     // A moved game was played with whatever it was played with: the deck's aspect is its own games'.
     const own = all.find((e) => e.seat.movedFrom === undefined);
     const wins = entries.filter((e) => e.game.result === "won").length;
+    const ownWins = ownEntries.filter((e) => e.game.result === "won").length;
     const aspects = deckAspectsOf((own ?? newest).seat).filter((a) => ASPECTS.has(a));
     const aspectText = aspects.map((a) => aspectName(a, lang)).join(" + ");
     const tally = [
@@ -1749,7 +1819,7 @@ function decksOf(
       t("stats.deckRow.won", { share: shareOf(wins, entries.length, lang) }, lang),
     ].join(" · ");
     // The newest game's name for the deck (a renamed deck shows its current name), else the nearest older one.
-    const recorded = [...entries]
+    const recorded = [...ownEntries]
       .sort((a, b) => b.game.at - a.game.at)
       .map((e) => e.seat.deckName)
       .find((name): name is string => name !== null);
@@ -1785,9 +1855,10 @@ function decksOf(
       identityCardId,
       heroName: hero,
       aspects,
-      games: entries.length,
-      wins,
-      losses: entries.length - wins,
+      games: ownEntries.length,
+      wins: ownWins,
+      losses: ownEntries.length - ownWins,
+      carried: carried.length > 0 ? { games: carried.length, wins: wins - ownWins } : null,
       detail: [hero, ...(aspectText ? [aspectText] : []), tally].join(" · "),
       tally,
       movedOnly: own === undefined,
@@ -1795,6 +1866,13 @@ function decksOf(
       limit: DECK_TOP,
       cards,
       allGames: all.length,
+      versions: [
+        ...new Set(
+          all.flatMap(({ game, seat }) =>
+            game.campaign || !seat.list?.cards.length ? [] : [versionKeyOf(listedCardsOf(seat, seat.list))],
+          ),
+        ),
+      ],
       assigned: [...moved]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([from, list]) => ({ from, name: recordName(list), games: list.length })),
@@ -1808,7 +1886,11 @@ function decksOf(
         : null,
     };
   });
-  return views.sort((a, b) => b.games - a.games || b.wins - a.wins || a.name.localeCompare(b.name));
+  const shownGames = (view: DeckView): number => view.games + (view.carried?.games ?? 0);
+  const shownWins = (view: DeckView): number => view.wins + (view.carried?.wins ?? 0);
+  return views.sort(
+    (a, b) => shownGames(b) - shownGames(a) || shownWins(b) - shownWins(a) || a.name.localeCompare(b.name),
+  );
 }
 
 const DIFFICULTY_LABELS: Readonly<Record<GameFacts["difficulty"], string>> = {
@@ -2279,8 +2361,8 @@ export function playerStatsOf(
   filter: StatsFilter = {},
   /** The words of the lists that are translated (#1424); the worker has no language of its own, so it is passed in. */
   lang: CardLanguage = "en",
-  /** Games moved to another deck's record (`platform/deck-assignments.ts`, #1827). */
-  assigned: AssignedKeys = {},
+  /** Games moved to another deck's record, and those a copy carries on (#1827). */
+  { assigned, carries }: RecordLinks = NO_LINKS,
 ): PlayerStats {
   // One row per room game, even when a synced account holds it as both the host's row and a guest's (#909).
   saves = dedupeRoomGames(saves);
@@ -2298,9 +2380,12 @@ export function playerStatsOf(
     // The recorded name goes with the record it left: the deck it counts in has its own.
     seats: game.seats.map((seat) => {
       const to = assigned[seat.deckKey];
-      return to === undefined
-        ? seat
-        : { ...seat, deckKey: to, deckName: null, movedFrom: seat.deckKey, movedName: seat.deckName };
+      const carriedIn = carriedInto(carries, seat.deckKey, to ?? seat.deckKey, game.startedAt);
+      return {
+        ...seat,
+        ...(carriedIn.length > 0 ? { carriedIn } : {}),
+        ...(to === undefined ? {} : { deckKey: to, deckName: null, movedFrom: seat.deckKey, movedName: seat.deckName }),
+      };
     }),
   }));
   const filterOptions: StatsFilterOptions = {

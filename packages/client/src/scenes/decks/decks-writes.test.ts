@@ -38,7 +38,7 @@ vi.mock("../../view/community-decks-model.js", () => ({
 
 const { addCommunityCopy, deleteSavedDeck, duplicateSavedDeck } = await import("./decks-writes.js");
 
-const deck = { id: "d1", name: "Mine" } as unknown as Deck;
+const deck = { id: "d1", name: "Mine", source: { kind: "userBuilt", createdAt: "" } } as unknown as Deck;
 const offer = { entry: { name: "Community", url: "u" } } as unknown as CommunityOffer;
 
 function writer() {
@@ -100,6 +100,23 @@ describe("Decks writes when storage refuses", () => {
     expect(w.st.selectedDeckId).not.toBeNull();
     expect(w.st.status?.tone).toBe("success");
     expect(w.st.savedDecks).toHaveLength(2);
+  });
+
+  test("a duplicate says whose record it keeps, when there is one, and is dated after its games (#1827)", async () => {
+    const { w } = writer();
+    const made = duplicateSavedDeck(w, deck);
+    h.writes[0]!.resolve();
+    await made;
+    expect(w.st.status!.text).toBe('Duplicated as "Mine (copy)".');
+    const record = {
+      ...{ key: { kind: "custom", deckId: "d1" }, wins: 2, losses: 1, gamesPlayed: 4, newestStart: 50 },
+      carried: { wins: 1, losses: 0, gamesPlayed: 1 },
+    };
+    w.st.history = { decks: [record] } as unknown as DecksState["history"];
+    const kept = duplicateSavedDeck(w, deck);
+    h.writes[1]!.resolve();
+    await kept;
+    expect(w.st.status!.text).toContain("keeps the record of Mine (4 games)");
   });
 
   test("a refused community add clears busy and says so; a retry adds it", async () => {

@@ -49,6 +49,15 @@ import type { DeckBuilderCampaignData } from "../deck-builder.js";
 /** How long a verdict on its way is shown quietly before the line says "Checking". */
 export const VERDICT_GRACE_MS = 250;
 
+export interface RecordFacts {
+  /** The deck has been in a game: what it carries on no longer follows how much is changed. */
+  readonly started: boolean;
+  /** How many games it would carry on, and from which deck. */
+  readonly carried: number;
+  readonly parentName: string;
+  readonly parentNewestStart: number | null;
+}
+
 export class BuilderState {
   identity: HeroIdentityCard | null = null;
   deck: Deck | null = null;
@@ -110,6 +119,10 @@ export class BuilderState {
   aspectTipOpen: CoreAspect | null = null;
   /** What the player's finished games say about this hero's cards (issue #529 C2); null until the stats worker answers. */
   insights: DeckInsights | null = null;
+  /** For a copied deck, what its record could carry on (#1827); null until read, and for a deck that is no copy. */
+  recordFacts: RecordFacts | null = null;
+  /** That read, for a Save pressed before it answers. */
+  recordFactsRead: Promise<void> | null = null;
   /** The villain "From your games" reads your winning decks against (a stepper); null: the most faced. */
   againstVillain: string | null = null;
   againstSource: AgainstSource = "yours";

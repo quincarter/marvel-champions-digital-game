@@ -60,6 +60,9 @@ import { startTab } from "../../../view/deck-builder-tabs.js";
 import { CardPoolSearch } from "../../../view/card-pool-search.js";
 import { DeckSearchClient, POOL_WORKER_IDLE_MS } from "../../../view/deck-search-client.js";
 import { formFactorFor } from "../../../view/layout.js";
+import { historyKeyOf } from "../../../view/deck-history.js";
+import { readDeckHistory } from "../../../view/deck-history-now.js";
+import { lineageOf } from "../../../view/deck-lineage.js";
 import { loadDeckInsights } from "../../../view/player-stats-client.js";
 import { t } from "../../../i18n/translate.js";
 import { BuilderScrolls } from "./builder-scrolls.js";
@@ -383,6 +386,24 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       );
     };
     readInsights();
+    const readRecordFacts = (): void => {
+      const copy = state.deck;
+      if (state.campaign || !copy || !lineageOf(copy)) return;
+      state.recordFactsRead = readDeckHistory(historyKeyOf(copy), copy).then(
+        ({ history, parentName }) => {
+          if (!alive() || state.deck?.id !== copy.id) return;
+          state.recordFacts = {
+            started: history.started,
+            carried: history.carried.games,
+            parentName: parentName ?? "",
+            parentNewestStart: history.parentNewestStart,
+          };
+          compose();
+        },
+        () => undefined,
+      );
+    };
+    readRecordFacts();
 
     this.#measure();
     const resize = new ResizeObserver(() => this.#measure());
@@ -399,6 +420,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     const recount = (): void => {
       if (!alive()) return;
       readInsights();
+      readRecordFacts();
       compose();
     };
     visit.add(onLoadedPacksChange(recount));

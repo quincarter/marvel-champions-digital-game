@@ -356,8 +356,16 @@ describe("games moved to a deck (#1827)", () => {
 
   test("a seat with no deck is read under its loose key, and under the deck once moved there", () => {
     expect(Object.keys(deckInsightsOf([noDeck], NAMES).decks)).toEqual([LOOSE]);
-    const moved = deckInsightsOf([noDeck], NAMES, { [LOOSE]: "custom:d1" });
+    const moved = deckInsightsOf([noDeck], NAMES, { assigned: { [LOOSE]: "custom:d1" }, carries: {} });
     expect(Object.keys(moved.decks)).toEqual(["custom:d1"]);
     expect(moved.decks["custom:d1"]!.wins).toBe(1);
+  });
+
+  test("a copy's own entry holds the games it carries on; the hero and villain counts stay as they were", () => {
+    const plain = deckInsightsOf([noDeck], NAMES);
+    const links = { assigned: {}, carries: { "custom:copy": { [LOOSE]: noDeck.createdAt + 1 } } };
+    const { decks, ...rest } = deckInsightsOf([noDeck], NAMES, links);
+    expect(decks).toEqual({ ...plain.decks, "custom:copy": plain.decks[LOOSE] });
+    expect(rest).toEqual({ heroes: plain.heroes, villains: plain.villains, together: plain.together });
   });
 });

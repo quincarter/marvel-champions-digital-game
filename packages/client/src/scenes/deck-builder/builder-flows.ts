@@ -10,6 +10,7 @@ import { campaignService, deckStorage } from "../../session.js";
 import { noteDeckFeat } from "../../progression/deck-feats.js";
 import { refreshUnlocks } from "../../progression/progression.js";
 import { touch } from "../../view/deck-builder-model.js";
+import { lineageOf, redated, settleLineage } from "../../view/deck-lineage.js";
 import {
   campaignDeckContextWithGrants,
   campaignDeckVerdictOf,
@@ -185,6 +186,13 @@ async function saveCampaignDeck(host: BuilderHost, campaign: DeckBuilderCampaign
   if (screen.alive()) screen.leave(campaign.returnTo.key, campaign.returnTo.data);
 }
 
+/** A copy as Save stores it: with its record's answer, and dated after every game its parent has here (#1827). */
+function settledCopy({ recordFacts, savedDeck }: BuilderHost["state"], deck: Deck): Deck {
+  // The games could not be read: a deck saved before may have been played, so its answer stands.
+  const settled = settleLineage(deck, recordFacts?.started ?? savedDeck !== null);
+  return savedDeck ? settled : redated(settled, recordFacts?.parentNewestStart ?? null);
+}
+
 export async function saveDeck(host: BuilderHost): Promise<void> {
   const { state } = host;
   if (state.busy || !state.deck) return;
@@ -195,7 +203,9 @@ export async function saveDeck(host: BuilderHost): Promise<void> {
     await saveCampaignDeck(host, state.campaign, state.deck);
     return;
   }
-  const saved = touch(state.deck, new Date().toISOString());
+  const copied = lineageOf(state.deck) !== null;
+  if (copied) await state.recordFactsRead;
+  const saved = touch(copied ? settledCopy(state, state.deck) : state.deck, new Date().toISOString());
   // A deck already in your decks saved again is a change to it; a new one is a deck built (achievements).
   const resaved = state.savedDeck !== null;
   await deckStorage().put(saved);

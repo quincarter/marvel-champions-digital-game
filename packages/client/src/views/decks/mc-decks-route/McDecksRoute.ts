@@ -4,6 +4,7 @@ import "../mc-decks-page/mc-decks-page.js";
 import type { McDecksPage } from "../mc-decks-page/McDecksPage.js";
 import type { DecksEvent } from "../../../components/decks/decks.types.js";
 import { currentStarterDecks } from "../../../content/pool.js";
+import { carriesOf } from "../../../view/deck-lineage.js";
 import { liveDecksOf } from "../../../view/live-decks.js";
 import { poolSourceOf, poolSpecOf } from "../../../content/pool-spec.js";
 import { artLanguageNow } from "../../../art/art-source.js";
@@ -252,8 +253,11 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
       if (!saves) return;
       const precons = new Set(currentStarterDecks().map((deck) => deck.id as string));
       const isLive = liveDecksOf(st.savedDecks ?? [], [...precons]);
-      const assigned = resolveDeckAssignments(readDeckAssignments(), isLive);
-      st.history = resultsHistoryOf(saves, (id) => precons.has(id), assigned);
+      const stored = readDeckAssignments();
+      st.history = resultsHistoryOf(saves, (id) => precons.has(id), {
+        assigned: resolveDeckAssignments(stored, isLive),
+        carries: carriesOf(st.savedDecks ?? [], stored, isLive),
+      });
     };
     // Each read is numbered: one asked for again makes an older one still running stale.
     const folds = latestOnly();

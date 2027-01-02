@@ -38,6 +38,10 @@ import { listKeysOf, pagedKeyOf, revealListStop, type StatsListPage } from "../p
 import { artLanguageNow } from "../../art/art-source.js";
 import { assignDeckGames, unassignDeckGames } from "../../platform/deck-assignments.js";
 import { assignModelOf, deckActionsOf, isLoose, playedDeckOf, type AssignState } from "./deck-actions.js";
+import { deckOfVersion, historyModelOf, type HistoryState } from "./deck-history-panel.js";
+import { readDeckHistory, saveRecordKept } from "../../view/deck-history-now.js";
+import { cardNamesReady, loadCardNames, localizedNameOf } from "../../view/card-names.js";
+import { cardDisplayName } from "../../view/hero-names.js";
 import { showcaseFromStats, withCurrentNames, type StatsDecks } from "./deck-showcase.js";
 
 /** The page's focus, as the flow moves it. */
@@ -81,6 +85,9 @@ export interface PlayerStatsFlowDeps {
   /** Moves a record's games to a deck and back (`platform/deck-assignments.ts`, #1827); false when not saved. */
   readonly assign?: (from: string, to: string) => boolean;
   readonly unassign?: (from: string) => boolean;
+  /** Counts a deck's history, and stores whether a copy keeps its record (`view/deck-history-now.ts`, #1827). */
+  readonly history?: typeof readDeckHistory;
+  readonly keepRecord?: typeof saveRecordKept;
 }
 
 export interface StatsPageBuild {
@@ -95,6 +102,9 @@ export class PlayerStatsFlow {
   #decks: StatsDecks = new Map();
   /** "These games belong to a deck", while it is up. */
   #assign: AssignState | null = null;
+  /** A deck's History, while it is up, and its latest count: an older one that answers last is dropped. */
+  #history: HistoryState | null = null;
+  #counts = 0;
   /** Whether what the visit opened on (tab, hero, focus) is still to apply: the first read to publish does it. */
   #opening = true;
 
@@ -123,6 +133,8 @@ export class PlayerStatsFlow {
     // Only the latest read may publish: an older fold (an earlier filter) that answers last is dropped.
     const token = ++st.loads;
     const decks = this.#loadDecks();
+    this.#loadNames();
+    if (this.#history) void decks.then(() => this.#countHistory());
     let first = false;
     try {
       const stats = await this.#deps.read(mem.filter);
@@ -200,6 +212,8 @@ export class PlayerStatsFlow {
     const assign = this.#assign && named ? assignModelOf(this.#assign, named, this.#decks, lang) : null;
     // A sync or a deleted deck can take the row or the picked deck away under the question.
     if (named && !assign) this.#assign = null;
+    const looks = playerStatsLooks(env.leases);
+    const isCard = (cardId: string): boolean => currentCardsById().has(cardId);
     const input = statsInputOf({
       stats: named,
       failed: st.failed,
@@ -210,17 +224,29 @@ export class PlayerStatsFlow {
       phone,
       width: size.width,
       glyphs: env.glyphs,
-      looks: playerStatsLooks(env.leases),
+      looks,
       sync: env.sync,
       moreId: this.#moreId,
       deckActions: (deckKey) => {
         const view = named?.decks.find((deck) => deck.id === deckKey);
         if (!view) return [];
-        const isCard = (cardId: string): boolean => currentCardsById().has(cardId);
         return deckActionsOf(view, this.#decks, { lang, showcase: st.data.overlay !== true, isCard });
       },
     });
-    return { model: { ...statsPageModelOf(input), assign }, mode: phone ? "phone" : "wide" };
+    const history =
+      this.#history &&
+      historyModelOf(this.#history, {
+        lang,
+        showcase: st.data.overlay !== true,
+        isCard,
+        cardName: (cardId) => {
+          const card = currentCardsById().get(cardId);
+          const english = card ? cardDisplayName(card) : cardId;
+          return lang === "en" ? english : (localizedNameOf(cardId, lang) ?? english);
+        },
+        cardPicture: (cardId) => looks.deps.cardPicture(cardId),
+      });
+    return { model: { ...statsPageModelOf(input), assign, history }, mode: phone ? "phone" : "wide" };
   }
 
   /** The page said something (a tap, or the focus's press on a stop). */
@@ -276,6 +302,14 @@ export class PlayerStatsFlow {
         return this.#closeAssign();
       case "unassign":
         return void this.#unassign(detail.deckKey);
+      case "history":
+        return this.#openHistory(detail.deckKey);
+      case "history-keep":
+        return void this.#keepRecord(detail.keep);
+      case "history-showcase":
+        return this.#openVersion(detail.version);
+      case "history-close":
+        return this.#closeHistory();
       case "card":
         return this.inspectCard(detail.cardId, detail.face);
     }
@@ -288,6 +322,7 @@ export class PlayerStatsFlow {
     // The deck question next: back to the list from its second step, then closed.
     if (this.#assign?.to) return this.#ask({ from: this.#assign.from, to: null });
     if (this.#assign) return this.#closeAssign();
+    if (this.#history) return this.#closeHistory();
     const data = this.#st.data;
     if (data.overlay) return this.#deps.close();
     this.#deps.host.leave(data.from ?? SCENES.trophyRoom, data.backData ?? {});
@@ -378,7 +413,7 @@ export class PlayerStatsFlow {
 
   /** Whether a strip's "Show more" popup is open over the page (#1135). */
   moreOpen(): boolean {
-    return this.#assign !== null || this.#deps.page()?.more != null;
+    return this.#assign !== null || this.#history !== null || this.#deps.page()?.more != null;
   }
 
   /** The popup opened or closed: keeps which strip (only that one's list is built) and, on keys, moves the focus ring. */
@@ -539,13 +574,83 @@ export class PlayerStatsFlow {
     await this.#readThenShow(`assign:${from}`, ...(left ? [`row:deck:${left}`] : []), "tab:decks");
   }
 
+  /** The cards' names in the player's language, fetched once; the page shows the English ones until then. */
+  #loadNames(): void {
+    const lang = artLanguageNow();
+    if (cardNamesReady(lang)) return;
+    void loadCardNames(lang).then((loaded) => {
+      if (loaded && this.#deps.alive()) this.#changed();
+    });
+  }
+
+  #openHistory(deckKey: string): void {
+    const { stats } = this.#st;
+    const view =
+      stats && withCurrentNames(stats, this.#decks, artLanguageNow()).decks.find((deck) => deck.id === deckKey);
+    if (!view) return;
+    this.#history = { view, deck: this.#decks.get(deckKey) ?? null, read: null };
+    this.#changed();
+    if (this.#deps.byKeys()) this.#focusAfterDraw("history-close");
+    void this.#countHistory();
+  }
+
+  /** Counts the open History's games, over every game whatever the filter. */
+  async #countHistory(): Promise<void> {
+    const open = this.#history;
+    if (!open) return;
+    const count = ++this.#counts;
+    const key = open.view.id;
+    const deck = this.#decks.get(key) ?? open.deck;
+    const read = await (this.#deps.history ?? readDeckHistory)(key, deck).catch(() => null);
+    const now = this.#history;
+    if (count !== this.#counts || now?.view.id !== key) return;
+    // A count that fails keeps the one on screen.
+    this.#history = { ...now, deck, read: read ?? now.read, failed: read === null };
+    this.#changed();
+  }
+
+  #closeHistory(): void {
+    const open = this.#history;
+    if (!open) return;
+    this.#history = null;
+    this.#changed();
+    // A copy started fresh with no game of its own has left the list.
+    if (this.#deps.byKeys()) void this.#show(`history:${open.view.id}`, "tab:decks");
+  }
+
+  /** "Keep the record of <deck>", ticked or not: stored on the deck, then everything counted again. */
+  async #keepRecord(keep: boolean): Promise<void> {
+    const open = this.#history;
+    if (!open?.deck) return;
+    const saved = await (this.#deps.keepRecord ?? saveRecordKept)(open.deck.id as string, keep).catch(() => null);
+    if (!this.#deps.alive()) return;
+    if (this.#history?.view.id === open.view.id)
+      this.#history = { ...this.#history, deck: saved ?? open.deck, saveFailed: saved === null };
+    this.#changed();
+    if (saved) await this.load();
+  }
+
+  /** A version's Showcase; closing it comes back to the row's History button. */
+  #openVersion(at: number): void {
+    const open = this.#history;
+    const version = open?.read?.history.versions[at];
+    const deck = open && version && deckOfVersion(open, version, (id) => currentCardsById().has(id));
+    if (!deck) return;
+    const key = open.view.id;
+    const playedAt = version.current && open.deck ? undefined : (version.playedTo ?? undefined);
+    this.#deps.host.leave(SCENES.deckCheck, showcaseFromStats(deck, key, this.#st.data, playedAt, `history:${key}`));
+  }
+
   /**
    * Folds the games again, then brings `stop` (the row they are on now) into view, focused for the keys; the first of
    * `fallbacks` the page has, when it is not there.
    */
   async #readThenShow(stop: string, ...fallbacks: readonly string[]): Promise<void> {
     await this.load();
-    if (!this.#deps.alive()) return;
+    if (this.#deps.alive()) await this.#show(stop, ...fallbacks);
+  }
+
+  async #show(stop: string, ...fallbacks: readonly string[]): Promise<void> {
     if (!(await this.#deps.afterDraw())) return;
     const shown = [stop, ...fallbacks].find((key) => this.#deps.focus.has(key)) ?? stop;
     if (this.#deps.byKeys()) return this.#deps.focus.focusKey(shown);

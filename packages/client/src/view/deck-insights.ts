@@ -14,7 +14,7 @@
 import { isCompetitiveSave, type SaveMeta } from "../engine/game-storage.js";
 import type { SeatSummary } from "../engine/game-summary.js";
 import { mergeRoomGames } from "../progression/room-seats.js";
-import type { AssignedKeys } from "../platform/deck-assignments.js";
+import { carriedInto, NO_LINKS, type RecordLinks } from "./deck-lineage.js";
 import { isMySeatIndex, rawDeckKeyOfSeat } from "./deck-attribution.js";
 import type { StatsNames } from "./player-stats-model.js";
 
@@ -186,8 +186,8 @@ function togetherOf(pairs: TogetherDecks, names: StatsNames): Record<string, Rec
 export function deckInsightsOf(
   saves: readonly SaveMeta[],
   names: StatsNames,
-  /** Games moved to another deck's record (`platform/deck-assignments.ts`). */
-  assigned: AssignedKeys = {},
+  /** Games moved to another deck's record, and those a copy carries on: only in that deck's own entry. */
+  { assigned, carries }: RecordLinks = NO_LINKS,
 ): DeckInsights {
   const heroes: Record<string, Mutable> = {};
   const decks: Record<string, Mutable> = {};
@@ -229,6 +229,8 @@ export function deckInsightsOf(
       const raw = rawDeckKeyOfSeat(meta, index, (id) => own.starterDeck(id) !== undefined);
       const key = (raw === null ? undefined : assigned[raw]) ?? raw;
       if (key) addGame((decks[key] ??= blank()), won, lossReason, seat);
+      for (const copy of carriedInto(carries, raw, key, meta.createdAt))
+        addGame((decks[copy] ??= blank()), won, lossReason, seat);
       if (!seat) return;
       const against = (villains[villain] ??= { wins: 0, losses: 0, inWins: {}, inLosses: {} });
       if (won) against.wins++;

@@ -6,7 +6,7 @@
 import type { SaveMeta } from "../engine/game-storage.js";
 import type { AnyCard } from "@mc/content";
 import type { CardLanguage } from "../art/card-language.js";
-import { assignedDecksNow } from "../view/assigned-decks-now.js";
+import { recordLinksNow } from "../view/assigned-decks-now.js";
 import { t } from "../i18n/translate.js";
 import { cardSearchDocumentOf } from "../view/card-search-document.js";
 import { cardPlayOf, oftenWithOf, type CardPlayLine, type DeckInsights } from "../view/deck-insights.js";
@@ -22,10 +22,10 @@ let cached: { readonly at: number; readonly moves: string; readonly insights: Pr
 /**
  * Which deck old games count in right now (#1827), resolved: the stored choices against the decks and packs there are.
  * Insights folded under another answer are stale, whatever changed it: a press on Your stats, a sync, an imported save,
- * a deck deleted or brought back, a pack removed.
+ * a deck deleted or brought back, a pack removed, a copy that keeps a record or starts fresh.
  */
 async function movesNow(): Promise<string> {
-  return JSON.stringify((await assignedDecksNow()) ?? {});
+  return JSON.stringify(await recordLinksNow());
 }
 
 /** Forgets the kept insights: games were deleted from the history (#1159), so the next ask folds the saves again. */

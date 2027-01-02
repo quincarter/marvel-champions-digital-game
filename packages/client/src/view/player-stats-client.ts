@@ -1,12 +1,14 @@
 /**
  * The main-thread side of the stats worker: one request (the saved games' rows and what to fold them into), one answer,
- * then the worker is ended. Two folds: the Stats screen's rows (`loadPlayerStats`) and the deck-building insights the
- * deck builder and the Decks screen read (`loadDeckInsights`, `view/deck-insights.ts`). Where there is no `Worker`
+ * then the worker is ended. Three folds: the Stats screen's rows (`loadPlayerStats`) and the deck-building insights the
+ * deck builder and the Decks screen read (`loadDeckInsights`, `view/deck-insights.ts`), and one deck's history
+ * (`loadDeckHistory`, `view/deck-history.ts`). Where there is no `Worker`
  * (Vitest, a browser that refuses one), or the worker fails, the same fold runs here.
  */
 import type { SaveMeta } from "../engine/game-storage.js";
-import type { AssignedKeys } from "../platform/deck-assignments.js";
-import { assignedDecksNow } from "./assigned-decks-now.js";
+import { recordLinksNow } from "./assigned-decks-now.js";
+import { NO_LINKS, type RecordLinks } from "./deck-lineage.js";
+import type { DeckHistory, DeckHistoryQuery } from "./deck-history.js";
 import type { DeckInsights } from "./deck-insights.js";
 import type { PlayerStats, StatsFilter } from "./player-stats-model.js";
 import { loadedPacks } from "../packs/pack-registry.js";
@@ -25,13 +27,16 @@ export interface StatsRequest {
   readonly designers?: PackDesigners;
   /** The language the translated lists are worded in (the worker has no setting of its own); absent: English. */
   readonly lang?: CardLanguage;
-  /** Games moved to another deck's record (the worker reads no `localStorage`); absent: none. */
-  readonly assigned?: AssignedKeys;
+  /** Games moved to another deck's record, and the ones a copy carries on (the worker reads no storage); absent: none. */
+  readonly links?: RecordLinks;
+  /** Present: that deck's history, and nothing else. */
+  readonly history?: DeckHistoryQuery;
 }
 
 export type StatsResponse =
   | { readonly stats: PlayerStats }
   | { readonly insights: DeckInsights }
+  | { readonly history: DeckHistory }
   /** The fold threw: `ask` finds neither answer and works it out on this thread. */
   | { readonly failed: true };
 
@@ -62,14 +67,14 @@ async function statsHere(
   filter: StatsFilter = {},
   designers: PackDesigners = {},
   lang: CardLanguage = "en",
-  assigned: AssignedKeys = {},
+  links: RecordLinks = NO_LINKS,
 ): Promise<PlayerStats> {
   const [{ playerStatsOf }, { statsNamesForSaves }] = await Promise.all([
     import("./player-stats-model.js"),
     import("./player-stats-names.js"),
     loadCardNames(lang),
   ]);
-  return playerStatsOf(saves, statsNamesForSaves(saves, undefined, designers), filter, lang, assigned);
+  return playerStatsOf(saves, statsNamesForSaves(saves, undefined, designers), filter, lang, links);
 }
 
 /** The installed packs' designers by pack id (`designersOfPacks`, kept here so this module stays light). */
@@ -81,12 +86,12 @@ function installedDesigners(): PackDesigners {
   );
 }
 
-async function insightsHere(saves: readonly SaveMeta[], assigned: AssignedKeys = {}): Promise<DeckInsights> {
+async function insightsHere(saves: readonly SaveMeta[], links: RecordLinks = NO_LINKS): Promise<DeckInsights> {
   const [{ deckInsightsOf }, { statsNamesForSaves }] = await Promise.all([
     import("./deck-insights.js"),
     import("./player-stats-names.js"),
   ]);
-  return deckInsightsOf(saves, statsNamesForSaves(saves), assigned);
+  return deckInsightsOf(saves, statsNamesForSaves(saves), links);
 }
 
 /** One request to a worker that ends as soon as it answers; `here` when there is no worker or it fails. */
@@ -117,12 +122,6 @@ function ask<T>(
   });
 }
 
-/** Runs `send` with the assignments, at once when there are none to resolve. */
-function withAssigned<T>(send: (assigned: AssignedKeys) => Promise<T>): Promise<T> {
-  const pending = assignedDecksNow();
-  return pending ? pending.then(send) : send({});
-}
-
 /** The Stats screen's rows for these saves. */
 export function loadPlayerStats(
   saves: readonly SaveMeta[],
@@ -131,11 +130,11 @@ export function loadPlayerStats(
 ): Promise<PlayerStats> {
   const designers = installedDesigners();
   const lang = artLanguageNow();
-  return withAssigned((assigned) =>
+  return recordLinksNow().then((links) =>
     ask(
-      { saves, filter, designers, lang, assigned },
+      { saves, filter, designers, lang, links },
       (response) => ("stats" in response ? response.stats : undefined),
-      () => statsHere(saves, filter, designers, lang, assigned),
+      () => statsHere(saves, filter, designers, lang, links),
       factory,
     ),
   );
@@ -146,12 +145,34 @@ export function loadDeckInsights(
   saves: readonly SaveMeta[],
   factory: StatsWorkerFactory = spawnStatsWorker,
 ): Promise<DeckInsights> {
-  return withAssigned((assigned) =>
+  return recordLinksNow().then((links) =>
     ask(
-      { saves, kind: "insights", assigned },
+      { saves, kind: "insights", links },
       (response) => ("insights" in response ? response.insights : undefined),
-      () => insightsHere(saves, assigned),
+      () => insightsHere(saves, links),
       factory,
     ),
+  );
+}
+
+async function historyHere(saves: readonly SaveMeta[], query: DeckHistoryQuery): Promise<DeckHistory> {
+  const [{ deckHistoryOf }, { statsNamesForSaves }] = await Promise.all([
+    import("./deck-history.js"),
+    import("./player-stats-names.js"),
+  ]);
+  return deckHistoryOf(saves, statsNamesForSaves(saves), query);
+}
+
+/** One deck's versions and their results, over every game whatever the screen's filter. */
+export function loadDeckHistory(
+  saves: readonly SaveMeta[],
+  query: DeckHistoryQuery,
+  factory: StatsWorkerFactory = spawnStatsWorker,
+): Promise<DeckHistory> {
+  return ask(
+    { saves, history: query },
+    (response) => ("history" in response ? response.history : undefined),
+    () => historyHere(saves, query),
+    factory,
   );
 }

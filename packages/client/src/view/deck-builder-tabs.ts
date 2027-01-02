@@ -93,6 +93,8 @@ export interface DeckBuilderNarrowFocusInput {
   readonly rewardIds: readonly string[];
   readonly showDelete: boolean;
   readonly showFreeze: boolean;
+  /** A copied deck's "Keep the record" row, under the name (#1827). */
+  readonly showKeepRecord?: boolean;
   /** A campaign seat's "Load a deck" (issue #1150). */
   readonly showLoad?: boolean;
   /** From your games' Cut / Add stops, in the order drawn. */
@@ -140,6 +142,7 @@ export function deckBuilderNarrowFocusOrder(input: DeckBuilderNarrowFocusInput):
     ...(input.printingIds ?? []).map((id) => `printing:${id}`),
     ...input.aspectIds.map((id) => `aspect:${id}`),
     ...(input.campaign ? [] : ["name"]),
+    ...(input.showKeepRecord ? ["keep-record"] : []),
     ...input.rewardIds.map((id) => `reward:${id}`),
     ...input.oddsIds,
     "deck-sort",
