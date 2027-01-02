@@ -112,8 +112,16 @@ describe("install-for-steam.sh --uninstall", { skip: windows }, () => {
   beforeEach(() => {
     program(path.join(bin, "uname"), "echo Linux");
     fs.mkdirSync(path.join(home, ".local/share/Steam/userdata/123/config"), { recursive: true });
-    record({ game: appimage, kept: false });
+    record({ game: appimage, kept: false, version: "1.13.0" });
   });
+  /** An AppImage where there is no libfuse2: it only starts when told to unpack itself. */
+  const fuseless = (left = "", code = 0) =>
+    program(
+      appimage,
+      `[ -n "$APPIMAGE_EXTRACT_AND_RUN" ] || exit 127\necho "$*" >> "${calls}"\nprintf '%s' "${left}"\nexit ${code}`,
+    );
+  const chosen = { folder: "/mnt/usb/Marvel Champions Media", leftovers: [{ root: "/mnt/b", copy: true }], left: [] };
+  const folders = /\/mnt\/usb\/Marvel Champions Media, \/mnt\/b/;
 
   it("has a game that knows about folders delete them", () => {
     game(appimage);
@@ -134,12 +142,45 @@ describe("install-for-steam.sh --uninstall", { skip: windows }, () => {
     assert.match(result.stdout, /not all of them: there may still be files in \/mnt\/usb\/Marvel Champions Media/);
   });
 
-  it("never starts an older game, which would open instead", () => {
+  it("runs the game without libfuse2 too", () => {
+    fuseless();
+    write(path.join(data, "media-folder.json"), JSON.stringify(chosen));
+    const result = uninstall();
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(called(), "--remove-media");
+    assert.doesNotMatch(result.stdout, /not all of them/);
+  });
+
+  it("keeps a game that could not be run, and names the folders", () => {
+    for (const code of [1, 127]) {
+      fuseless("", code);
+      write(path.join(data, "media-folder.json"), JSON.stringify(chosen));
+      const result = uninstall();
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr + result.stdout, folders);
+      assert.ok(fs.existsSync(appimage) && fs.existsSync(path.join(data, "media", "a.mp3")));
+    }
+  });
+
+  it("starts no game when no folder was ever chosen", () => {
     game(appimage);
     assert.equal(uninstall().status, 0);
     assert.equal(called(), "");
     assert.ok(!fs.existsSync(path.join(data, "media")));
     assert.ok(fs.existsSync(path.join(data, "save.json")));
+  });
+
+  it("never starts an older game, which would open instead, and names the folders a newer one used", () => {
+    for (const version of ["1.12.0", "1.9.0", ""]) {
+      game(appimage);
+      record({ game: appimage, kept: false, version });
+      write(path.join(data, "media-folder.json"), JSON.stringify(chosen));
+      const result = uninstall();
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(called(), "");
+      assert.match(result.stdout, folders);
+      assert.ok(!fs.existsSync(folder));
+    }
   });
 
   it("leaves a game the player keeps elsewhere, and its files, alone", () => {

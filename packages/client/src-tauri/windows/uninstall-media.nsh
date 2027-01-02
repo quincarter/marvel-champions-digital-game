@@ -9,6 +9,7 @@
 ;
 ; The setup removes an installed .msi version first, and that uninstall deletes the files without asking
 ; (uninstall-media.wxs). A `keep-media` file beside them, there while this setup is open, tells it that the game is staying.
+; The question below is asked all the same: this setup's own Uninstall choice runs the uninstaller with the file there.
 ; It goes with the setup's window, however the setup ended; one left by a crash only means the files stay. (BUNDLEID is not
 ; defined yet where this file is included.)
 !define MUI_CUSTOMFUNCTION_GUIINIT KeepMedia

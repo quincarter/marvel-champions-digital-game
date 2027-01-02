@@ -10,7 +10,11 @@
      Only on a real uninstall. An update removes the old version too, with UPGRADINGPRODUCTCODE set; and the -setup.exe
      removes the .msi version before it installs, with a `keep-media` file there that the game heeds (uninstall-media.nsh).
 
-     It runs as the player (Impersonate), and a failure is ignored: the files then stay. -->
+     It runs as the player (Impersonate), and a failure is ignored: the files then stay.
+
+     An uninstall that is cancelled or fails after this step puts the game back without them, and the game then downloads
+     them again. Only the game knows which files are its own, so they have to go while its program is still there; a copy of
+     the program, run once the uninstall is final, would be a lot of machinery for a cancel in those few seconds. -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Fragment>
     <!-- Empty: tauri.conf.json names it so that this fragment is linked in. -->
