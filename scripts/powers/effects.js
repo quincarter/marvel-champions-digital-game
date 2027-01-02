@@ -817,6 +817,7 @@ const LIBX = LIB.replace(
   "uv+=uWv*vec2(sin(uv.y*7.-t*.011),cos(uv.x*8.-t*.013))*length(uv-uP);vec4 a=textureLod(uA,clamp(uv,0.,1.),lod)",
 ).replace("uniform float uAl,uK1,uK2;", "uniform float uAl,uK1,uK2;uniform vec4 uQ;uniform float uWv;");
 function prog2(k, body) {
+  if (PR[k] && PR[k].body !== body) throw new Error(`two shaders are called ${k}: give one of the powers another name`);
   if (PR[k]) return PR[k];
   const mk = (ty, s) => {
     const o = gl.createShader(ty);
@@ -842,6 +843,7 @@ function prog2(k, body) {
   gl.bindAttribLocation(g, 0, "a");
   gl.linkProgram(g);
   if (!gl.getProgramParameter(g, gl.LINK_STATUS)) throw Error(k + gl.getProgramInfoLog(g));
+  g.body = body;
   return (PR[k] = g);
 }
 function G2(k, body, t, o = {}) {

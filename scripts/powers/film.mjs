@@ -33,7 +33,7 @@ const SCREENS = {
 /** From the attack on, which is when its command is sent: the gathering, the blow and what it leaves. A power that
  * stays for longer is filmed for longer. */
 const SECONDS = 1.8;
-/** The moments on `sheet.jpg`, in frames. */
+/** The moments on `sheet.jpg`, in frames; those after the hit lie further apart in a longer film. */
 const MOMENTS = [18, 28, 36, 42, 46, 50, 56, 62, 70, 80, 92, 106];
 
 const { values, positionals } = parseArgs({
@@ -195,7 +195,8 @@ async function film({ clip, screen, layout }) {
     // Read below; a picture that fails first must not leave it unheard
     sent.catch(() => {});
     let played = false;
-    for (let i = 0; i < (SECONDS + powerExtraMs(clip) / 1000) * 60; i++) {
+    const frames = Math.round((SECONDS + powerExtraMs(clip) / 1000) * 60);
+    for (let i = 0; i < frames; i++) {
       await page.clock.runFor(i % 3 === 0 ? 16 : 17);
       // The engine answers in real time, on its worker
       if (i === 3) await page.waitForTimeout(200);
@@ -220,7 +221,9 @@ async function film({ clip, screen, layout }) {
       path.join(folder, "film.mp4"),
     ]);
     const wide = SCREENS[screen].viewport.width > SCREENS[screen].viewport.height;
-    const moments = MOMENTS.map((at) => `eq(n\\,${at})`).join("+");
+    const HIT = 50;
+    const longer = (frames - HIT) / (SECONDS * 60 - HIT);
+    const moments = MOMENTS.map((at) => `eq(n\\,${at > HIT ? Math.round(HIT + (at - HIT) * longer) : at})`).join("+");
     const tile = wide ? "scale=640:-2,tile=3x4" : "scale=330:-2,tile=6x2";
     const still = ["-fps_mode", "passthrough", "-frames:v", "1", path.join(folder, "sheet.jpg")];
     execFileSync("ffmpeg", [...input, "-vf", `select=${moments},${tile}`, ...still]);

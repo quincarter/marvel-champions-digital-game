@@ -153,7 +153,7 @@ async function renderLayer({ name, layer, times, after, sheet, share, turned }) 
 }
 
 /** In the page: a few moments of each effect over a plain table, with the two cards it goes between. */
-async function look(names) {
+async function look({ names, turned }) {
   const { c, x, W, H, G, F, FX3, SAMPLES, frame, loadArt } = await import("/effects.js");
   const meta = await fetch("/cut/meta.json").then((reply) => reply.json());
   await loadArt("", Object.keys(meta));
@@ -174,7 +174,14 @@ async function look(names) {
       effects[name].mat?.(t);
       x.fillStyle = "#77809a";
       for (const at of [F, G]) x.fillRect(at.x - 104, at.y - 145, 208, 290);
+      // Only on the card, as in the game
+      x.save();
+      x.beginPath();
+      if (turned.includes(name)) x.arc(G.x, G.y, Math.hypot(208, 290) / 2 / 0.7, 0, Math.PI * 2);
+      else x.rect(G.x - 104, G.y - 145, 208, 290);
+      x.clip();
       effects[name].card?.(t);
+      x.restore();
       effects[name].sky?.(t);
       effects[name].over(t);
       const left = (i % 5) * W * 0.4;
@@ -214,9 +221,10 @@ try {
   if (flags.look) {
     const page = await browser.newPage();
     await page.goto(origin);
-    const picture = path.join(out, "look", `${named ?? "moves"}.jpg`);
+    const turned = wanted.filter((name) => CLIPS[name]?.prints !== undefined);
+    const picture = path.join(out, "look", `${(named ?? "moves").slice(0, 80)}.jpg`);
     await fs.mkdir(path.dirname(picture), { recursive: true });
-    await fs.writeFile(picture, Buffer.from(await page.evaluate(look, wanted), "base64"));
+    await fs.writeFile(picture, Buffer.from(await page.evaluate(look, { names: wanted, turned }), "base64"));
     console.log(path.relative(root, picture));
     wanted.length = 0;
   }

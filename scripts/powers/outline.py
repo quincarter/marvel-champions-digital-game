@@ -38,8 +38,8 @@ def cards(name):
     named, heroes = set(), set()
     for block in read("cards.ts").split("\n    id: cardId(")[1:]:
         card, kind = re.match(r'"(\w+)"\),\s*type: "(\w+)"', block).groups()
-        titles = re.findall(r'\n *(?:name|subtitle|faceName): "([^"]*)"', block)
-        if any(name.lower() in title.lower() for title in titles):
+        titles = re.findall(r'\n *(?:name|subtitle|faceName): "((?:[^"\\]|\\.)*)"', block)
+        if any(name.lower() in title.replace("\\", "").lower() for title in titles):
             (heroes if kind == "hero_identity" else named).add(card)
     made = re.findall(
         r'cardId: cardId\("(\w+)"\),\s*cardSetCode: "(\w+)",\s*marvelcdbCodes: \[([^\]]*)\]', read("provenance.ts")
@@ -158,6 +158,8 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     os.makedirs(OUT, exist_ok=True)
     if sys.argv[1] == "--cards":
+        if not "".join(sys.argv[2:]).strip():
+            sys.exit("whose? outline.py --cards \"Thor\"")
         sys.exit(side_by_side(" ".join(sys.argv[2:])))
     card = sys.argv[1]
     a = scan(card)
@@ -174,7 +176,7 @@ if __name__ == "__main__":
         sys.exit(f"{len(words)} numbers: one point has no `x` or no `y`")
     v = [int(w.rstrip("!")) for w in words]
     points = [(min(x, a.width - 1), min(y, a.height - 1)) for x, y in zip(v[::2], v[1::2])]
-    found = outline(a, points, straight, int(sys.argv[3]) if len(sys.argv) > 3 else 12)
+    found = outline(a, points, straight, max(1, int(sys.argv[3])) if len(sys.argv) > 3 else 12)
     print(" ".join(f"{x} {y}" for x, y in found))
     # Left the line on the scan, right what it cuts out, on a color no painting has.
     Z = 3

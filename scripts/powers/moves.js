@@ -97,6 +97,7 @@ export function moves(kit) {
   const { fx, at2, ON, leap, along, far, slash, mark, rake, SPARKS, RING } = kit;
   /** Blurred over all the time since the last frame, or a fast figure would show twice in between. */
   const smear = () => Math.max(18, frame.gap);
+  const TAU = Math.PI * 2;
   const STEEL = "vec3(.8,.9,1.)";
   const SPARK = "vec3(1.,.8,.5)";
   /** Lit from what is hit as each blow lands. */
@@ -208,6 +209,18 @@ export function moves(kit) {
       return `scorch(b,p,${c},${fx(R)}*P(${fx(q - 60)},${fx(q + 260)}),exp(-max(${since},0.)/380.),
         (1.-P(850.,1300.))*step(${fx(q - 60)},t),${col});`;
     };
+    /** What a beam does where it lands. */
+    const burst = (q, to) => {
+      const c = `(G+${at2(to)})`;
+      const since = `(t-${fx(q)})`;
+      return (
+        BOOM(Math.round(w * 5.5), col, "false", 0.8).replace("boom(p,G,s,", `boom(p,${c},${since}/1000.,`) +
+        FLASH("vec3(1.1)")
+          .replace("p-G", `p-${c}`)
+          .replace("max(t,0.)", `max(${since},0.)`)
+          .replace("step(0.,t)", `step(0.,${since})`)
+      );
+    };
     const ray = ({ q, to }, i) => {
       const go = `P(${fx(q - flight)},${fx(q)})`;
       if (beam)
@@ -257,16 +270,14 @@ export function moves(kit) {
                      *(1.-P(${fx(last + hold - 10)},${fx(last + hold + 100)}))*uAl);`
               : "") +
             shots.map(ray).join("") +
-            (beam ? BOOM(Math.round(w * 5.5), col, "false", 0.8) : "") +
             shots
               .map(
                 ({ q, to }, i) =>
                   SPARKS(q, i + 1, col, beam ? 240 : 200, to) +
-                  (beam ? "" : RING(q, `(G+${at2(to)})`, col, 90, 3, 280)),
+                  (beam ? burst(q, to) : RING(q, `(G+${at2(to)})`, col, 90, 3, 280)),
               )
               .join("") +
-            front +
-            FLASH("vec3(1.1)"),
+            front,
           t,
           { art, pin: pn, at, blur: smear(), al: S.al(t), q: [A.x, A.y, 0, 0] },
         );
@@ -277,7 +288,8 @@ export function moves(kit) {
 
   /**
    * They throw the cut-out `thing` by its point `hold` from the hand at `hand`. It strikes each of `stops`, `[when,
-   * where]`, the one at 0 on what is hit, and is back in the hand at `home`; without that it stays where it ended.
+   * where]`, the one at 0 on what is hit, and is back in the hand at `home`; without that it stays where it ended. `held`
+   * is how far it is turned in the hand, and it goes round `turns` times on its way.
    */
   const toss = ({
     name,
@@ -292,7 +304,8 @@ export function moves(kit) {
     leaves = -230,
     stops = [[0, [G.x, G.y]]],
     home,
-    spin = 62,
+    turns = 1,
+    held: angle = 0,
     bend = 50,
     col = STEEL,
     spark = SPARK,
@@ -321,7 +334,7 @@ export function moves(kit) {
           );
           // As large as they are, while they have it
           const mine = q < leaves ? S.at(q).s / S.at(leaves).s : home && q > home ? S.at(q).s / S.at(home).s : 1;
-          return { x, y, s: size * mine, r: Math.min(end, Math.max(leaves, q)) / spin };
+          return { x, y, s: size * mine, r: angle + turns * TAU * cl((q - leaves) / (end - leaves)) };
         };
         const A = at(t),
           B = at(t - 40);
@@ -383,7 +396,7 @@ export function moves(kit) {
     shake = [44, 540],
     ...more
   }) => {
-    const path = leap({ arc: 120, pace: 2.8, off: 330, to: [0, 10], ...way });
+    const path = leap({ arc: 120, pace: 2.8, off: 330, to: [0, 10], s: [0.05, 0.33], r: [-0.9, 0], ...way });
     return {
       mat(t) {
         if (t > 0)

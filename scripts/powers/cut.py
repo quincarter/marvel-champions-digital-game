@@ -153,4 +153,6 @@ for n in names:
         a = a.transpose(Image.FLIP_LEFT_RIGHT)
     a.save(f"{OUT}/{n}.png")
     meta[n] = dict(x0=x0, y0=y0, w=w, h=h, k=K, flip=c["flip"], W=x1 - x0)
-json.dump(meta, open(f"{OUT}/meta.json", "w"))
+    # With each picture: one that cannot be cut must not leave those before it with the wrong size
+    with open(f"{OUT}/meta.json", "w") as file:
+        json.dump(meta, file)

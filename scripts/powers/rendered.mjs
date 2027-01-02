@@ -5,9 +5,10 @@ import { CLIPS, frameTimes, powerAfterMs, sheetsOf } from "../../packages/client
 
 export const RENDERED = fileURLToPath(new URL("rendered.json", import.meta.url));
 
+const sheets = (name) => sheetsOf(name).map(({ name: file, layer, share }) => [file, layer, share]);
 /** All that `render.mjs` takes from `CLIPS` for one power, as a few letters. */
 export const madeFor = (name) =>
   createHash("sha256")
-    .update(JSON.stringify([frameTimes(name), powerAfterMs(name), sheetsOf(name), CLIPS[name].prints !== undefined]))
+    .update(JSON.stringify([frameTimes(name), powerAfterMs(name), sheets(name), CLIPS[name].prints !== undefined]))
     .digest("hex")
     .slice(0, 12);

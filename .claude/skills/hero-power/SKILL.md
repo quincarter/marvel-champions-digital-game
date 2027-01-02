@@ -1,6 +1,6 @@
 ---
 name: hero-power
-description: Make the attack animation ("power") of a hero or villain for the loose tables, from the painting on their card to a pull request's films - cut the figure out of the scan, build it from the ready-made moves (claws, punch, beam, bullets, lightning, throw and catch, slam), render its sheets, check them, film it in the game. Use when someone asks for a character's power, attack animation or special effect, or to change one that exists.
+description: Make the attack animation ("power") of a hero or ally for the loose tables, from the painting on their card to a pull request's films - cut the figure out of the scan, build it from the ready-made moves (claws, punch, beam, bullets, lightning, throw and catch, slam), render its sheets, check them, film it in the game. Use when someone asks for a character's power, attack animation or special effect, or to change one that exists.
 ---
 
 # Make a power
@@ -8,6 +8,9 @@ description: Make the attack animation ("power") of a hero or villain for the lo
 A power is a painted figure, cut from the character's own card, that comes out of the card that attacks, does what that
 character does, and leaves its mark on what it hits. It is drawn by shaders on a computer with a graphics card, saved as a
 sheet of 54 frames, and played by the table. `art/powers/SOURCE.md` says how the parts fit together.
+
+The game plays powers for heroes and allies. A villain's can be drawn the same way, but the client has to learn to play it
+first (`powerClip` in `power-clips.ts` gives an enemy none).
 
 What the owner asked for, in order of weight:
 
