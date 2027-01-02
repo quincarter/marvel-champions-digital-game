@@ -2,15 +2,16 @@
  * What an ally's ability looks for that the deck it sits in does not give it (issues #1827, #1664): Honey Badger in a
  * Nebula deck readies X-23, who isn't there. Read from the ally's ability definitions (the data the game itself runs),
  * so a new card or a community pack's card is covered with no list to keep. Only a note: nothing here decides legality.
- * "Play only if ..." is read too, whether the card data or an ability holds it (Stinger, Moon Girl), and comes first: an
- * ally that can't be played needs no other note.
- * A wrong note is worse than a missing one: where another player, an enemy or a gained trait could supply what is asked,
- * it says nothing, or only what the deck itself lacks (`kind` says which).
+ *
+ * The rule: a missing note is fine, a wrong one is not. So this reads only the shapes it names (`conditionAsks`,
+ * `effectAsks`, `workAsks` for the places an ask can sit, `queryAsks` for the query fields) and says nothing about any
+ * other: no amounts, no negations, no `anyOf`, no unknown kind or field. What gives a trait is the other way round: a
+ * grant it can't read counts as giving the trait. An unusual card that gets no note is no bug; don't add a shape for it
+ * unless an official card needs it.
  */
 import {
   withIdentityPrinting,
   type AnyCard,
-  type AttachmentHost,
   type CardId,
   type Deck,
   type HeroIdentityCard,
@@ -23,8 +24,13 @@ import {
   heroFacesOf,
   identityCardTitledAs,
   isPlayerCardType,
+  type AbilityDefinition,
   type AbilityRegistry,
   type DeckLiftSettings,
+  type EffectSpec,
+  type Predicate,
+  type TargetQuery,
+  type TargetRef,
 } from "@mc/engine";
 
 /**
@@ -48,130 +54,188 @@ export interface AllyNeed {
 }
 
 /** One thing an ability definition asks for. */
-type Ask =
-  | { readonly want: "set" | "identity" | "identityTrait" | "cardId"; readonly names: readonly string[] }
-  | {
-      readonly want: "title" | "trait";
-      readonly names: readonly string[];
-      readonly categories: Categories;
-      /** Only cards of your own will do, not another player's. */
-      readonly yours: boolean;
-      /** The ally itself does not count. */
-      readonly another: boolean;
-    }
-  /** No names: any form of that type. */
-  | { readonly want: "form"; readonly formType: string; readonly names: readonly string[] };
+interface Ask {
+  readonly want: "title" | "trait" | "set" | "identity" | "identityTrait" | "form" | "formType" | "cardId";
+  readonly names: readonly string[];
+  /** The type of the form a `form` names. */
+  readonly formType?: string;
+  readonly categories?: Categories;
+  /** Only cards of your own will do, not another player's. */
+  readonly yours?: boolean;
+  /** The ally itself does not count. */
+  readonly another?: boolean;
+}
 /** Asks any one of which will do. */
 type AnyOf = readonly Ask[];
-type Categories = readonly unknown[] | undefined;
-
-type Json = Readonly<Record<string, unknown>>;
-const json = (value: unknown): Json => (typeof value === "object" && value !== null ? (value as Json) : {});
+type Asks = readonly AnyOf[];
+type Categories = readonly string[] | undefined;
 
 /** "You": the identity of the ability's own controller, not the attacked player's or the villain. */
-const YOU = { kind: "identityOf", player: { kind: "controller" } } as const;
-const isController = (ref: unknown): boolean => json(ref)["kind"] === "controller";
-const isYou = (ref: unknown): boolean => json(ref)["kind"] === YOU.kind && isController(json(ref)["player"]);
+const isYou = (ref: TargetRef): boolean => ref.kind === "identityOf" && ref.player.kind === "controller";
 
-const IDENTITY_CATEGORIES: ReadonlySet<unknown> = new Set(["identity", "hero", "alterEgo", "character"]);
+const IDENTITY_CATEGORIES: ReadonlySet<string> = new Set(["identity", "hero", "alterEgo", "character"]);
 const takesIdentity = (categories: Categories): boolean =>
   !categories || categories.some((category) => IDENTITY_CATEGORIES.has(category));
-/** The cards a deck holds, and your identity: an ask for none of these is about the encounter side. */
-const DECK_CATEGORIES: ReadonlySet<unknown> = new Set(["ally", "event", "resource", "support", "upgrade"]);
-const takesYours = (categories: Categories): boolean =>
-  takesIdentity(categories) || categories!.some((category) => DECK_CATEGORIES.has(category));
 /** Whether a card of a deck is one of `categories`. */
 const fits = (card: AnyCard, categories: Categories): boolean =>
   !categories || categories.includes(card.type) || (card.type === "ally" && categories.includes("character"));
+/** What only a player has. */
+const PLAYER_CATEGORIES: ReadonlySet<string> = new Set(
+  "identity hero alterEgo ally event resource support upgrade".split(" "),
+);
+const QUERY_FIELDS: ReadonlySet<string> = new Set(
+  "categories controller self facedown titled name trait anyTrait identitySetTitled printedForm".split(" "),
+);
 
-/** Amounts: "for each Web-Warrior card" only grows, so it asks for nothing. */
-const AMOUNTS: ReadonlySet<unknown> = new Set(["count", "handCount", "countInRef", "victoryDisplayCount"]);
-
-/** An "otherwise" that does something: the condition picks between two effects, so failing it loses nothing. */
-const doesSomething = (otherwise: unknown): boolean =>
-  otherwise !== undefined && json(otherwise)["value"] !== 0 && (otherwise as { length?: number }).length !== 0;
-
-/**
- * Everything a definition asks for. What it negates ("not a Vehicle", "if you are not Giant") asks for nothing, and an
- * "or" is one ask, which is none at all when one of its parts asks for nothing. `playOnlyIf` is `playAsks`'s to read.
- */
-function asksIn(node: unknown): readonly AnyOf[] {
-  if (Array.isArray(node)) return node.flatMap(asksIn);
-  if (typeof node !== "object" || node === null) return [];
-  const record = node as Json;
-  const kind = record["kind"];
-  if (kind === "not" || AMOUNTS.has(kind)) return [];
-  if (kind === "or") {
-    const parts = (record["of"] as readonly unknown[]).map(asksIn);
-    return parts.some((part) => part.length === 0) ? [] : [parts.flat(2)];
-  }
-  const asks: Ask[] = [];
-  const text = (key: string): string | null => (typeof record[key] === "string" ? (record[key] as string) : null);
-  const names = (key: string): readonly string[] => (json(record[key])["names"] as readonly string[] | undefined) ?? [];
-  const categories = record["categories"] as Categories;
-  const name = text("name");
-  const trait = text("trait");
-  const traits = trait ? [trait] : (record["anyTrait"] as readonly string[] | undefined);
-  const printedForm = text("printedForm");
-  const another = record["self"] === false || json(record["not"])["self"] === true;
-  const from = { categories, yours: record["controller"] === "you", another };
-  if (record["titled"] !== undefined) asks.push({ want: "title", names: names("titled"), ...from });
-  for (const title of names("identitySetTitled")) asks.push({ want: "set", names: [title] });
-  if (printedForm) asks.push({ want: "form", formType: printedForm, names: [] });
-  if (kind === "inAdditionalForm")
-    asks.push({ want: "form", formType: text("formType") ?? "", names: name ? [name] : [] });
-  else if (kind === "faceNamed" && name && isYou(record["of"])) asks.push({ want: "identity", names: [name] });
-  else if (kind === "hasTrait" && trait && isYou(record["of"])) asks.push({ want: "identityTrait", names: [trait] });
-  else if (name && (kind === "named" || kind === undefined)) asks.push({ want: "title", names: [name], ...from });
-  if (traits && categories) asks.push({ want: "trait", names: traits, ...from });
-  // "Resources generated by SP//dr Suit's ability": the ability is named by its card's id (`paid.ability.<id>.…`).
-  const paidBy = name && /^paid\.ability\.([^.]+)\./.exec(name)?.[1];
-  if (paidBy) asks.push({ want: "cardId", names: [paidBy] });
-  const condition = record["condition"] !== undefined ? "condition" : "if";
-  const choosesOnly = doesSomething(record["otherwise"] ?? record["else"]);
-  const skipped = new Set(["not", "playOnlyIf", ...(choosesOnly ? [condition] : [])]);
-  // A search of your own deck, hand or discard pile, or a trigger on your own card, asks for another card of yours.
-  const ofYours = isController(record["player"] ?? record["owner"]) || record["playerIs"] === "controller";
-  const inside = Object.entries(record).flatMap(([key, value]) => {
-    if (skipped.has(key)) return [];
-    const yours = ofYours && ["filter", "query", "sourceIs"].includes(key);
-    return asksIn(yours ? { ...json(value), controller: "you", self: false } : value);
-  });
-  // "If you control at least 3 Web-Warrior cards": one of them is not enough, so the ally does not count.
-  const counted = kind === "compare" && record["op"] === "atLeast" ? json(record["left"])["query"] : undefined;
-  return [...asks.map((ask) => [ask]), ...inside, ...asksIn(counted && { ...json(counted), self: false })];
+/** The one thing a card query asks for; none when it has a field or a category not known here, or asks for two things. */
+function queryAsks(
+  query: TargetQuery | undefined,
+  yours = query?.controller === "you",
+  another = query?.self === false,
+): Asks {
+  if (!query || Object.keys(query).some((field) => !QUERY_FIELDS.has(field))) return [];
+  const { categories, controller = "you", name, trait, titled, identitySetTitled: set, printedForm } = query;
+  // Unless it is yours, an enemy could be what it names, or another player's card what has the trait.
+  const known = (category: string) => PLAYER_CATEGORIES.has(category) || (yours && category === "character");
+  if (query.self === true || controller !== "you" || !(categories?.every(known) ?? yours)) return [];
+  const asks: AnyOf = [
+    { want: "title", names: titled ? ("names" in titled ? titled.names : []) : name ? [name] : [] },
+    { want: "trait", names: query.anyTrait ?? (trait ? [trait] : []) },
+    { want: "set", names: set && "names" in set ? set.names : [] },
+    { want: "formType", names: printedForm ? [printedForm] : [] },
+  ];
+  const [ask, ...others] = asks.filter(({ names }) => names.length > 0);
+  if (!ask || others.length > 0 || (ask.want !== "title" && !yours) || (ask.want === "trait" && !categories)) return [];
+  return [[{ ...ask, categories, yours, another }]];
 }
 
-/** The rules a card's abilities always apply, each a `constant` trigger. */
-const constantsOf = (card: AnyCard, abilities: AbilityRegistry) =>
-  abilityRefsOf(card).flatMap((ref) => {
-    const trigger = abilities[ref.id]?.trigger;
-    return trigger?.kind === "constant" ? [trigger] : [];
+/** One ask of all the parts, which is none at all when one of them asks for nothing. */
+const either = (parts: readonly Asks[]): Asks => (parts.some((part) => part.length === 0) ? [] : [parts.flat(2)]);
+
+/** What must be so for a condition to hold. */
+function conditionAsks(condition: Predicate | undefined): Asks {
+  switch (condition?.kind) {
+    case "and":
+      return condition.of.flatMap(conditionAsks);
+    case "or":
+      return either(condition.of.map(conditionAsks));
+    case "exists":
+      return queryAsks(condition.query);
+    case "refMatches":
+      return queryAsks(condition.query.hasAttachment);
+    case "compare": {
+      const { left, op, right } = condition;
+      if (left.kind !== "count" || op !== "atLeast" || right.kind !== "const" || right.value < 1) return [];
+      // "If you control at least 3 Web-Warrior cards": one of them is not enough, so the ally does not count.
+      return queryAsks(right.value > 1 ? { ...left.query, self: false } : left.query);
+    }
+    case "hasTrait":
+      return isYou(condition.of) ? [[{ want: "identityTrait", names: [condition.trait] }]] : [];
+    case "faceNamed":
+      return isYou(condition.of) ? [[{ want: "identity", names: [condition.name] }]] : [];
+    case "inAdditionalForm": {
+      const { player, formType, name } = condition;
+      if (player.kind !== "controller") return [];
+      return [[name ? { want: "form", formType, names: [name] } : { want: "formType", names: [formType] }]];
+    }
+    default:
+      return [];
+  }
+}
+
+/** What an ability's effects need to do anything: the card they search for, choose or name. */
+function effectAsks(effects: readonly EffectSpec[]): Asks {
+  /** A search of your own deck, hand or discard pile asks for another card of yours. */
+  const search = (player: { readonly kind: string } | undefined, query: TargetQuery | undefined): Asks =>
+    player?.kind === "controller" ? queryAsks(query, true, true) : [];
+  return effects.flatMap((effect): Asks => {
+    switch (effect.kind) {
+      case "if": {
+        const condition = conditionAsks(effect.condition);
+        // With an "otherwise", failing the condition loses nothing unless that asks for something too.
+        return effect.otherwise?.length ? either([condition, effectAsks(effect.otherwise)]) : condition;
+      }
+      case "chooseCards": {
+        const { from } = effect;
+        if (from.kind === "zone") return search(from.player, from.filter);
+        // "Look at the top 5 cards of your deck": an earlier effect's cards.
+        const slot = from.kind === "ref" && from.ref.kind === "slot" ? from.ref.slot : undefined;
+        const looked = effects.flatMap((one) =>
+          one.kind === "selectCards" && one.slot === slot ? [one.cards] : [],
+        )[0];
+        return looked?.kind === "zone" && from.kind === "ref" ? search(looked.player, from.filter) : [];
+      }
+      case "findCard":
+        return search(effect.owner, effect.query);
+      case "discardDeckUntil":
+        return search(effect.player, effect.filter);
+      case "chooseTarget":
+        return queryAsks(effect.query);
+      case "ready":
+      case "placeThreat":
+        return effect.target.kind === "each" ? queryAsks(effect.target.query) : [];
+      case "addCounters": {
+        const { target, amount } = effect;
+        // "Resources generated by SP//dr Suit's ability": the ability is named by its card's id.
+        const paidBy = amount.kind === "var" && /^paid\.ability\.([^.]+)\./.exec(amount.name)?.[1];
+        if (paidBy) return [[{ want: "cardId", names: [paidBy] }]];
+        return target.kind === "named" ? [[{ want: "title", names: [target.name] }]] : [];
+      }
+      default:
+        return [];
+    }
   });
+}
+
+/** What an ability asks for to work. A modifier that is a penalty is no loss. */
+function workAsks({ trigger, cost, effects }: AbilityDefinition): Asks {
+  const pick = cost?.exhaustCards;
+  const asks = [...(pick && "query" in pick ? queryAsks(pick.query) : []), ...effectAsks(effects)];
+  if (trigger.kind !== "constant") {
+    const on = "on" in trigger ? trigger.on : undefined;
+    const resolved = on?.on === "abilityResolved" && on.playerIs === "controller" ? on.sourceIs : undefined;
+    return [...("while" in trigger ? conditionAsks(trigger.while) : []), ...queryAsks(resolved, true, false), ...asks];
+  }
+  const { modifiers = [], costModifiers = [], keywordGrants = [], rules = [] } = trigger;
+  const conditions = [
+    ...modifiers.map((one) => (Number(one.amount) > 0 ? one.while : undefined)),
+    ...costModifiers.map((one) => (Number(one.delta) < 0 ? one.while : undefined)),
+    ...keywordGrants.map((one) => one.while),
+    ...rules.map((rule) => (rule.kind === "excludedFromAllyLimit" ? rule.while : undefined)),
+    ...rules.map((rule) => (rule.kind === "reduceDamageTaken" ? rule.consequential?.if : undefined)),
+  ];
+  return [...conditions.flatMap(conditionAsks), ...asks];
+}
+
+const definitionsOf = (card: AnyCard, abilities: AbilityRegistry): readonly AbilityDefinition[] =>
+  abilityRefsOf(card).flatMap((ref) => abilities[ref.id] ?? []);
 
 /** What a card asks for before it can be played: the card data's restrictions, in the words of an ability's own. */
-function playAsks(card: AnyCard, abilities: AbilityRegistry, traitLifted: boolean): readonly AnyOf[] {
+function playAsks(card: AnyCard, abilities: AbilityRegistry, traitLifted: boolean): Asks {
   const printed = "playRestrictions" in card ? card.playRestrictions : undefined;
   const yours = traitLifted ? undefined : printed?.requiresIdentityTrait;
-  const character = printed?.requiresControlledCharacterTrait;
+  const trait = printed?.requiresControlledCharacterTrait;
   const keywords: readonly KeywordInstance[] = "keywords" in card ? card.keywords : [];
-  const prerequisites = keywords.flatMap((one) => (one.name === "prerequisite" && one.traits ? [one.traits] : []));
-  const youHave = (trait: string) => ({ kind: "hasTrait", of: YOU, trait });
-  return asksIn([
-    yours && youHave(yours),
-    ...prerequisites.map((traits) => ({ kind: "or", of: traits.map(youHave) })),
-    character && { kind: "exists", query: { categories: ["character"], trait: character, controller: "you" } },
-    ...constantsOf(card, abilities).map((constant) => constant.playOnlyIf),
-  ]);
+  return [
+    ...[yours ? [yours] : [], ...keywords.map((one) => (one.name === "prerequisite" && one.traits) || [])]
+      .filter((names) => names.length > 0)
+      .map((names): AnyOf => [{ want: "identityTrait", names }]),
+    ...(trait ? queryAsks({ categories: ["character"], trait, controller: "you" }) : []),
+    ...definitionsOf(card, abilities).flatMap(({ trigger }) =>
+      trigger.kind === "constant" ? conditionAsks(trigger.playOnlyIf) : [],
+    ),
+  ];
 }
 
-/** Every trait a card's abilities can give, always or for a while, as the data words it. */
+type Json = Readonly<Record<string, unknown>>;
+/** Every trait an ability can give, always or for a while, as the data words it, wherever it sits. */
 function grantsIn(node: unknown): readonly Json[] {
   if (Array.isArray(node)) return node.flatMap(grantsIn);
   if (typeof node !== "object" || node === null) return [];
   const record = node as Json;
-  const here = record["kind"] === "grantTraitUntil" ? [record] : ((record["traitGrants"] as readonly Json[]) ?? []);
-  return [...here, ...Object.values(record).flatMap(grantsIn)];
+  const lasting = record["kind"] === "grantTraitUntil" && !record["loses"] ? [record] : [];
+  const always = (record["traitGrants"] as readonly Json[] | undefined) ?? [];
+  return [...lasting, ...always, ...Object.values(record).flatMap(grantsIn)];
 }
 
 const setOwnerOf = (card: AnyCard): string | null => {
@@ -189,12 +253,8 @@ function formNamesOf(card: AnyCard, formType: string): readonly string[] {
   return faces.filter((face) => face.keywords?.some(isForm)).map((face) => face.name);
 }
 
-/** Every trait a character prints, on any of its faces. */
-function characterTraitsOf(card: AnyCard): readonly string[] {
-  if (card.type === "hero_identity") return [...heroFacesOf(card), card.alterEgo].flatMap((face) => upper(face.traits));
-  if (card.type === "villain") return card.sides.flatMap((side) => side.stages.flatMap((stage) => upper(stage.traits)));
-  return card.type === "ally" || card.type === "minion" ? traitsOf(card) : [];
-}
+/** In place of copied traits (Rogue's touch): they could be any. */
+const ANY_TRAIT = "*";
 
 interface PoolIndex {
   readonly identities: readonly HeroIdentityCard[];
@@ -202,10 +262,6 @@ interface PoolIndex {
   readonly sets: ReadonlyMap<string, readonly AnyCard[]>;
   /** The cards a player's deck can hold, by title. */
   readonly titles: ReadonlyMap<string, readonly AnyCard[]>;
-  /** Traits whose every card of a player's belongs to some hero's set: nothing else can stand in for them. */
-  readonly heroOnlyTraits: ReadonlySet<string>;
-  /** The traits some character has: what a copy of one's traits (Rogue's touch) could give. */
-  readonly characterTraits: readonly string[];
 }
 
 const INDEXES = new WeakMap<ReadonlyMap<string, AnyCard>, PoolIndex>();
@@ -216,7 +272,6 @@ function indexOf(cardsById: ReadonlyMap<string, AnyCard>): PoolIndex {
   const identities: HeroIdentityCard[] = [];
   const sets = new Map<string, AnyCard[]>();
   const titles = new Map<string, AnyCard[]>();
-  const traits = new Map<string, boolean>();
   for (const card of cardsById.values()) {
     if (card.type === "hero_identity") {
       identities.push(card);
@@ -226,11 +281,8 @@ function indexOf(cardsById: ReadonlyMap<string, AnyCard>): PoolIndex {
     const owner = setOwnerOf(card);
     if (owner !== null) sets.set(owner, [...(sets.get(owner) ?? []), card]);
     titles.set(card.name, [...(titles.get(card.name) ?? []), card]);
-    for (const trait of traitsOf(card)) traits.set(trait, owner !== null && (traits.get(trait) ?? true));
   }
-  const heroOnlyTraits = new Set([...traits].filter(([, heroOnly]) => heroOnly).map(([trait]) => trait));
-  const characterTraits = [...new Set([...cardsById.values()].flatMap(characterTraitsOf))];
-  const index = { identities, sets, titles, heroOnlyTraits, characterTraits };
+  const index = { identities, sets, titles };
   INDEXES.set(cardsById, index);
   return index;
 }
@@ -263,7 +315,7 @@ export function allyNeedsOf(
   // Switched off, the setting is the deck check's own warning (`validateDeck`), so it is not said twice.
   const lifted = [lifts?.on, lifts?.off].some((setting) => deckLiftHas(setting, ally.id, "identityTrait"));
   const toPlay = playAsks(ally, env.abilities, lifted);
-  const toWork = abilityRefsOf(ally).flatMap((ref) => asksIn(env.abilities[ref.id]));
+  const toWork = definitionsOf(ally, env.abilities).flatMap(workAsks);
   if (toPlay.length + toWork.length === 0) return [];
 
   const index = indexOf(env.cardsById);
@@ -272,16 +324,20 @@ export function allyNeedsOf(
     .filter((card) => versions.includes(card.id))
     .map((card) => (printing !== undefined ? withIdentityPrinting(card, printing) : undefined) ?? card);
   const yourFaces = you.flatMap((card) => [...heroFacesOf(card), card.alterEgo]);
+  // The ally itself is not one of them, but another copy of it is.
   const held = [
-    ...deck.cards.flatMap((line) => (line.quantity > 0 ? (env.cardsById.get(line.cardId as string) ?? []) : [])),
+    ...deck.cards.flatMap(({ cardId, quantity }) =>
+      quantity > (cardId === ally.id ? 1 : 0) ? (env.cardsById.get(cardId as string) ?? []) : [],
+    ),
     ...versions.flatMap((id) => index.sets.get(id as string) ?? []),
-  ].filter((card) => card.id !== ally.id);
+  ];
   /** The held cards that can be played: one that first needs a Web-Warrior card is no way to play another such. */
   const playable = new Set<AnyCard>();
-  /** The traits each card here can have, your identity's under its card: printed, then what `give` adds. */
-  const traitsNow = new Map<AnyCard, Set<string>>([ally, ...held].map((card) => [card, new Set(traitsOf(card))]));
-  traitsNow.set(identity, new Set(yourFaces.flatMap((face) => upper(face.traits))));
-  const has = (card: AnyCard, trait: string): boolean => traitsNow.get(card)!.has(trait.toUpperCase());
+  /** The traits a grant could give your identity (with its own), and your cards. */
+  const yourTraits = new Set(yourFaces.flatMap((face) => upper(face.traits)));
+  const cardTraits = new Set<string>();
+  const some = (traits: readonly string[], of: readonly string[]): boolean =>
+    of.includes(ANY_TRAIT) || traits.some((trait) => of.includes(trait));
 
   const isHero = (name: string): boolean => index.identities.some((card) => identityCardTitledAs(card, name));
   const youAre = (name: string): boolean => you.some((card) => identityCardTitledAs(card, name));
@@ -289,6 +345,7 @@ export function allyNeedsOf(
     const hero = env.cardsById.get(setOwnerOf(card) ?? "");
     return hero?.type === "hero_identity" && identityCardTitledAs(hero, title);
   };
+  const formsOf = (type: string): readonly string[] => held.flatMap((card) => formNamesOf(card, type));
 
   /** The need an ask would be, with whether this deck meets it; null for an ask any deck might meet. */
   const read = (ask: Ask, toPlay: boolean): (Omit<AllyNeed, "toPlay"> & { readonly met: boolean }) | null => {
@@ -318,33 +375,21 @@ export function allyNeedsOf(
       }
       case "identity":
         return names.some(isHero) ? { kind: "identity", names, as: "title", met: names.some(youAre) } : null;
-      case "identityTrait": {
-        return { kind: "identityTrait", names: traits, as: "trait", met: traits.some((one) => has(identity, one)) };
-      }
-      case "form": {
-        const forms = held.flatMap((card) => formNamesOf(card, ask.formType));
-        const met = names.length > 0 ? names.some((name) => forms.includes(name)) : forms.length > 0;
-        return names.length > 0
-          ? { kind: "form", names, as: "title", met }
-          : { kind: "form", names: [ask.formType], as: "formType", met };
-      }
+      case "identityTrait":
+        return { kind: "identityTrait", names: traits, as: "trait", met: some(traits, [...yourTraits]) };
+      case "form":
+        return { kind: "form", names, as: "title", met: formsOf(ask.formType!).includes(names[0]!) };
+      case "formType":
+        return { kind: "form", names, as: "formType", met: formsOf(names[0]!).length > 0 };
       case "set": {
-        const title = names[0]!;
-        return isHero(title)
-          ? { kind: "ownCards", names, as: "title", met: youAre(title) || held.some((card) => inSetOf(card, title)) }
-          : null;
+        const met = names.some((title) => youAre(title) || held.some((card) => inSetOf(card, title)));
+        return names.some(isHero) ? { kind: "ownCards", names, as: "title", met } : null;
       }
       case "trait": {
-        const { categories, yours, another } = ask;
-        // Anyone's card will do, and another player may have one.
-        if (!yours && (toPlay || !traits.every((trait) => index.heroOnlyTraits.has(trait)))) return null;
-        if (!takesYours(categories)) return null;
-        const yourCards = (toPlay ? [...playable] : another ? held : [ally, ...held]).filter((card) =>
-          fits(card, categories),
-        );
-        const met = [...yourCards, ...(takesIdentity(categories) ? [identity] : [])].some((card) =>
-          traits.some((trait) => has(card, trait)),
-        );
+        const yourCards = toPlay ? [...playable] : ask.another ? held : [ally, ...held];
+        const met =
+          (takesIdentity(ask.categories) && some(traits, [...yourTraits])) ||
+          yourCards.some((card) => fits(card, ask.categories) && some(traits, [...traitsOf(card), ...cardTraits]));
         return { kind: "ownCards", names: traits, as: "trait", met };
       }
     }
@@ -365,51 +410,22 @@ export function allyNeedsOf(
     return [...needs.values()];
   };
 
-  /** Whether `giver`'s grant can land on `card`: what it takes, and for an upgrade on someone, who it can go on. */
-  const lands = (target: Json, giver: AnyCard, card: AnyCard): boolean => {
-    if (target["kind"] === "self" || target["self"] === true) return card === giver;
-    if (target["kind"] !== undefined) return !isYou(target) || card === identity;
-    const categories = target["categories"] as Categories;
-    if (card === identity ? !takesIdentity(categories) : !fits(card, categories)) return false;
-    const wanted = target["trait"] ? [target["trait"]] : (target["anyTrait"] as readonly unknown[] | undefined);
-    if (wanted && !wanted.some((trait) => has(card, String(trait)))) return false;
-    const host = target["hostOfSelf"] && "attachesTo" in giver ? giver.attachesTo : undefined;
-    return !host || canHost(host, card);
-  };
-  const canHost = (host: AttachmentHost, card: AnyCard): boolean => {
-    const you = card === identity;
-    if (host.kind === "hero" || host.kind === "yourIdentity") return you;
-    if (host.kind === "friendlyCharacter" || host.kind === "anyCharacter") return you || card.type === "ally";
-    if (host.kind === "ally") return card.type === "ally";
-    if (host.kind === "anyOf") return host.hosts.some((one) => canHost(one, card));
-    if (host.kind === "ifAble") return canHost(host.preferred, card) || canHost(host.otherwise, card);
-    if (host.kind !== "qualified") return false;
-    const { category, trait, titleContains } = host;
-    if (category !== "character" && category !== "friendlyCharacter" && (you || category !== card.type)) return false;
-    const names = you ? yourFaces.map((face) => face.faceName) : [card.name];
-    return (
-      (you || card.type === "ally") &&
-      (!trait || has(card, trait)) &&
-      (titleContains === undefined || names.some((name) => name.includes(titleContains)))
-    );
-  };
   const give = (giver: AnyCard): void => {
-    for (const { trait, traitsOf: copied, target } of abilityRefsOf(giver).flatMap((ref) =>
-      grantsIn(env.abilities[ref.id]),
-    )) {
-      const yours = [...traitsNow.get(identity)!];
-      const given = trait
-        ? [String(trait).toUpperCase()]
-        : json(copied)["controller"] === "you"
-          ? yours
-          : index.characterTraits;
-      for (const [card, traits] of traitsNow)
-        if (lands(json(target), giver, card)) given.forEach((one) => traits.add(one));
+    for (const { trait, traitsOf: copied, target = {} } of definitionsOf(giver, env.abilities).flatMap(grantsIn)) {
+      const { kind, self } = target as Json;
+      const toGiver = kind === "self" || self === true;
+      // Hope Summers copies your identity's.
+      const from = (copied ?? {}) as TargetQuery;
+      const copiesYou = from.categories?.join() === "identity" && from.controller === "you";
+      for (const given of trait ? [String(trait).toUpperCase()] : copiesYou ? [...yourTraits] : [ANY_TRAIT]) {
+        if (!toGiver || giver === identity) yourTraits.add(given);
+        if (toGiver ? giver !== identity : !isYou(target as TargetRef)) cardTraits.add(given);
+      }
     }
   };
-  // What can be played, and the traits that gives: Warrior of the Great Web on Spider-Girl, never Honorary X-Men for one
-  // who is no X-Man. One card may open the next, so until none is new.
-  const known = (): number => [...traitsNow.values()].reduce((sum, traits) => sum + traits.size, playable.size);
+  // What can be played, and the traits that gives: not Honorary X-Men for one who is no X-Man. One card may open the
+  // next, so until none is new.
+  const known = (): number => playable.size + yourTraits.size + cardTraits.size;
   for (let before = -1; before < known();) {
     before = known();
     give(identity);
@@ -422,5 +438,7 @@ export function allyNeedsOf(
   }
 
   const unplayable = lacking(toPlay, true);
-  return unplayable.length > 0 ? unplayable : lacking(toWork, false);
+  if (unplayable.length > 0) return unplayable;
+  give(ally);
+  return lacking(toWork, false);
 }
