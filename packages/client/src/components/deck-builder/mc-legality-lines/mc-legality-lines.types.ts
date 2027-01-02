@@ -11,10 +11,10 @@ export interface LegalityModel {
   readonly neutral?: boolean;
   /**
    * Non-blocking notes, in this order: the allies that can't be played in this deck, then those that look for something
-   * it lacks (`view/ally-need-words.ts`: for each, one line naming several allies, or a single ally's own sentences, one
-   * for each thing; read from the deck as it stands, so they show while the verdict is on its way), then the engine's
-   * own (`DeckValidation.warnings`, issue #1443 §1). The deck stays playable. Each is a full sentence, so it never rests
-   * on colour. Absent or empty: none.
+   * it lacks (`view/ally-need-words.ts`: for each, one line naming several allies, or a single ally's own sentences,
+   * one for each thing; read from the deck as it stands, so they show while the verdict is on its way), then the
+   * engine's own (`DeckValidation.warnings`, issue #1443 §1). The deck stays playable. Each is a full sentence, so it
+   * never rests on colour. Absent or empty: none.
    */
   readonly warnings?: readonly string[];
   /** A campaign's reason the deck cannot be edited; null otherwise. */
