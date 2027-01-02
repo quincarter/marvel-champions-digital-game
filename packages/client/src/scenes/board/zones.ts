@@ -9,7 +9,7 @@ import { pipSpans } from "../../view/status-pips.js";
 import { shownCounterName } from "../../view/grid-space-name.js";
 import { t, tPlural } from "../../i18n/translate.js";
 import { statusWord } from "../../view/choice-tile-notes.js";
-import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
+import { drawTeamUpRing, drawTeamUpRowBlurb, teamUpRowBlurbMinWidth } from "./team-up-badge.js";
 import { ringDiameterFor, rowRings } from "../../view/team-up-layout.js";
 import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
@@ -2008,11 +2008,13 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     rect,
     model.team.length,
     model.team.map((seat) => !seat.eliminated && usable.some((card) => card.seatId === seat.playerId)),
-    model.team.map((seat) =>
-      !seat.eliminated && ctx.teamUpRings?.waiting.has(seat.playerId)
-        ? TEAM_ROW_MAX + TEAM_ROW_BLURB + (seatHasNotes(seat) ? TEAM_ROW_NOTES : 0)
-        : TEAM_ROW_MAX,
-    ),
+    model.team.map((seat) => ({
+      grows:
+        !seat.eliminated && ctx.teamUpRings?.waiting.has(seat.playerId)
+          ? TEAM_ROW_BLURB + (seatHasPipsOrNotes(seat) ? TEAM_ROW_NOTES : 0)
+          : 0,
+      lends: seat.attachments.length === 0,
+    })),
   );
   if (layout.header)
     label(scene, rect.x + 8, rect.y + 6, t("board.otherHeroes"), typeRole.label, surface.ink.hex, ink.label);
@@ -2345,12 +2347,15 @@ export function drawSeatChips(ctx: BoardDrawContext, strip: Rect, cards: readonl
 }
 
 /** Whether a seat's row has pips or notes under its detail line, which push the Team-Up blurb down a line. */
-const seatHasNotes = (seat: SeatRow): boolean =>
-  seat.statuses.length > 0 ||
-  seat.attachments.length > 0 ||
-  seat.effects.length > 0 ||
-  seat.borrowed.length > 0 ||
-  seat.shownTop !== null;
+const seatHasPipsOrNotes = (seat: SeatRow): boolean => seat.statuses.length > 0 || seatNotes(seat).length > 0;
+
+/** What is aimed at or lent to a seat's hero. A faceup top card (Magik's) is public: others plan around it. */
+const seatNotes = (seat: SeatRow): readonly string[] => [
+  ...seat.attachments.map((attachment) => attachment.name),
+  ...seat.effects,
+  ...seat.borrowed,
+  ...(seat.shownTop ? [`top: ${seat.shownTop.name}`] : []),
+];
 
 /** What drawing a seat's row leaves for the rail: the cards pictured on it, and whether its first glyph stays off. */
 interface LiveSeat {
@@ -2459,7 +2464,8 @@ function drawLiveSeat(
   // The encounter cards on this hero (the Power Stone) as small pictures down the row's left, where it is tall enough
   // for a readable one; the caution line beside them names them either way.
   const pictures: { rect: Rect; id: InstanceId }[] = [];
-  const thumbHeight = row.y + row.height - 4 - lineY;
+  // As tall as a row without the Team-Up blurb gives them: taller ones would be too wide to fit beside the chips.
+  const thumbHeight = row.y + Math.min(row.height, TEAM_ROW_MAX) - 4 - lineY;
   const thumbWidth = Math.round(thumbHeight * CARD_ASPECT);
   if (thumbWidth >= THUMB_MIN_WIDTH) {
     for (const attachment of seat.attachments) {
@@ -2493,19 +2499,13 @@ function drawLiveSeat(
       .setOrigin(0.5);
     cursor += width + 4;
   });
-  // A faceup top card (Magik's) is public: other seats read it to plan around her upgrades and spells.
-  const notes = [
-    ...attached,
-    ...seat.effects,
-    ...seat.borrowed,
-    ...(seat.shownTop ? [`top: ${seat.shownTop.name}`] : []),
-  ];
+  const notes = seatNotes(seat);
   // The yellow Team-Up blurb, under the name and HP lines (and under any status or note chips): this hero's alter-ego
   // is what keeps a present pair from being playable. Skipped when the row has no room for it.
-  const blurbTop = lineY + (seatHasNotes(seat) ? TEAM_ROW_NOTES : 0);
-  const waits = ctx.teamUpRings?.waiting.has(seat.playerId) === true && blurbTop + 14 <= row.y + row.height;
-  const blurb = waits ? seatBlurb(row, textLeft, blurbTop, reserve) : null;
-  if (blurb) drawTeamUpBlurb(scene, textLeft, blurbTop, blurb.width, dim);
+  const blurbTop = lineY + (seatHasPipsOrNotes(seat) ? TEAM_ROW_NOTES : 0);
+  const waits = ctx.teamUpRings?.waiting.has(seat.playerId) === true;
+  const blurb = waits ? seatBlurb(row, textLeft, blurbTop, teamUpRowBlurbMinWidth(scene), reserve) : null;
+  if (blurb) drawTeamUpRowBlurb(scene, textLeft, blurbTop, blurb.width, dim);
   if (notes.length > 0) {
     const room = Math.max(0, row.x + row.width - 6 - cursor - chipReserve);
     const cg = scene.add.graphics();

@@ -1,12 +1,17 @@
 /** How big the first player token is on an anchor and where it sits, as pure geometry: what lies under it must know. */
 import type { Rect } from "./layout.js";
+import { TEAM_ROW_MAX, TEAM_ROW_TALLEST } from "./team-layout.js";
 
 /** Narrower than this a seat's row has its hit points where the token would lie, so the token goes on its portrait. */
 const ROW_TOKEN_MIN_WIDTH = 130;
 
-/** A seat's row in Other heroes (much wider than tall), rather than an identity card or panel. */
+/**
+ * A seat's row in Other heroes (much wider than tall), rather than an identity card or panel. A row grown for its Team-Up
+ * blurb counts by the height it has without it.
+ */
 function isSeatRow(anchor: Rect): boolean {
-  return anchor.width > anchor.height * 2 && anchor.width >= ROW_TOKEN_MIN_WIDTH;
+  const height = anchor.height <= TEAM_ROW_TALLEST ? Math.min(anchor.height, TEAM_ROW_MAX) : anchor.height;
+  return anchor.width > height * 2 && anchor.width >= ROW_TOKEN_MIN_WIDTH;
 }
 
 /** A row with room for the token on its name line, in place of the old "1st player" label (`zones.ts#drawLiveSeat`). */
