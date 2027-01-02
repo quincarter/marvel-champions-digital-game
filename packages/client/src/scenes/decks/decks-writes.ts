@@ -132,8 +132,25 @@ export function deleteSavedDeck(w: DecksWriter, id: DeckId): Promise<void> {
   });
 }
 
-/** Saves the new deck `copy`, selects it and brings it into view, as an import does, on a list that holds it. */
-function saveNew(w: DecksWriter, copy: Deck, failed: string, status: () => string): Promise<void> {
+/**
+ * Saves the copy `make` gives of `deck`, selects it and brings it into view, as an import does, on a list that holds it.
+ * It is dated after every game `deck` has here, so a count of them on its way comes first (#1827).
+ */
+async function saveCopy(
+  w: DecksWriter,
+  deck: Deck,
+  make: () => Deck,
+  failed: string,
+  status: (copy: Deck) => string,
+): Promise<void> {
+  const { st } = w;
+  if (st.busy) return;
+  if (st.counting) {
+    st.busy = true;
+    w.rebuild();
+    await st.counted();
+  }
+  const copy = redated(make(), recordOf(st, deck)?.newestStart ?? null);
   return write(w, {
     busy: true,
     failed,
@@ -143,7 +160,7 @@ function saveNew(w: DecksWriter, copy: Deck, failed: string, status: () => strin
       w.st.selectedDeckId = copy.id as string;
       w.st.scrollToDeckId = copy.id as string;
       w.book.setList(null);
-      w.st.status = { text: status(), tone: "success" };
+      w.st.status = { text: status(copy), tone: "success" };
     },
   });
 }
@@ -151,41 +168,36 @@ function saveNew(w: DecksWriter, copy: Deck, failed: string, status: () => strin
 const recordOf = (st: DecksState, deck: Deck): DeckRecord | undefined =>
   st.history?.decks.find((record) => deckKeyToString(record.key) === historyKeyOf(deck));
 
-/** `copy` of `deck`, dated after every game `deck` has here (#1827). */
-const datedCopy = (st: DecksState, deck: Deck, copy: Deck): Deck =>
-  redated(copy, recordOf(st, deck)?.newestStart ?? null);
-
 /** Saves a copy of `deck` under a free name. */
 export function duplicateSavedDeck(w: DecksWriter, deck: Deck): Promise<void> {
   const { st } = w;
-  if (st.busy) return Promise.resolve();
-  const names = st.savedDecks.map((saved) => saved.name);
-  const copy = datedCopy(st, deck, duplicateDeck(deck, crypto.randomUUID(), new Date().toISOString(), names));
-  const record = recordOf(st, deck);
-  const shown = record && shownRecordOf(record);
-  const games = shown ? shown.wins + shown.losses : 0;
-  return saveNew(w, copy, t("decks.duplicateFailed"), () =>
-    games > 0
+  const make = (): Deck => {
+    const names = st.savedDecks.map((saved) => saved.name);
+    return duplicateDeck(deck, crypto.randomUUID(), new Date().toISOString(), names);
+  };
+  return saveCopy(w, deck, make, t("decks.duplicateFailed"), ({ name }) => {
+    const record = recordOf(st, deck);
+    const shown = record && shownRecordOf(record);
+    const games = shown ? shown.wins + shown.losses : 0;
+    return games > 0
       ? tPlural("decks.duplicatedKept", games, {
-          name: copy.name,
+          name,
           deck: deckDisplayName(deck, artLanguageNow()).trim() || unnamedDeckTitle(deck),
         })
-      : t("decks.duplicated", { name: copy.name }),
-  );
+      : t("decks.duplicated", { name });
+  });
 }
 
 /** Adds the player's own editable copy of a community deck. */
 export function addCommunityCopy(w: DecksWriter, offer: CommunityOffer): Promise<void> {
-  const { st } = w;
-  if (st.busy) return Promise.resolve();
-  const added = addCommunityDeck(offer.entry, {
-    poolVersion: POOL_VERSION,
-    now: () => new Date().toISOString(),
-    newId: () => crypto.randomUUID(),
-    existingNames: st.savedDecks.map((deck) => deck.name),
-  });
-  const copy = datedCopy(st, offer.option.deck, added);
-  return saveNew(w, copy, t("decks.addFailed"), () =>
-    t("decks.community.added", { name: copy.name, credit: communityCredit(offer.entry) }),
+  const make = (): Deck =>
+    addCommunityDeck(offer.entry, {
+      poolVersion: POOL_VERSION,
+      now: () => new Date().toISOString(),
+      newId: () => crypto.randomUUID(),
+      existingNames: w.st.savedDecks.map((deck) => deck.name),
+    });
+  return saveCopy(w, offer.option.deck, make, t("decks.addFailed"), ({ name }) =>
+    t("decks.community.added", { name, credit: communityCredit(offer.entry) }),
   );
 }

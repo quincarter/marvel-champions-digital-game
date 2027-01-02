@@ -31,7 +31,7 @@ const h = vi.hoisted(() => ({
   /** Whether folds wait to be answered, their answers, and the state the page was last built from. */
   holdFolds: false,
   held: [] as ((insights: unknown) => void)[],
-  state: null as { insights?: unknown; counting?: boolean } | null,
+  state: null as { insights?: unknown; counting?: boolean; counted(): Promise<void> } | null,
   /** What the last count was asked with. */
   asked: null as { saves: SaveMeta[]; precons: readonly string[] } | null,
   kept: [] as unknown[],
@@ -395,6 +395,24 @@ describe("McDecksRoute", () => {
     await flush();
     expect(h.state).toMatchObject({ counting: true });
     expect(h.held).toHaveLength(1);
+    h.holdFolds = false;
+  });
+
+  it("lets a copy waiting for the count go on, once it is in or the player left (#1827)", async () => {
+    Object.assign(h, { holdFolds: true, held: [] });
+    h.saves = [];
+    const { route } = await mount(new FocusService(), fakeScene().phaser);
+    await vi.waitFor(() => expect(h.held).toHaveLength(1));
+    const went: string[] = [];
+    void h.state!.counted().then(() => went.push("counted"));
+    await flush();
+    expect(went).toEqual([]);
+    h.held[0]!("first");
+    await vi.waitFor(() => expect(went).toEqual(["counted"]));
+    h.actions[0]!.hooks.recount();
+    void h.state!.counted().then(() => went.push("left"));
+    route.remove();
+    await vi.waitFor(() => expect(went).toEqual(["counted", "left"]));
     h.holdFolds = false;
   });
 

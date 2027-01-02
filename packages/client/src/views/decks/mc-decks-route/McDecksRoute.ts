@@ -252,6 +252,8 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     const counts = latestOnly();
     const deckReads = latestOnly();
     const saveReads = latestOnly();
+    // No count comes in after the visit: a copy waiting for one is saved without it.
+    visit.add(() => void (st.counting = false));
     // Every deck's record and what its games say, counted in the stats worker, which reads the decks there are itself.
     const recount = (): void => {
       if (!alive() || !saves || reading) return;

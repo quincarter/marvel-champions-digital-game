@@ -132,6 +132,27 @@ describe("Decks writes when storage refuses", () => {
     expect(w.st.status!.text).toContain("keeps the record of Mine (4 games)");
   });
 
+  test("a copy made while the games are counted waits for them, and a second press does nothing (#1827)", async () => {
+    const { w, draws } = writer();
+    let counted = (): void => undefined;
+    Object.assign(w.st, { counting: true, counted: () => new Promise<void>((resolve) => (counted = resolve)) });
+    h.manualList = true;
+    const added = addCommunityCopy(w, offer);
+    await duplicateSavedDeck(w, deck);
+    expect([w.st.busy, draws(), h.writes.length]).toEqual([true, 1, 0]);
+    w.st.history = {
+      decks: [{ key: { kind: "custom", deckId: "community:7" }, newestStart: 50 }],
+    } as unknown as DecksState["history"];
+    counted();
+    await vi.waitFor(() => expect(h.writes).toHaveLength(1));
+    h.writes[0]!.resolve();
+    await vi.waitFor(() => expect(h.lists).toHaveLength(1));
+    h.lists[0]!.reject(new Error("read failed"));
+    await added;
+    expect(w.st.savedDecks.at(-1)!.lineage!.from[0]!.at).toBe(51);
+    expect(w.st.busy).toBe(false);
+  });
+
   test("a refused community add clears busy and says so; a retry adds it", async () => {
     const { w } = writer();
     const failed = addCommunityCopy(w, offer);
