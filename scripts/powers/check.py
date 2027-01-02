@@ -95,7 +95,7 @@ def check(name):
 
 
 def too_wide():
-    """Lines in changed files over the repository's 120 columns: the formatter leaves comments and shaders as they are."""
+    """Lines over 120 columns in changed files: the formatter leaves comments and shaders as they are."""
     run = lambda *how: subprocess.run(how, capture_output=True, text=True).stdout.split()
     git = lambda *how: run("git", *how, "--", "scripts/powers")
     changed = git("diff", "HEAD", "--name-only") + git("ls-files", "--others", "--exclude-standard")
