@@ -267,6 +267,8 @@ export const UNDO_EVENT_VERDICTS: Readonly<Record<GameEvent["type"], readonly [V
   resourcesGenerated: [ALLOWED, "resources, face up"],
   resourceCostNotPaid: [ALLOWED, "cost bookkeeping, face up"],
   retaliateIgnoredByRanged: [ALLOWED, "rules bookkeeping, nothing hidden"],
+  keywordWaits: [ALLOWED, "rules bookkeeping, nothing hidden"],
+  keywordWaitsOver: [ALLOWED, "rules bookkeeping, nothing hidden"],
   returnedToSeparateDeck: [STOPS, "a deck changed"],
   revealCancelled: [STOPS, "a reveal happened"],
   revealReplaced: [STOPS, "a reveal happened"],
