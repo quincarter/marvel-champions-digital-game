@@ -288,21 +288,28 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
       over(t) {
         const pn = pin("tigra", 330, 310),
           A = at(t),
-          hip = pt("tigra", A, pn, 170, 470),
-          flick = Math.sin(Math.PI * cl((t - 440) / 190)),
-          tip = pt("tigra", A, pn, -40 + 90 * Math.sin(t / 130), 250 - 130 * Math.sin(t / 170) - 120 * flick);
+          tail = (q) => {
+            const flick = Math.sin(Math.PI * cl((q - 440) / 190)),
+              [X, Y] = [-40 + 90 * Math.sin(q / 130), 250 - 130 * Math.sin(q / 170) - 120 * flick];
+            return [...pt("tigra", at(q), pn, 170, 470), ...pt("tigra", at(q), pn, X, Y)];
+          };
         G2(
           "tigo",
           SHK(18, 360) +
             `
               if(uK2>0.){
-                float q_,x_;vec2 n_;
-                float a=tube(p,uQ.xy,uQ.zw,46.,t*.011,1.5,uK1,q_,x_,n_);
-                float band=smoothstep(.42,.5,abs(fract(x_*7.+ns(vec2(q_*2.,x_*9.))*.3)-.5)*2.);
-                vec3 f=mix(vec3(.08,.04,.02),vec3(1.,.58,.12),band)*(1.05-.55*q_*q_)*(.8+.35*ns(vec2(x_*60.,q_*3.)));
-                f=mix(f,vec3(.07,.04,.02),smoothstep(.86,.92,x_));
-                ov(b,vec3(.03,.015,.01),a*uK2);
-                ov(b,f,a*smoothstep(1.,.8,abs(q_))*uK2);
+                // blurred over the time between two frames, like the rest of her
+                vec4 tail=vec4(0);
+                for(int i=0;i<=NOW;i++){
+                  vec4 e=mix(uWas,uQ,float(i)/float(NOW));
+                  float q_,x_;vec2 n_;
+                  float a=tube(p,e.xy,e.zw,46.,t*.011,1.5,uK1,q_,x_,n_);
+                  float band=smoothstep(.42,.5,abs(fract(x_*7.+ns(vec2(q_*2.,x_*9.))*.3)-.5)*2.);
+                  vec3 f=mix(vec3(.08,.04,.02),vec3(1.,.58,.12),band)*(1.05-.55*q_*q_)*(.8+.35*ns(vec2(x_*60.,q_*3.)));
+                  f=mix(f,vec3(.07,.04,.02),smoothstep(.86,.92,x_));
+                  tail+=vec4(mix(vec3(.03,.015,.01),f,smoothstep(1.,.8,abs(q_))),1.)*a;
+                }
+                if(tail.a>0.)ov(b,tail.rgb/tail.a,tail.a/float(NOW+1)*uK2);
               }` +
             FIG("vec3(1.,.75,.4)", ".14+.5*exp(-abs(mod(t,115.)-10.)/40.)*step(-10.,t)*step(t,420.)") +
             RAKES.map(([q, a, c]) => rake(slash, 4, 21, q, ...far([a, c], 1.45), { col: FUR, w: 5, bow: 24 })).join(
@@ -329,7 +336,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             pin: pn,
             at,
             al: way.al(t),
-            q: [...hip, ...tip],
+            q: tail(t),
+            was: tail(t - 25),
             k1: 420 * 0.14 * A.s + 1,
             k2: way.al(t),
           },
@@ -537,7 +545,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             r: lerpA(-1.9, 0.1, k) + 0.42 * Math.sin((Math.PI / 2) * b),
           };
         };
-        const on = cl((t + 300) / 90) * (1 - cl((t - 240) / 200));
+        const on = cl((t + 300) / 90) * way.al(t);
         G2(
           "valt",
           `
@@ -660,25 +668,37 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
   {
     const SOUL = "vec3(.45,.75,1.4)",
       GOLD = "vec3(1.3,.62,.12)",
-      S = stand(325, 395, 0.2, { in: -560, out: 480 });
-    /** A disc of fire lying at `c`, `R` wide, as far open as `on`; a ring of it where it starts `from` further out. */
+      S = stand(325, 395, 0.2, { in: -560, out: 480 }),
+      // Her glow is gone at the card's edge, which would show on a larger picture
+      INSIDE = "smoothstep(1.,.45,length((p-G)/vec2(104.,145.)))";
+    // Round from where it starts, and nothing of its glow inside, where the card is left out of it
+    const RUN = `
+        lit=smoothstep(0.,.15,on*1.15-way)*mix(smoothstep(0.,.12,way),1.,smoothstep(.75,1.,on))
+          *smoothstep(R-60.,R-8.,r)*smoothstep(0.,8.,max(abs(p.x-G.x)-104.,abs(p.y-G.y)-145.));`;
+    /**
+     * A disc of fire lying at `c`, `R` wide, as far open as `on`. One that starts `from` further out is a ring, which
+     * burns its way round at its full size.
+     */
     const DISC = (c, R, sq, on, from = [-1, 0]) => `
       {
         float on=${on};
         vec2 d=(p-${c})/vec2(1.,${sq});
-        float an=atan(d.y,d.x),r=length(d),R=${R}.*eo(on);
+        float an=atan(d.y,d.x),r=length(d),R=${R}.${from[0] < 0 ? "*eo(on)" : ""};
+        float lit=1.,way=fract(an/TAU+.6);
+        ${from[0] < 0 ? "" : RUN}
         float fl=fbm(vec2(cos(an),sin(an))*2.+vec2(0.,r*.018-t*.0032)),
           n=fbm(d*.018+vec2(cos(t*.0012),sin(t*.0012))*2.+fl);
         float in_=smoothstep(R+34.*fl,R*.55,r)*step(.01,on)*smoothstep(R*${fx(from[0])},R*${fx(from[1])},r);
         vec3 f=mix(vec3(1.,.36,.03),vec3(1.,.86,.38),smoothstep(.3,.75,n+.35*smoothstep(R,0.,r)));
-        ov(b,f*(.62+.75*n),in_*.94*min(1.,on*3.));
-        b+=${GOLD}*(exp(-abs(r-R)/(9.+20.*fl))*1.05)*min(1.,on*2.)*smoothstep(0.,.1,on);
+        ov(b,f*(.62+.75*n),in_*lit*.94*min(1.,on*3.));
+        b+=${GOLD}*(exp(-abs(r-R)/(9.+20.*fl))*1.05)*lit*min(1.,on*2.)*smoothstep(0.,.1,on);
       }`;
     o["magik"] = {
       quality: 0.68,
+      marksFade: 24,
       // What she hits is seldom just a card's shape: the ring goes clear of the card that is left out inside it
       mat(t) {
-        if (t > -260) G2("magm", DISC("G", 188, "1.", "P(-250.,40.)*(1.-P(820.,1240.))", [0.93, 1]), t);
+        if (t > -260) G2("magm", DISC("G", 199, "1.", "P(-250.,40.)*(1.-P(820.,1240.))", [0.93, 1]), t);
       },
       card(t) {
         if (t > 0)
@@ -688,8 +708,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
               vec2 c=G+vec2(-18.,58.),d=(p-c)*rot(-.16);
               float n=ns(p*.13)*5.,h=abs(d.x)/(25.)+abs(d.y+n)/9.-eo(P(0.,70.));
               ov(b,vec3(.02,.02,.04),smoothstep(.1,-.1,h)*${ON});
-              b+=${SOUL}*(exp(-abs(h)*5.)*1.2+.5*exp(-length(d)/40.))*exp(-t/420.)*${ON};
-              b+=${GOLD}*.28*exp(-length(p-G)/120.)*(1.-P(500.,900.));`,
+              b+=${SOUL}*(exp(-abs(h)*5.)*1.2+.5*exp(-length(d)/40.))*exp(-t/420.)*${ON}*${INSIDE};
+              b+=${GOLD}*.28*exp(-length(p-G)/120.)*(1.-P(500.,900.))*${INSIDE};`,
             t,
           );
         // Here and not in `over`, so that it stands in its slit however she is turned, and leaves with a beaten card
@@ -706,7 +726,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
                 float in_=smoothstep(w,w-2.,abs(y))*step(0.,dot(q,d))*step(u,1.)*f;
                 float fl=fbm(vec2(y*.05+3.,x*.014-t*.005))*26.;
                 float gl=exp(-max(abs(y)-w,0.)/(7.+fl))*smoothstep(-8.,26.,dot(q,d))*smoothstep(1.16,.94,u)*f;
-                b+=${SOUL}*gl*.95;
+                b+=${SOUL}*gl*.95*${INSIDE};
                 ov(b,vec3(.03,.06,.16),smoothstep(w+3.,w,abs(y))*step(0.,dot(q,d))*step(u,1.01)*.75*f);
                 vec3 st=mix(vec3(.62,.82,1.),vec3(1.05),smoothstep(-.1,.5,y/max(w,1.)))*(.85+.25*ns(vec2(x*.06,y*.3)));
                 st=mix(st,vec3(.25,.5,.95),smoothstep(3.2,1.2,abs(y))*.75);
@@ -714,7 +734,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
                 b+=vec3(.7,.9,1.3)*exp(-sq((u-P(60.,420.)*1.2)*9.))*in_*.5;
                 // what it came through
                 float r=length(q/vec2(1.,.45));
-                b+=${SOUL}*exp(-r/34.)*.9*exp(-max(t,0.)/300.)*step(0.,t);
+                b+=${SOUL}*exp(-r/34.)*.9*exp(-max(t,0.)/300.)*step(0.,t)*${INSIDE};
               }`,
             t,
           );
@@ -1050,12 +1070,13 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
       },
       over(t) {
         const pn = pin("steve", 330, 300),
-          hand = pt("steve", S.at(Math.min(t, 700)), pn, 565, 215),
+          hand = pt("steve", S.at(t), pn, 565, 215),
           path = PATH(hand),
           home = (q) => cl((q - 400) / 280),
           at = (q) => {
             const [x, y] = along(q, path, -50);
-            return { x, y, s: lerpA(0.19, 0.145, home(q)), r: Math.min(680, Math.max(-230, q)) / 62 };
+            const s = (lerpA(0.19, 0.145, home(q)) * S.at(Math.max(q, 680)).s) / S.at(680).s;
+            return { x, y, s, r: Math.min(680, Math.max(-230, q)) / 62 };
           };
         G2("capo", SHK(40, 540) + FIG("vec3(.9,.9,1.1)", ".14+.3*exp(-abs(t+200.)/80.)+.3*exp(-abs(t-680.)/90.)"), t, {
           art: "steve",
@@ -1066,7 +1087,6 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
         const A = at(t),
           B = at(t - 44),
           flat = lerpA(0.5, 0.78, home(t));
-        const on = S.al(t) * (1 - cl((t - 800) / 180));
         G2(
           "caps",
           `
@@ -1103,7 +1123,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             pin: pin("shield", 268.5, 208),
             blur: 30,
             at,
-            al: on,
+            al: S.al(t),
             q: [A.x, A.y, B.x, B.y],
             k1: flat,
             k2: t < 680 ? 1 : 0,

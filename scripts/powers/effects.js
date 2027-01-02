@@ -658,6 +658,7 @@ export const FX3 = {
 // Second batch: the other powers, on the painted cut-outs.
 const LIB2 = `
 uniform vec4 uQ;uniform float uWv;
+uniform vec4 uWas;
 // beam from a to b: turbulent sheath, hot core
 vec3 beam(vec2 p,vec2 a,vec2 b,float w,float head,float tail,vec3 col,float seed){
   vec2 d=b-a;
@@ -846,6 +847,7 @@ function G2(k, body, t, o = {}) {
   gl.useProgram(g);
   const u = (n) => gl.getUniformLocation(g, n);
   gl.uniform4f(u("uQ"), ...(o.q ?? [0, 0, 0, 0]));
+  gl.uniform4fv(u("uWas"), o.was ?? [0, 0, 0, 0]);
   gl.uniform1f(u("uWv"), o.wv ?? 0);
   PR[k] = g;
   gpu(k, body, t, { al: 1, ...o });
