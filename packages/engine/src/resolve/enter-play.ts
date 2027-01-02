@@ -65,8 +65,13 @@ import { keywordFramesFor, stepsAfterEnclosingAbility } from "./initiated-activa
  * revealed it waits for the end of that reveal like any other response (RRG 1.8 "Reveal", p. 38; owner decision
  * 2026-10-16, audit finding 18, superseding answer 33A; `holdToughnessForReveal`). With no reveal in progress it is
  * placed here, as the card enters play (answer 38A).
+ *
+ * A limit on cards in play is settled at once, before this step ("they must immediately choose and discard", RRG 1.8
+ * "Ally Limit", p. 7; "Restricted", p. 38), so the card that entered may already be gone. It places nothing then: a card
+ * out of play holds no counters, and would have them twice when next played (#1884).
  */
 export function applyEnterPlayKeywords(ctx: Ctx, id: InstanceId): void {
+  if (!cardsInPlay(ctx.state).includes(id)) return;
   for (const keyword of keywordsOf(ctx.state, id, ctx.deps)) {
     if (keyword.name === "toughness" && !holdToughnessForReveal(ctx, id)) applyToughness(ctx, id);
     if (keyword.name === "uses") addCounters(ctx, id, keyword.counterType, usesAmount(ctx.state, id, keyword));
