@@ -533,7 +533,7 @@ describe("which panels carry the yellow 'needs hero form' blurb", () => {
 
   test("the hover label names only the pair", () => {
     const base = { label: "Gambit and Rogue" };
-    expect(ringLabel({ ...base, playable: false })).toBe("Team-Up: Gambit and Rogue");
+    expect(ringLabel({ ...base, playable: false })).toBe("Team-Up: Gambit and Rogue (needs hero form)");
     expect(ringLabel({ ...base, playable: true })).toBe("Team-Up active: Gambit and Rogue");
   });
 });
@@ -551,6 +551,8 @@ describe("the blurb's one-line text", () => {
   test("the full sentence when it fits, the short one when it does not", () => {
     expect(teamUpBlurbFor(() => true)).toBe("Team-Up: needs hero form");
     expect(teamUpBlurbFor((text) => text.length < 20)).toBe("Team-Up: hero form");
+    expect(teamUpBlurbFor(() => false)).toBe("Team-Up: hero form");
+    expect(teamUpBlurbFor(() => false, true)).toBe("Hero form");
   });
 });
 

@@ -10,12 +10,14 @@
 
 import type { Rect } from "./layout.js";
 
-/** The widest a row ever grows: a name, a detail line, status pips and a Team-Up blurb. */
+/** The tallest a row is, unless it asks for more (`RowAsk`): a name, a detail line and a line of status pips or chips. */
 export const TEAM_ROW_MAX = 76;
-/** What a row grows by, where the panel has the room, so the yellow Team-Up blurb gets a line above the chips. */
-export const TEAM_ROW_BLURB = 10;
-/** And by this much more when status pips or notes already take the line under the detail line. */
+/** What a row asks for on top, so the yellow Team-Up blurb gets a line of its own above the chips. */
+export const TEAM_ROW_BLURB = 8;
+/** And this much more when status pips or notes already take the line under the detail line. */
 export const TEAM_ROW_NOTES = 20;
+/** The tallest any row gets. */
+export const TEAM_ROW_TALLEST = TEAM_ROW_MAX + TEAM_ROW_BLURB + TEAM_ROW_NOTES;
 /** The shortest row that holds a name line and a detail line, each on its own, with their padding. */
 export const TEAM_ROW_MIN = 32;
 /** A one-line row: the name and the HP on a single line. */
@@ -41,36 +43,56 @@ export interface TeamLayout {
 export const TEAM_CHIP_HEIGHT = 24;
 const CHIP_GAP = 2;
 
-/** The least a row lends down to, for another to hold its blurb: its chips stay below its own detail line. */
-const TEAM_ROW_LENDS = 64;
+/** The line of chips (View, Act) at a two-line row's foot: this far up from the row's bottom edge. */
+export const SEAT_CHIPS_RISE = 28;
+/** The least a row lends down to, so another can hold its blurb: its chips stay below its detail line (22, 11 tall). */
+const TEAM_ROW_LENDS = 22 + 11 + SEAT_CHIPS_RISE;
 
-/**
- * Each row's height when `share` is an even split: up to `TEAM_ROW_MAX`, and the rows in `tallest` that ask for more get
- * it from the panel's spare room or from the other rows, or not at all.
- */
-function rowHeights(share: number, count: number, tallest: readonly number[]): readonly number[] {
-  const even = Array.from({ length: count }, () => Math.min(TEAM_ROW_MAX, share));
-  const asking = even.map((_height, index) => (tallest[index] ?? 0) > TEAM_ROW_MAX);
-  const asked = tallest.reduce((sum, height, index) => (asking[index] ? sum + height : sum), 0);
-  const lenders = asking.filter((asks) => !asks).length;
-  const left = share * count - asked;
-  if (left < lenders * TEAM_ROW_LENDS) return even;
-  return asking.map((asks, index) => (asks ? tallest[index]! : Math.min(TEAM_ROW_MAX, left / lenders)));
+/** What a seat's row asks of the panel beyond an even share. */
+export interface RowAsk {
+  /** Height wanted on top of `TEAM_ROW_MAX`. */
+  readonly grows: number;
+  /** Whether it may shrink a little for a row that grows (not one picturing a card, which needs its full height). */
+  readonly lends: boolean;
 }
 
-/** `tallest`: the height each row asks for (`TEAM_ROW_MAX` when absent); see `rowHeights`. */
+/**
+ * Each row's height when `share` is an even split: up to `TEAM_ROW_MAX`. A row that asks to grow gets all it asks for,
+ * from the panel's spare room or from the rows that lend, or nothing; the smallest asks are met first.
+ */
+function rowHeights(share: number, count: number, asks: readonly RowAsk[]): readonly number[] {
+  const total = share * count;
+  const heights = Array.from({ length: count }, (_row, index) =>
+    Math.min(share, asks[index]?.lends ? TEAM_ROW_LENDS : TEAM_ROW_MAX),
+  );
+  const used = (): number => heights.reduce((sum, height) => sum + height, 0);
+  const grown = new Set<number>();
+  const wanting = asks.map(({ grows }, index) => ({ grows, index })).filter(({ grows }) => grows > 0);
+  for (const { grows, index } of wanting.sort((a, b) => a.grows - b.grows)) {
+    if (used() - heights[index]! + TEAM_ROW_MAX + grows > total) continue;
+    heights[index] = TEAM_ROW_MAX + grows;
+    grown.add(index);
+  }
+  if (grown.size === 0) return heights.map(() => Math.min(TEAM_ROW_MAX, share));
+  // What is left goes back to the rows that lent, evenly.
+  const lent = heights.flatMap((height, index) => (!grown.has(index) && height < TEAM_ROW_MAX ? [index] : []));
+  const back = (total - used()) / Math.max(1, lent.length);
+  for (const index of lent) heights[index] = Math.min(TEAM_ROW_MAX, heights[index]! + back);
+  return heights;
+}
+
 export function teamLayout(
   rect: Rect,
   count: number,
   chipSeats: readonly boolean[] = [],
-  tallest: readonly number[] = [],
+  asks: readonly RowAsk[] = [],
 ): TeamLayout {
   const withChips = chipSeats.filter(Boolean).length;
   if (withChips === 0 || count <= 0)
-    return { ...baseLayout(rect, count, tallest), chips: Array.from({ length: Math.max(count, 0) }, () => null) };
+    return { ...baseLayout(rect, count, asks), chips: Array.from({ length: Math.max(count, 0) }, () => null) };
   // Each seat with cards to show gives up a strip under its row; the rows share what is left.
   const strip = TEAM_CHIP_HEIGHT + CHIP_GAP;
-  const base = baseLayout({ ...rect, height: rect.height - strip * withChips }, count, tallest);
+  const base = baseLayout({ ...rect, height: rect.height - strip * withChips }, count, asks);
   let before = 0;
   const rows: Rect[] = [];
   const chips: (Rect | null)[] = [];
@@ -85,10 +107,10 @@ export function teamLayout(
   return { ...base, rows, chips };
 }
 
-function baseLayout(rect: Rect, count: number, tallest: readonly number[]): Omit<TeamLayout, "chips"> {
+function baseLayout(rect: Rect, count: number, asks: readonly RowAsk[]): Omit<TeamLayout, "chips"> {
   if (count <= 0) return { header: true, rows: [], rowStyle: "two-line" };
   const width = rect.width - SIDE * 2;
-  const heights = (share: number): readonly number[] => rowHeights(share, count, tallest);
+  const heights = (share: number): readonly number[] => rowHeights(share, count, asks);
   const roomy = (rect.height - 28) / count - GAP;
   if (roomy >= 40) return stacked(rect, width, heights(roomy), rect.y + HEADER, GAP, true);
   const tight = (rect.height - TIGHT_PAD * 2 - TIGHT_GAP * (count - 1)) / count;
@@ -114,12 +136,8 @@ function stacked(
   return { header, rowStyle: "two-line" as const, rows };
 }
 
-/** The line of chips (View, Act) at a two-line row's foot: this far up from the row's bottom edge. */
-export const SEAT_CHIPS_RISE = 28;
-/** The height of the Team-Up blurb on one line. */
-const BLURB_LINE = 20;
-/** The narrowest blurb that can be read: "TEAM-UP:" over "HERO FORM". */
-const BLURB_MIN = 72;
+/** The height of the Team-Up blurb in a row, always one line: as tall as the status pips and notes it sits among. */
+export const SEAT_BLURB_HEIGHT = 16;
 
 /** Where a seat's yellow Team-Up blurb goes, and whether the shortcut glyph before the chips makes way for it. */
 export interface SeatBlurb {
@@ -129,20 +147,23 @@ export interface SeatBlurb {
 
 /**
  * The blurb's width from (`left`, `top`) in `row`: the whole line when it ends above the chips, else what is left
- * beside them and their glyph. Too narrow there, the glyph goes, since the blurb says what the hero must do and the
- * key still works. Null when it could not be read even so; the pair's dashed ring beside the row still tells.
+ * beside them and their glyph. `least` is the width of its shortest wording. With less than that, the glyph goes, since
+ * the blurb says what the hero must do and the key still works. Null when there is no room for it even so, or it would
+ * run out of the row: the pair's dashed ring beside the row says it on hover and in its panel (`ringLabel`).
  */
 export function seatBlurb(
   row: Rect,
   left: number,
   top: number,
+  least: number,
   reserve: { readonly all: number; readonly chips: number },
 ): SeatBlurb | null {
+  const foot = row.y + row.height;
   const line = row.x + row.width - 6 - left;
-  if (reserve.all === 0 || top + BLURB_LINE <= row.y + row.height - SEAT_CHIPS_RISE)
-    return { width: line, hidesGlyph: false };
-  if (line - reserve.all >= BLURB_MIN) return { width: line - reserve.all, hidesGlyph: false };
-  if (line - reserve.chips >= BLURB_MIN) return { width: line - reserve.chips, hidesGlyph: true };
+  if (top + SEAT_BLURB_HEIGHT > foot - 1) return null;
+  const alone = reserve.all === 0 || top + SEAT_BLURB_HEIGHT <= foot - SEAT_CHIPS_RISE;
+  if (line - (alone ? 0 : reserve.all) >= least) return { width: line - (alone ? 0 : reserve.all), hidesGlyph: false };
+  if (!alone && line - reserve.chips >= least) return { width: line - reserve.chips, hidesGlyph: true };
   return null;
 }
 

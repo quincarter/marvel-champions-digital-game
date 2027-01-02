@@ -121,9 +121,9 @@ export function presentTeamUps(game: GameState, pairs: readonly TeamUpPair[]): r
   });
 }
 
-/** The ring's hover label: "Team-Up active: ..." when playable, else just the pair (the blurb on the hero says why not). */
+/** The ring's hover label: "Team-Up active: ..." when playable, else the pair and that it waits on a hero form. */
 export function ringLabel(badge: { readonly label: string; readonly playable: boolean }): string {
-  return t(badge.playable ? "teamUp.ringActive" : "teamUp.ring", { pair: badge.label });
+  return t(badge.playable ? "teamUp.ringActive" : "teamUp.ringWaiting", { pair: badge.label });
 }
 
 /** The banner over the splash picture: "TEAM-UP: GAMBIT AND ROGUE", in the language that is on. */
@@ -131,11 +131,14 @@ export const splashTitle = (label: string): string => t("teamUp.ring", { pair: l
 
 /**
  * What the yellow blurb on a character that holds a present Team-Up up says: the full sentence if it `fits` on one line,
- * else the short one, for a narrow chip (the Other Heroes rows beside an Act button).
+ * else the short one, for a narrow chip (the Other Heroes rows). `besideRing`: the pair's ring is right next to it, so
+ * where even the short one does not fit it may say just what to do ("Hero form").
  */
-export function teamUpBlurbFor(fits: (text: string) => boolean): string {
+export function teamUpBlurbFor(fits: (text: string) => boolean, besideRing = false): string {
   const full = t("teamUp.needsHero");
-  return fits(full) ? full : t("teamUp.needsHeroShort");
+  if (fits(full)) return full;
+  const short = t("teamUp.needsHeroShort");
+  return besideRing && !fits(short) ? t("teamUp.heroForm") : short;
 }
 
 /**
