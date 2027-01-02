@@ -348,6 +348,11 @@
       "files": 3
     },
     {
+      "name": "art-powers",
+      "group": "art",
+      "dir": "art/powers"
+    },
+    {
       "name": "art-scenarios",
       "group": "art",
       "dir": "art/scenarios",

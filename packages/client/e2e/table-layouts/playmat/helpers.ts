@@ -5,7 +5,7 @@ import { keepLayoutIn } from "../layout-helpers.js";
 
 export { focusedKey, rectOf, walkTo } from "../layout-helpers.js";
 
-export { cardRect, cast, centre, expectOnScreen, hoverShown } from "../shared.js";
+export { cardRect, cast, centre, expectOnScreen, flight, hoverShown, landed, type Flight } from "../shared.js";
 
 export const LAYOUT = "playmat";
 
@@ -55,21 +55,6 @@ export const lifted = (page: Page) =>
   page.evaluate(() =>
     (window as unknown as { __mcBoardDebug: { handLifted(): readonly string[] } }).__mcBoardDebug.handLifted(),
   );
-
-export interface Flight {
-  readonly running: boolean;
-  /** Ms into the motion, null with none. */
-  readonly at: number | null;
-}
-
-/** Where the cards' motion stands (`scenes/board/loose/motion.ts`). */
-export const flight = (page: Page) =>
-  page.evaluate(() =>
-    (window as unknown as { __mcBoardDebug: { looseMotion(): Flight } }).__mcBoardDebug.looseMotion(),
-  ) as Promise<Flight>;
-
-export const landed = (page: Page) =>
-  waitFor(async () => ((await flight(page)).running ? null : true), "the cards have landed", 15_000);
 
 /** The colour that leads the hero's mat as printed: the lower of the two mats on the table. */
 const heroMat = (page: Page) =>
