@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import "./mc-game-log.js";
+import { McGameLogStyles } from "./mc-game-log.styles.js";
+import { McTableLogStyles } from "../mc-table-log/mc-table-log.styles.js";
 import type { GameLogLine } from "./mc-game-log.types.js";
 
 const pointer = (type: string, x = 10, y = 10): PointerEvent =>
@@ -514,5 +516,24 @@ describe("mc-game-log", () => {
       expect(inspected).toEqual([]);
       log.remove();
     });
+  });
+});
+
+describe("a spent status chip", () => {
+  it("keeps its own card's color, without the bright frame of Weakened and Empowered", () => {
+    const rules = (styles: unknown): string =>
+      [styles]
+        .flat(3)
+        .map((s) => (s as { cssText: string }).cssText)
+        .join("\n");
+    const log = rules(McGameLogStyles);
+    for (const status of ["weakened", "empowered"]) {
+      const spent = log.split(`.tag[data-spent][data-status="${status}"]`)[1]?.split("}")[0] ?? "";
+      expect(spent).toContain(`var(--mc-fill-${status})`);
+      expect(spent).toContain("outline: none");
+    }
+    const table = rules(McTableLogStyles).split(".tag[data-spent] {")[1]!.split("}")[0]!;
+    expect(table).toContain("box-shadow: none");
+    expect(table).toContain("outline: none");
   });
 });

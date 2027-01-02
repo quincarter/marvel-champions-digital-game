@@ -61,6 +61,12 @@
   --mc-text-tough: #d9741f;
   --mc-fill-tough: #d9741f;
   --mc-line-tough: #d9741f;
+  --mc-text-weakened: #0a090c;
+  --mc-fill-weakened: #0a090c;
+  --mc-line-weakened: #0a090c;
+  --mc-text-empowered: #e6e2f0;
+  --mc-fill-empowered: #e6e2f0;
+  --mc-line-empowered: #e6e2f0;
   /* A card name in running text that opens the card (the game log's links, issue #1340). */
   --mc-text-link: #1f57a3;
   --mc-text-resource-mental: #4f62b0;

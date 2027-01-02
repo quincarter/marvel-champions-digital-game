@@ -35,6 +35,7 @@ import {
 } from "./select.js";
 import type { NoStatusRoomCause } from "./choices.js";
 import type { AttackKeyword, StatusName } from "./spec.js";
+import { STATUS_RULES, statusesHeld } from "./statuses.js";
 import type { GameState } from "./state.js";
 import { holdStateMemos, releaseStateMemos, stateMemo } from "./state-memo.js";
 
@@ -556,6 +557,8 @@ export function heldStatusCapacity(
   // "Any number of" / "1 additional" tough status card(s) (docs/phase7-wave5.md §3.19, docs/phase7-wave6.md §3.7).
   // Steady and stalwart name only stunned and confused, so they never touch tough's capacity.
   if (status === "tough") return statusLimit(state, deps, id, "tough") ?? 1;
+  // Nor weakened's or empowered's (`statuses.ts`): one of each.
+  if (!STATUS_RULES[status].steadyStalwart) return 1;
   if (hasKeyword(state, id, "stalwart", deps)) return 0;
   return hasKeyword(state, id, "steady", deps) ? 2 : 1;
 }
@@ -580,7 +583,7 @@ export function canTakeStatus(
   const instance = getInstance(state, id);
   if (instance === undefined || !categoriesOf(state, id).includes("character")) return false;
   if (!cardsInPlay(state).includes(id)) return false;
-  return instance.statuses[status] < statusCapacity(state, id, status, deps, sourceInstanceId);
+  return statusesHeld(instance.statuses, status) < statusCapacity(state, id, status, deps, sourceInstanceId);
 }
 
 /**
@@ -595,7 +598,7 @@ export function noStatusRoomCause(
   sourceInstanceId: InstanceId | null,
 ): NoStatusRoomCause | null {
   if (!cardsInPlay(state).includes(id)) return null;
-  if (status !== "tough" && hasKeyword(state, id, "stalwart", deps)) return "stalwart";
+  if (STATUS_RULES[status].steadyStalwart && hasKeyword(state, id, "stalwart", deps)) return "stalwart";
   // Held first: a steady villain with one of its two cards is not "already confused", only a rule can bar the second.
   const held = getInstance(state, id)?.statuses[status] ?? 0;
   if (held >= heldStatusCapacity(state, id, status, deps)) return "statusHeld";
@@ -611,12 +614,15 @@ export function statusActive(
 ): boolean {
   const instance = state.instances[id];
   if (!instance) return false;
-  const needed = status === "tough" ? 1 : hasKeyword(state, id, "steady", deps) ? 2 : 1;
-  return instance.statuses[status] >= needed;
+  const needed = STATUS_RULES[status].steadyStalwart && hasKeyword(state, id, "steady", deps) ? 2 : 1;
+  return statusesHeld(instance.statuses, status) >= needed;
 }
 
 /** Stunned and confused: the two status cards the vulnerable keyword reads. */
-const VULNERABLE_STATUSES: readonly StatusName[] = ["stunned", "confused"];
+const VULNERABLE_STATUSES = ["stunned", "confused"] as const satisfies readonly StatusName[];
+export type VulnerableStatus = (typeof VULNERABLE_STATUSES)[number];
+export const isVulnerableStatus = (status: StatusName): status is VulnerableStatus =>
+  (VULNERABLE_STATUSES as readonly StatusName[]).includes(status);
 
 /**
  * RRG 1.8 "Vulnerable" (p. 48): "When a character with vulnerable becomes confused or stunned, that character is
@@ -630,8 +636,8 @@ export function vulnerableTo(
   id: InstanceId,
   status: StatusName,
   deps: EngineDeps = DEFAULT_DEPS,
-): boolean {
-  if (!VULNERABLE_STATUSES.includes(status)) return false;
+): status is VulnerableStatus {
+  if (!isVulnerableStatus(status)) return false;
   return hasKeyword(state, id, "vulnerable", deps) && statusActive(state, id, status, deps);
 }
 
@@ -647,7 +653,7 @@ export function wouldDiscardAsVulnerable(
   status: StatusName,
   deps: EngineDeps = DEFAULT_DEPS,
 ): boolean {
-  if (!VULNERABLE_STATUSES.includes(status) || !canTakeStatus(state, id, status, deps)) return false;
+  if (!isVulnerableStatus(status) || !canTakeStatus(state, id, status, deps)) return false;
   if (!hasKeyword(state, id, "vulnerable", deps)) return false;
   const needed = hasKeyword(state, id, "steady", deps) ? 2 : 1;
   return (getInstance(state, id)?.statuses[status] ?? 0) + 1 >= needed;

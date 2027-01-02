@@ -29,6 +29,7 @@ import {
   moveCards,
   on,
   option,
+  discardPreviewStatusOptions,
   putIntoPlay,
   query,
   ready,
@@ -114,6 +115,10 @@ export const ADAM_WARLOCK_KIT = defineAbilities({
         "Remove a confuse status card",
         { when: exists(query("identity", { controller: "you", hasStatus: "confused" })) },
         removeStatus(yourIdentity, "confused"),
+      ),
+      ...discardPreviewStatusOptions(
+        yourIdentity,
+        (status) => `Remove ${status === "empowered" ? "an" : "a"} ${status} status card`,
       ),
     ),
   ),

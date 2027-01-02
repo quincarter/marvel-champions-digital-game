@@ -95,7 +95,7 @@ import {
   useActionAbility,
   zone,
 } from "./effects.js";
-import { validateDefinition } from "./validate.js";
+import { lastingAmountProblems, validateDefinition } from "./validate.js";
 // Costs with a chosen or variable size (#1172).
 import {
   alterEgoInterrupt,
@@ -189,6 +189,10 @@ import { placeThreat } from "./effects.js";
 // Find Invisible Components (#1230).
 import { alterEgoResponse } from "./abilities.js";
 import { eventPaidAmount } from "./values.js";
+// #1827.
+import { statusCounter } from "./abilities.js";
+import { bindTargets, discardDebuff, empower, giveDebuff, removeStatusWithTrait, weaken } from "./effects.js";
+import { statusTraitCount, withStatusTrait } from "./values.js";
 // Moving damage between characters (#1827).
 import { moveDamage } from "./effects.js";
 
@@ -902,6 +906,25 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
     on.youPaidFor(query("upgrade"), { amountOf: "mental" }),
     addCounters("item", eventPaidAmount("mental")),
   ),
+  // Core 2 PREVIEW statuses and the Buff / Debuff traits (#1827; wording to check against the printed cards): weakened
+  // and empowered wherever a status is named, a pack's own status as a Debuff, and what reads the traits.
+  "engine-only.status-counter": constant(statusCounter("exposed", "debuff", { name: "Exposed" })),
+  "engine-only.weakened": heroAction(
+    chooseTarget("enemy", query("enemy", withStatusTrait("debuff"))),
+    weaken(chosen("enemy")),
+    empower(yourIdentity, { bind: "buffed" }),
+    giveDebuff(chosen("enemy")),
+  ),
+  "engine-only.status-trait-count": heroInterrupt(
+    on.attacks(YOUR_IDENTITY, { basic: true }),
+    bindTargets("foe", eventTarget),
+    modifyStat("atk", statusTraitCount("debuff", chosen("foe")), yourIdentity, "endOfAttack"),
+    dealDamage(statusTraitCount("debuff", eventTarget, { cards: true }), eventTarget),
+  ),
+  "engine-only.remove-status-with-trait": action(
+    discardDebuff(yourIdentity, { chooser: you, bind: "gone" }),
+    removeStatusWithTrait(each(query("enemy")), "buff", { each: true }),
+  ),
   // Move 1 damage from one character to another (one of the things That Shouldn't Be There, community pack
   // `gwenpool-ptt`, can move; #1827), and the damage moved read back: `moveDamage`'s `bind`, which Daredevil (31014)
   // does not use.
@@ -916,5 +939,5 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
 /** Every example is a valid definition (checked by the DSL's own validator, as `defineAbilities` would). */
 export const engineOnlyDslProblems = (): readonly string[] =>
   Object.entries(ENGINE_ONLY_DSL_EXAMPLES).flatMap(([id, definition]) =>
-    validateDefinition(definition).map((problem) => `${id}: ${problem}`),
+    [...validateDefinition(definition), ...lastingAmountProblems(definition)].map((problem) => `${id}: ${problem}`),
   );

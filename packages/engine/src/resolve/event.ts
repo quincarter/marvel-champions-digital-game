@@ -13,7 +13,14 @@ import {
 } from "./divided-basic-attack.js";
 import { applyMainSchemeTurnsToB } from "./main-scheme-side.js";
 import type { AbilityId, CardId } from "@mc/content";
-import { applyStatusBeingGiven, statusGiveAtWindow, statusGiveNotMade } from "./status-being-given.js";
+import { applyActivationStatuses, passThwartTurnOn } from "./activation-statuses.js";
+import {
+  applyStatusBeingGiven,
+  givenOpposite,
+  givesAgainstOpposite,
+  statusGiveAtWindow,
+  statusGiveNotMade,
+} from "./status-being-given.js";
 import { resolveTuck } from "./tuck.js";
 import {
   endEliminatedAttack,
@@ -116,6 +123,7 @@ import {
   sourcePlayerOf,
   thwartAmount,
   traitsOf,
+  activeRules,
 } from "../select.js";
 import {
   applyLeavingPlay,
@@ -128,7 +136,8 @@ import {
 import { defendedActivationFrameId, playFrameOf, resultsDestinations, type StackFrame, type Vars } from "../stack.js";
 import { releaseWaitingAbilities, resumeSuspended } from "./suspend.js";
 import { forgetEnteredWhileApplying } from "../entered-since.js";
-import { type AttackThisPhase, STATUS_NAMES, type GameState } from "../state.js";
+import type { AttackThisPhase, GameState } from "../state.js";
+import { STATUS_NAMES, statusesHeld } from "../statuses.js";
 import type { TriggerEvent } from "../trigger-events.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
 import {
@@ -303,6 +312,12 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
       // places nothing (docs/phase7-wave9.md §3.33; RRG 1.8 "Status Cards", p. 41); its pre-"then" text is unresolved.
       // Unless an "already has" interrupt hears it (`statusGiveAtWindow`, issue #1224): then it goes on marked `noRoom`.
       if (frame.event.kind === "statusBeingGiven") {
+        // Weakened and empowered: the card held is discarded instead, ahead of any ability's interrupt to the give.
+        if (givesAgainstOpposite(ctx, frame.event)) {
+          popFrame(ctx);
+          givenOpposite(ctx, frame.event);
+          return;
+        }
         const atWindow = statusGiveAtWindow(ctx, frame.event);
         if (atWindow === null) {
           statusGiveNotMade(ctx, frame.event);
@@ -501,6 +516,9 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
         executeEventFrame(ctx, rechosen);
         return;
       }
+      // A weakened or empowered card of the activating character no window applied: none opened. The frame is run again
+      // from the stack with the bonus on it.
+      if (applyActivationStatuses(ctx, frame.frameId)) return;
       if (declareFriendlyDefender(ctx, frame)) return;
       // A divided basic attack's first share: its division is settled from the ATK it deals now (issue #1012 §5).
       if (settleBasicAttackDivision(ctx, frame)) return;
@@ -549,6 +567,8 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
         if (frame.attackCostUnpaid) passDivisionOn(ctx, frame);
         if (passFirstShareOn(ctx, frame)) return;
         if (resolveDividedShares(ctx, frame, false)) return;
+        // So does a divided basic thwart's, for its weakened or empowered card.
+        passThwartTurnOn(ctx, frame);
         // Earlier conditions of the same occurrence did happen: their shared window still opens (RRG 1.8 p. 45).
         if (openJoinedResponses(ctx, frame)) return;
         // "At the end of this attack" delayed effects created before the attack ended (in its "when [enemy] attacks"
@@ -2151,6 +2171,11 @@ export function asDamaged(ctx: Ctx, event: DamageEvent): DamageEvent {
   const name = currentName(state, event.targetInstanceId);
   const statuses = getInstance(state, event.targetInstanceId)?.statuses;
   const was = defeatedSnapshotOf(ctx, event.targetInstanceId);
+  // Counters only where a rule in play makes some of them a status (`RuleSpec statusCounter`).
+  const counters =
+    activeRules(state, ctx.deps, "statusCounter").length > 0
+      ? getInstance(state, event.targetInstanceId)?.counters
+      : undefined;
   return {
     ...event,
     targetAsDamaged: {
@@ -2158,6 +2183,7 @@ export function asDamaged(ctx: Ctx, event: DamageEvent): DamageEvent {
       ...(name !== undefined ? { name } : {}),
       titles: titlesNaming(state, event.targetInstanceId),
       ...(statuses !== undefined ? { statuses: { ...statuses } } : {}),
+      ...(counters !== undefined ? { counters: { ...counters } } : {}),
       ...(was !== undefined ? { was } : {}),
     },
   };
@@ -3467,12 +3493,20 @@ function applyPlayerAttack(
   const attackedAs = mustInstance(ctx.state, event.targetInstanceId);
   if (attackedAs.attachments.length > 0) addFrameSlots(ctx, frameId, { targetAttachments: attackedAs.attachments });
   const heldStatuses = Object.fromEntries(
-    STATUS_NAMES.filter((status) => attackedAs.statuses[status] > 0).map((status) => [
+    STATUS_NAMES.filter((status) => statusesHeld(attackedAs.statuses, status) > 0).map((status) => [
       `targetStatus.${status}`,
-      attackedAs.statuses[status],
+      statusesHeld(attackedAs.statuses, status),
     ]),
   );
   if (Object.keys(heldStatuses).length > 0) addFrameVars(ctx, frameId, heldStatuses);
+  // The same of a pack's own statuses (`targetCounter.<type>`): the counters a rule in play calls one (#1827 §5.5).
+  const counterStatuses = Object.fromEntries(
+    activeRules(ctx.state, ctx.deps, "statusCounter").flatMap(({ rule }) => {
+      const count = attackedAs.counters[rule.counterType] ?? 0;
+      return count > 0 ? [[`targetCounter.${rule.counterType}`, count]] : [];
+    }),
+  );
+  if (Object.keys(counterStatuses).length > 0) addFrameVars(ctx, frameId, counterStatuses);
   // "That attack gains overkill" (Hulk Smash) / "this attack gains piercing" (Piercing Strike): every way of granting
   // an attack keyword is folded in here, once, and stamped on the events the attack pushes. An interrupt's
   // `modifyAttack` records its grant as a var on this attack's own event frame, the same var an enemy attack reads

@@ -3,6 +3,9 @@
  * against the pointer, and which words describe the card's state beside it. Pure and tested; `ui/card-hover-preview.ts`
  * draws what this decides. It reads state and never changes it: the popover takes no input.
  */
+import { STATUS_RULES, statusesHeld, type StatusCounts } from "@mc/engine";
+import { t } from "../i18n/translate.js";
+import { PIP_ORDER } from "./board-model.js";
 import type { AnyCard } from "@mc/content";
 import { cardHoverFactor, type CardHoverScale } from "../settings.js";
 import type { ArtSource, CardFace } from "../art/art-source.js";
@@ -545,7 +548,7 @@ export interface HoverStateInput {
   readonly threatNote: string | null;
   readonly threat: number;
   readonly counterNote: string | null;
-  readonly statuses: { readonly stunned: number; readonly confused: number; readonly tough: number };
+  readonly statuses: StatusCounts;
   readonly attachments: number;
 }
 
@@ -558,12 +561,14 @@ export function hoverStateLines(state: HoverStateInput): string[] {
   const threat = state.threatNote ?? (state.threat > 0 ? `${state.threat} threat` : null);
   if (threat) lines.push(threat);
   if (state.counterNote) lines.push(state.counterNote);
-  for (const [name, count] of [
-    ["Stunned", state.statuses.stunned],
-    ["Confused", state.statuses.confused],
-    ["Tough", state.statuses.tough],
-  ] as const) {
-    if (count > 0) lines.push(count > 1 ? `${name} ×${count}` : name);
+  for (const status of PIP_ORDER) {
+    const count = statusesHeld(state.statuses, status);
+    if (count === 0) continue;
+    // Weakened and Empowered say what they will do, as their pips do ("Weakened (−1)").
+    const bonus = STATUS_RULES[status].activationBonus;
+    const change = bonus ? ` (${bonus > 0 ? "+" : "\u2212"}${count})` : "";
+    const name = t(`choice.status.${status}`);
+    lines.push(bonus ? `${name}${change}` : count > 1 ? `${name} ×${count}` : name);
   }
   if (state.attachments > 0) lines.push(`${state.attachments} attached`);
   return lines;

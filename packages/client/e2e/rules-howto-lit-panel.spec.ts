@@ -39,8 +39,8 @@ test("How to play is a Lit panel: the keyboard walks its rows, Enter on Rules & 
   const errors = trackPageErrors(page);
   await openApp(page, "screen=howtoplay&unlock=all", { landing: "HowToPlay" });
   await waitForText(page, "THE BASICS", { sceneKey: "HowToPlay" });
-  expect(await findText(page, "ASPECTS", "HowToPlay"), "the section labels are in the panel").not.toHaveLength(0);
-  // The closing band sits below the fold of a list this long: in the panel, not necessarily inside its box.
+  // The later sections and the closing band sit below the fold of a list this long: in the panel, not inside its box.
+  await expect(page.locator(hub).getByText(/^aspects$/i)).toHaveCount(1);
   await expect(page.locator(hub).getByText("Continue learning")).toHaveCount(1);
   await expect(page.locator(`${hub} .main`)).toHaveCount(1);
 
@@ -136,7 +136,7 @@ test("How to play and the Rules reference read in Spanish", async ({ page }, inf
   await openApp(page, "screen=howtoplay&unlock=all", { landing: "HowToPlay" });
   await waitForText(page, "Aprende a jugar", { sceneKey: "HowToPlay" });
   await waitForText(page, "Lo básico", { sceneKey: "HowToPlay" });
-  await waitForText(page, "Aspectos", { sceneKey: "HowToPlay" });
+  await expect(page.locator(hub).getByText(/^aspectos$/i)).toHaveCount(1);
   await expect(page.locator(hub).getByText("Reglas y glosario")).toHaveCount(1);
   await expect(page.locator(hub).getByText("Seguir aprendiendo")).toHaveCount(1);
 

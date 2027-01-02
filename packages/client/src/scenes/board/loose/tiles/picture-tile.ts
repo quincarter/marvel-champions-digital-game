@@ -10,6 +10,7 @@ import { appSession } from "../../../../session.js";
 import { accent, looseStatHue, surface } from "../../../../tokens.js";
 import { fillCardShape } from "../../../../ui/card-frame.js";
 import { pipLabel, type CharacterPanel } from "../../../../view/board-model.js";
+import { isDrawnStatus } from "../../../../view/log-lines.js";
 import { consequentialMarks } from "../../../../view/combat-badges.js";
 import type { Rect } from "../../../../view/layout.js";
 import {
@@ -193,7 +194,7 @@ function drawPlates(
     // A plate that names an attached card stands for it, until that card has landed there.
     const { attached } = plates[index]!;
     if (attached) ownArt(ctx.frame, scene, attached, from);
-    if (tone !== "stunned" && tone !== "confused" && tone !== "tough") return;
+    if (!isDrawnStatus(tone)) return;
     const stamp = ctx.motion.statusStamp(panel.instanceId, tone);
     if (stamp) stampFade(scene, from, at, stamp, "in");
   });
