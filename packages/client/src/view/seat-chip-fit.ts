@@ -119,7 +119,20 @@ export function seatChipFit(input: SeatChipFitInput): SeatChipFit {
 }
 
 /** The width the row's text keeps clear of at its right end: the chips, and the glyphs between and before them. */
-export function seatChipReserve(fit: SeatChipFit, views: boolean, acts: boolean): { all: number; chips: number } {
-  const chips = (views ? fit.chip + fit.gap : 0) + (acts ? fit.chip + fit.gap : 0) + fit.actGap;
-  return { all: chips + fit.leadGap, chips };
+export function seatChipReserve(fit: SeatChipFit, views: boolean, acts: boolean): number {
+  return (views ? fit.chip + fit.gap : 0) + (acts ? fit.chip + fit.gap : 0) + fit.actGap + fit.leadGap;
+}
+
+/**
+ * The fit that leaves the first of `budgets` (each a `textBudget`, the most wanted first) that the chips can leave at
+ * all. Where none can be met, the fit for the last one.
+ */
+export function seatChipFitFor(input: Omit<SeatChipFitInput, "textBudget">, budgets: readonly number[]): SeatChipFit {
+  const { rowWidth, views, acts } = input;
+  let fit = seatChipFit({ ...input, textBudget: 0 });
+  for (const textBudget of budgets) {
+    fit = seatChipFit({ ...input, textBudget });
+    if (rowWidth - 6 - seatChipReserve(fit, views, acts) >= textBudget) return fit;
+  }
+  return fit;
 }

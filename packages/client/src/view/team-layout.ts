@@ -16,8 +16,6 @@ export const TEAM_ROW_MAX = 76;
 export const TEAM_ROW_BLURB = 8;
 /** And this much more when status pips or notes already take the line under the detail line. */
 export const TEAM_ROW_NOTES = 20;
-/** The tallest any row gets. */
-export const TEAM_ROW_TALLEST = TEAM_ROW_MAX + TEAM_ROW_BLURB + TEAM_ROW_NOTES;
 /** The shortest row that holds a name line and a detail line, each on its own, with their padding. */
 export const TEAM_ROW_MIN = 32;
 /** A one-line row: the name and the HP on a single line. */
@@ -43,10 +41,19 @@ export interface TeamLayout {
 export const TEAM_CHIP_HEIGHT = 24;
 const CHIP_GAP = 2;
 
-/** The line of chips (View, Act) at a two-line row's foot: this far up from the row's bottom edge. */
-export const SEAT_CHIPS_RISE = 28;
+/** Where a row's third line starts, under the name and the detail line: pips, notes, pictures and the Team-Up blurb. */
+export const SEAT_THIRD_LINE = 37;
+/** The height of the pips and notes there, and of the blurb, which is always one line. */
+export const SEAT_BLURB_HEIGHT = 16;
+
+/**
+ * Where the line of chips (View, Act), 24 tall, starts at the foot of a two-line row. A row shorter than a plain one has
+ * them 2px lower, off its detail line.
+ */
+export const seatChipsTop = (row: Rect): number => row.y + row.height - (row.height < TEAM_ROW_MAX ? 26 : 28);
+
 /** The least any row shrinks to, so another can hold its blurb: its chips stay below its detail line (22, 11 tall). */
-export const TEAM_ROW_LENDS = 22 + 11 + SEAT_CHIPS_RISE;
+export const TEAM_ROW_LENDS = 22 + 11 + 2 + 26;
 
 /** What a seat's row asks of the panel beyond an even share. */
 export interface RowAsk {
@@ -54,6 +61,20 @@ export interface RowAsk {
   readonly grows: number;
   /** The height it may shrink to for a row that grows (`TEAM_ROW_LENDS`, or more for what it shows). */
   readonly least: number;
+}
+
+/** What a seat's row asks for. `waits`: it has a Team-Up blurb to show, and is wide enough for it. */
+export function seatRowAsk(seat: {
+  readonly waits: boolean;
+  readonly pipsOrNotes: boolean;
+  readonly pictured: boolean;
+}): RowAsk {
+  // A pictured card needs the whole row.
+  const least = seat.pictured ? TEAM_ROW_MAX : TEAM_ROW_LENDS;
+  if (!seat.waits) return { grows: 0, least };
+  const notes = seat.pipsOrNotes ? TEAM_ROW_NOTES : 0;
+  // Without the height it asks for, the blurb can still sit beside the chips, under any pips and notes.
+  return { grows: TEAM_ROW_BLURB + notes, least: Math.max(least, SEAT_THIRD_LINE + notes + SEAT_BLURB_HEIGHT) };
 }
 
 /**
@@ -138,35 +159,19 @@ function stacked(
   return { header, rowStyle: "two-line" as const, rows };
 }
 
-/** The height of the Team-Up blurb in a row, always one line: as tall as the status pips and notes it sits among. */
-export const SEAT_BLURB_HEIGHT = 16;
-
-/** Where a seat's yellow Team-Up blurb goes, and whether the shortcut glyph before the chips makes way for it. */
-export interface SeatBlurb {
-  readonly width: number;
-  readonly hidesGlyph: boolean;
-}
+/** Whether a line `SEAT_BLURB_HEIGHT` tall from `top` reaches down beside the row's chips. */
+export const besideSeatChips = (row: Rect, top: number): boolean => top + SEAT_BLURB_HEIGHT > seatChipsTop(row);
 
 /**
- * The blurb's width from (`left`, `top`) in `row`: the whole line when it ends above the chips, else what is left
- * beside them and their glyph. `least` is the width of its shortest wording. With less than that, the glyph goes, since
- * the blurb says what the hero must do and the key still works. Null when there is no room for it even so, or it would
- * run out of the row: the pair's dashed ring beside the row says it on hover (`ringLabel`), and so does its panel.
+ * The width of a seat's yellow Team-Up blurb from (`left`, `top`) in `row`: the whole line when it ends above the chips,
+ * else what `reserve` (the chips and their glyphs) leaves of it. Null when that is under `least`, its shortest wording,
+ * or it would run out of the row: the pair's dashed ring beside the row says it on hover (`ringLabel`), and so does its
+ * panel.
  */
-export function seatBlurb(
-  row: Rect,
-  left: number,
-  top: number,
-  least: number,
-  reserve: { readonly all: number; readonly chips: number },
-): SeatBlurb | null {
-  const foot = row.y + row.height;
-  const line = row.x + row.width - 6 - left;
-  if (top + SEAT_BLURB_HEIGHT > foot) return null;
-  const alone = reserve.all === 0 || top + SEAT_BLURB_HEIGHT <= foot - SEAT_CHIPS_RISE;
-  if (line - (alone ? 0 : reserve.all) >= least) return { width: line - (alone ? 0 : reserve.all), hidesGlyph: false };
-  if (!alone && line - reserve.chips >= least) return { width: line - reserve.chips, hidesGlyph: true };
-  return null;
+export function seatBlurbWidth(row: Rect, left: number, top: number, least: number, reserve: number): number | null {
+  if (top + SEAT_BLURB_HEIGHT > row.y + row.height) return null;
+  const width = row.x + row.width - 6 - left - (besideSeatChips(row, top) ? reserve : 0);
+  return width >= least ? width : null;
 }
 
 /** Where the name and detail lines sit inside a row of this height (the roomy rows keep their original offsets). */
