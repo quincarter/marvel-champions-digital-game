@@ -7,6 +7,7 @@
 
 import type { EngineDeps, GameState, IllegalAction, InstanceId, LegalAction, LegalActions } from "@mc/engine";
 import { getInstance } from "@mc/engine";
+import type { AbilityId } from "@mc/content";
 import { t } from "../i18n/translate.js";
 import type { PowerKind } from "./attacker-choice.js";
 import type { AimAxis } from "./hold-gesture.js";
@@ -15,13 +16,18 @@ import { cardName } from "./names-shown.js";
 import type { Point } from "./side-panel-layout.js";
 import { basicRefusals, type TargetingPanel } from "./targeting-panel.js";
 
+/** What the arrow is for: an attack, a thwart, or an ability used on a card of the player's own side. */
+export type AimTone = PowerKind | "play";
+
 /** What the label by the arrow says of one target. */
 export interface AimWords {
-  readonly power: PowerKind;
+  readonly power: AimTone;
   /** False: it cannot be chosen, and `lines` say why. */
   readonly allowed: boolean;
   readonly title: string;
   readonly lines: readonly string[];
+  /** The card's own abilities a drop here could use (`view/ability-aim.ts`); absent for a basic attack or thwart. */
+  readonly use?: readonly AbilityId[];
 }
 
 export interface DragAim {
@@ -30,7 +36,10 @@ export interface DragAim {
   readonly targets: ReadonlyMap<InstanceId, AimWords>;
 }
 
-export type DragStart = { readonly kind: "aim"; readonly aim: DragAim } | { readonly kind: "exhausted" };
+export type DragStart =
+  | { readonly kind: "aim"; readonly aim: DragAim }
+  /** `id`: the card that is exhausted, the one pulled or the hero its ability would exhaust with it. */
+  | { readonly kind: "exhausted"; readonly id: InstanceId };
 
 type BasicEntry<Entry> = Entry & { readonly action: { readonly instanceId: InstanceId } };
 
@@ -83,7 +92,8 @@ export function dragStartOf(
   if (actions?.kind !== "turn") return null;
   const legal = actions.legal.filter(isFor<LegalAction>(source));
   const illegal = actions.illegal.filter(isFor<IllegalAction>(source));
-  if (legal.length === 0 && illegal.some((entry) => entry.reason === "already_exhausted")) return { kind: "exhausted" };
+  if (legal.length === 0 && illegal.some((entry) => entry.reason === "already_exhausted"))
+    return { kind: "exhausted", id: source };
   const targets = new Map<InstanceId, AimWords>();
   const add = (id: InstanceId, words: AimWords | null): void => {
     // A card one power can go for is that power's, whatever bars the other from it.

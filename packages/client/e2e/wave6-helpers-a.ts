@@ -7,6 +7,7 @@ const sheetOpen = async (page: Page): Promise<boolean> =>
 import {
   FOCUS_ONLY_STOP,
   activeScenes,
+  clickFocus,
   clickText,
   focusRect,
   installPageHelpers,
@@ -16,6 +17,7 @@ import {
   settle,
   waitFor,
   waitForTitleDrawn,
+  warnedInBox,
 } from "./helpers.js";
 
 export { routeStops, type Stop } from "./helpers.js";
@@ -487,7 +489,9 @@ export async function endTurnToNextRound(
   let same = 0;
   while (Date.now() - start < limit) {
     const scenes = await screens(page);
-    if (scenes.includes("EndTurnConfirmOverlay") || scenes.includes("EndTurnConfirm")) {
+    if (await warnedInBox(page)) {
+      await clickFocus(page, "bar:0");
+    } else if (scenes.includes("EndTurnConfirmOverlay") || scenes.includes("EndTurnConfirm")) {
       const rect = await page.evaluate(
         () =>
           (window as unknown as { __mcEndTurnConfirmDebug?: { endRect(): Rect } }).__mcEndTurnConfirmDebug?.endRect() ??

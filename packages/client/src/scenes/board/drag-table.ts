@@ -7,8 +7,7 @@ import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { accent, signal, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
-import type { PowerKind } from "../../view/attacker-choice.js";
-import type { LabelRoom } from "../../view/drag-aim.js";
+import type { AimTone, LabelRoom } from "../../view/drag-aim.js";
 import type { Rect } from "../../view/layout.js";
 import { inShape, type Point } from "../../view/side-panel-layout.js";
 import { dimRects } from "../../view/table-targeting.js";
@@ -20,7 +19,11 @@ export const DIM_MS = 140;
 export const CANCEL_MS = 180;
 const HOLE_MARGIN = 3;
 
-export const TONE: Record<PowerKind, number> = { attack: accent.heroRed.hex, thwart: signal.cost.hex };
+export const TONE: Record<AimTone, number> = {
+  attack: accent.heroRed.hex,
+  thwart: signal.cost.hex,
+  play: signal.heal.hex,
+};
 
 const grown = (rect: Rect, by: number): Rect => ({
   x: rect.x - by,
@@ -34,7 +37,7 @@ export function buildAimLabel(
   scene: Phaser.Scene,
   title: string,
   lines: readonly string[],
-  tone: PowerKind | "play" | null,
+  tone: AimTone | null,
   most: number,
 ): { readonly box: Phaser.GameObjects.Container; readonly width: number; readonly height: number } {
   const ground = tone ? surface.paper.hex : surface.ink.hex;
