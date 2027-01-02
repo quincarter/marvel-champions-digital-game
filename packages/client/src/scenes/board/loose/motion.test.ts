@@ -15,7 +15,11 @@ const printed = vi.hoisted(() => ({ traits: [] as string[] }));
 const filled = vi.hoisted(() => [] as { x: number; y: number }[]);
 
 vi.mock("phaser", () => ({
-  default: { Input: { Events: { POINTER_DOWN: "pointerdown" } }, Math: { Vector2: class {} } },
+  default: {
+    Scenes: { Events: { SHUTDOWN: "shutdown" } },
+    Input: { Events: { POINTER_DOWN: "pointerdown" } },
+    Math: { Vector2: class {} },
+  },
 }));
 const powers = vi.hoisted(() => ({
   powerReady: vi.fn(() => false),
@@ -459,7 +463,9 @@ describe("a second deck's card in flight", () => {
       made.push(object);
       return object;
     };
+    let close = (): void => undefined;
     const scene = {
+      events: { once: (_event: string, heard: () => void) => (close = heard) },
       time: clock,
       input: { on: () => undefined, off: () => undefined, activePointer: { isDown: false } },
       scale: { gameSize: { width: 1180, height: 820 } },
@@ -471,7 +477,7 @@ describe("a second deck's card in flight", () => {
       },
     };
     const motion = new LooseMotion(scene as never, () => undefined);
-    return { clock, motion, made };
+    return { clock, motion, made, close: () => close() };
   }
 
   it("flies to the place the table gives it once it is let go, and leaves the old one empty until then", () => {
@@ -758,7 +764,8 @@ describe("a second deck's card in flight", () => {
     });
 
     it("has a sheet land once nothing moves, on a table that closes too", async () => {
-      const { motion } = table();
+      const { motion, close } = table();
+      motion.attach();
       const frame = attacking(art());
       const landed: string[] = [];
       const ask = (sheet: string): void => {
@@ -788,9 +795,13 @@ describe("a second deck's card in flight", () => {
       expect(landed).toEqual(["first"]);
       await tick();
       expect(landed).toEqual(["first", "second"]);
+      // Undone, it waits for the next still frame like any other; closed, there is none.
       land();
       ask("closed");
       motion.reset();
+      await ticks();
+      expect(landed).not.toContain("closed");
+      close();
       await ticks();
       expect(landed).toContain("closed");
     });

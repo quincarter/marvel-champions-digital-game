@@ -274,6 +274,7 @@ export class LooseMotion {
   attach(): void {
     this.#scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.reset();
+      for (const land of this.#untilQuiet.splice(0)) land();
       releasePowers(this.#scene);
     });
   }
@@ -284,8 +285,9 @@ export class LooseMotion {
 
   readonly #untilQuiet: (() => void)[] = [];
   /**
-   * Resolves on a frame when nothing on the table moves, one caller a frame, so two large pictures never share one.
-   * Actions that cut each other short leave no such frame: a picture that comes in meanwhile waits for the last.
+   * Resolves on a frame when no card is on the move (`tick`), one caller a frame so two large pictures never share
+   * one, or as the table closes. Actions that cut each other short leave no such frame: a picture that comes in
+   * meanwhile waits for the last.
    */
   readonly #quiet = (): Promise<void> => new Promise((land) => this.#untilQuiet.push(land));
 
@@ -680,7 +682,6 @@ export class LooseMotion {
     this.#cued = Number.POSITIVE_INFINITY;
     this.#openSounds = NOTHING_OPEN;
     this.#drop();
-    for (const land of this.#untilQuiet.splice(0)) land();
     this.#owed = false;
     this.#then = null;
     this.dropped = null;
@@ -725,8 +726,10 @@ export class LooseMotion {
     this.finish();
   }
 
-  /** Once a frame: moves what is drawn, fires what is due and meets the plan's moments. */
-  /** `elsewhere`: something else on the table moves, such as a drawn card or the villain's. */
+  /**
+   * Once a frame: moves what is drawn, fires what is due and meets the plan's moments. `elsewhere`: something else on
+   * the table moves, such as a drawn card or the villain's.
+   */
   tick(elsewhere = false): void {
     this.#pay();
     if (!elsewhere && !this.#plan) this.#untilQuiet.shift()?.();
