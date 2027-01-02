@@ -347,3 +347,17 @@ test("a precon dealt as a list is the precon's record, a saved deck its own (iss
     ["custom:d1", 1],
   ]);
 });
+
+describe("games moved to a deck (#1827)", () => {
+  const LOOSE = "loose:spidey:justice";
+  const noDeck = game(true, seat(), {
+    config: { ...CONFIG, players: [{ identityCardId: "spidey", deck: ["webs"], aspects: ["justice"] }] },
+  });
+
+  test("a seat with no deck is read under its loose key, and under the deck once moved there", () => {
+    expect(Object.keys(deckInsightsOf([noDeck], NAMES).decks)).toEqual([LOOSE]);
+    const moved = deckInsightsOf([noDeck], NAMES, { [LOOSE]: "custom:d1" });
+    expect(Object.keys(moved.decks)).toEqual(["custom:d1"]);
+    expect(moved.decks["custom:d1"]!.wins).toBe(1);
+  });
+});

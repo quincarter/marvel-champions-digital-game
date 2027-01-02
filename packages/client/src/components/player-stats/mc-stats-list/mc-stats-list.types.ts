@@ -1,3 +1,4 @@
+import type { StatsEventDetail } from "../shared/stats-events.types.js";
 import type { StatsAspectShare } from "../mc-stats-aspects-donut/mc-stats-aspects-donut.types.js";
 import type { StatsAspectStamp } from "../mc-stats-aspect-stamps/mc-stats-aspect-stamps.types.js";
 import type { StatsCardModel } from "../mc-stats-card/mc-stats-card.types.js";
@@ -8,12 +9,14 @@ import type { StatsShelfModel } from "../mc-stats-matchup-shelf/mc-stats-matchup
 import type { StatsTileModel } from "../mc-stats-overview/mc-stats-overview.types.js";
 import type { StatsRowModel } from "../mc-stats-row/mc-stats-row.types.js";
 
-/** A deck row's Showcase button: its focus stop is `showcase:<deckKey>`. */
-export interface StatsShowcaseButton {
-  readonly deckKey: string;
+/** One of a deck row's buttons (Showcase, moving its games to a deck, undoing that). */
+export interface StatsRowAction {
+  /** Its focus stop: `showcase:<deckKey>`, `assign:<deckKey>` or `unassign:<fromKey>`. */
+  readonly stop: string;
   readonly label: string;
-  /** What a screen reader says: the word and the deck's name. */
+  /** What a screen reader says: the words and the deck's name. */
   readonly accessibleLabel: string;
+  readonly detail: StatsEventDetail;
 }
 
 /** One block of a tab's list, in reading order. Each kind is drawn by its own element. */
@@ -22,12 +25,12 @@ export type StatsBlock =
   | { readonly kind: "tiles"; readonly id: string; readonly tiles: readonly StatsTileModel[] }
   | { readonly kind: "heading"; readonly id: string; readonly title: string }
   | { readonly kind: "note"; readonly id: string; readonly text: string }
-  /** A row; a deck's carries its Showcase button beside it (under it where the list is narrow). */
+  /** A row; a deck's carries its buttons beside it (under it where the list is narrow). */
   | {
       readonly kind: "stat";
       readonly id: string;
       readonly row: StatsRowModel;
-      readonly showcase?: StatsShowcaseButton | null;
+      readonly actions?: readonly StatsRowAction[];
     }
   /** The Aspects tab's donut and legend. */
   | {

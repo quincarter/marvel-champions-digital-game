@@ -21,6 +21,7 @@ import { exportPastGame, sharePastGame, type PastGameActionDeps } from "../../re
 import { deliverReplayLink, isAbort, shareFailureKey, shareLinkOf } from "../../replay/replay-share.js";
 import { TRACKER_EXPORT_NAMES } from "../../view/game-label-names.js";
 import { runTrackerExport } from "../../view/tracker-export.js";
+import { assignedDeckNamesNow } from "../../view/assigned-decks-now.js";
 import { introReplay } from "../replay-entry.js";
 import { SCENES } from "../keys.js";
 import type { Busy } from "./past-games-page-model.js";
@@ -179,6 +180,7 @@ export class PastGamesActions {
       const outcome = await runTrackerExport({
         saves,
         names: TRACKER_EXPORT_NAMES,
+        assignedDeck: assignedDeckNamesNow,
         listDecks: () => deckStorage().list(),
         isCurrent: () => h.current(visit),
         deliver: deliverTrackerCsv,

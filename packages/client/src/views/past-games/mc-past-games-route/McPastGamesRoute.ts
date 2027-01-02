@@ -13,6 +13,8 @@ import { onBackfillProgress } from "../../../progression/stats-backfill.js";
 import { settleElements } from "../../../dom/element-settle.js";
 import { PictureLeases } from "../../../dom/picture-leases.js";
 import { onArtChange, onLanguageChange } from "../../../language-change.js";
+import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
+import { onSyncApplied } from "../../../sync/sync-events.js";
 import { inputDevice } from "../../../platform/input-device.js";
 import { McRoutePage } from "../../../router/route-page.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
@@ -189,19 +191,26 @@ export class McPastGamesRoute extends SignalWatcher(McRoutePage) {
     camera.on("camerafadeoutstart", fadeOut);
     visit.add(() => camera.off("camerafadeoutstart", fadeOut));
     // The card that won is named in the card language, from tables read on first use (nothing to read in English).
-    const names = (): void => {
+    const names = (loaded: () => void = changed): void => {
       const lang = artLanguageNow();
-      visit.then(Promise.all([loadCardNames(lang), loadCardText(lang)]), changed);
+      visit.then(Promise.all([loadCardNames(lang), loadCardText(lang)]), loaded);
     };
     names();
     visit.add(
       onLanguageChange(() => {
         changed();
-        names();
+        // A moved game's unnamed deck is named by its hero and aspect, in the new language once its tables are in.
+        names(() => {
+          changed();
+          void flow.refreshNames();
+        });
       }),
     );
     // A pack's pictures are read from the store after the packs load: draw again when they land.
     visit.add(onArtChange(changed));
+    // Which deck moved games count in follows the installed packs and what a sync brings (#1827).
+    visit.add(onLoadedPacksChange(() => void flow.refreshNames()));
+    visit.add(onSyncApplied(() => void flow.refreshNames()));
     visit.listen(window, PAGE_LIVE_EVENT, () => this.requestUpdate());
     visit.listen(this, "mc-past-games", (event) => flow.heard((event as CustomEvent<PastGamesEventDetail>).detail));
     visit.listen(this, "mc-search", (event) => flow.search((event as CustomEvent<{ value: string }>).detail.value));
