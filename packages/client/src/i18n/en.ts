@@ -75,7 +75,7 @@ export const en = {
   "title.mediaFailed": "DOWNLOAD STOPPED",
   "title.mediaNow": "Download now",
   "title.mediaMissing": "MEDIA FOLDER NOT FOUND",
-  "title.mediaMissingDetail": "Your pictures and music aren't where you keep them. Is that drive plugged in?",
+  "title.mediaMissingDetail": "No pictures or music without it. Is its drive unplugged?",
   "title.mediaMissingOpen": "Open Settings",
   "title.savesStuck": "YOUR SAVES HAVEN'T LOADED",
   "title.savesStuckDetail": "Reload to try again. Nothing is lost.",
@@ -7992,7 +7992,7 @@ export const en = {
     "There is a folder named Marvel Champions Media there already, with other files in it. Choose another place.",
   "media.settings.folder.readOnly": "The game can't save files in that folder. Choose another one.",
   "media.settings.folder.noRoom": "There isn't enough free space there. It takes {size}.",
-  "media.settings.folder.noMove": "Moving it takes {size} of free space there.",
+  "media.settings.folder.noMove": "There isn't enough free space there to move it. That takes {size}.",
   "media.settings.folder.missing":
     "The folder with your pictures and music isn't there. If it is on a drive that is unplugged, plug it in and press Look again. You can play without it, and nothing is downloaded until it is back or you choose another folder.",
   "media.settings.folder.notFound": "Not found:",

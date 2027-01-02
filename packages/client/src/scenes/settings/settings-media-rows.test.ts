@@ -176,7 +176,7 @@ describe("the media folder (#1827)", () => {
 
   it("turns only Move it off where everything does not fit, and says how much room it takes", () => {
     const { item, media, calls } = rowOf({ folder: { asking: { ...ASKED, fits: false } } });
-    expect(media.folder).toMatchObject({ disabled: false, blocked: "Moving it takes 3.2 GB of free space there." });
+    expect(media.folder).toMatchObject({ disabled: false, blocked: expect.stringContaining("takes 3.2 GB") });
     item.press["media:folder:leave"]!();
     expect(calls.folder).toEqual([false]);
     expect(rowOf({ folder: { asking: ASKED } }).media.folder!.blocked).toBe("");
