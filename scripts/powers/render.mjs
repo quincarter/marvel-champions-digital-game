@@ -32,6 +32,7 @@ import {
   frameTimes,
   HIT,
   powerAfterMs,
+  powerHoldsMs,
   sheetsOf,
   SHEET,
 } from "../../packages/client/src/view/power-clips.ts";
@@ -330,7 +331,10 @@ try {
   if (wanted.length > 0) {
     // For `check.py`: where the frames are, and what is hit in each, as shares of one
     const card = { width: 208 / 1100, height: 290 / 730 };
-    const layout = { frames: FRAMES, columns: SHEET.columns, hit: [hit.x, hit.y], card };
+    // And the first frame after a beaten card has left: 560 ms after the hit, or when the clip says
+    const left = (name) => frameTimes(name).findIndex((t) => t > Math.max(560, powerHoldsMs(name)));
+    const gone = Object.fromEntries(Object.keys(CLIPS).map((name) => [name, left(name)]));
+    const layout = { frames: FRAMES, columns: SHEET.columns, hit: [hit.x, hit.y], card, gone };
     await fs.writeFile(path.join(out, "layout.json"), JSON.stringify(layout));
   }
   if (flags.put && wanted.length > 0) {

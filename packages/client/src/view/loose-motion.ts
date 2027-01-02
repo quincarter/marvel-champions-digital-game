@@ -19,7 +19,7 @@ import {
   SPEND_MS,
 } from "./loose-throw.js";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
-import { CLIPS, POWER_LEAD_MS, powerAfterMs, powerExtraMs, powerHoldsMs, type PowerClip } from "./power-clips.js";
+import { POWER_LEAD_MS, powerAfterMs, powerExtraMs, powerHoldsMs, type PowerClip } from "./power-clips.js";
 import type { CampaignChange } from "./loose-campaign-changes.js";
 import { planCampaignMotion, stillCampaign, type CampaignAct } from "./loose-campaign-motion.js";
 import {
@@ -436,8 +436,9 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     // Not on a scheme its excess damage thwarts, or a friend it also touches.
     const [struck, ...also] = act.damaged.filter((target) => card(target).role === "enemy");
     const power = struck !== undefined ? (input.power?.(act.card) ?? null) : null;
-    // A drawing to be read would be drawn on the bare table, or on who has just come in: the blow is the lunge alone.
-    const clip = power && CLIPS[power].draws && act.damaged.some((target) => gone.has(target)) ? null : power;
+    // One who is not done with the card at the blow would go on over the bare table, or on who has just come in: then
+    // the blow is the lunge alone.
+    const clip = power && powerHoldsMs(power) > 0 && act.damaged.some((target) => gone.has(target)) ? null : power;
     // One the cap would cut short is left out. One longer than most may run past it by that much.
     const room = LOOSE_MOTION_CAP_MS + (clip ? powerExtraMs(clip) : 0);
     if (struck !== undefined && clip && next.hit + powerAfterMs(clip) <= room) {

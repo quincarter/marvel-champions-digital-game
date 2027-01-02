@@ -17,6 +17,8 @@ FROM, OUT = ".media/powers", ".media/powers/check"
 if not os.path.exists(f"{FROM}/layout.json"):
     sys.exit("no sheets yet: node scripts/powers/render.mjs <names>")
 LAYOUT = json.load(open(f"{FROM}/layout.json"))
+if "gone" not in LAYOUT:
+    sys.exit("older sheets: node scripts/powers/render.mjs <names>")
 FRAMES, COLUMNS = LAYOUT["frames"], LAYOUT["columns"]
 # The middle of what is hit and half a card, as shares of a frame
 HIT, HALF = LAYOUT["hit"], (LAYOUT["card"]["width"] / 2, LAYOUT["card"]["height"] / 2)
@@ -68,6 +70,14 @@ def card_edge(alpha):
     return worst
 
 
+def on_card(alpha):
+    """How much of a card's place is covered."""
+    w, h = alpha.size
+    (x, y), (across, down) = HIT, HALF
+    place = alpha.crop([round(v) for v in ((x - across) * w, (y - down) * h, (x + across) * w, (y + down) * h)])
+    return count(place.point(lambda v: 255 if v > 150 else 0)) / (place.width * place.height)
+
+
 def check(name):
     """One sheet: a power's own, or its weather (`<name>-sky`)."""
     figure = frames(name)
@@ -81,6 +91,13 @@ def check(name):
     doubled = [i for i in range(FRAMES - 1) if twice(alpha[i], alpha[i + 1]) > 20]
     if doubled:
         said.append(f"may show twice after frames {runs(doubled)}: blur it over the time between two, or move it less")
+    gone = LAYOUT["gone"].get(name, -1)  # weather may stay
+    after = {i: on_card(alpha[i]) for i in range(gone, FRAMES)} if gone > 0 else {}
+    late = [i for i, share in after.items() if share > 0.1]
+    if late:
+        most = round(100 * max(after.values()))
+        said.append(f"still covers up to {most}% of the card in frames {runs(late)}, when a beaten one has left: unless")
+        said.append("  that is smoke, fire or someone on their way out, give it `holds` and render again")
     if os.path.exists(f"{FROM}/{name}-marks.webp"):
         marks = [f.split()[3] for f in frames(f"{name}-marks")]
         cut = [i for i, a in enumerate(marks) if card_edge(a) > 14]

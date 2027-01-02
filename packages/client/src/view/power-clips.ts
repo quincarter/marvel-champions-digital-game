@@ -135,7 +135,7 @@ const SPECS = {
       { until: 1750, fps: 6.2 },
     ],
   },
-  "black-panther": { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
+  "black-panther": { marks: true, holds: 750, prints: "figure", pace: BUSY, dash: LEAP },
   "black-widow": { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
   cable: {
     marks: true,
@@ -191,6 +191,7 @@ const SPECS = {
   // The dice come to rest well after the round has landed.
   domino: {
     marks: true,
+    holds: 1300,
     dash: [-POWER_LEAD_MS, -415],
     pace: [
       { until: -420, fps: 18 },
@@ -223,9 +224,9 @@ const SPECS = {
   gamora: { marks: true, prints: "figure" },
   // Three beats of the drum, the last 370 ms after the blow.
   "ghost-spider": { marks: true, pace: STEADY, dash: LEAP },
-  groot: {},
+  groot: { holds: 880 },
   hawkeye: {},
-  hercules: { marks: true },
+  hercules: { marks: true, holds: 1000 },
   hulk: { marks: true },
   hulkling: { marks: true },
   iceman: {
@@ -339,6 +340,7 @@ const SPECS = {
   // He is thrown out of sight, and comes back to see his barrel pop.
   rocket: {
     marks: true,
+    holds: 950,
     pace: [
       { until: -220, fps: 24 },
       { until: 460, fps: 40 },
@@ -374,12 +376,12 @@ const SPECS = {
   shuri: { marks: true, prints: "figure", pace: STEADY },
   // Her threads reach the card before the blow, and she pulls them tight after it.
   silk: { marks: true, marksFrom: -120, holds: 800, pace: STEADY },
-  "sp-dr": { marks: true, upright: true, stands: { x: 360, y: 110 }, dash: [-460, -300], pace: STEADY },
+  "sp-dr": { marks: true, holds: 930, upright: true, stands: { x: 360, y: 110 }, dash: [-460, -300], pace: STEADY },
   spectrum: { marks: true },
   "spider-ham": {},
   "spider-man": { marks: true },
   "spider-man-kick": {},
-  "spider-woman": { marks: true, upright: true, stands: { x: 250, y: 135 }, pace: STEADY },
+  "spider-woman": { marks: true, holds: 900, upright: true, stands: { x: 250, y: 135 }, pace: STEADY },
   // Four beats and the drop: each element marks its own quarter before all of them mark the middle.
   "star-lord": {
     marks: true,
@@ -430,7 +432,7 @@ const SPECS = {
       { until: 1700, fps: 6 },
     ],
   },
-  "x-23": { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
+  "x-23": { marks: true, holds: 750, prints: "figure", pace: BUSY, dash: LEAP },
 } satisfies Record<string, ClipSpec>;
 export type PowerClip = keyof typeof SPECS;
 export const CLIPS: Readonly<Record<PowerClip, ClipSpec>> = SPECS;

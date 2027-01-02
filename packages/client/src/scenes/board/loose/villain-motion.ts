@@ -472,9 +472,10 @@ export class VillainMotion {
     const target = this.#rect(frame, act.target, running);
     if (!target) return;
     if (act.kind === "burst") {
-      const blow = running.plan.acts.find((each) => each.kind === "lunge" && each.target === act.target);
+      // Whoever else the same attack hurts is hit from there too, but for the attacker.
+      const blow = running.plan.acts.find((each) => each.kind === "lunge");
       const from =
-        blow?.kind === "lunge"
+        blow?.kind === "lunge" && blow.card !== act.target
           ? (frame.characterCards.get(blow.card)?.out ?? this.#rect(frame, blow.card, running))
           : null;
       return this.#burst(act, startedAt, target, from, still, running.slots.get(act) ?? 0);

@@ -391,14 +391,14 @@ describe("loose card motion", () => {
       expect(made.flown.has(id("minion"))).toBe(true);
     });
 
-    it("leaves out a drawing on one who is gone from their place at the blow, and no other power", () => {
+    it("leaves out a power that is not done with who is gone from their place at the blow, and no other", () => {
       const beaten = events(damage("hero", "minion"), { type: "characterDefeated", instanceId: "minion" });
       const draws = { power: () => "deadpool" as const };
       const gone = plan(beaten, draws)!;
       expect(powers(gone)).toEqual([]);
       expect(actsOf(gone.acts, "lunge")).toHaveLength(1);
       expect(powers(plan(beaten, { power }))).toHaveLength(1);
-      expect(powers(plan(beaten, { power: () => "falcon" }))).toHaveLength(1);
+      expect(powers(plan(beaten, { power: () => "falcon" }))).toEqual([]);
       const shuffled = {
         type: "cardMoved",
         instanceId: "minion",

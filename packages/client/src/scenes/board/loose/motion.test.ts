@@ -1355,8 +1355,8 @@ describe("an event waiting for its payment", () => {
 });
 
 describe("a hit on a villain who fills a side of the table", () => {
-  /** Where the burst is drawn once the table after the blow is `after`. */
-  function burstAt(after: Partial<BoardFrame>, moved = events, played = game, over: [string, object][] = []) {
+  /** Where the numbers are drawn once the table after the blow is `after`. */
+  function numbersAt(after: Partial<BoardFrame>, moved = events, played = game, over: [string, object][] = []) {
     session.reducedMotion = false;
     const bursts: { x: number; y: number; depth: number }[] = [];
     const container = (x: number, y: number) => {
@@ -1373,7 +1373,8 @@ describe("a hit on a villain who fills a side of the table", () => {
     const scene = {
       time: { now: 0 },
       input: { on: () => undefined, off: () => undefined, activePointer: { isDown: false } },
-      scale: { gameSize: { width: 1440, height: 900 } },
+      // As Phaser's own, whose sides are getters: a spread leaves them out.
+      scale: { gameSize: Object.create({ width: 1440, height: 900 }) },
       add: { graphics: drawn, container, image: drawn, text },
       tweens: { add: () => ({ remove: () => undefined }), killTweensOf: () => undefined },
     };
@@ -1387,8 +1388,9 @@ describe("a hit on a villain who fills a side of the table", () => {
     motion.land(moved, played, { frame: sided, model: before, game });
     motion.render({ ...sided, ...after } as BoardFrame);
     motion.reset();
-    return bursts.find((each) => each.depth === 998)!;
+    return bursts.filter((each) => each.depth === 998);
   }
+  const burstAt = (...table: Parameters<typeof numbersAt>) => numbersAt(...table)[0]!;
 
   it("is numbered on the box they are left with when the blow costs them the side, not on who has it now", () => {
     const box = new Map([["minion", { x: 600, y: 100, width: 100, height: 60 }]]);
@@ -1436,6 +1438,45 @@ describe("a hit on a villain who fills a side of the table", () => {
     powers.powerReady.mockReturnValue(true);
     powers.playPower.mockReturnValue({ quads: [], place: () => undefined });
     expect(burstAt({}, events, his, places).x).toBeLessThan(100);
+
+    // Beaten, a phone's low and wide tile turns into a card: the number is on that card's corner, and he still stands
+    // where the tile gave him room, on the left.
+    const beaten = [
+      ...events,
+      { type: "characterDefeated", instanceId: "minion" },
+      { type: "cardMoved", instanceId: "minion", from: { kind: "playArea" }, to: { kind: "encounterDiscard" } },
+    ] as unknown as GameEvent[];
+    const tile: [string, object][] = [
+      ["ally", { x: 20, y: 600, width: 60, height: 84 }],
+      ["minion", { x: 55, y: 200, width: 190, height: 80 }],
+    ];
+    const { x } = burstAt({}, beaten, his, tile);
+    expect(x).toBeGreaterThan(150);
+    expect(x).toBeLessThan(200);
+  });
+
+  it("is numbered on each one's own far corner when one power hits on both sides", () => {
+    const wolverine = {
+      ...game,
+      instances: {
+        ...game.instances,
+        ally: { ...game.instances["ally"], cardId: "32041" },
+        other: { instanceId: "other", cardId: "thug" },
+      },
+      cardPool: { ...game.cardPool, "32041": { type: "ally" } },
+    } as unknown as GameState;
+    const both = [
+      ...events,
+      { type: "damageDealt", sourceInstanceId: "ally", targetInstanceId: "other", amount: 2 },
+    ] as unknown as GameEvent[];
+    powers.powerReady.mockReturnValue(true);
+    powers.playPower.mockReturnValue({ quads: [], place: () => undefined });
+    const numbers = numbersAt({}, both, wolverine, [
+      ["ally", { x: 600, y: 600, width: 100, height: 140 }],
+      ["minion", { x: 200, y: 100, width: 100, height: 140 }],
+      ["other", { x: 1000, y: 100, width: 100, height: 140 }],
+    ]);
+    expect(numbers.map(({ x }) => x)).toEqual([200, 1100]);
   });
 });
 

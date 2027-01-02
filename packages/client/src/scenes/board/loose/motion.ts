@@ -1562,20 +1562,26 @@ export class LooseMotion {
     return (blow && this.#source(blow.card)) ?? null;
   }
 
-  /** Whether that blow comes from the right: a power that plays may stand on the other side than its card, for room. */
-  #fromRight(burst: Extract<MotionAct, { kind: "burst" }>, rect: Rect): boolean {
+  /** Whether that blow comes from the right for who has `place`, as the table has it: a power that plays may stand on
+   * the other side than its card, for room. */
+  #fromRight(burst: Extract<MotionAct, { kind: "burst" }>, place: Rect): boolean {
     for (const act of this.#plan!.acts) {
       if (act.kind !== "power" || act.hit !== burst.start || ![act.target, ...act.also].includes(burst.target))
         continue;
       const aim = this.#missed.has(act) ? null : (this.#aimed.get(act) ?? this.#course(act));
-      if (aim) return placeClip(act.clip, aim.from, aim.target, this.#scene.scale.gameSize).power.flip;
+      if (aim) return placeClip(act.clip, aim.from, place, this.#scene.scale.gameSize).power.flip;
     }
-    return comesFromRight(rect, this.#striker(burst));
+    return comesFromRight(place, this.#striker(burst));
   }
 
   #burst(act: Extract<MotionAct, { kind: "burst" }>, still: boolean): void {
-    const rect = this.#struck(act.target)?.rect;
-    if (!rect) return;
+    const lay = this.#struck(act.target)?.rect;
+    if (!lay) return;
+    // A beaten one is shown as a card from the blow on, narrower than the tile a phone had for it.
+    const beaten = this.#plan!.acts.some((each) => each.kind === "defeat" && each.card === act.target);
+    const size = beaten ? this.#copySize(act.target, lay, this.#game!) : lay;
+    const middle = centerOf(lay);
+    const rect = { ...size, x: middle.x - size.width / 2, y: middle.y - size.height / 2 };
     const scene = this.#scene;
     const radius = Math.max(30, Math.min(74, Math.min(rect.width, rect.height) * 0.3));
     const points = Array.from({ length: 22 }, (_, i) => {
@@ -1601,7 +1607,7 @@ export class LooseMotion {
       return label;
     });
     const half = { width: Math.max(radius * 1.2, ...words.map((word) => word.width / 2)), height: radius };
-    const at = numberSpot(rect, this.#fromRight(act, rect), half, this.#window ?? this.#screen());
+    const at = numberSpot(rect, this.#fromRight(act, lay), half, this.#window ?? this.#screen());
     const box = this.#add(scene.add.container(at.x, at.y, [star, ...words]).setDepth(998));
     this.#placers.push((now) => {
       box.setVisible(now >= act.start && now < act.end);

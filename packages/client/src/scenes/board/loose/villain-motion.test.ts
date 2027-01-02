@@ -215,7 +215,7 @@ describe("the number on who the villain hits", () => {
   const over = { x: 0, y: 0, width: 1440, height: 900 };
   const hero = { x: 600, y: 300, width: 100, height: 140 };
   /** Where the number bursts when the villain lies at `x`. */
-  const burstFrom = (x: number): number => {
+  const burstFrom = (x: number, hurt = "hero"): number => {
     const made = (): object =>
       new Proxy({ width: 40 }, { get: (from, key) => (key in from ? from.width : () => made()) }) as never;
     const spots: number[] = [];
@@ -227,7 +227,7 @@ describe("the number on who the villain hits", () => {
     const motion = new VillainMotion(drawing as never);
     const plan = planVillainMotion({
       activation: { enemy: "rhino" as InstanceId, target: "hero" as InstanceId, tone: "damage" },
-      floats: [{ anchor: "hero", text: "-2", tone: "damage" } as never],
+      floats: [{ anchor: hurt, text: "-2", tone: "damage" } as never],
       dealt: [],
       opening: false,
       still: false,
@@ -235,13 +235,13 @@ describe("the number on who the villain hits", () => {
     const places = new Map([
       ["rhino", { x, y: 600, width: 100, height: 140 }],
       ["hero", hero],
+      ["ally", hero],
     ]);
     const empty = new Map();
-    const others = ["focusRects", "pileRects", "characterCards", "sideShapes", "cardArt", "inPlay"].map((each) => [
-      each,
-      empty,
-    ]);
-    const table = { ...Object.fromEntries(others), hitRects: places } as never;
+    const others = ["focusRects", "pileRects", "sideShapes", "cardArt", "inPlay"].map((each) => [each, empty]);
+    // His card, which the blow sets out from, lies on the right of the place he has.
+    const characterCards = new Map([["rhino", { mode: "shown", out: { x: x + 20, y: 600, width: 100, height: 140 } }]]);
+    const table = { ...Object.fromEntries(others), hitRects: places, characterCards } as never;
     motion.render(table, {} as never, over);
     motion.land({ ...plan, acts: plan.acts.filter((act) => act.kind === "burst" || act.kind === "lunge") }, landed);
     motion.render(table, {} as never, over);
@@ -252,5 +252,8 @@ describe("the number on who the villain hits", () => {
   it("is on the corner away from the villain", () => {
     expect(burstFrom(50)).toBe(700);
     expect(burstFrom(1250)).toBe(600);
+    // The ally is only hurt by it, and the villain by what comes back.
+    expect(burstFrom(1250, "ally")).toBe(600);
+    expect(burstFrom(1250, "rhino")).toBe(1350);
   });
 });

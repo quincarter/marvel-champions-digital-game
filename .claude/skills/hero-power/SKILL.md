@@ -129,7 +129,10 @@ seconds: go round until it looks right there before rendering.
   villain who fills a side of the table there is no card there, so a glow cut off shows as a box. Let it fade out inside.
 - **Off the card.** What touches the card goes in `card`, and is turned with the figure by `prints`. Left in `over`, it
   hangs in the air when a beaten card lifts off, 560 ms after the hit. When something has to touch the card later, say
-  until when the card stays: `holds: 960` in `SPECS`, 150 ms after the last touch. Film it with `--minion` to see.
+  until when the card stays: `holds: 960` in `SPECS`. What is in `card` fades with it in the 150 ms before, so that is 150
+  ms after the last touch, and a mark made later than 400 ms needs it too. `check.py` names what stays too long.
+- **Mirror writing.** The picture is mirrored when they strike to their left. Draw no words and no numbers on it, only
+  signs that read the same both ways.
 - **Under the number.** For about 650 ms after the hit the damage is shown on the card's top corner, on the far side from
   the hero. Keep what must be seen just then out of that corner.
 - **Popping up.** The first frame is at -560: nothing may be there yet. They go as a whole, with what they hold.
@@ -166,7 +169,7 @@ pnpm dev                                                            # start it a
 node scripts/powers/film.mjs vision,nova --screens desktop          # every table that plays powers
 node scripts/powers/film.mjs vision,nova --screens pixel
 node scripts/powers/film.mjs vision --screens all                   # the other screens, before the pull request
-node scripts/powers/film.mjs vision --minion --screens pixel,tablet # a smaller target, beaten by the blow
+node scripts/powers/film.mjs vision,nova --minion --screens pixel   # a smaller target, beaten by the blow
 ```
 
 A film takes about 15 seconds, three at a time. When pages crash while the table loads, add `--jobs 1`. There can only be

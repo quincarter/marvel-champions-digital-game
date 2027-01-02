@@ -630,7 +630,7 @@ export function shots(kit) {
                   float R=18.+k*40.,n=fbm(q*.035+f*9.+vec2(0.,s*.0016));
                   float al=smoothstep(R,R*.15,length(q)+(n-.5)*R*1.8)*smoothstep(0.,.12,k)*(1.-k);
                   ov(b,mix(vec3(.14,.13,.14),vec3(.62,.58,.56),smoothstep(.3,.75,n)),
-                    al*.62*(1.-P(1200.,1560.)));
+                    al*.62*(1.-P(700.,950.)));
                 }
               }
             }

@@ -1019,6 +1019,17 @@ export function energy(kit) {
         }`;
     };
     const STROKE = (a, b) => `d=min(d,seg(w,vec2(${a}),vec2(${b})).x);`;
+    const STARS = [-78, 78]
+      .flatMap((x) =>
+        Array.from({ length: 5 }, (_, i) => {
+          const tip = (n) => {
+            const a = (Math.PI * 4 * n) / 5;
+            return `${fx(x + 23 * Math.sin(a))},${fx(28 - 23 * Math.cos(a))}`;
+          };
+          return STROKE(tip(i), tip(i + 1));
+        }),
+      )
+      .join("");
     /** A film's clapperboard, made solid: slate, striped sticks on a hinge, chalk. */
     const board = (t) => {
       if (t < -335 || t > 290) return;
@@ -1058,24 +1069,20 @@ export function energy(kit) {
           slate+=vec3(.36,.34,.32)*exp(-sq((body+4.)/1.8))*(.45+.55*smoothstep(40.,-80.,u.x+u.y));
           slate=mix(slate,vec3(.015),exp(-sq((body+.5)/1.2)));
           ov(b,slate,inb);
-          // chalk: the ruled lines, TAKE and 2
+          // chalk: the ruled lines, a II for the second take and two stars. They read the same mirrored, as it all is
+          // when he strikes to his left
           {
             vec2 w=u+(vec2(ns(u*.13),ns(u*.13+9.))-.5)*2.4;
             float d=1e3;
             ${STROKE("-113.,-14.", "113.,-14.")}
             ${STROKE("-113.,66.", "113.,66.")}
-            ${STROKE("33.,-14.", "33.,66.")}
             float rule=smoothstep(2.,.6,d);
             d=1e3;
-            ${STROKE("-108.,6.", "-82.,6.")}${STROKE("-95.,6.", "-95.,50.")}
-            ${STROKE("-76.,50.", "-63.,6.")}${STROKE("-63.,6.", "-50.,50.")}${STROKE("-70.,34.", "-56.,34.")}
-            ${STROKE("-40.,6.", "-40.,50.")}${STROKE("-40.,30.", "-18.,6.")}${STROKE("-32.,22.", "-16.,50.")}
-            ${STROKE("-5.,6.", "-5.,50.")}${STROKE("-5.,6.", "19.,6.")}${STROKE("-5.,28.", "13.,28.")}
-            ${STROKE("-5.,50.", "19.,50.")}
+            ${STARS}
             float txt=smoothstep(4.4,2.6,d);
             d=1e3;
-            ${STROKE("53.,6.", "64.,-3.")}${STROKE("64.,-3.", "86.,-3.")}${STROKE("86.,-3.", "97.,7.")}
-            ${STROKE("97.,7.", "97.,17.")}${STROKE("97.,17.", "53.,55.")}${STROKE("53.,55.", "99.,55.")}
+            ${[-15, 15].map((x) => STROKE(`${x}.,4.`, `${x}.,50.`)).join("")}
+            ${[4, 50].map((y) => STROKE(`-33.,${y}.`, `33.,${y}.`)).join("")}
             float two=smoothstep(6.4,4.4,d);
             float grain=.62+.38*smoothstep(.25,.7,ns(u*.55))+.1*ns(u*1.3);
             ov(b,vec3(.93,.94,.9)*grain,max(max(txt,two),rule*.6)*inb);
