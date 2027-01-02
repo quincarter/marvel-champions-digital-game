@@ -3,7 +3,17 @@
  * through the scenario builder, and a config without them starts exactly the game it always did.
  */
 import { describe, expect, test } from "vitest";
-import { CORE_STARTER_DECKS, PLAYABLE_CARDS, WAVE10_SCENARIOS, cardId, type AnyCard } from "@mc/content";
+import {
+  CORE_STARTER_DECKS,
+  PLAYABLE_CARDS,
+  WAVE10_SCENARIOS,
+  cardId,
+  encounterSetId,
+  trait,
+  type AllyCard,
+  type AnyCard,
+  type MainSchemeCard,
+} from "@mc/content";
 import { createCampaignLog, resolveBetweenGames, type CampaignDefinition } from "@mc/engine";
 import type { PackRuntime } from "../packs/pack-runtime.js";
 import { campaignLaunchConfig } from "../view/campaign-step-model.js";
@@ -102,14 +112,37 @@ describe("a Civil War scenario in a game that carries a mod pack", () => {
     expect(resumed.cardPool).toEqual(started.cardPool);
   });
 
-  test.each(LEADERS)("%s starts as an issue of a mod campaign", async (scenarioId) => {
+  // The picks are the gathered card's indexes 0 and 1. The printed She-Hulk card has stages there too, so a game on the
+  // wrong card starts without an error and only its stages' names show it.
+  test("She-Hulk plays the Civil War stages picked for her", async () => {
+    const picks = ["56063b", "56064b"];
+    const { snapshot, cardPool } = await new EngineSessionCore().start({
+      ...BASE,
+      scenarioId: "registration-she-hulk",
+      mainSchemeStageIds: picks,
+      packs: [PACK],
+    });
+    const scheme = snapshot.state.mainScheme!;
+    const { stages } = cardPool[scheme.cardId] as MainSchemeCard;
+    expect(scheme.stageOrder!.map((index) => stages[index]!.printedCardId)).toEqual(picks);
+  });
+
+  test("She-Hulk's scenario starts as an issue of a mod campaign", async () => {
     const definition = {
       campaignId: "test-pack-campaign",
       version: "1",
       logFields: [],
       graph: {
         kind: "linear",
-        nodes: [{ id: "one", label: "One", scenario: { kind: "fixed", scenarioId }, setup: [], victory: [] }],
+        nodes: [
+          {
+            id: "one",
+            label: "One",
+            scenario: { kind: "fixed", scenarioId: "registration-she-hulk" },
+            setup: [],
+            victory: [],
+          },
+        ],
       },
       loss: { retry: "free", retryBaseline: "nodeStart", citation: "test" },
     } as unknown as CampaignDefinition;
@@ -126,6 +159,32 @@ describe("a Civil War scenario in a game that carries a mod pack", () => {
     const config = { ...campaignLaunchConfig(definition, composed.value), packs: [PACK] };
     const started = await new EngineSessionCore().start(config);
     expect(started.snapshot.state.campaign).toBeDefined();
-    expect(started.snapshot.state.mainScheme?.stageOrder).toHaveLength(2);
+    expect(started.snapshot.state.mainScheme?.stageOrder).toEqual([8, 9]);
+  });
+
+  // A house rule's traits join the pool on both of `scenarioFor`'s paths: the base builder's, which keeps the gathered
+  // card, and the SDK's, which a modular set of a pack's own takes.
+  test.each([
+    ["She-Hulk's scenario", { scenarioId: "registration-she-hulk" }],
+    ["a pack's modular set", { scenarioId: "rhino", modularSetIds: ["x.test-pack.set"] }],
+  ])("a house rule's added trait reaches a game with %s", async (_name, picks) => {
+    const added = trait("House Trait");
+    const treachery = PLAYABLE_CARDS.find((card) => card.type === "treachery")!;
+    const setPack: PackRuntime = {
+      ...PACK,
+      cards: [
+        packCard,
+        { ...treachery, id: cardId("x.test-pack.2"), encounterSetIds: [encounterSetId("x.test-pack.set")] },
+      ],
+      encounterSets: [{ id: encounterSetId("x.test-pack.set"), name: "Test set", packCodes: [] }],
+    };
+    const rule: PackRuntime = {
+      ...PACK,
+      id: "test-rule",
+      cards: [],
+      houseRule: { description: "test", traitAdditions: [{ code: packCard.id, traits: [added] }] },
+    };
+    const { cardPool } = await new EngineSessionCore().start({ ...BASE, ...picks, packs: [setPack, rule] });
+    expect((cardPool[packCard.id] as AllyCard).traits).toContain(added);
   });
 });
