@@ -84,7 +84,11 @@ export function poolWithPacks(
 ): readonly AnyCard[] {
   // Every pack's cards, then every pack's printings of other identities (issue #1186), a required pack's included.
   const pool = cardPoolWithPacks(base, packs);
-  if (!houseRules) return pool;
+  return houseRules ? withHouseRuleTraits(pool, packs) : pool;
+}
+
+/** `pool`, which already holds the packs' cards, with every house rule's trait additions applied (§11.11). */
+export function withHouseRuleTraits(pool: readonly AnyCard[], packs: readonly PackRuntime[]): readonly AnyCard[] {
   // An addition a derived printing covers (id `x.<pack>.<code>`) belongs to that printing, not to the whole pool; a pack
   // embedded before printings existed has none, so it keeps applying every addition (saves replay unchanged).
   return packs.reduce(
