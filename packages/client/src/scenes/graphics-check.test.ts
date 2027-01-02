@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import type Phaser from "phaser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "@mc/ui";
+import { activateStop } from "../dom/element-stops.js";
 import type { EndTurnConfirmData } from "./end-turn-confirm.js";
 
 const shell = vi.hoisted(() => ({ linux: true, ask: true, said: [] as string[] }));
@@ -121,31 +123,32 @@ describe("the question about the picture", () => {
     await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
   });
 
-  /** A page with a button on it. */
-  function pageWithButton(name: string) {
-    const page = document.createElement(name);
-    const button = document.createElement("button");
-    page.append(button);
-    document.body.append(page);
-    return { page, button };
-  }
-
-  it("takes a press on Title for going on, by any device", async () => {
+  it.each(["mc-button", "mc-icon-button"])("takes a controller's press on Title's %s for going on", async (tag) => {
     await watchPicture(gameWith([]).game);
-    const { page, button } = pageWithButton("mc-title-route");
-    page.click();
+    const title = document.createElement("mc-title-route");
+    const control = document.createElement(tag) as HTMLElement & { stop?: string };
+    // As Title marks each: an attribute on the one, a property the other writes out itself.
+    if (tag === "mc-button") control.dataset.stop = "settings";
+    else control.stop = "music";
+    title.append(control);
+    document.body.append(title);
+    await vi.advanceTimersByTimeAsync(0);
+    title.click();
     await vi.advanceTimersByTimeAsync(100);
     expect(shell.said).toEqual([]);
-    button.click();
-    button.click();
+    activateStop(control);
+    activateStop(control);
     await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
-    page.remove();
+    title.remove();
   });
 
   it("takes only a click on the download page, not its opening by itself or a key pressed unseen", async () => {
     await watchPicture(gameWith([]).game);
     for (const scene of ["Title", "MediaSetup", "Title"]) router.hear({ route: { scene } });
-    const { page, button } = pageWithButton("mc-media-setup-route");
+    const page = document.createElement("mc-media-setup-route");
+    const button = document.createElement("button");
+    page.append(button);
+    document.body.append(page);
     button.click();
     await vi.advanceTimersByTimeAsync(100);
     expect(shell.said).toEqual([]);

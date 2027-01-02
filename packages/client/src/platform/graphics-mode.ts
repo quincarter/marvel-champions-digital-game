@@ -9,7 +9,7 @@ import { runningInLinuxDesktopApp } from "./linux-desktop.js";
 export interface GraphicsMode {
   readonly on: boolean;
   readonly active: boolean;
-  /** The last launch that tried it never drew, so the shell went back to the safe path. */
+  /** It was tried and nobody got anywhere with it, or said it looks right, so the shell went back to the safe path. */
   readonly failed: boolean;
   /** The player's own WEBKIT_ environment variable, when one decides instead. */
   readonly fromEnv: string | null;

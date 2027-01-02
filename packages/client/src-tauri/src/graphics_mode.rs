@@ -58,7 +58,7 @@ const NVIDIA_DRIVER: &str = "/proc/driver/nvidia/version";
 pub enum Saved {
   Off,
   On(On),
-  /// The launches with it never worked, chosen or by default.
+  /// A count reached its limit, whoever switched it on.
   Failed,
 }
 
@@ -150,7 +150,7 @@ impl On {
 pub struct GraphicsMode {
   pub on: bool,
   pub active: bool,
-  /// The last launch that tried it never drew.
+  /// It was tried, and a count reached its limit.
   pub failed: bool,
   /// The player's own environment variable, which decides instead of the switch.
   pub from_env: Option<&'static str>,

@@ -27,6 +27,9 @@ import { allInputHeld } from "./overlay/silenced-input.js";
 const TABLE_UP_MS = 3000;
 const LOOK_EVERY_MS = 500;
 
+/** What a press counts on. A controller presses the element that carries the stop, not the button inside it. */
+const CONTROL = "button, [role=button], [role=link], [data-stop]";
+
 /**
  * Tells the shell how far the player gets, and asks the question when it is due. Going on is another screen than the one
  * the game opened with (Title, or the one a link names), or a press on a button there, such as Settings, which is no
@@ -43,10 +46,11 @@ export async function watchPicture(game: Phaser.Game): Promise<void> {
     seen = true;
   };
   const pressed = (event: Event): void => {
-    const names = event.composedPath().map((target) => (target instanceof Element ? target.localName : ""));
+    const path = event.composedPath().filter((target) => target instanceof Element);
     // A key or a controller makes a click with no count of presses.
     const pointer = event instanceof MouseEvent && event.detail > 0;
-    if (names.includes("button") && (pointer || !names.includes("mc-media-setup-route"))) goneOn();
+    const onDownloadPage = path.some((target) => target.localName === "mc-media-setup-route");
+    if (path.some((target) => target.matches(CONTROL)) && (pointer || !onDownloadPage)) goneOn();
   };
   document.addEventListener("click", pressed, true);
   const stop = appRouter().onChange(({ route }) => {
