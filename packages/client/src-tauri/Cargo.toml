@@ -50,12 +50,15 @@ zip = { version = "2", default-features = false }
 # Checks the installed files for Settings > Downloaded media > Repair (#1621); the zip crate uses it already.
 crc32fast = "1"
 fs4 = "0.13"
+# The data folder when an uninstaller runs the game with no app started (src/media_folder.rs): the crate Tauri finds it with.
+dirs = "7"
 tokio = { version = "1", features = ["time"] }
 
 # Exclusive fullscreen: switching the monitor's display mode (src/display_mode.rs).
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.101", features = [
   "Win32_Foundation",
+  "Win32_Globalization",
   "Win32_Graphics_Gdi",
   "Win32_System_Threading",
   "Win32_UI_WindowsAndMessaging",

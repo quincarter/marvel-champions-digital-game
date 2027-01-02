@@ -1,100 +1,121 @@
 //! Where the downloaded media (media_packs.rs) is kept: the game's own data folder, or a folder the player chose in
 //! Settings > Downloaded media (#1827).
 //!
-//! In a chosen folder everything goes into one subfolder of the game's own (`SUBFOLDER`), which holds a marker file. The
-//! game and the uninstallers touch a chosen place only by that name and with the marker there, so nothing else in the
-//! player's folder is ever at risk. A chosen folder whose marker can't be found (an unplugged drive) is "missing": nothing
-//! is read from it or written to it, and nothing downloads to the default place instead.
+//! In a chosen folder everything goes into one subfolder of the game's own (`SUBFOLDER`), which holds a marker file with
+//! this install's id. The game touches a chosen place only with that marker there, so nothing else in the player's folder,
+//! and nothing of another player's game, is ever at risk. A chosen folder whose marker can't be found (an unplugged drive)
+//! is "missing": nothing is read from it or written to it, and nothing downloads to the default place instead.
 //!
-//! The choice is kept in the registry on Windows (`HKCU\Software\com.quincarter.marvelchampions`, value `media-folder`),
-//! because both uninstallers can read a path in any alphabet from there, and because "Delete the application data" has
-//! already emptied the data folder by the time the setup's uninstaller asks. macOS and Linux keep it in a file of that
-//! name in the data folder, which the package's removal script reads (linux/postremove-media.sh).
+//! One small file in the data folder (`RECORD_FILE`) holds the choice, and every other folder that has files of the game's
+//! in it. It is on the disk before anything relies on it.
 //!
-//! A move copies every file, reads each copy back, and only then changes the choice, which is the one write that decides
-//! which folder is in use. `media-move` names both folders from before the first file until the other one is cleaned up, so
-//! a start after a crash, a full disk or a pulled plug knows which of the two is the leftover (`settle`).
+//! A move copies every file, reads each copy back, and only then changes the choice: one write, which also notes the old
+//! folder as a leftover. The folder being filled is noted from before the first file. So a start after a crash, a full disk
+//! or a pulled plug knows which files have to go (`settle`), and they go only while the folder in use has its own copies.
+//!
+//! Every uninstaller runs the game itself with `--remove-media` (`remove_media_if_asked`), so this is the only code that
+//! deletes the files: windows/uninstall-media.*, linux/preremove-media.sh, scripts/linux/install-for-steam.sh.
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsStr;
 use std::fs;
+use std::hash::{BuildHasher, Hasher};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::media_packs::{self as packs, CANCELLED, INSTALLED_FILE, PARTIAL_DIR};
-use crate::steam_install;
+use crate::media_packs::{self as packs, InstalledPack, Run, CANCELLED, INSTALLED_FILE, PARTIAL_DIR};
+use crate::{background, steam_install};
 
-/// The one folder the game makes in the folder the player chose. The uninstallers (windows/uninstall-media.*,
-/// linux/postremove-media.sh, scripts/linux/install-for-steam.sh) check for this name and for `MARKER`.
+/// The one folder the game makes in the folder the player chose.
 const SUBFOLDER: &str = "Marvel Champions Media";
-/// Says that a chosen subfolder is the game's own.
+/// Says that a chosen subfolder is the game's own, and which install's (its last line).
 const MARKER: &str = ".marvel-champions-media";
-/// Files that are here but belong to no installed pack: a copy not finished yet, or a folder being cleaned up.
+/// The choice, in the data folder. scripts/linux/install-for-steam.sh looks for it by this name.
+const RECORD_FILE: &str = "media-folder.json";
+/// Files that are here but not to stay: a copy not finished yet, or a folder being cleaned up.
 const LOOSE_FILE: &str = ".moving.json";
-const FOLDER: &str = "media-folder";
-const MOVE: &str = "media-move";
+/// There while a setup that installs the game again has the old version removed (windows/uninstall-media.nsh).
+const KEEP_FILE: &str = "keep-media";
 /// What must stay free beside the files moved in, and the least a folder needs to be worth choosing.
 const SPARE_BYTES: u64 = 200_000_000;
 const PROGRESS_EVENT: &str = "media-folder-progress";
 pub const MISSING: &str = "the media folder is missing";
 
-/// A move, or its cleanup, is under way (`media_packs::running` is held too).
-static MOVING: AtomicBool = AtomicBool::new(false);
-/// The place the player was last asked about (`media_folder_pick`, `media_folder_default`). Kept here, so the page never
+/// The folder the player was last asked about (`media_folder_pick`, `media_folder_default`). Kept here, so the page never
 /// names a path to write to.
-static PICKED: Mutex<Option<Place>> = Mutex::new(None);
+static PICKED: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-/// Where the choice is remembered: a registry key on Windows, a folder elsewhere.
+// ---- What is remembered ----
+
+/// A folder that has files of the game's in it and is not the one in use.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+struct Leftover {
+  root: PathBuf,
+  /// A move was filling it: only what that move copied goes. Else it was moved out of, and all the game's files go.
+  copy: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+struct Record {
+  /// This install, as it signs the folders it makes (`MARKER`).
+  id: String,
+  /// The folder the player chose; None for the default one.
+  folder: Option<PathBuf>,
+  /// What a move has still to delete.
+  #[serde(default)]
+  leftovers: Vec<Leftover>,
+  /// Folders the player left with the files in them: only uninstalling deletes those.
+  #[serde(default)]
+  left: Vec<PathBuf>,
+}
+
+impl Record {
+  fn new() -> Record {
+    // No secret, only unlikely to be another install's.
+    let random = || std::collections::hash_map::RandomState::new().build_hasher().finish();
+    Record { id: format!("{:016x}{:016x}", random(), random()), folder: None, leftovers: Vec::new(), left: Vec::new() }
+  }
+
+  fn at(&self, root: &Path, default: &Path) -> Place {
+    place_of(&self.id, root, default)
+  }
+
+  /// The folder in use, there or not.
+  fn place(&self, default: &Path) -> Place {
+    self.at(self.folder.as_deref().unwrap_or(default), default)
+  }
+}
+
+/// Where the record is kept.
 #[derive(Clone)]
 struct Memory {
-  at: PathBuf,
+  file: PathBuf,
 }
 
-#[cfg(windows)]
 impl Memory {
-  fn of(_app: &tauri::AppHandle) -> Result<Memory, String> {
-    Ok(Memory { at: r"Software\com.quincarter.marvelchampions".into() })
+  fn in_data(data: &Path) -> Memory {
+    Memory { file: data.join(RECORD_FILE) }
   }
 
-  fn read(&self, name: &str) -> Option<String> {
-    windows_registry::CURRENT_USER.open(self.at.to_str()?).ok()?.get_string(name).ok()
-  }
-
-  fn write(&self, name: &str, value: Option<&str>) -> Result<(), String> {
-    let key = windows_registry::CURRENT_USER.create(self.at.to_string_lossy()).map_err(|e| e.to_string())?;
-    match value {
-      Some(value) => key.set_string(name, value).map_err(|e| e.to_string()),
-      None if key.get_string(name).is_err() => Ok(()),
-      None => key.remove_value(name).map_err(|e| e.to_string()),
+  fn read(&self) -> Result<Record, String> {
+    match fs::read(&self.file) {
+      // Written whole or not at all, so one that can't be read was spoiled by something else: back to the default folder.
+      Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_else(|_| Record::new())),
+      Err(e) if e.kind() == ErrorKind::NotFound => Ok(Record::new()),
+      Err(e) => Err(e.to_string()),
     }
   }
-}
 
-#[cfg(not(windows))]
-impl Memory {
-  fn of(app: &tauri::AppHandle) -> Result<Memory, String> {
-    Ok(Memory { at: app.path().app_local_data_dir().map_err(|e| e.to_string())? })
-  }
-
-  fn read(&self, name: &str) -> Option<String> {
-    let text = fs::read_to_string(self.at.join(name)).ok()?;
-    Some(text.strip_suffix('\n').unwrap_or(&text).to_string())
-  }
-
-  fn write(&self, name: &str, value: Option<&str>) -> Result<(), String> {
-    let path = self.at.join(name);
-    let Some(value) = value else { return gone(fs::remove_file(path)) };
-    fs::create_dir_all(&self.at).map_err(|e| e.to_string())?;
-    // Beside it and renamed over, so a crash never leaves half a path.
-    let tmp = self.at.join(format!("{name}.tmp"));
-    let mut file = fs::File::create(&tmp).map_err(|e| e.to_string())?;
-    file.write_all(format!("{value}\n").as_bytes()).and_then(|()| file.sync_all()).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, path).map_err(|e| e.to_string())
+  fn write(&self, record: &Record) -> Result<(), String> {
+    if let Some(data) = self.file.parent() {
+      fs::create_dir_all(data).map_err(|e| e.to_string())?;
+    }
+    packs::write_whole(&self.file, &serde_json::to_vec(record).map_err(|e| e.to_string())?)
   }
 }
 
@@ -102,13 +123,20 @@ impl Memory {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Place {
   pub root: PathBuf,
-  pub chosen: bool,
+  /// The id a chosen folder's marker must have; None for the default folder, which needs no marker.
+  owner: Option<String>,
 }
 
 impl Place {
+  pub fn is_chosen(&self) -> bool {
+    self.owner.is_some()
+  }
+
   /// Whether it can be used now. The default always can (it is made when it is not there).
   pub fn is_there(&self) -> bool {
-    !self.chosen || self.root.join(MARKER).is_file()
+    self.owner.as_ref().is_none_or(|id| {
+      fs::read_to_string(self.root.join(MARKER)).is_ok_and(|text| text.lines().last() == Some(id.as_str()))
+    })
   }
 
   /// Whether it holds something the game downloaded, finished or not. In a chosen folder a file of the player's own does
@@ -116,85 +144,112 @@ impl Place {
   pub fn holds_media(&self) -> bool {
     !packs::read_installed(&self.root).is_empty()
       || self.root.join(LOOSE_FILE).is_file()
-      || !partials_of(&self.root).is_empty()
+      || !partial_files(&self.root, "zip").is_empty()
   }
 
-  /// Makes the folder, and marks a chosen one as the game's. Never the folder around it: that one is the player's.
+  /// Makes the folder, and signs a chosen one. Never the folder around it: that one is the player's.
   fn make(&self) -> Result<(), String> {
-    if !self.chosen {
+    let Some(id) = &self.owner else {
       return fs::create_dir_all(&self.root).map_err(|e| e.to_string());
+    };
+    match fs::create_dir(&self.root) {
+      Err(e) if e.kind() != ErrorKind::AlreadyExists => return Err(e.to_string()),
+      _ => {}
     }
-    make_dir(&self.root)?;
-    fs::write(self.root.join(MARKER), b"The game keeps its downloaded pictures and music in this folder.\n")
-      .map_err(|e| e.to_string())
+    if self.is_there() {
+      return Ok(());
+    }
+    let text = format!("Marvel Champions keeps its downloaded pictures and music in this folder.\n{id}\n");
+    packs::write_whole(&self.root.join(MARKER), text.as_bytes())
   }
 }
 
-/// Makes `dir`, which may be there already, in a folder that must be: an unplugged drive is not made up again.
-pub fn make_dir(dir: &Path) -> Result<(), String> {
-  match fs::create_dir(dir) {
-    Err(e) if e.kind() != ErrorKind::AlreadyExists => Err(e.to_string()),
-    _ => Ok(()),
-  }
+fn place_of(id: &str, root: &Path, default: &Path) -> Place {
+  Place { root: root.to_path_buf(), owner: (root != default).then(|| id.to_string()) }
 }
 
-/// A removal's result, where what was not there is fine too.
-fn gone(result: std::io::Result<()>) -> Result<(), String> {
-  match result {
-    Err(e) if e.kind() != ErrorKind::NotFound => Err(e.to_string()),
-    _ => Ok(()),
-  }
+fn data_folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+  app.path().app_local_data_dir().map_err(|e| e.to_string())
 }
 
-fn default_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-  Ok(app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("media"))
-}
-
-fn place_in(memory: &Memory, default: &Path) -> Place {
-  match memory.read(FOLDER).filter(|folder| !folder.is_empty()) {
-    Some(folder) => Place { root: folder.into(), chosen: true },
-    None => Place { root: default.to_path_buf(), chosen: false },
-  }
+fn default_root(data: &Path) -> PathBuf {
+  data.join("media")
 }
 
 /// The media folder in use, there or not.
 pub fn place(app: &tauri::AppHandle) -> Result<Place, String> {
-  Ok(place_in(&Memory::of(app)?, &default_root(app)?))
-}
-
-pub fn is_moving() -> bool {
-  MOVING.load(Ordering::SeqCst)
+  let data = data_folder(app)?;
+  Ok(Memory::in_data(&data).read()?.place(&default_root(&data)))
 }
 
 // ---- What is in a folder ----
 
-/// The unfinished downloads in `root`: only names the downloader gives (`<sha256>.zip`).
-fn partials_of(root: &Path) -> Vec<PathBuf> {
-  partial_files(root, "zip")
-}
-
-/// The files of `PARTIAL_DIR` named `<sha256>.<ending>`.
+/// The files of `PARTIAL_DIR` named `<sha256>.<ending>`: only names the downloader (`zip`) and a move give.
 fn partial_files(root: &Path, ending: &str) -> Vec<PathBuf> {
   let named = |name: &str| name.split_once('.').is_some_and(|(sha, rest)| packs::valid_sha256(sha) && rest == ending);
-  fs::read_dir(root.join(PARTIAL_DIR))
-    .into_iter()
-    .flatten()
-    .flatten()
-    .filter(|entry| entry.file_name().to_str().is_some_and(named))
-    .map(|entry| entry.path())
-    .collect()
+  let dir = root.join(PARTIAL_DIR);
+  if is_link(&dir) {
+    return Vec::new();
+  }
+  let entries = fs::read_dir(dir).into_iter().flatten().flatten();
+  entries.filter(|entry| entry.file_name().to_str().is_some_and(named)).map(|entry| entry.path()).collect()
 }
 
-fn size_of(path: &Path) -> u64 {
-  fs::metadata(path).map(|m| m.len()).unwrap_or(0)
+fn is_link(path: &Path) -> bool {
+  // A junction counts on Windows, as it does for std.
+  fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink())
 }
 
-/// Every file a move takes from `root`, and what they weigh.
-fn movable(root: &Path) -> (Vec<PathBuf>, u64) {
-  let mut files: Vec<PathBuf> = packs::files_of(root, &packs::read_installed(root)).into_iter().collect();
-  files.extend(partials_of(root));
-  let bytes = files.iter().map(|f| size_of(f)).sum();
-  (files, bytes)
+/// What a file manager leaves in any folder it shows.
+fn is_stray(name: &OsStr) -> bool {
+  let name = name.to_string_lossy();
+  name.starts_with("._") || [".DS_Store", "Thumbs.db", "desktop.ini"].iter().any(|stray| name.eq_ignore_ascii_case(stray))
+}
+
+/// The strays in a folder that holds nothing else, or None.
+fn only_strays(dir: &Path) -> Option<Vec<PathBuf>> {
+  let entries: Vec<_> = fs::read_dir(dir).ok()?.collect::<Result<_, _>>().ok()?;
+  entries.iter().all(|e| is_stray(&e.file_name())).then(|| entries.iter().map(|e| e.path()).collect())
+}
+
+/// Deletes a folder unless something of the player's is in it.
+fn remove_if_empty(dir: &Path) {
+  for stray in only_strays(dir).unwrap_or_default() {
+    let _ = fs::remove_file(stray);
+  }
+  let _ = fs::remove_dir(dir);
+}
+
+/// A folder that is not there although its drive is. An empty folder around it is where a drive that is away would show up,
+/// so that proves nothing.
+fn is_deleted(root: &Path) -> bool {
+  fs::symlink_metadata(root).is_err_and(|e| e.kind() == ErrorKind::NotFound)
+    && root.parent().and_then(|parent| fs::read_dir(parent).ok()).is_some_and(|mut entries| entries.next().is_some())
+}
+
+/// What a move takes from one folder to another.
+struct Load {
+  packs: BTreeMap<String, InstalledPack>,
+  /// Every file of those packs, and the unfinished downloads.
+  files: Vec<PathBuf>,
+  bytes: u64,
+}
+
+/// The packs of `from` that `to` lacks, or has in another version or not whole, and the unfinished downloads it lacks.
+fn load_for(from: &Path, to: &Path) -> Load {
+  let there = packs::read_installed(to);
+  let mut packs = packs::read_installed(from);
+  packs.retain(|name, pack| {
+    !there.get(name).is_some_and(|other| {
+      let one = BTreeMap::from([(name.clone(), other.clone())]);
+      other.sha256 == pack.sha256 && packs::files_of(to, &one).iter().all(|file| file.is_file())
+    })
+  });
+  let mut files: Vec<PathBuf> = packs::files_of(from, &packs).into_iter().collect();
+  let partials = partial_files(from, "zip");
+  files.extend(partials.into_iter().filter(|p| !to.join(PARTIAL_DIR).join(p.file_name().unwrap_or_default()).exists()));
+  let bytes = files.iter().map(|file| fs::metadata(file).map(|m| m.len()).unwrap_or(0)).sum();
+  Load { packs, files, bytes }
 }
 
 // ---- Choosing ----
@@ -204,17 +259,20 @@ fn movable(root: &Path) -> (Vec<PathBuf>, u64) {
 #[serde(rename_all = "camelCase")]
 pub struct FolderChoice {
   path: String,
-  /// Why it can't be used: `same`, `inside`, `game`, `taken`, `readOnly` or `noRoom`; None when it can.
+  /// Why it can't be used: `same`, `inside`, `game`, `other`, `taken`, `readOnly` or `noRoom`; None when it can.
   problem: Option<&'static str>,
   /// Something is downloaded that could be moved there: ask first.
   asks: bool,
-  /// The free space it needs, in bytes.
+  /// The free space it needs, in bytes: to move what is downloaded when it asks, else to be used at all.
   needed: u64,
+  /// What is downloaded fits there.
+  fits: bool,
 }
 
 /// The game's own folder in the folder the player chose; that folder itself when it is one already.
 fn subfolder_in(chosen: &Path) -> PathBuf {
-  if chosen.file_name().is_some_and(|name| name == SUBFOLDER) && chosen.join(MARKER).is_file() {
+  let is_ours = chosen.join(MARKER).is_file() || !packs::read_installed(chosen).is_empty();
+  if is_ours && chosen.file_name().is_some_and(|name| name == SUBFOLDER) {
     chosen.to_path_buf()
   } else {
     chosen.join(SUBFOLDER)
@@ -247,16 +305,17 @@ fn can_write(root: &Path) -> bool {
   written
 }
 
+/// The free space where `root` is or will be.
+fn free_at(root: &Path) -> u64 {
+  let on_disk = root.ancestors().find(|p| p.exists()).unwrap_or(root);
+  fs4::available_space(on_disk).unwrap_or(u64::MAX)
+}
+
 /// Why `target` can't be the media folder, if it can't. `game_folders` are the game's own (its program, its data).
-fn problem_with(
-  target: &Place,
-  current: &Place,
-  game_folders: &[PathBuf],
-  needed: u64,
-  free: impl Fn(&Path) -> u64,
-) -> Option<&'static str> {
+fn problem_with(target: &Place, current: &Place, game_folders: &[PathBuf], free: u64) -> Option<&'static str> {
   let (to, from) = (resolved(&target.root), resolved(&current.root));
-  if to == from {
+  let again = to == from;
+  if again {
     // A missing folder may be made again where it was.
     if current.is_there() {
       return Some("same");
@@ -264,22 +323,28 @@ fn problem_with(
   } else if to.starts_with(&from) || from.starts_with(&to) {
     return Some("inside");
   }
-  if target.chosen {
+  if target.is_chosen() {
     if game_folders.iter().any(|folder| to.starts_with(resolved(folder))) {
       return Some("game");
     }
-    // A folder of that name that is not the game's: whatever is in it is the player's.
-    let empty = || fs::read_dir(&target.root).is_ok_and(|mut entries| entries.next().is_none());
-    if target.root.exists() && !target.is_there() && !empty() {
-      return Some("taken");
+    if !target.is_there() {
+      // Another player's game, or one that was here before this one: what is in it may be in use.
+      if target.root.join(MARKER).is_file() {
+        return Some("other");
+      }
+      // A folder of that name that is not the game's: whatever is in it is the player's. One with a list of packs is the
+      // game's, its marker lost.
+      let free_to_use = again || only_strays(&target.root).is_some() || !packs::read_installed(&target.root).is_empty();
+      if target.root.exists() && !free_to_use {
+        return Some("taken");
+      }
     }
   }
-  // A path the page and the uninstallers can't be told is as good as no path.
-  if target.root.to_str().is_none_or(|path| path.contains(['\n', '\r'])) || !can_write(&target.root) {
+  // A path that can't be written down is as good as no path.
+  if target.root.to_str().is_none() || !can_write(&target.root) {
     return Some("readOnly");
   }
-  let on_disk = target.root.ancestors().find(|p| p.exists()).unwrap_or(&target.root);
-  (free(on_disk) < needed).then_some("noRoom")
+  (free < SPARE_BYTES).then_some("noRoom")
 }
 
 /// The folders a chosen one may not be in: uninstalling the game, or its "Delete the application data", empties them.
@@ -295,17 +360,27 @@ fn game_folders(app: &tauri::AppHandle) -> Vec<PathBuf> {
   out
 }
 
-fn look_at(app: &tauri::AppHandle, target: Place) -> Result<FolderChoice, String> {
-  let current = place(app)?;
-  let (files, bytes) = if current.is_there() { movable(&current.root) } else { (Vec::new(), 0) };
-  // A folder that has the game's media already (left there earlier) is used as it is.
-  let asks = !files.is_empty() && !(target.is_there() && !packs::read_installed(&target.root).is_empty());
-  let needed = SPARE_BYTES + if asks { bytes } else { 0 };
-  let free = |on: &Path| fs4::available_space(on).unwrap_or(u64::MAX);
-  let problem = problem_with(&target, &current, &game_folders(app), needed, free);
-  let path = target.root.to_string_lossy().into_owned();
-  *PICKED.lock().unwrap() = problem.is_none().then_some(target);
-  Ok(FolderChoice { path, problem, asks: asks && problem.is_none(), needed })
+fn choice_of(target: &Place, current: &Place, game_folders: &[PathBuf], free: u64) -> FolderChoice {
+  let problem = problem_with(target, current, game_folders, free);
+  let load = (problem.is_none() && current.is_there()).then(|| load_for(&current.root, &target.root));
+  let bytes = load.as_ref().map_or(0, |load| load.bytes);
+  FolderChoice {
+    path: target.root.to_string_lossy().into_owned(),
+    problem,
+    asks: load.is_some_and(|load| !load.files.is_empty()),
+    needed: SPARE_BYTES + bytes,
+    fits: free >= SPARE_BYTES + bytes,
+  }
+}
+
+/// `root` is the folder asked about; None for the default one.
+fn look_at(app: &tauri::AppHandle, root: Option<PathBuf>) -> Result<FolderChoice, String> {
+  let data = data_folder(app)?;
+  let (record, default) = (Memory::in_data(&data).read()?, default_root(&data));
+  let target = record.at(root.as_deref().unwrap_or(&default), &default);
+  let choice = choice_of(&target, &record.place(&default), &game_folders(app), free_at(&target.root));
+  *PICKED.lock().unwrap() = choice.problem.is_none().then_some(target.root);
+  Ok(choice)
 }
 
 /// Settings > Downloaded media > Change folder: the system's own folder dialog. Answers what choosing it would mean, or
@@ -316,14 +391,13 @@ pub async fn media_folder_pick(window: tauri::WebviewWindow, title: String) -> R
     return Ok(None);
   };
   let chosen = chosen.into_path().map_err(|e| e.to_string())?;
-  look_at(window.app_handle(), Place { root: subfolder_in(&chosen), chosen: true }).map(Some)
+  look_at(window.app_handle(), Some(subfolder_in(&chosen))).map(Some)
 }
 
 /// The same for the way back to the default folder.
 #[tauri::command(async)]
 pub fn media_folder_default(app: tauri::AppHandle) -> Result<FolderChoice, String> {
-  let root = default_root(&app)?;
-  look_at(&app, Place { root, chosen: false })
+  look_at(&app, None)
 }
 
 // ---- Moving ----
@@ -334,34 +408,21 @@ struct Progress {
   total: u64,
 }
 
-/// The two folders of a move. `to` is None once it is known which one is the leftover: `from`.
-#[derive(Deserialize, Serialize)]
-struct MoveNote {
-  from: PathBuf,
-  to: Option<PathBuf>,
-}
-
-fn remember_move(memory: &Memory, from: &Path, to: Option<&Path>) -> Result<(), String> {
-  let note = MoveNote { from: from.to_path_buf(), to: to.map(Path::to_path_buf) };
-  memory.write(MOVE, Some(&serde_json::to_string(&note).map_err(|e| e.to_string())?))
-}
-
 /// Uses the folder the player was asked about from now on: with `move_files` once what is downloaded is there too, else
 /// at once, leaving the files where they are. Answers whether the old copy is all gone (always true when nothing moved);
 /// what would not go is tried again at each start.
 #[tauri::command]
 pub async fn media_folder_use(app: tauri::AppHandle, move_files: bool) -> Result<bool, String> {
-  let target = PICKED.lock().unwrap().take().ok_or("no folder chosen")?;
-  let (memory, default) = (Memory::of(&app)?, default_root(&app)?);
+  let root = PICKED.lock().unwrap().take().ok_or("no folder chosen")?;
+  let data = data_folder(&app)?;
   // As for a removal: no download, check or removal meanwhile.
-  packs::begin_run()?;
-  MOVING.store(true, Ordering::SeqCst);
+  packs::begin_run(Run::Move)?;
   let reporter = app.clone();
   let result = {
     let _no_prefetch = packs::stop_prefetch().await;
     tauri::async_runtime::spawn_blocking(move || {
       let mut last: Option<Instant> = None;
-      change(&memory, &default, &target, move_files, &mut |done, total| {
+      change(&Memory::in_data(&data), &default_root(&data), &root, move_files, &mut |done, total| {
         if last.is_none_or(|at| at.elapsed() > Duration::from_millis(250)) {
           last = Some(Instant::now());
           let _ = reporter.emit(PROGRESS_EVENT, Progress { done, total });
@@ -376,10 +437,8 @@ pub async fn media_folder_use(app: tauri::AppHandle, move_files: bool) -> Result
   result?
 }
 
-/// In this order: a state read between the two says "moving", never a download under way.
 fn end_move(app: &tauri::AppHandle) {
   packs::end_run();
-  MOVING.store(false, Ordering::SeqCst);
   // For a page that reloaded meanwhile: it read "running" and waits to hear the end.
   let _ = app.emit("media-packs-finished", ());
 }
@@ -388,75 +447,126 @@ fn end_move(app: &tauri::AppHandle) {
 fn change(
   memory: &Memory,
   default: &Path,
-  target: &Place,
+  root: &Path,
   move_files: bool,
   report: &mut dyn FnMut(u64, u64) -> bool,
 ) -> Result<bool, String> {
-  // The leftover of an earlier move first: this one's note replaces that one's, and its folder may be the one chosen.
+  let mut record = memory.read()?;
+  // The folder chosen now is no leftover any more, whatever is in it. Only an unfinished copy there is undone first.
+  record.leftovers.retain(|left| left.copy || left.root != root);
+  memory.write(&record)?;
   settle(memory, default);
-  let current = place_in(memory, default);
-  target.make()?;
-  let choose = || memory.write(FOLDER, target.chosen.then(|| target.root.to_str()).flatten());
-  if !move_files || !current.is_there() || !packs::read_installed(&target.root).is_empty() {
-    choose()?;
-    return Ok(true);
+  record = memory.read()?;
+  let (from, to) = (record.place(default), record.at(root, default));
+  let moves = move_files && from.root != to.root;
+  if moves && !is_usable(&from) {
+    return Err(MISSING.into());
   }
-  remember_move(memory, &current.root, Some(&target.root))?;
-  let moved = copy_all(&current.root, &target.root, report)
-    .and_then(|()| {
-      fs::rename(target.root.join(LOOSE_FILE), target.root.join(INSTALLED_FILE)).map_err(|e| e.to_string())
-    })
-    // From here on the new folder is the one in use, whole and checked.
-    .and_then(|()| choose());
-  // Whichever of the two is not in use now goes: the old copy, or the part of a new one that did not work out.
-  let clean = settle(memory, default);
-  moved.map(|()| clean)
+  to.make()?;
+  // What a removal cut short left there.
+  drop_listed(&to.root, &held(&to.root))?;
+  if moves {
+    record.leftovers.retain(|left| left.root != to.root);
+    record.leftovers.push(Leftover { root: to.root.clone(), copy: true });
+    memory.write(&record)?;
+    if let Err(error) = copy_all(&from, &to, report) {
+      settle(memory, default);
+      return Err(error);
+    }
+  }
+  record.leftovers.retain(|left| left.root != to.root);
+  record.left.retain(|left| *left != to.root && *left != from.root);
+  record.folder = to.is_chosen().then(|| to.root.clone());
+  if moves {
+    record.leftovers.push(Leftover { root: from.root.clone(), copy: false });
+  } else if from.is_chosen() && from.root != to.root {
+    record.left.push(from.root.clone());
+  }
+  // The one write that decides which folder is in use. With a move, the new one is whole and checked by now.
+  if let Err(error) = memory.write(&record) {
+    settle(memory, default);
+    return Err(error);
+  }
+  settle(memory, default);
+  Ok(!memory.read()?.leftovers.iter().any(|left| left.root == from.root))
 }
 
-/// Copies every file the game has in `from`, reading each copy back. `LOOSE_FILE` in `to` lists them from before the
-/// first, so an unfinished copy can be cleaned up by name.
-fn copy_all(from: &Path, to: &Path, report: &mut dyn FnMut(u64, u64) -> bool) -> Result<(), String> {
-  // What a removal cut short left there, whose list this one replaces.
-  drop_listed(to, &BTreeSet::new())?;
-  packs::write_record(to, LOOSE_FILE, &packs::read_installed(from))?;
-  let (files, total) = movable(from);
-  let mut done = 0;
-  for file in files {
-    let out = to.join(file.strip_prefix(from).map_err(|e| e.to_string())?);
-    copy_file(&file, &out, &mut |bytes| {
+/// There, folder and all: a default folder counts as there even before it is made.
+fn is_usable(place: &Place) -> bool {
+  place.is_there() && place.root.is_dir()
+}
+
+/// The files the packs installed in `root` hold.
+fn held(root: &Path) -> BTreeSet<PathBuf> {
+  packs::files_of(root, &packs::read_installed(root))
+}
+
+/// Copies every file of the game's that `to` lacks, reading each copy back, and then lists both folders' packs there.
+/// `LOOSE_FILE` lists what is on its way from before the first file until `settle`, so an unfinished copy can be undone by
+/// name.
+fn copy_all(from: &Place, to: &Place, report: &mut dyn FnMut(u64, u64) -> bool) -> Result<(), String> {
+  let load = load_for(&from.root, &to.root);
+  let before = packs::read_installed(&to.root);
+  let mut joined = before.clone();
+  let mut loose = load.packs.clone();
+  for name in load.packs.keys() {
+    // Another version of it there is replaced: its files go too.
+    if let Some(old) = joined.remove(name) {
+      let name = format!("{name} (replaced)");
+      loose.insert(name.clone(), InstalledPack { name, ..old });
+    }
+  }
+  packs::write_record(&to.root, LOOSE_FILE, &loose)?;
+  if joined.len() != before.len() {
+    packs::write_record(&to.root, INSTALLED_FILE, &joined)?;
+  }
+  let (mut done, mut folders) = (0, BTreeSet::new());
+  for file in &load.files {
+    if report(done, load.bytes) {
+      return Err(CANCELLED.into());
+    }
+    if !file.exists() {
+      // One file missing from a folder that is there: it stays listed, and Repair finds it as it would have.
+      if is_usable(from) {
+        continue;
+      }
+      return Err(MISSING.into());
+    }
+    let inside = file.strip_prefix(&from.root).map_err(|e| e.to_string())?;
+    let out = to.root.join(inside);
+    packs::make_dirs_in(&to.root, inside.parent())?;
+    copy_file(file, &out, &mut |bytes| {
       done += bytes;
-      report(done, total)
+      report(done, load.bytes)
     })
     .map_err(|e| if e == CANCELLED { e } else { format!("{}: {e}", out.display()) })?;
+    folders.extend(out.ancestors().skip(1).take_while(|dir| dir.starts_with(&to.root)).map(Path::to_path_buf));
   }
-  Ok(())
+  if !is_usable(from) || !is_usable(to) {
+    return Err(MISSING.into());
+  }
+  // The names of the new files, before the list that says they are there.
+  folders.iter().for_each(|folder| packs::flush_name(folder));
+  joined.extend(load.packs);
+  packs::write_record(&to.root, INSTALLED_FILE, &joined)
 }
 
 fn copy_file(from: &Path, to: &Path, report: &mut dyn FnMut(u64) -> bool) -> Result<(), String> {
-  let mut source = match fs::File::open(from) {
-    Ok(file) => file,
-    // Missing here already: it stays on the list, and Repair finds it as it would have.
-    Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
-    Err(e) => return Err(e.to_string()),
-  };
-  if let Some(parent) = to.parent() {
-    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-  }
+  let mut source = fs::File::open(from).map_err(|e| e.to_string())?;
   let tmp = copying(to);
   let mut out = fs::File::create(&tmp).map_err(|e| e.to_string())?;
   let mut buf = vec![0u8; 1 << 20];
   let mut crc = crc32fast::Hasher::new();
   loop {
-    if report(0) {
-      return Err(CANCELLED.into());
-    }
     let n = source.read(&mut buf).map_err(|e| e.to_string())?;
     if n == 0 {
       break;
     }
     crc.update(&buf[..n]);
     out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
-    report(n as u64);
+    if report(n as u64) {
+      return Err(CANCELLED.into());
+    }
   }
   out.sync_all().map_err(|e| e.to_string())?;
   drop(out);
@@ -482,99 +592,304 @@ fn copying(out: &Path) -> PathBuf {
 
 // ---- Cleaning up ----
 
-/// Deletes what a move left in the folder that is not in use, if there was one. True when nothing is left to do; false
-/// keeps the note for the next start (the drive is away, or a file would not go).
+/// Deletes what moves left in folders not in use. True when nothing is left to do; what has to wait (a drive is away, a
+/// file would not go, the folder in use is not whole) stays noted for the next start.
 fn settle(memory: &Memory, default: &Path) -> bool {
-  let Some(text) = memory.read(MOVE) else { return true };
-  let Ok(note) = serde_json::from_str::<MoveNote>(&text) else {
-    return memory.write(MOVE, None).is_ok();
-  };
-  let now = place_in(memory, default).root;
-  let left = match note.to {
-    Some(to) if to != now => to,
-    _ => note.from,
-  };
-  // Never the folder in use, whatever the note says.
-  if left != now {
-    let place = Place { chosen: left != default, root: left };
-    if place.is_there() {
-      if remove_own(&place, false).is_err() {
-        let _ = remember_move(memory, &place.root, None);
-        return false;
-      }
-    } else if !place.root.parent().is_some_and(Path::exists) {
-      let _ = remember_move(memory, &place.root, None);
+  let Ok(mut record) = memory.read() else { return false };
+  if record.leftovers.is_empty() {
+    return true;
+  }
+  let now = record.place(default);
+  if now.is_there() {
+    // A finished move's own list, with the files of versions it replaced.
+    let _ = drop_listed(&now.root, &held(&now.root));
+  }
+  let before = record.leftovers.len();
+  record.leftovers.retain(|left| {
+    // Never the folder in use, whatever the note says.
+    if left.root == now.root {
       return false;
     }
+    let place = place_of(&record.id, &left.root, default);
+    if !place.is_there() {
+      // Without its marker it is done with already, or not this game's.
+      return !left.root.exists() && !is_deleted(&left.root);
+    }
+    let gone = may_go(left, &now) && if left.copy { undo_copy(&place) } else { remove_own(&place, false) }.is_ok();
+    !gone
+  });
+  let clean = record.leftovers.is_empty();
+  if record.leftovers.len() != before && memory.write(&record).is_err() {
+    return false;
   }
-  memory.write(MOVE, None).is_ok()
+  clean
+}
+
+/// Whether the files in `left` can be spared: the folder in use is there, and has every file it should have that `left`
+/// has too. A folder moved out of also needs the other's list of packs to be there.
+fn may_go(left: &Leftover, now: &Place) -> bool {
+  let listed = |root: &Path| root.join(INSTALLED_FILE).is_file();
+  is_usable(now)
+    && (left.copy || listed(&now.root) || !listed(&left.root))
+    && held(&now.root).iter().all(|file| {
+      file.is_file() || !file.strip_prefix(&now.root).is_ok_and(|inside| left.root.join(inside).is_file())
+    })
 }
 
 /// Cleans up after a move the last run of the game did not finish. Off the main thread, with downloads held meanwhile.
 pub fn start(app: &tauri::AppHandle) {
-  let (Ok(memory), Ok(default)) = (Memory::of(app), default_root(app)) else { return };
-  if memory.read(MOVE).is_none() || packs::begin_run().is_err() {
+  let Ok(data) = data_folder(app) else { return };
+  let memory = Memory::in_data(&data);
+  if !memory.read().is_ok_and(|record| !record.leftovers.is_empty()) || packs::begin_run(Run::Move).is_err() {
     return;
   }
-  MOVING.store(true, Ordering::SeqCst);
   let app = app.clone();
   std::thread::spawn(move || {
-    settle(&memory, &default);
+    settle(&memory, &default_root(&data));
     end_move(&app);
   });
 }
 
+/// Deletes what an unfinished move copied to `place`. Packs that were there before it stay, and a folder made for it goes.
+fn undo_copy(place: &Place) -> Result<(), String> {
+  let root = &place.root;
+  let copied: BTreeMap<_, _> = packs::read_record(root, LOOSE_FILE);
+  let mut stays = packs::read_installed(root);
+  let before = stays.len();
+  stays.retain(|name, pack| !copied.get(name).is_some_and(|copy| copy.sha256 == pack.sha256));
+  if stays.is_empty() {
+    return remove_own(place, false);
+  }
+  if stays.len() != before {
+    packs::write_record(root, INSTALLED_FILE, &stays)?;
+  }
+  drop_listed(root, &packs::files_of(root, &stays))?;
+  partial_files(root, "zip.moving.mcpart").into_iter().try_for_each(|file| gone(fs::remove_file(file)))
+}
+
 /// Deletes the files the game put in `place`, each by name, and the folders that leaves empty. Nothing else there is
-/// touched. With `keep` the folder stays the game's, empty. An error starts with `partly:` once nothing counts as installed
-/// any more (as `media_packs::clear_root`'s does).
+/// touched, and no link is followed. With `keep` the folder stays the game's, empty. An error starts with `partly:` once
+/// nothing counts as installed any more (as `media_packs::clear_root`'s does).
 pub fn remove_own(place: &Place, keep: bool) -> Result<(), String> {
   let root = &place.root;
+  if !place.is_there() {
+    return Err(MISSING.into());
+  }
+  if is_link(root) {
+    return Err(format!("{} is a link", root.display()));
+  }
   let record = root.join(INSTALLED_FILE);
   // Cut short earlier: that list first, but not a file a pack installed since holds again.
-  drop_listed(root, &packs::files_of(root, &packs::read_installed(root)))?;
+  drop_listed(root, &held(root))?;
   if record.exists() {
     fs::rename(&record, root.join(LOOSE_FILE)).map_err(|e| e.to_string())?;
   }
   let partly = |e: String| format!("partly: {e}");
   drop_listed(root, &BTreeSet::new()).map_err(partly)?;
-  for partial in partials_of(root).into_iter().chain(partial_files(root, "zip.moving.mcpart")) {
+  for partial in partial_files(root, "zip").into_iter().chain(partial_files(root, "zip.moving.mcpart")) {
     gone(fs::remove_file(partial)).map_err(partly)?;
   }
   gone(fs::remove_file(root.join(format!("{INSTALLED_FILE}.tmp")))).map_err(partly)?;
-  let _ = fs::remove_dir(root.join(PARTIAL_DIR));
-  if !keep {
-    gone(fs::remove_file(root.join(MARKER))).map_err(partly)?;
-    // Only when nothing of the player's is in it.
-    let _ = fs::remove_dir(root);
+  remove_if_empty(&root.join(PARTIAL_DIR));
+  if keep {
+    return packs::write_record(root, INSTALLED_FILE, &BTreeMap::new()).map_err(partly);
   }
+  if place.is_chosen() {
+    // Last, and it must have been there still: on a drive pulled out meanwhile every file above was "gone" too.
+    fs::remove_file(root.join(MARKER)).map_err(|e| partly(e.to_string()))?;
+  }
+  remove_if_empty(root);
   Ok(())
 }
 
-/// Deletes the files `LOOSE_FILE` lists but those in `keep`, and the list once they are gone.
+/// A removal's result, where what was not there is fine too.
+fn gone(result: std::io::Result<()>) -> Result<(), String> {
+  match result {
+    Err(e) if e.kind() != ErrorKind::NotFound => Err(e.to_string()),
+    _ => Ok(()),
+  }
+}
+
+/// Deletes the files `LOOSE_FILE` lists but those in `keep`, and the list once they are gone. A file behind a link stays.
 fn drop_listed(root: &Path, keep: &BTreeSet<PathBuf>) -> Result<(), String> {
+  /// Whether `dir` is in `root` by real folders only.
+  fn is_inside(dir: &Path, root: &Path, seen: &mut BTreeMap<PathBuf, bool>) -> bool {
+    if dir == root {
+      return true;
+    }
+    if let Some(inside) = seen.get(dir) {
+      return *inside;
+    }
+    let inside = !is_link(dir) && dir.parent().is_some_and(|parent| is_inside(parent, root, seen));
+    seen.insert(dir.to_path_buf(), inside);
+    inside
+  }
   let listed: BTreeMap<_, _> = packs::read_record(root, LOOSE_FILE);
-  let mut folders = BTreeSet::new();
+  let mut folders = BTreeMap::new();
   for file in packs::files_of(root, &listed) {
+    if !file.parent().is_some_and(|dir| is_inside(dir, root, &mut folders)) {
+      continue;
+    }
     gone(fs::remove_file(copying(&file)))?;
     if !keep.contains(&file) {
       gone(fs::remove_file(&file))?;
     }
-    folders.extend(file.ancestors().skip(1).take_while(|dir| *dir != root).map(Path::to_path_buf));
   }
   // Deepest first. One that is not empty stays.
-  for folder in folders.iter().rev() {
-    let _ = fs::remove_dir(folder);
+  for (folder, _) in folders.iter().rev().filter(|(_, inside)| **inside) {
+    remove_if_empty(folder);
   }
   gone(fs::remove_file(root.join(format!("{LOOSE_FILE}.tmp"))))?;
   gone(fs::remove_file(root.join(LOOSE_FILE)))
 }
 
+// ---- Uninstalling ----
+
+/// An uninstaller runs the game with `--remove-media` before it deletes the program: the downloaded files go, saves and
+/// settings stay. With `--ask` (Windows) the player is asked first, and told what could not be deleted. The answer is the
+/// program's exit code; None when the game was started to be played.
+pub fn remove_media_if_asked(identifier: &str) -> Option<i32> {
+  let args: Vec<_> = std::env::args_os().skip(1).collect();
+  if args.first().is_none_or(|arg| arg != "--remove-media") {
+    return None;
+  }
+  let Some(data) = dirs::data_local_dir().map(|dir| dir.join(identifier)) else { return Some(1) };
+  if !data.is_dir() || data.join(KEEP_FILE).exists() {
+    return Some(0);
+  }
+  let ask = args.get(1).is_some_and(|arg| arg == "--ask");
+  if ask && !confirm_removal(&data) {
+    return Some(0);
+  }
+  // A closed game may still be finishing a download.
+  background::end_old_download();
+  let left = remove_everywhere(&data);
+  for folder in &left {
+    println!("{}", folder.display());
+  }
+  if ask && !left.is_empty() {
+    tell_left(&left);
+  }
+  Some(if left.is_empty() { 0 } else { 3 })
+}
+
+/// Every folder the game has files in, the default one first.
+fn folders_in(data: &Path, record: &Record) -> Vec<PathBuf> {
+  let mut out = vec![default_root(data)];
+  let others = record.leftovers.iter().map(|left| &left.root).chain(&record.left);
+  for root in record.folder.iter().chain(others) {
+    if !out.contains(root) {
+      out.push(root.clone());
+    }
+  }
+  out
+}
+
+/// Deletes the downloaded files everywhere, and answers the folders that may still have some. Only those stay on record.
+fn remove_everywhere(data: &Path) -> Vec<PathBuf> {
+  let (memory, default) = (Memory::in_data(data), default_root(data));
+  let record = memory.read();
+  let mut left = Vec::new();
+  for root in folders_in(data, record.as_ref().unwrap_or(&Record::new())) {
+    let removed = if root == default {
+      // The game's own, whole. A link (to a folder the player made) goes, and what it leads to stays.
+      gone(fs::remove_dir_all(&root)).is_ok()
+    } else {
+      let place = place_of(record.as_ref().map_or("", |r| &r.id), &root, &default);
+      if place.is_there() { remove_own(&place, false).is_ok() } else { is_deleted(&root) }
+    };
+    if !removed {
+      left.push(root);
+    }
+  }
+  let Ok(mut record) = record else {
+    left.push(memory.file);
+    return left;
+  };
+  if left.iter().all(|root| *root == default) {
+    let _ = fs::remove_file(&memory.file);
+  } else {
+    record.leftovers.clear();
+    record.left = left.iter().filter(|root| **root != default && Some(*root) != record.folder.as_ref()).cloned().collect();
+    record.folder = record.folder.filter(|folder| left.contains(folder));
+    let _ = memory.write(&record);
+  }
+  // Only when no save or setting is in it either.
+  let _ = fs::remove_dir(data);
+  left
+}
+
+#[cfg(windows)]
+fn confirm_removal(data: &Path) -> bool {
+  use windows_sys::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONQUESTION, MB_YESNO};
+  let record = Memory::in_data(data).read().unwrap_or_else(|_| Record::new());
+  let folders: Vec<PathBuf> = folders_in(data, &record).into_iter().filter(|root| root.exists()).collect();
+  !folders.is_empty() && message(&removal_question(is_spanish(), &folders[..]), MB_YESNO | MB_ICONQUESTION) == IDYES
+}
+
+#[cfg(windows)]
+fn tell_left(left: &[PathBuf]) {
+  message(&removal_left(is_spanish(), left), windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONWARNING);
+}
+
+#[cfg(not(windows))]
+fn confirm_removal(_data: &Path) -> bool {
+  true
+}
+
+#[cfg(not(windows))]
+fn tell_left(_left: &[PathBuf]) {}
+
+#[cfg(windows)]
+fn message(text: &str, kind: u32) -> i32 {
+  use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_SETFOREGROUND, MB_TOPMOST};
+  let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+  let (text, title) = (wide(text), wide("Marvel Champions"));
+  unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), kind | MB_SETFOREGROUND | MB_TOPMOST) }
+}
+
+/// Windows' own language, as the uninstaller around it is only in English.
+#[cfg(windows)]
+fn is_spanish() -> bool {
+  (unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() }) & 0x3ff == 0x0a
+}
+
+#[cfg(any(windows, test))]
+fn lines_of(folders: &[PathBuf]) -> String {
+  folders.iter().map(|folder| folder.display().to_string()).collect::<Vec<_>>().join("\n")
+}
+
+#[cfg(any(windows, test))]
+fn removal_question(spanish: bool, folders: &[PathBuf]) -> String {
+  let (ask, note) = if spanish {
+    (
+      "¿Eliminar también las imágenes y la música que descargó el juego?",
+      "Tus partidas guardadas y tus opciones se quedan en cualquier caso. Elige No si vas a volver a instalar el juego.",
+    )
+  } else {
+    (
+      "Delete the pictures and music the game downloaded too?",
+      "Your saved games and settings stay either way. Choose No if you are about to install the game again.",
+    )
+  };
+  format!("{ask}\n\n{}\n\n{note}", lines_of(folders))
+}
+
+#[cfg(any(windows, test))]
+fn removal_left(spanish: bool, left: &[PathBuf]) -> String {
+  let text = if spanish {
+    "No se pudieron eliminar todas las imágenes y la música. Puede que queden archivos aquí:"
+  } else {
+    "Not all the pictures and music could be deleted. There may still be files here:"
+  };
+  format!("{text}\n\n{}", lines_of(left))
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::media_packs::InstalledPack;
 
-  /// A temp folder with a memory of its own; both go at the end.
+  /// A temp folder with a data folder and a drive in it; it goes at the end.
   struct Desk {
     dir: PathBuf,
     memory: Memory,
@@ -582,24 +897,35 @@ mod tests {
 
   impl Desk {
     fn new(name: &str) -> Desk {
-      let id = format!("mc-folder-{name}-{}", std::process::id());
-      let dir = std::env::temp_dir().join(&id);
+      let dir = std::env::temp_dir().join(format!("mc-folder-{name}-{}", std::process::id()));
       let _ = fs::remove_dir_all(&dir);
       fs::create_dir_all(dir.join("drive")).unwrap();
-      let at = if cfg!(windows) { PathBuf::from(format!(r"Software\{id}")) } else { dir.join("memory") };
-      Desk { dir, memory: Memory { at } }
+      let memory = Memory::in_data(&dir.join("data"));
+      memory.write(&Record::new()).unwrap();
+      Desk { dir, memory }
     }
 
     fn default(&self) -> PathBuf {
-      self.dir.join("data/media")
+      default_root(&self.dir.join("data"))
+    }
+
+    fn at(&self, root: &Path) -> Place {
+      self.memory.read().unwrap().at(root, &self.default())
     }
 
     fn here(&self) -> Place {
-      Place { root: self.default(), chosen: false }
+      self.at(&self.default())
     }
 
     fn there(&self) -> Place {
-      Place { root: self.dir.join("drive").join(SUBFOLDER), chosen: true }
+      self.at(&self.dir.join("drive").join(SUBFOLDER))
+    }
+
+    /// Another drive.
+    fn elsewhere(&self) -> Place {
+      let drive = self.dir.join("other drive");
+      fs::create_dir_all(&drive).unwrap();
+      self.at(&drive.join(SUBFOLDER))
     }
 
     /// Two packs and an unfinished download in the default folder.
@@ -608,55 +934,87 @@ mod tests {
     }
 
     fn change(&self, target: &Place, move_files: bool) -> Result<bool, String> {
-      change(&self.memory, &self.default(), target, move_files, &mut |_, _| false)
+      change(&self.memory, &self.default(), &target.root, move_files, &mut |_, _| false)
+    }
+
+    fn settle(&self) -> bool {
+      settle(&self.memory, &self.default())
     }
 
     fn now(&self) -> Place {
-      place_in(&self.memory, &self.default())
+      self.memory.read().unwrap().place(&self.default())
+    }
+
+    fn leftovers(&self) -> Vec<Leftover> {
+      self.memory.read().unwrap().leftovers
+    }
+
+    fn note(&self, folder: Option<&Path>, leftovers: &[(&Path, bool)]) {
+      let mut record = self.memory.read().unwrap();
+      record.folder = folder.map(Path::to_path_buf);
+      record.leftovers = leftovers.iter().map(|(root, copy)| Leftover { root: root.to_path_buf(), copy: *copy }).collect();
+      self.memory.write(&record).unwrap();
+    }
+
+    /// The drive goes, and comes back.
+    fn unplug(&self) {
+      fs::rename(self.dir.join("drive"), self.dir.join("unplugged")).unwrap();
+    }
+
+    fn plug_in(&self) {
+      let _ = fs::remove_dir(self.dir.join("drive"));
+      fs::rename(self.dir.join("unplugged"), self.dir.join("drive")).unwrap();
     }
   }
 
   impl Drop for Desk {
     fn drop(&mut self) {
       let _ = fs::remove_dir_all(&self.dir);
-      #[cfg(windows)]
-      let _ = windows_registry::CURRENT_USER.remove_tree(self.memory.at.to_str().unwrap());
     }
   }
 
   const FILES: [(&str, &str); 3] = [("music/title", "a.mp3"), ("music/title", "sub/b.mp3"), ("art", "c.png")];
 
-  fn fill(root: &Path) {
-    let mut map = BTreeMap::new();
-    for (dir, file) in FILES {
-      let path = root.join(dir).join(file);
+  fn install(root: &Path, name: &str, sha256: &str, files: &[&str]) {
+    for file in files {
+      let path = root.join(name).join(file);
       fs::create_dir_all(path.parent().unwrap()).unwrap();
-      fs::write(path, file).unwrap();
-      map
-        .entry(dir.to_string())
-        .or_insert_with(|| InstalledPack {
-          name: dir.into(),
-          sha256: "aa".into(),
-          dir: dir.into(),
-          bytes: 1,
-          files: Vec::new(),
-        })
-        .files
-        .push(file.into());
+      fs::write(path, format!("{file} {sha256}")).unwrap();
     }
+    let mut map = packs::read_installed(root);
+    let files = files.iter().map(|f| f.to_string()).collect();
+    map.insert(name.into(), InstalledPack { name: name.into(), sha256: sha256.into(), dir: name.into(), bytes: 1, files });
     packs::write_record(root, INSTALLED_FILE, &map).unwrap();
+  }
+
+  fn fill(root: &Path) {
+    install(root, "music/title", "aa", &["a.mp3", "sub/b.mp3"]);
+    install(root, "art", "aa", &["c.png"]);
     fs::create_dir_all(root.join(PARTIAL_DIR)).unwrap();
     fs::write(root.join(PARTIAL_DIR).join(format!("{}.zip", "a".repeat(64))), b"part").unwrap();
   }
 
   fn is_whole(root: &Path) -> bool {
     packs::read_installed(root).len() == 2
-      && FILES.iter().all(|(dir, file)| fs::read(root.join(dir).join(file)).is_ok_and(|b| b == file.as_bytes()))
+      && FILES.iter().all(|(dir, file)| {
+        fs::read_to_string(root.join(dir).join(file)).is_ok_and(|text| text == format!("{file} aa"))
+      })
   }
+
+  /// A junction on Windows, which needs no special rights; a symbolic link elsewhere.
+  fn link(at: &Path, to: &Path) {
+    #[cfg(windows)]
+    assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(at).arg(to).output().unwrap().status.success());
+    #[cfg(not(windows))]
+    std::os::unix::fs::symlink(to, at).unwrap();
+  }
+
+  // ---- Choosing and moving ----
 
   #[test]
   fn the_default_folder_is_used_until_another_is_chosen() {
     let desk = Desk::new("default");
+    fs::remove_file(&desk.memory.file).unwrap();
     assert_eq!(desk.now(), desk.here());
     assert!(desk.now().is_there());
     assert!(desk.change(&desk.there(), false).unwrap());
@@ -669,11 +1027,11 @@ mod tests {
   #[test]
   fn a_path_in_any_alphabet_is_remembered() {
     let desk = Desk::new("alphabet");
-    desk.memory.write(FOLDER, Some("D:/Música/ゲーム")).unwrap();
-    assert_eq!(desk.memory.read(FOLDER).as_deref(), Some("D:/Música/ゲーム"));
-    desk.memory.write(FOLDER, None).unwrap();
-    desk.memory.write(FOLDER, None).unwrap();
-    assert_eq!(desk.memory.read(FOLDER), None);
+    let drive = desk.dir.join("Música/ゲーム");
+    fs::create_dir_all(&drive).unwrap();
+    desk.change(&desk.at(&drive.join(SUBFOLDER)), false).unwrap();
+    assert_eq!(desk.now().root, drive.join(SUBFOLDER));
+    assert!(desk.now().is_there());
   }
 
   #[test]
@@ -684,15 +1042,50 @@ mod tests {
     assert!(desk.change(&desk.there(), true).unwrap());
     assert_eq!(desk.now(), desk.there());
     assert!(is_whole(&desk.there().root));
-    assert_eq!(partials_of(&desk.there().root).len(), 1);
+    assert_eq!(partial_files(&desk.there().root, "zip").len(), 1);
     assert!(!desk.there().root.join(LOOSE_FILE).exists());
     assert!(!desk.default().exists());
-    assert_eq!(desk.memory.read(MOVE), None);
+    assert_eq!(desk.leftovers(), []);
     // And back: the game's own folder goes, the player's stays with what is theirs.
     assert!(desk.change(&desk.here(), true).unwrap());
     assert!(is_whole(&desk.default()));
     assert!(!desk.there().root.exists());
     assert_eq!(fs::read(desk.dir.join("drive/mine.txt")).unwrap(), b"mine");
+  }
+
+  #[test]
+  fn a_move_adds_to_the_packs_already_there() {
+    let desk = Desk::new("merge");
+    desk.download();
+    let there = desk.there();
+    there.make().unwrap();
+    // One pack only there, one in another version with a file this one has not.
+    install(&there.root, "music/extra", "ee", &["x.mp3"]);
+    install(&there.root, "art", "old", &["c.png", "gone.png"]);
+    assert!(desk.change(&there, true).unwrap());
+    let installed = packs::read_installed(&there.root);
+    assert_eq!(installed.len(), 3);
+    assert_eq!(installed["art"].sha256, "aa");
+    assert_eq!(fs::read_to_string(there.root.join("art/c.png")).unwrap(), "c.png aa");
+    assert!(!there.root.join("art/gone.png").exists());
+    assert!(there.root.join("music/extra/x.mp3").exists());
+    assert!(!desk.default().exists());
+  }
+
+  #[test]
+  fn a_stopped_move_keeps_the_packs_that_were_there() {
+    let desk = Desk::new("merge-stopped");
+    desk.download();
+    let there = desk.there();
+    there.make().unwrap();
+    install(&there.root, "music/extra", "ee", &["x.mp3"]);
+    let stop = change(&desk.memory, &desk.default(), &there.root, true, &mut |done, _| done > 5);
+    assert_eq!(stop, Err(CANCELLED.to_string()));
+    assert!(is_whole(&desk.default()));
+    assert_eq!(packs::read_installed(&there.root).into_keys().collect::<Vec<_>>(), ["music/extra"]);
+    assert!(there.root.join("music/extra/x.mp3").exists());
+    assert!(!there.root.join("art").exists() && !there.root.join("music/title").exists());
+    assert_eq!(desk.leftovers(), []);
   }
 
   #[test]
@@ -720,12 +1113,9 @@ mod tests {
     desk.change(&desk.there(), false).unwrap();
     assert!(is_whole(&desk.default()));
     assert!(!desk.now().holds_media());
-    // Back where they were left: used as they are, and nothing is copied over them.
     fill(&desk.there().root);
-    fs::write(desk.default().join("art/c.png"), b"kept").unwrap();
-    desk.change(&desk.here(), true).unwrap();
-    assert_eq!(fs::read(desk.default().join("art/c.png")).unwrap(), b"kept");
-    assert!(is_whole(&desk.there().root));
+    desk.change(&desk.here(), false).unwrap();
+    assert!(is_whole(&desk.default()) && is_whole(&desk.there().root));
   }
 
   #[test]
@@ -733,13 +1123,12 @@ mod tests {
     let desk = Desk::new("stopped");
     desk.download();
     // Cancelled with the first file done.
-    let stop = |done: u64, _| done > 5;
-    let result = change(&desk.memory, &desk.default(), &desk.there(), true, &mut { stop });
+    let result = change(&desk.memory, &desk.default(), &desk.there().root, true, &mut |done, _| done > 5);
     assert_eq!(result, Err(CANCELLED.to_string()));
     assert_eq!(desk.now(), desk.here());
     assert!(is_whole(&desk.default()));
     assert!(!desk.there().root.exists());
-    assert_eq!(desk.memory.read(MOVE), None);
+    assert_eq!(desk.leftovers(), []);
   }
 
   #[test]
@@ -755,21 +1144,72 @@ mod tests {
   }
 
   #[test]
+  fn a_source_that_vanishes_is_a_failed_move() {
+    let desk = Desk::new("source-gone");
+    desk.change(&desk.there(), false).unwrap();
+    fill(&desk.there().root);
+    let mut pulled = false;
+    let moved = change(&desk.memory, &desk.default(), &desk.default(), true, &mut |_, _| {
+      if !pulled {
+        desk.unplug();
+        pulled = true;
+      }
+      false
+    });
+    assert!(moved.is_err());
+    assert_eq!(desk.now(), desk.there());
+    desk.plug_in();
+    assert!(desk.settle());
+    assert!(is_whole(&desk.there().root));
+    // And one that is away before it starts.
+    desk.unplug();
+    assert_eq!(desk.change(&desk.here(), true), Err(MISSING.to_string()));
+    assert_eq!(desk.now(), desk.there());
+  }
+
+  #[test]
+  fn a_target_that_vanishes_is_not_made_up_again() {
+    let desk = Desk::new("target-gone");
+    desk.download();
+    let mut pulled = false;
+    let moved = change(&desk.memory, &desk.default(), &desk.there().root, true, &mut |_, _| {
+      if !pulled {
+        desk.unplug();
+        // Linux can leave the mount's folder there, empty.
+        fs::create_dir(desk.dir.join("drive")).unwrap();
+        pulled = true;
+      }
+      false
+    });
+    assert!(moved.is_err());
+    assert!(!desk.there().root.exists());
+    assert_eq!(desk.now(), desk.here());
+    assert!(is_whole(&desk.default()));
+    // Noted until the drive is back.
+    assert_eq!(desk.leftovers().len(), 1);
+    desk.plug_in();
+    assert!(desk.settle());
+    assert!(!desk.there().root.exists());
+  }
+
+  // ---- Cleaning up later ----
+
+  #[test]
   fn a_start_after_a_crash_deletes_the_copy_that_was_not_finished() {
     let desk = Desk::new("crash-before");
     desk.download();
     let to = desk.there();
     to.make().unwrap();
-    remember_move(&desk.memory, &desk.default(), Some(&to.root)).unwrap();
-    copy_all(&desk.default(), &to.root, &mut |_, _| false).unwrap();
+    desk.note(None, &[(&to.root, true)]);
+    copy_all(&desk.here(), &to, &mut |_, _| false).unwrap();
     // Cut off in the middle of a file.
     let cut = copying(&to.root.join("art/c.png"));
     fs::rename(to.root.join("art/c.png"), &cut).unwrap();
-    assert!(settle(&desk.memory, &desk.default()));
+    assert!(desk.settle());
     assert!(is_whole(&desk.default()));
     assert!(!to.root.exists());
     assert!(desk.dir.join("drive").exists());
-    assert_eq!(desk.memory.read(MOVE), None);
+    assert_eq!(desk.leftovers(), []);
   }
 
   #[test]
@@ -778,38 +1218,101 @@ mod tests {
     fill(&desk.default());
     fill(&desk.there().root);
     desk.there().make().unwrap();
-    remember_move(&desk.memory, &desk.default(), Some(&desk.there().root)).unwrap();
-    desk.memory.write(FOLDER, desk.there().root.to_str()).unwrap();
+    desk.note(Some(&desk.there().root), &[(&desk.default(), false)]);
     // Cut short while deleting: the list is there, one file is gone already.
     fs::rename(desk.default().join(INSTALLED_FILE), desk.default().join(LOOSE_FILE)).unwrap();
     fs::remove_file(desk.default().join("art/c.png")).unwrap();
-    assert!(settle(&desk.memory, &desk.default()));
+    assert!(desk.settle());
     assert!(!desk.default().exists());
     assert!(is_whole(&desk.there().root));
   }
 
   #[test]
+  fn nothing_is_deleted_that_the_folder_in_use_lacks() {
+    let desk = Desk::new("spare");
+    fill(&desk.default());
+    fill(&desk.there().root);
+    desk.there().make().unwrap();
+    desk.note(Some(&desk.there().root), &[(&desk.default(), false)]);
+    // A file that did not reach the disk before the power went.
+    fs::remove_file(desk.there().root.join("art/c.png")).unwrap();
+    assert!(!desk.settle());
+    assert!(is_whole(&desk.default()));
+    // Nor the list itself.
+    fs::remove_file(desk.there().root.join(INSTALLED_FILE)).unwrap();
+    assert!(!desk.settle());
+    assert!(is_whole(&desk.default()));
+    // Nor with that folder away.
+    desk.unplug();
+    assert!(!desk.settle());
+    assert!(is_whole(&desk.default()));
+    desk.plug_in();
+    fill(&desk.there().root);
+    assert!(desk.settle());
+    assert!(!desk.default().exists());
+  }
+
+  #[test]
   fn a_leftover_on_an_unplugged_drive_waits_for_it() {
     let desk = Desk::new("unplugged-leftover");
+    desk.change(&desk.there(), false).unwrap();
+    fill(&desk.there().root);
+    desk.change(&desk.here(), false).unwrap();
+    fill(&desk.default());
+    desk.note(None, &[(&desk.there().root, false)]);
+    desk.unplug();
+    assert!(!desk.settle());
+    // The mount's folder, empty: no proof that the drive is there.
+    fs::create_dir(desk.dir.join("drive")).unwrap();
+    assert!(!desk.settle());
+    desk.plug_in();
+    assert!(desk.settle());
+    assert!(!desk.there().root.exists());
+  }
+
+  #[test]
+  fn a_leftover_the_player_deleted_is_not_waited_for() {
+    let desk = Desk::new("deleted-leftover");
     desk.download();
-    let to = desk.there();
-    to.make().unwrap();
-    remember_move(&desk.memory, &desk.default(), Some(&to.root)).unwrap();
-    copy_all(&desk.default(), &to.root, &mut |_, _| false).unwrap();
-    fs::rename(desk.dir.join("drive"), desk.dir.join("unplugged")).unwrap();
-    assert!(!settle(&desk.memory, &desk.default()));
-    assert!(is_whole(&desk.default()));
-    fs::rename(desk.dir.join("unplugged"), desk.dir.join("drive")).unwrap();
-    assert!(settle(&desk.memory, &desk.default()));
-    assert!(!to.root.exists());
+    fs::write(desk.dir.join("drive/mine.txt"), b"mine").unwrap();
+    desk.note(None, &[(&desk.there().root, false)]);
+    assert!(desk.settle());
+    assert_eq!(desk.leftovers(), []);
+  }
+
+  #[test]
+  fn every_leftover_is_remembered() {
+    let desk = Desk::new("two-leftovers");
+    desk.download();
+    // One is waiting for its drive when the next move starts.
+    let old = desk.there().root;
+    desk.change(&desk.elsewhere(), true).unwrap();
+    desk.note(Some(&desk.elsewhere().root), &[(&old, false)]);
+    desk.unplug();
+    desk.change(&desk.here(), true).unwrap();
+    assert_eq!(desk.leftovers(), [Leftover { root: old, copy: false }]);
+    assert!(!desk.elsewhere().root.exists());
+  }
+
+  #[test]
+  fn choosing_a_folder_about_to_be_cleaned_up_keeps_what_is_in_it() {
+    let desk = Desk::new("chosen-leftover");
+    desk.download();
+    desk.there().make().unwrap();
+    fill(&desk.there().root);
+    desk.note(None, &[(&desk.there().root, false)]);
+    desk.change(&desk.there(), false).unwrap();
+    assert!(is_whole(&desk.there().root));
+    assert!(desk.settle());
+    assert!(is_whole(&desk.there().root));
   }
 
   #[test]
   fn a_note_never_deletes_the_folder_in_use() {
     let desk = Desk::new("in-use");
     desk.download();
-    remember_move(&desk.memory, &desk.default(), None).unwrap();
-    assert!(settle(&desk.memory, &desk.default()));
+    desk.note(None, &[(&desk.default(), false)]);
+    assert!(desk.settle());
     assert!(is_whole(&desk.default()));
   }
 
@@ -818,19 +1321,20 @@ mod tests {
     let desk = Desk::new("missing");
     desk.download();
     desk.change(&desk.there(), true).unwrap();
-    fs::rename(desk.dir.join("drive"), desk.dir.join("unplugged")).unwrap();
+    desk.unplug();
     assert!(!desk.now().is_there());
-    // Linux can leave the mount's folder there, empty.
     fs::create_dir(desk.dir.join("drive")).unwrap();
     assert!(!desk.now().is_there());
-    assert!(make_dir(&desk.there().root.join(PARTIAL_DIR)).is_err());
+    assert!(packs::make_dirs_in(&desk.there().root, Some(Path::new(PARTIAL_DIR))).is_err());
     // Another choice while it is away moves nothing and leaves it alone.
-    desk.change(&desk.here(), true).unwrap();
+    desk.change(&desk.here(), false).unwrap();
     assert!(is_whole(&desk.dir.join("unplugged").join(SUBFOLDER)));
   }
 
-  fn problem(target: &Place, current: &Place, game: &[PathBuf], free: u64) -> Option<&'static str> {
-    problem_with(target, current, game, 100, |_| free)
+  // ---- What can be chosen ----
+
+  fn problem(target: &Place, current: &Place, game: &[PathBuf]) -> Option<&'static str> {
+    problem_with(target, current, game, SPARE_BYTES)
   }
 
   #[test]
@@ -838,20 +1342,61 @@ mod tests {
     let desk = Desk::new("refused");
     desk.download();
     let (here, there) = (desk.here(), desk.there());
-    let chosen = |path: PathBuf| Place { root: subfolder_in(&path), chosen: true };
-    assert_eq!(problem(&there, &here, &[], 100), None);
+    let chosen = |path: PathBuf| desk.at(&subfolder_in(&path));
+    assert_eq!(problem(&there, &here, &[]), None);
     assert!(!there.root.exists(), "looking leaves nothing behind");
-    assert_eq!(problem(&there, &here, &[], 99), Some("noRoom"));
-    assert_eq!(problem(&here, &here, &[], 100), Some("same"));
-    assert_eq!(problem(&chosen(desk.default()), &here, &[], 100), Some("inside"));
-    assert_eq!(problem(&chosen(desk.default().join("art")), &here, &[], 100), Some("inside"));
-    assert_eq!(problem(&there, &here, &[desk.dir.join("drive")], 100), Some("game"));
+    assert_eq!(problem_with(&there, &here, &[], SPARE_BYTES - 1), Some("noRoom"));
+    assert_eq!(problem(&here, &here, &[]), Some("same"));
+    assert_eq!(problem(&chosen(desk.default()), &here, &[]), Some("inside"));
+    assert_eq!(problem(&chosen(desk.default().join("art")), &here, &[]), Some("inside"));
+    assert_eq!(problem(&there, &here, &[desk.dir.join("drive")]), Some("game"));
     // A parent that is not there stands in for one that can't be written to.
-    assert_eq!(problem(&chosen(desk.dir.join("nowhere")), &here, &[], 100), Some("readOnly"));
+    assert_eq!(problem(&chosen(desk.dir.join("nowhere")), &here, &[]), Some("readOnly"));
     fs::create_dir(&there.root).unwrap();
-    assert_eq!(problem(&there, &here, &[], 100), None);
+    assert_eq!(problem(&there, &here, &[]), None);
     fs::write(there.root.join("holiday.png"), b"x").unwrap();
-    assert_eq!(problem(&there, &here, &[], 100), Some("taken"));
+    assert_eq!(problem(&there, &here, &[]), Some("taken"));
+  }
+
+  #[test]
+  fn what_a_file_manager_left_does_not_take_a_folder() {
+    let desk = Desk::new("strays");
+    desk.download();
+    let there = desk.there();
+    fs::create_dir(&there.root).unwrap();
+    for stray in [".DS_Store", "Thumbs.db", "desktop.ini", "._x"] {
+      fs::write(there.root.join(stray), b"x").unwrap();
+    }
+    assert_eq!(problem(&there, &desk.here(), &[]), None);
+    desk.change(&there, true).unwrap();
+    fs::write(there.root.join("art/.DS_Store"), b"x").unwrap();
+    desk.change(&desk.here(), true).unwrap();
+    assert!(!there.root.exists());
+  }
+
+  #[test]
+  fn too_little_room_to_move_still_lets_the_folder_be_used() {
+    let desk = Desk::new("no-room");
+    desk.download();
+    let choice = choice_of(&desk.there(), &desk.here(), &[], SPARE_BYTES + 1);
+    assert_eq!((choice.problem, choice.asks, choice.fits), (None, true, false));
+    assert!(choice.needed > SPARE_BYTES + 1);
+    assert!(choice_of(&desk.there(), &desk.here(), &[], choice.needed).fits);
+  }
+
+  #[test]
+  fn any_folder_that_lacks_something_asks_and_the_default_one_too() {
+    let desk = Desk::new("asks");
+    desk.download();
+    desk.change(&desk.there(), false).unwrap();
+    install(&desk.there().root, "music/title", "aa", &["a.mp3", "sub/b.mp3"]);
+    install(&desk.there().root, "art", "newer", &["c.png"]);
+    assert!(choice_of(&desk.here(), &desk.now(), &[], u64::MAX).asks);
+    install(&desk.default(), "art", "newer", &["c.png"]);
+    assert!(!choice_of(&desk.here(), &desk.now(), &[], u64::MAX).asks);
+    // On the list, but not whole.
+    fs::remove_file(desk.default().join("art/c.png")).unwrap();
+    assert!(choice_of(&desk.here(), &desk.now(), &[], u64::MAX).asks);
   }
 
   #[test]
@@ -861,9 +1406,123 @@ mod tests {
     there.make().unwrap();
     assert_eq!(subfolder_in(&there.root), there.root);
     assert_eq!(subfolder_in(&desk.dir.join("drive")), there.root);
-    assert_eq!(problem(&there, &there, &[], 100), Some("same"));
+    assert_eq!(problem(&there, &there, &[]), Some("same"));
     // A missing one may be made again.
     fs::remove_file(there.root.join(MARKER)).unwrap();
-    assert_eq!(problem(&there, &there, &[], 100), None);
+    assert_eq!(problem(&there, &there, &[]), None);
+  }
+
+  #[test]
+  fn a_lost_marker_is_written_again() {
+    let desk = Desk::new("marker");
+    desk.change(&desk.there(), false).unwrap();
+    fill(&desk.there().root);
+    fs::remove_file(desk.there().root.join(MARKER)).unwrap();
+    assert!(!desk.now().is_there());
+    assert_eq!(subfolder_in(&desk.there().root), desk.there().root);
+    assert_eq!(problem(&desk.there(), &desk.now(), &[]), None);
+    assert_eq!(problem(&desk.there(), &desk.here(), &[]), None);
+    desk.change(&desk.there(), false).unwrap();
+    assert!(desk.now().is_there());
+    assert!(is_whole(&desk.there().root));
+  }
+
+  #[test]
+  fn another_installs_folder_is_refused_and_never_deleted() {
+    let desk = Desk::new("another");
+    desk.download();
+    let theirs = Record::new().at(&desk.there().root, &desk.default());
+    theirs.make().unwrap();
+    fill(&theirs.root);
+    assert_eq!(problem(&desk.there(), &desk.here(), &[]), Some("other"));
+    desk.note(None, &[(&theirs.root, false)]);
+    desk.settle();
+    assert!(is_whole(&theirs.root));
+    desk.note(Some(&theirs.root), &[]);
+    assert_eq!(remove_everywhere(&desk.dir.join("data")), [theirs.root.clone()]);
+    assert!(is_whole(&theirs.root) && theirs.is_there());
+  }
+
+  // ---- Uninstalling ----
+
+  #[test]
+  fn uninstalling_deletes_every_copy_and_the_choice() {
+    let desk = Desk::new("uninstall");
+    let data = desk.dir.join("data");
+    desk.download();
+    for place in [desk.there(), desk.elsewhere()] {
+      desk.change(&place, false).unwrap();
+      fill(&place.root);
+    }
+    fs::write(data.join("save.json"), b"save").unwrap();
+    let theirs = desk.there().root.join("art/theirs.png");
+    fs::write(&theirs, b"theirs").unwrap();
+    assert!(remove_everywhere(&data).is_empty());
+    assert!(!desk.default().exists() && !desk.memory.file.exists());
+    assert!(!desk.dir.join("other drive").join(SUBFOLDER).exists());
+    assert!(theirs.exists() && !theirs.with_file_name("c.png").exists());
+    assert_eq!(fs::read(data.join("save.json")).unwrap(), b"save");
+  }
+
+  #[test]
+  fn uninstalling_with_the_drive_away_says_so_and_remembers_it() {
+    let desk = Desk::new("uninstall-away");
+    desk.change(&desk.there(), false).unwrap();
+    fill(&desk.there().root);
+    let root = desk.there().root;
+    desk.unplug();
+    fs::create_dir(desk.dir.join("drive")).unwrap();
+    assert_eq!(remove_everywhere(&desk.dir.join("data")), [root.clone()]);
+    assert_eq!(desk.now().root, root);
+    desk.plug_in();
+    assert!(is_whole(&root));
+    assert!(remove_everywhere(&desk.dir.join("data")).is_empty());
+    assert!(!root.exists());
+    assert!(!desk.dir.join("data").exists(), "nothing of the player's was in it");
+  }
+
+  #[test]
+  fn no_link_is_followed() {
+    let desk = Desk::new("links");
+    let data = desk.dir.join("data");
+    let photos = desk.dir.join("photos");
+    fs::create_dir(&photos).unwrap();
+    for file in ["c.png", "holiday.png"] {
+      fs::write(photos.join(file), b"photo").unwrap();
+    }
+    desk.change(&desk.there(), false).unwrap();
+    fill(&desk.there().root);
+    // In the folder, where the game has a file of the same name; and for the whole default folder.
+    fs::remove_dir_all(desk.there().root.join("art")).unwrap();
+    link(&desk.there().root.join("art"), &photos);
+    link(&desk.default(), &photos);
+    assert!(remove_everywhere(&data).is_empty());
+    assert!(photos.join("c.png").exists() && photos.join("holiday.png").exists());
+    assert!(!desk.there().root.join("music").exists());
+    assert!(!desk.default().exists());
+  }
+
+  #[test]
+  fn the_question_names_every_folder_in_both_languages() {
+    let folders = [PathBuf::from("C:/media"), PathBuf::from("D:/Música/100% mine")];
+    for text in [removal_question(false, &folders), removal_question(true, &folders), removal_left(true, &folders)] {
+      assert!(text.contains("C:/media\nD:/Música/100% mine"), "{text}");
+    }
+    assert!(removal_question(true, &folders).starts_with("¿Eliminar"));
+  }
+
+  /// The scripts and setups around the game name these in their own languages.
+  #[test]
+  fn the_uninstallers_use_the_names_here() {
+    for (script, names) in [
+      (include_str!("../windows/uninstall-media.nsh"), &["--remove-media --ask", KEEP_FILE][..]),
+      (include_str!("../windows/uninstall-media.wxs"), &["--remove-media"]),
+      (include_str!("../linux/preremove-media.sh"), &["--remove-media"]),
+      (include_str!("../../../../scripts/linux/install-for-steam.sh"), &["--remove-media", RECORD_FILE]),
+    ] {
+      for name in names {
+        assert!(script.contains(name), "{name}");
+      }
+    }
   }
 }

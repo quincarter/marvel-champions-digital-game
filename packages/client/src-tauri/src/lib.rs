@@ -22,6 +22,7 @@ mod steam_install;
 
 #[cfg(target_os = "linux")]
 pub use graphics_mode::choose as choose_graphics_mode;
+pub use media_folder::remove_media_if_asked;
 
 // The context (and with it all of dist/, embedded) is generated in main.rs, not
 // here: expanded in this lib crate, the embedded assets were also written into

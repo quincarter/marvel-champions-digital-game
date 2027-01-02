@@ -1,64 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Uninstalling the .msi deletes the pictures and music the game downloaded (issue #1621), for the player who
-     uninstalls it: over a gigabyte that would otherwise stay in %LOCALAPPDATA%. Windows Installer has no page to ask on
-     when it runs from Settings, so it is not asked; the game can download them again. Saves and settings stay.
+     uninstalls it: over a gigabyte that would otherwise stay in %LOCALAPPDATA%, or in the folder the player chose (#1827).
+     Windows Installer has no page to ask on when it runs from Settings, so it is not asked; the game can download them
+     again. Saves and settings stay.
 
-     A closed game may still be finishing a download (src/background.rs). It ends by itself within seconds of its program
-     being removed, so this waits a moment for one.
+     The game itself deletes them, run with the remove-media argument before its files go (src/media_folder.rs). Windows
+     Installer starts it directly, with no command line of cmd.exe and no path of the player's in it.
 
      Only on a real uninstall. An update removes the old version too, with UPGRADINGPRODUCTCODE set; and the -setup.exe
-     removes the .msi version before it installs, with a `keep-media` file there to say so (uninstall-media.nsh).
-     A folder the player chose for them (src/media_folder.rs, in the registry) is deleted the same way, but only the game's
-     own subfolder in it: it must have the game's name for it and the game's marker file in it.
+     removes the .msi version before it installs, with a `keep-media` file there that the game heeds (uninstall-media.nsh).
 
-     It runs as the player (Impersonate), once the uninstall has succeeded (commit), and a failure is ignored. -->
+     It runs as the player (Impersonate), and a failure is ignored: the files then stay. -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Fragment>
     <!-- Empty: tauri.conf.json names it so that this fragment is linked in. -->
     <ComponentGroup Id="UninstallMedia" />
 
-    <Property Id="MEDIAFOLDER" Secure="yes">
-      <RegistrySearch
-        Id="ChosenMediaFolder"
-        Root="HKCU"
-        Key="Software\com.quincarter.marvelchampions"
-        Name="media-folder"
-        Type="raw"
-      />
-    </Property>
-
+    <!-- "Path" is the game's program in Tauri's own main.wxs, which starts it by that name too. -->
     <CustomAction
-      Id="SetDeleteMedia"
-      Property="DeleteMedia"
-      Value="&quot;[SystemFolder]cmd.exe&quot; /c tasklist | find &quot;marvel-champions.exe&quot; &gt;nul &amp;&amp; ping -n 7 127.0.0.1 &gt;nul &amp; if not exist &quot;[LocalAppDataFolder]com.quincarter.marvelchampions\keep-media&quot; rmdir /s /q &quot;[LocalAppDataFolder]com.quincarter.marvelchampions\media&quot;"
-    />
-    <CustomAction
-      Id="DeleteMedia"
-      BinaryKey="WixCA"
-      DllEntry="WixQuietExec"
-      Execute="commit"
-      Impersonate="yes"
-      Return="ignore"
-    />
-    <CustomAction
-      Id="SetDeleteChosenMedia"
-      Property="DeleteChosenMedia"
-      Value="&quot;[SystemFolder]cmd.exe&quot; /c if not exist &quot;[LocalAppDataFolder]com.quincarter.marvelchampions\keep-media&quot; for %I in (&quot;[MEDIAFOLDER]&quot;) do if &quot;%~nxI&quot;==&quot;Marvel Champions Media&quot; if exist &quot;%~I\.marvel-champions-media&quot; rmdir /s /q &quot;%~I&quot; &amp; if not exist &quot;%~I&quot; reg delete HKCU\Software\com.quincarter.marvelchampions /f"
-    />
-    <CustomAction
-      Id="DeleteChosenMedia"
-      BinaryKey="WixCA"
-      DllEntry="WixQuietExec"
-      Execute="commit"
+      Id="RemoveMedia"
+      FileKey="Path"
+      ExeCommand="--remove-media"
+      Execute="deferred"
       Impersonate="yes"
       Return="ignore"
     />
     <InstallExecuteSequence>
-      <Custom Action="SetDeleteMedia" Before="DeleteMedia">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
-      <Custom Action="DeleteMedia" Before="InstallFinalize">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
-      <!-- After the other one, which waits for a game still at work. -->
-      <Custom Action="SetDeleteChosenMedia" Before="DeleteChosenMedia">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND MEDIAFOLDER</Custom>
-      <Custom Action="DeleteChosenMedia" After="DeleteMedia">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND MEDIAFOLDER</Custom>
+      <Custom Action="RemoveMedia" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
     </InstallExecuteSequence>
   </Fragment>
 </Wix>

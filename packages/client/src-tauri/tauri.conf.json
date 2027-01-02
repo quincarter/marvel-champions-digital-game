@@ -60,13 +60,13 @@
     "linux": {
       "deb": {
         "depends": ["libpulse0"],
-        "postRemoveScript": "linux/postremove-media.sh",
+        "preRemoveScript": "linux/preremove-media.sh",
         "files": { "/usr/share/mime/packages/marvel-champions.xml": "linux/mcreplay-mime.xml" }
       },
       "rpm": {
         "compression": { "type": "none" },
         "depends": ["pulseaudio-libs"],
-        "postRemoveScript": "linux/postremove-media.sh",
+        "preRemoveScript": "linux/preremove-media.sh",
         "files": { "/usr/share/mime/packages/marvel-champions.xml": "linux/mcreplay-mime.xml" }
       },
       "appimage": { "bundleMediaFramework": true }
