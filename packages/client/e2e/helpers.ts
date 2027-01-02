@@ -748,6 +748,19 @@ export async function startTutorialFromTitle(page: Page): Promise<void> {
   });
 }
 
+/** The tutorial up to its first play: its first lesson only looks around the table, one Got it per step. */
+export async function startTutorialAtFirstPlay(page: Page): Promise<void> {
+  await startTutorialFromTitle(page);
+  await waitFor(async () => (await guideStepId(page)) === "table-villain" || null, "the look around the table", 20000);
+  for (const next of ["table-scheme", "table-identity", "table-hand", "table-encounter", "play-aunt-may"]) {
+    await clickText(page, "Got it", {
+      sceneKey: "Board",
+      until: async () => (await guideStepId(page)) === next,
+      untilLabel: `Got it opens ${next}`,
+    });
+  }
+}
+
 export interface Stop {
   readonly key: string;
   readonly rect: Rect;

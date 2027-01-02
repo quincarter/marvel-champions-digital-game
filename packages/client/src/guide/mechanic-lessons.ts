@@ -50,6 +50,7 @@ function phoenixExhausted(observation: LessonObservation): boolean {
   return identity?.exhausted === true && observation.game.pendingChoice === null;
 }
 
+const SHADOWCAT_IDENTITY = cardId("32030a");
 const FIREBIRD = cardId("34013");
 
 /** True once the perspective player no longer holds `code` and no choice is open: whatever took it has resolved. */
@@ -392,7 +393,7 @@ const SHADOWCAT_TRYIT: Lesson = {
     },
     {
       id: "declare-defender",
-      anchor: { kind: "choice", id: "defend" },
+      anchor: { kind: "choice", id: "defend", pick: { kind: "defender", code: SHADOWCAT_IDENTITY } },
       copy: {
         title: "Defend while Phased",
         body:

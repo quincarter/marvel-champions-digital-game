@@ -26,7 +26,7 @@ export type ChoiceFocusTarget =
   /** One control of a whole-number report's stepper (`view/report-fact-entry.ts`): "minus", "plus" or "set:<n>". */
   | { readonly kind: "report"; readonly control: string }
   /** The bottom guide strip's own controls (`ui/guide-strip.ts`), when one is drawn over this sheet (guided mode
-   * lesson 4's defend step, §3.10/§7 accessibility fix) — appended by `ChoiceOverlay` itself, after the sheet's
+   * the lesson's defend step, §3.10/§7 accessibility fix) — appended by `ChoiceOverlay` itself, after the sheet's
    * own route, since `PendingChoice` carries nothing about the guide. `"guidePrimary"` only appears when the
    * strip actually drew one (`ui/guide-strip.ts#GuideStripContent.onPrimary`'s own doc comment). */
   | { readonly kind: "guideSkip" }

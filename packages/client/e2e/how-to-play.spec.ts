@@ -102,6 +102,8 @@ test.describe("How to play hub", () => {
     await openApp(page);
     await openHub(page);
 
+    // Below eleven lessons, so it takes a scroll.
+    await page.getByText("New in each box").first().scrollIntoViewIfNeeded();
     expect(await findText(page, "NEW IN EACH BOX", "HowToPlay"), "the band is labeled").not.toHaveLength(0);
     const boxes = (await hook<HubRow[]>(page, "__mcHowToPlayDebug", "boxes"))!;
     const titles = boxes.map((b) => b.title);
@@ -186,6 +188,7 @@ test.describe("How to play hub", () => {
     await openHub(page);
     expect(await hook<unknown[]>(page, "__mcHowToPlayDebug", "boxes")).toEqual([]);
     expect(await findText(page, "NEW IN EACH BOX", "HowToPlay")).toEqual([]);
+    await page.getByText("Continue learning").first().scrollIntoViewIfNeeded();
     expect(
       await findText(page, "Continue learning", "HowToPlay"),
       "the rest of the hub is still there",

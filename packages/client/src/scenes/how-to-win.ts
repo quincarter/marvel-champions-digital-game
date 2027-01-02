@@ -54,6 +54,7 @@ import { onArtChange, onLanguageChange } from "../language-change.js";
 import type { LearnEventDetail } from "../components/learn/shared/learn-events.types.js";
 import type { WinCardModel } from "../components/learn/mc-win-cards/mc-win-cards.types.js";
 import type { HowToWinPageModel } from "../views/how-to-win/mc-how-to-win-page/mc-how-to-win-page.types.js";
+import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import type { RulesSceneData } from "./rules.js";
@@ -238,7 +239,7 @@ export class HowToWinScene extends Phaser.Scene {
 
   #model(): HowToWinPageModel {
     const content = howToWinContent();
-    const title = t("howToWin.lesson");
+    const title = t("howToWin.lesson", { total: TUTORIAL_LESSONS.length });
     const scheme = termTextRunsOf(
       t("howToWin.scheme.body", {
         scheme: this.#nameOf(content.mainSchemeCardId, content.mainSchemeName),
