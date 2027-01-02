@@ -116,12 +116,18 @@ describe("inspectModel", () => {
   test("repeats the engine's own verdict on a hand card", () => {
     const legal = store.state.legal!.actions;
     if (legal.kind !== "turn") throw new Error("expected a turn");
-    const illegal = legal.illegal.find((entry) => entry.action.kind === "playCard");
-    expect(illegal).toBeDefined();
-    const model = inspect((illegal!.action as { instanceId: InstanceId }).instanceId);
-    expect(model.status.playable).toBe(false);
+    const refused = legal.illegal.filter((entry) => entry.action.kind === "playCard");
+    const messageOf = (entry: (typeof refused)[number]): string => {
+      const model = inspect((entry.action as { instanceId: InstanceId }).instanceId);
+      expect(model.status.playable).toBe(false);
+      return model.status.message;
+    };
     // Word for word the engine's message: Inspect must not rephrase a ruling.
-    expect(model.status.message).toBe(illegal!.message);
+    const ruled = refused.find((entry) => entry.reason !== "wrong_form")!;
+    expect(messageOf(ruled)).toBe(ruled.message);
+    // A form the player is not in is the exception: the engine's sentence is a log line, so Inspect says what to do.
+    const barred = refused.find((entry) => entry.reason === "wrong_form")!;
+    expect(messageOf(barred)).toMatch(/^Only usable in hero form\./);
   });
 
   test("an identity reads as the form it is in — name, type line, stats and text, not only the picture", async () => {

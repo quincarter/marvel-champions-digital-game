@@ -544,8 +544,9 @@ function paintCharacter(
     top += height + 4;
   }
 
-  if (options.playerId && rings?.waiting.has(options.playerId)) {
-    top += drawTeamUpBlurb(scene, left, top, textWidth, dim) + 4;
+  const waiting = options.playerId ? rings?.waiting.get(options.playerId) : undefined;
+  if (waiting) {
+    top += drawTeamUpBlurb(scene, left, top, textWidth, waiting, dim) + 4;
   }
 
   /**
