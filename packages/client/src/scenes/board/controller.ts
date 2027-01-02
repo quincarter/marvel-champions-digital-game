@@ -156,7 +156,7 @@ import {
   type PaymentState,
   type PaymentView,
 } from "../../view/payment-model.js";
-import type { PaymentVerdict } from "../../view/payment-verdict.js";
+import { type PaymentVerdict, sameReading } from "../../view/payment-verdict.js";
 import {
   targetingPanelOf,
   playRefusalWords,
@@ -478,10 +478,6 @@ interface PaymentKey {
 
 const sameKey = (a: PaymentKey, b: PaymentKey): boolean =>
   a.payment === b.payment && a.playerId === b.playerId && a.version === b.version && a.game === b.game;
-
-/** Two verdicts the bar draws alike: the same Pay readiness, reason and coverage. */
-const sameReading = (a: PaymentVerdict, b: PaymentVerdict): boolean =>
-  (a.command === null) === (b.command === null) && a.blockedBy === b.blockedBy && a.covered === b.covered;
 
 /** How many verdicts Pay waits through (a reply for a version the game moved past asks again) before giving up. */
 const JUDGE_RETRIES = 3;

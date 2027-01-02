@@ -13,10 +13,11 @@ import { accent, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText, fitWrapped, McButton } from "../../ui/widgets.js";
 import type { Rect } from "../../view/layout.js";
-import { BAR_ROW, paymentBarLayout } from "../../view/payment-bar-layout.js";
+import { BAR_EDGE, BAR_ROW, paymentBarLayout } from "../../view/payment-bar-layout.js";
 import { ICON_ROOM, iconSpots, type OwedResource } from "../../view/owed-resources-text.js";
 import {
   closedPaymentBoxLines,
+  overpayLines,
   paymentBoxLines,
   stillNeeds,
   type PaymentBoxLine,
@@ -53,6 +54,12 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
   const picker = payment.xPicker;
   // The order note is the touch path to what a hover shows on a mouse: the small-screen board has no hover.
   const orderNote = ctx.smallScreen ? payment.orderNote : null;
+  // A card's whole sentence about overpaying: wrapped first, so its row is as tall as its words.
+  const hint = payment.overpayHint
+    ? scene.add
+        .text(0, 0, payment.overpayHint.text, textStyle(typeRole.emphasis, surface.paper.hex))
+        .setWordWrapWidth(rect.width - 2 * BAR_EDGE)
+    : null;
   const layout = paymentBarLayout(rect.width, {
     stepper: picker !== null,
     reductions: reductions.length,
@@ -61,6 +68,7 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
     lock: payment.lockedNote !== null,
     helperLines: payment.helperLines.length,
     orderNote: orderNote !== null,
+    hint: hint ? Math.ceil(hint.height) + 4 : 0,
   });
   const originX = rect.x;
   const originY = rect.y + BAR_ROW - layout.height;
@@ -165,6 +173,12 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
   if (layout.lock && payment.lockedNote) words(layout.lock, `${payment.lockedNote}.`, 2);
   layout.helpers.forEach((row, index) => words(row, `${payment.helperLines[index] ?? ""}.`, 1));
   if (layout.order && orderNote) words(layout.order, orderNote, 3);
+  if (layout.hint && hint) {
+    const row = at(layout.hint);
+    // Made before the bar's ground was painted: back over it.
+    scene.children.bringToTop(hint.setPosition(row.x, row.y + 2));
+    if (payment.overpayHint?.met) lightUp(scene, hint);
+  }
 
   const payRect = at(layout.pay);
   // Pay and Cancel are focus stops (a pad's D-pad reaches them, A presses) and Start pays: `bar-stops.ts`.
@@ -230,6 +244,7 @@ export function drawPaymentFoot(
   const order = under ? t("board.bar.markUnder", { name: under }) : t("board.bar.markOnTop");
   const ordered = payment.spent.size > 1 && payment.orderNote !== null ? ` ${order}` : "";
   const notes = paymentNotes(ctx, payment, null);
+  const overpaying = overpayLines(payment).map(boxLine(scene, payment));
   const sentence = (said: string): string => (/[.?!]$/.test(said) ? said : `${said}.`);
   const asked = [payment.headline, ask?.question].flatMap((said) => (said ? [sentence(said)] : [])).join(" ");
   const what = payment.payReady && !ask ? t("board.bar.readyFor", { what: payment.headline }) : asked;
@@ -251,6 +266,7 @@ export function drawPaymentFoot(
           ]
         : []),
       ...notes.map((text) => ({ text })),
+      ...overpaying,
     ],
     beside: true,
     ...(aside ? { aside } : buttonsAt ? {} : paymentStrip(ctx, payment)),
@@ -376,6 +392,31 @@ function paymentRows(ctx: BoardDrawContext, payment: PaymentView): Pick<BoxPromp
   };
 }
 
+/** A payment line as a prompt box takes it: the owed resources' icons drawn over it, a met overpay line lit. */
+const boxLine =
+  (scene: Phaser.Scene, payment: PaymentView) =>
+  ({ text, optional, owed, lit, short }: PaymentBoxLine) => ({
+    text,
+    ...(short === undefined ? {} : { short }),
+    ...(optional === undefined ? {} : { optional }),
+    ...(owed
+      ? {
+          drawn: (line: Phaser.GameObjects.Text) =>
+            drawOwedIcons(scene, line, payment.outstanding, surface.inkOnHue.hex),
+        }
+      : {}),
+    ...(lit ? { drawn: (line: Phaser.GameObjects.Text) => lightUp(scene, line) } : {}),
+  });
+
+/** A met condition: its words in paper on an ink plate, beside the check mark the text itself carries. */
+function lightUp(scene: Phaser.Scene, line: Phaser.GameObjects.Text): void {
+  const { x, y, width, height } = line.getBounds();
+  const plate = scene.add.graphics().fillStyle(surface.ink.hex, 1);
+  plate.fillRect(x - 4, y - 1, width + 8, height + 2);
+  scene.children.moveBelow(plate, line);
+  line.setColor(surface.paperOnInk.css);
+}
+
 /** The same payment in the prompt box: the card for a title, and everything the strip says under it. */
 export function drawPaymentBox(
   ctx: BoardDrawContext,
@@ -385,21 +426,16 @@ export function drawPaymentBox(
   ask: Pick<TableAsk, "question" | "buttons"> | null = null,
 ): void {
   const { scene, controller } = ctx;
-  const inkHex = surface.inkOnHue.hex;
-  const boxLine = ({ text, optional, owed }: PaymentBoxLine) => ({
-    text,
-    ...(optional === undefined ? {} : { optional }),
-    ...(owed
-      ? { drawn: (line: Phaser.GameObjects.Text) => drawOwedIcons(scene, line, payment.outstanding, inkHex) }
-      : {}),
-  });
   const aside = hasRows(payment) ? payersBeside(ctx, box, payment, BUTTONS_LEAST) : null;
   const asked = ask?.question ? [{ text: ask.question }] : [];
   drawPromptBox(ctx, box, {
     title: payment.headline,
     compacts: true,
-    lines: [...asked, ...paymentBoxLines(payment, whatToSpend(payment).trim(), ctx.smallScreen).map(boxLine)],
-    closedLines: [...asked, ...closedPaymentBoxLines(payment, ctx.smallScreen).map(boxLine)],
+    lines: [
+      ...asked,
+      ...paymentBoxLines(payment, whatToSpend(payment).trim(), ctx.smallScreen).map(boxLine(scene, payment)),
+    ],
+    closedLines: [...asked, ...closedPaymentBoxLines(payment, ctx.smallScreen).map(boxLine(scene, payment))],
     ...(aside ? { aside } : hasRows(payment) ? {} : paymentStrip(ctx, payment)),
     ...paymentRows(ctx, payment),
     progress: {
