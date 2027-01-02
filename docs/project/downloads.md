@@ -52,10 +52,15 @@ On Windows, macOS and Linux, **Change folder** in Settings → More → Download
 on another drive if you like. The game makes its own folder there, named `Marvel Champions Media`, and touches nothing
 else in the place you chose. If something is downloaded already it asks whether to move it. A move copies everything and
 checks the copy before it switches over and deletes the old one, so nothing is lost if the game closes, the disk fills up
-or the drive is unplugged halfway: the old folder stays in use. **Use the default folder** brings it all back.
+or the drive is unplugged halfway: the old folder stays in use. **Use the default folder** goes back to the folder the
+game started with, and asks the same question.
+
+Each person on a computer needs a folder of their own: the game refuses one that another copy of the game already uses,
+so that one person's **Remove all** never deletes another's pictures.
 
 With the folder on a drive that is not plugged in, the game still starts and plays, with the pictures it carries itself,
-and downloads nothing until the drive is back or you choose another folder.
+and downloads nothing until the drive is back or you choose another folder. The Title screen says so, with **Look again**
+for once it is plugged in.
 
 ## Uninstalling
 
@@ -68,8 +73,10 @@ touches your saves or settings:
 - **macOS and `.AppImage`**: these have no uninstaller, so before you delete the app choose **Remove all** in Settings →
   More → Downloaded media. It works on every desktop system. An AppImage that the Linux Steam script installed goes with
   its media when you run that script with `--uninstall`.
-- **A folder you chose yourself** goes the same way in each case, but only the game's own `Marvel Champions Media`
-  folder in it, and only if its drive is plugged in.
+- **A folder you chose yourself** goes the same way in each case, but only the files the game put in its own
+  `Marvel Champions Media` folder there, and only if its drive is plugged in. What could not be deleted stays, and is
+  yours to delete: the `-setup.exe` uninstaller, the Steam script and the Linux package manager name the folder; the
+  `.msi` can't. A new install doesn't take over a folder an earlier one left: delete it, or choose another place.
 - **Android, iPhone and iPad**: the system deletes them with the app, and your saves too:
   [make a copy first](save-data.md#keeping-a-copy).
 
