@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { activeScenes, clickFocus, findText, pressEndTurn, settle, waitFor, zoneRect } from "../helpers.js";
-import { villainDebugRect } from "../overlay-helpers.js";
+import { interruptArmed, villainDebugRect } from "../overlay-helpers.js";
 import { answerChoiceSheet, installWave6Helpers } from "../wave6-helpers-a.js";
 import { gameFacts, type Rect } from "../wave6-helpers-b.js";
 import { keepLayoutIn } from "./layout-helpers.js";
@@ -69,7 +69,7 @@ export const gone = (page: Page, name: string): Promise<true> =>
 export async function interruptOpen(page: Page): Promise<void> {
   await shown(page, "resolveRect");
   await settle(page);
-  await page.waitForTimeout(600);
+  await interruptArmed(page);
 }
 
 /** Who defends is asked on the table, and the question has been up long enough to take a press. */

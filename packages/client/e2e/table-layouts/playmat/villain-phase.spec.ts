@@ -1,7 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, findText, pressEndTurn, pressKey, settle, trackPageErrors, waitFor } from "../../helpers.js";
+import {
+  activeScenes,
+  findText,
+  hasText,
+  pressEndTurn,
+  pressKey,
+  settle,
+  trackPageErrors,
+  waitFor,
+} from "../../helpers.js";
 import { answerChoiceSheet } from "../../wave6-helpers-a.js";
 import { gameFacts } from "../../wave6-helpers-b.js";
+import { picked, press, ready, stop } from "../held-pick.js";
+import { centre } from "../shared.js";
 import { cast, laidOut, lifted, openGame } from "./helpers.js";
 import {
   SCENE,
@@ -345,7 +356,7 @@ async function twoMinions(page: Page): Promise<readonly string[]> {
   return ids;
 }
 
-test("the order the minions go in is picked on their cards, then confirmed", async ({ page }) => {
+test("the minion that goes first is picked from the minions out over the table, then confirmed", async ({ page }) => {
   test.setTimeout(180_000);
   const errors = trackPageErrors(page);
   await manualPhase(page);
@@ -360,17 +371,17 @@ test("the order the minions go in is picked on their cards, then confirmed", asy
   }, "START VILLAIN PHASE");
   await click(page, "startRect");
   await click(page, "answerRect");
-  await waitFor(async () => ((await findText(page, "Tap", "Board")).length ? true : null), "the minions say Tap");
+  // They come out of their places to be picked from (#1829).
+  await waitFor(async () => (await hasText(page, "1 more to pick")) || null, "the minions out over the table");
+  await ready(page);
   const asked = await facts(page);
   expect(asked.asks).toBe("chooseMinionToActivate");
   await still(page, "the order is asked");
 
-  await clickCard(page, minions[1]!);
-  await shown(page, "expandRect");
-  const confirm = await waitFor(
-    async () => (await stops(page)).find((each) => each.key === "confirm") ?? null,
-    "the named button",
-  );
+  expect(await stop(page, "confirm"), "the button waits for a pick").toBeNull();
+  await press(page, minions[1]!);
+  expect(await picked(page)).toEqual([minions[1]]);
+  const confirm = centre((await stop(page, "confirm"))!);
   expect(await facts(page), "a tap on a minion orders nothing yet").toEqual(asked);
   // Who activates from here on, in order.
   await page.evaluate(async () => {
@@ -386,7 +397,7 @@ test("the order the minions go in is picked on their cards, then confirmed", asy
         if (event.type === "enemyActivated" && event.enemyInstanceId) order.push(event.enemyInstanceId);
     });
   });
-  await page.mouse.click(confirm.rect.x + confirm.rect.width / 2, confirm.rect.y + confirm.rect.height / 2);
+  await page.mouse.click(confirm.x, confirm.y);
   await waitFor(async () => ((await facts(page)).version > asked.version ? true : null), "the minion goes");
   const order = await page.evaluate(() => (window as unknown as { __activated: string[] }).__activated);
   expect(order.filter((id) => minions.includes(id))[0], "the one tapped goes first").toBe(minions[1]);

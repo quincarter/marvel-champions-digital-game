@@ -4,6 +4,7 @@
  */
 import { expect, test } from "@playwright/test";
 import { activeScenes, focusRect, settle, trackPageErrors, waitFor, warnedInBox, zoneRect } from "../../helpers.js";
+import { ringArmed } from "../../overlay-helpers.js";
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
 import { declineMulligans, gameFacts, openApp, startGame } from "../../wave6-helpers-b.js";
 import { walkTo } from "../layout-helpers.js";
@@ -55,6 +56,7 @@ for (const size of [
     await go(`card:${card}`);
     await press(PAD.a);
     await waitFor(() => focusRect(page, "cancel"), "the payment is open");
+    await ringArmed(page);
     await go(`card:${(await hand()).find((id) => id !== card)}`);
     await press(PAD.a);
     await press(PAD.start);

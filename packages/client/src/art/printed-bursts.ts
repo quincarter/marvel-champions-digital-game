@@ -81,6 +81,9 @@ function answer(id: number, found: FoundBursts | null): void {
   ready?.();
 }
 
+/** Test/diagnostic hook: no scan is being read, so none is about to draw the table again. */
+export const burstsSettled = (): boolean => asked.size === 0;
+
 /** Starts the wait for the worker's next answer again, or ends it when nothing is asked. */
 function awaitWorker(): void {
   clearTimeout(silence);

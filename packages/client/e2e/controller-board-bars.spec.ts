@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, clickFocus, focusRect, pressAt, settle, waitFor } from "./helpers.js";
-import { villainDebugRect } from "./overlay-helpers.js";
+import { interruptArmed, villainDebugRect } from "./overlay-helpers.js";
+import { installPad, padTap } from "./pad-e2e-helpers.js";
 import { installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
 import { declineMulligans, openApp, startGame, type Rect } from "./wave6-helpers-b.js";
 
@@ -10,71 +11,12 @@ import { declineMulligans, openApp, startGame, type Rect } from "./wave6-helpers
  * button, B backs out, and the villain phase starts on A. The glyphs on those buttons are checked in place.
  */
 
-const PAD_ID = "Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)";
 const A = 0;
 const B = 1;
 const START = 9;
 const VIEW = 8;
 const UP = 12;
 const RIGHT = 15;
-
-async function installPad(page: Page): Promise<void> {
-  await page.addInitScript((id) => {
-    const pad = {
-      connected: true,
-      id,
-      index: 0,
-      mapping: "standard",
-      timestamp: 0,
-      buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
-      axes: [0, 0, 0, 0],
-    };
-    (window as unknown as { __fakePad: unknown }).__fakePad = pad;
-    Object.defineProperty(navigator, "getGamepads", {
-      value: () => {
-        pad.timestamp = performance.now();
-        return [pad];
-      },
-      configurable: true,
-    });
-  }, PAD_ID);
-}
-
-async function setButton(page: Page, index: number, down: boolean): Promise<void> {
-  await page.evaluate(
-    ([i, on]) => {
-      const pad = (window as unknown as { __fakePad: { buttons: unknown[] } }).__fakePad;
-      pad.buttons[i as number] = { pressed: on as boolean, touched: on as boolean, value: on ? 1 : 0 };
-    },
-    [index, down] as const,
-  );
-}
-
-/** Waits for `count` drawn frames, so the game has stepped over what the page just changed. */
-const frames = (page: Page, count: number): Promise<void> =>
-  page.evaluate(
-    (n) =>
-      new Promise<void>((resolve) => {
-        let seen = 0;
-        const tick = (): void => {
-          seen += 1;
-          if (seen >= n) resolve();
-          else requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      }),
-    count,
-  );
-
-/** One press of a pad button: down until the page reads it and the game has stepped, then up and stepped again. */
-async function padTap(page: Page, index: number): Promise<void> {
-  await setButton(page, index, true);
-  await page.waitForFunction((i) => navigator.getGamepads()[0]?.buttons[i]?.pressed === true, index);
-  await frames(page, 8);
-  await setButton(page, index, false);
-  await page.waitForFunction((i) => navigator.getGamepads()[0]?.buttons[i]?.pressed === false, index);
-  await frames(page, 8);
-}
 
 const focusedKey = (page: Page): Promise<string | null> =>
   page.evaluate(
@@ -256,7 +198,7 @@ test("A starts the villain phase, and the defend panel's Confirm wears its glyph
   await installWave6Helpers(page);
   await page.goto("/?screen=villain-interrupt");
   const start = await waitFor(() => villainDebugRect(page, "startRect"), "START VILLAIN PHASE", 30_000);
-  // A pad press makes it a pad screen; the glyph then sits on START.
+  // The first pad press makes it a pad screen with the focus on START, where the glyph then sits.
   const aOnStart = async () => ((await glyphIn(page, "VillainPhaseOverlay", "A", start)) ? true : null);
   await padTap(page, RIGHT);
   await waitFor(aOnStart, "the A glyph on START", 8000);
@@ -265,6 +207,7 @@ test("A starts the villain phase, and the defend panel's Confirm wears its glyph
   await padTap(page, A);
   const resolve = await waitFor(() => villainDebugRect(page, "resolveRect"), "A started the phase", 15_000);
   // Reach the defend panel: the interrupt and the notice are answered with the mouse (they have their own specs).
+  await interruptArmed(page);
   await settle(page);
   await pressAt(page, resolve.x + resolve.width / 2, resolve.y + resolve.height / 2);
   const answer = await waitFor(() => villainDebugRect(page, "answerRect"), "the defend notice", 15_000);

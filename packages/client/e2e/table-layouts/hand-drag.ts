@@ -1,8 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 import { activeScenes, focusRect, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
-import { keepDrag, keepLayoutIn, pickBehind } from "./layout-helpers.js";
-import { countBuilds, pointer, type At } from "./scroll-press.js";
+import { countBuilds, keepDrag, keepLayoutIn, pickBehind } from "./layout-helpers.js";
+import { pointer, type At } from "./scroll-press.js";
 
 /** Pulling a card up out of the hand to play it (issue #1800). Each layout's own specs call these with its name. */
 
@@ -118,7 +118,6 @@ export async function pullsATurn(page: Page, layout: string, size: Size, touch: 
     words: { allowed: true, title: "Play Mockingbird" },
   });
   await settle(page);
-  await page.waitForTimeout(400);
   await countBuilds(page);
   for (const x of [0.3, 0.6, 0.4]) {
     await press.move({ x: size.width * x, y: size.height * 0.35 });
