@@ -477,8 +477,9 @@ export function wastedPayHint(
   );
   const excess = overpaid - used - poolTotal(overpayOnly) + both;
   if (excess > 0) {
-    // What this payment spends, an X or a chosen size included: `required` is only the least that pays.
-    const needed = paid - overpaid;
+    // What this payment spends, an X or a chosen size included: `required` is only the least that pays. `overpaid`
+    // counts the overpay-only sources and `paid` doesn't.
+    const needed = paid - (overpaid - poolTotal(overpayOnly));
     return {
       key: "wastedPay",
       title: "This pays more than needed",

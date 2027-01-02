@@ -1171,9 +1171,12 @@ export function paymentView(
       picked.length === 0 && poolTotal(requirement) === 0 && query.overpayMatters
         ? t("board.bar.withoutOverpaying")
         : null,
-    // Left out where the met line counts the same number; one that counts only what the card reads says less.
+    // Left out where the met line counts the same number; one that counts only what the card reads says less. Held back
+    // while the picks are judged: the line still counts the picks before, so the two would disagree for a moment.
     overpaidNote:
-      overpaid > 0 && overpaid !== hint?.amounts?.reduce((sum, { count }) => sum + count, 0)
+      overpaid > 0 &&
+      !(hint && verdict === null) &&
+      overpaid !== hint?.amounts?.reduce((sum, { count }) => sum + count, 0)
         ? t("board.bar.overpaidBy", { n: overpaid })
         : null,
     overpayHint: hint,

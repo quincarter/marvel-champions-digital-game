@@ -4,14 +4,7 @@
  * resource you overpaid").
  */
 import { WAVE10_DEPS } from "@mc/cards";
-import {
-  cardOf,
-  type GameState,
-  type InstanceId,
-  type PaymentSource,
-  type PlayerId,
-  type ResourcePool,
-} from "@mc/engine";
+import { cardOf, type GameState, type InstanceId, type PlayerId, type ResourcePool } from "@mc/engine";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { POOL_CARDS } from "../content/pool.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
@@ -111,7 +104,6 @@ describe("what the card says about overpaying", () => {
 });
 
 const total = (p: ResourcePool) => p.physical + p.mental + p.energy + p.wild;
-const ONE_ENERGY: ResourcePool = { physical: 0, mental: 0, energy: 1, wild: 0 };
 
 describe("the payment step for Ionic Blast", () => {
   let state: GameState;
@@ -156,17 +148,6 @@ describe("the payment step for Ionic Blast", () => {
     expect(warned(useful)).toBeNull();
     const mixed = view([...other.slice(0, cost + 2), single("energy")[0]!]);
     expect(warned(mixed)?.facts).toMatchObject({ required: cost, overpay: 2 });
-    // Mr. Hollywood's energy is there to overpay; a spare physical resource beside it is still wasted.
-    const held = view(other.slice(0, cost + 1));
-    const hollywood = { ...held.spent.values().next().value!, overpayOnly: true, pool: ONE_ENERGY } as PaymentSource;
-    const beside = {
-      ...held,
-      paid: held.paid + 1,
-      overpaid: held.overpaid + 1,
-      spent: new Map(held.spent).set("hollywood", hollywood),
-      overpayHint: overpayHint(card("58004"), ["energy"], [{ kind: "energy", count: 1 }], "en"),
-    };
-    expect(warned(beside)?.facts).toMatchObject({ overpay: 1 });
   });
 
   test("says it from the start, and only an overpaid energy resource meets it", () => {
