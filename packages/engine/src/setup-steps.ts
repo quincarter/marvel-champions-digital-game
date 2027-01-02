@@ -30,7 +30,7 @@ import {
   villainOf,
 } from "./query.js";
 import { cardsInPlay } from "./select.js";
-import { announce, applyEnterPlayKeywords, gameAbilityFrames, shuffleSeparateDeck } from "./resolve/index.js";
+import { announce, gameAbilityFrames, shuffleSeparateDeck } from "./resolve/index.js";
 import { buildScenarioDeck } from "./resolve/cards.js";
 import { base } from "./resolve/frames.js";
 import { mainSchemeStageFrames } from "./resolve/main-scheme-side.js";
@@ -433,7 +433,6 @@ function putSetupCardsIntoPlay(ctx: Ctx, revealingPlayerId: PlayerId): readonly 
       } else {
         moveCard(ctx, id, { kind: "playArea", playerId: player.playerId });
       }
-      applyEnterPlayKeywords(ctx, id);
       announce(ctx, { kind: "cardEntersPlay", instanceId: id, playerId: player.playerId });
     }
   }
