@@ -293,10 +293,10 @@ export class LooseMotion {
   /** With the table closed no frame comes to wait for. */
   #closed = false;
   /**
-   * Resolves on a frame when nothing moves (`tick`), one caller a frame so two large pictures never share
-   * one, or once the table is closed. Something that never rests, such as the ring round a target, keeps them waiting
-   * `LONGEST_WAIT_MS` at most: on a slow screen it is different in every frame. Actions that cut each other short leave no such frame: a picture that comes in
-   * meanwhile waits for the last.
+   * Resolves on a frame when nothing moves (`tick`), one caller a frame so two large pictures never share one, or once
+   * the table is closed. Actions that cut each other short leave no such frame: a picture that comes in meanwhile waits
+   * for the last. Something that never rests, such as the ring round a target, keeps one waiting `LONGEST_WAIT_MS` at
+   * most: on a slow screen it is different in every frame.
    */
   readonly #quiet = (): Promise<void> =>
     new Promise((land) => (this.#closed ? land() : void this.#untilQuiet.push(land)));
@@ -750,7 +750,7 @@ export class LooseMotion {
 
   /**
    * Once a frame: moves what is drawn, fires what is due and meets the plan's moments. `still`: nothing else on screen
-   * moves either. `free`: neither a finger nor a change of layout is moving the table.
+   * moves either. `free`: no finger is down, and no other motion plays on the table.
    */
   tick(still = true, free = true): void {
     this.#pay();

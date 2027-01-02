@@ -126,6 +126,7 @@ describe("the clip of a power", () => {
 describe("where a clip lies", () => {
   const target = { x: 400, y: 100, width: 120, height: 174 };
   const middle = { x: 460, y: 187 };
+  const table = { width: 1440, height: 900 };
   /** Where the figure stands on the table: 120, 250 in the frame, whose hit point is 456.6, 130.8. */
   const figure = ({ power }: ReturnType<typeof placeClip>, px = 120, py = 250): { x: number; y: number } => {
     const dx = (px - 456.6) * power.scale * (power.flip ? -1 : 1);
@@ -139,7 +140,7 @@ describe("where a clip lies", () => {
     ["the lower right", { x: 790, y: 320 }],
     ["the same row", { x: 120, y: 187 }],
   ])("lands on the target and comes from a card at %s", (_, from) => {
-    const placed = placeClip("iron-man", from, target, 900);
+    const placed = placeClip("iron-man", from, target, table);
     expect(placed.power).toMatchObject(middle);
     expect(figure(placed).x).toBeCloseTo(from.x, 0);
     expect(figure(placed).y).toBeCloseTo(from.y, 0);
@@ -154,7 +155,7 @@ describe("where a clip lies", () => {
     it.each(Object.keys(CLIPS) as PowerClip[])(
       "%s comes out of its card, and stands on the screen to strike",
       (clip) => {
-        const placed = placeClip(clip, from, far, height);
+        const placed = placeClip(clip, from, far, { width, height });
         const { x, y } = CLIPS[clip].stands ?? { x: 120, y: 250 };
         const stands = figure(placed, x, y);
         const at = (t: number) => ({
@@ -184,31 +185,45 @@ describe("where a clip lies", () => {
     ["a phone, the villain above", { x: 195, y: 620 }, { x: 190, y: 10, width: 86, height: 120 }],
     ["a minion across the table", { x: 130, y: 700 }, { x: 800, y: 100, width: 90, height: 130 }],
   ])("lays who draws by hand just as the drawing, on %s", (_, from, drawnOn) => {
-    expect(placeClip("deadpool", from, drawnOn, 900).power).toEqual(placeMarks("deadpool", from, drawnOn, 900));
+    expect(placeClip("deadpool", from, drawnOn, table).power).toEqual(placeMarks("deadpool", from, drawnOn, table));
+  });
+
+  // With his swords out he is round 246, 225 in the frame, some 90 to each side.
+  it.each([
+    ["the first of two minions", { width: 390, height: 844 }, { x: 12, y: 258, width: 154, height: 127 }],
+    ["the second", { width: 412, height: 924 }, { x: 120, y: 280, width: 102, height: 142 }],
+    ["a minion on a tablet", { width: 768, height: 1024 }, { x: 28, y: 251, width: 245, height: 129 }],
+    ["a minion on the right", { width: 390, height: 844 }, { x: 201, y: 325, width: 183, height: 256 }],
+  ])("puts Deadpool on the side with room for him: %s", (_, size, minion) => {
+    const placed = placeClip("deadpool", { x: 60, y: size.height - 220 }, minion, size);
+    const { x } = figure(placed, 246, 225);
+    expect(x).toBeGreaterThan(0);
+    expect(x).toBeLessThan(size.width);
+    expect(placeMarks("deadpool", { x: 60, y: size.height - 220 }, minion, size)).toEqual(placed.power);
   });
 
   it("leaves its marks upright on the target, and a boot's print as the boot came down", () => {
     const from = { x: 790, y: 320 };
-    expect(placeMarks("iron-man", from, target, 900)).toEqual({ ...middle, rotation: 0, scale: 1, flip: true });
-    const { rotation } = placeClip("ant-man", from, target, 900).power;
+    expect(placeMarks("iron-man", from, target, table)).toEqual({ ...middle, rotation: 0, scale: 1, flip: true });
+    const { rotation } = placeClip("ant-man", from, target, table).power;
     expect(rotation).not.toBe(0);
-    expect(placeMarks("ant-man", from, target, 900)).toEqual({ ...middle, rotation, scale: 1, flip: true });
+    expect(placeMarks("ant-man", from, target, table)).toEqual({ ...middle, rotation, scale: 1, flip: true });
   });
 
   it("breaks a storm over what it hits, however far away she is", () => {
-    const { sky } = placeClip("storm", { x: 100, y: 800 }, target, 900);
+    const { sky } = placeClip("storm", { x: 100, y: 800 }, target, table);
     expect(sky).toMatchObject({ ...middle, rotation: 0 });
   });
 
   it("does not turn what comes from the sky", () => {
-    expect(placeClip("thor", { x: 460, y: 700 }, target, 900).power.rotation).toBe(0);
+    expect(placeClip("thor", { x: 460, y: 700 }, target, table).power.rotation).toBe(0);
   });
 
   it("keeps near the size it has for a card over a villain who fills a side", () => {
     const side = { x: 900, y: 0, width: 600, height: 900 };
     const from = { x: 100, y: 800 };
-    const { power } = placeClip("iron-man", from, side, 900);
+    const { power } = placeClip("iron-man", from, side, table);
     expect(power.scale * SHEET.frameHeight).toBeLessThan(1250);
-    expect(placeMarks("iron-man", from, side, 900).scale * SHEET.frameHeight).toBeLessThan(1040);
+    expect(placeMarks("iron-man", from, side, table).scale * SHEET.frameHeight).toBeLessThan(1040);
   });
 });

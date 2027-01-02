@@ -40,7 +40,10 @@ interface ClipSpec {
   readonly sky?: true;
   /** It comes down from above, so it is never turned. */
   readonly upright?: true;
-  /** It draws its marks by hand, so it lies just as they do: upright and at their size, or the pen would miss them. */
+  /**
+   * It draws its marks by hand, so it lies just as they do: upright and at their size, or the pen would miss them. It
+   * stands on the other side of what it hits when its own has no room, and both are smaller when neither has.
+   */
   readonly draws?: true;
   /** Its figure rises from the card and stays there, and its sky does the striking. */
   readonly stays?: true;
@@ -326,12 +329,18 @@ export interface ClipPlace {
 const MOST_TURN = Math.PI / 3;
 const MOST_HIT = 0.36;
 const REACH = Math.hypot(HIT.x - FIGURE.x, HIT.y - FIGURE.y);
+/** How far to the side of the hit who draws by hand reaches, in a frame's own pixels. */
+const BESIDE = 240;
 const DRAWN_TURN = Math.atan2(HIT.y - FIGURE.y, HIT.x - FIGURE.x);
 const clamp = (value: number, least: number, most: number): number => Math.max(least, Math.min(most, value));
 
+interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
 /** A villain can fill a side of the table: what hits them is still the size it would be for a card. */
-const fullScale = (target: Rect, tableHeight: number): number =>
-  Math.min(target.height, tableHeight * MOST_HIT) / HIT.height;
+const fullScale = (target: Rect, table: Size): number => Math.min(target.height, table.height * MOST_HIT) / HIT.height;
 
 /**
  * Lays a clip so its figure stands at the card it comes from and it lands on the middle of what it hits. It is turned
@@ -342,41 +351,45 @@ export function placeClip(
   clip: PowerClip,
   from: Point,
   target: Rect,
-  tableHeight: number,
+  table: Size,
 ): { readonly power: ClipPlace; readonly sky: ClipPlace; readonly dash: Point } {
   const { upright, stays, draws, stands: { x: across, y: up } = FIGURE } = CLIPS[clip];
   const x = target.x + target.width / 2;
   const y = target.y + target.height / 2;
-  const flip = from.x > x;
+  const full = fullScale(target, table);
+  const right = from.x > x;
+  const room = (right ? table.width - x : x) >= BESIDE * full;
+  const flip = draws && !room ? x < table.width / 2 : right;
   const at = { x, y, flip };
-  const full = fullScale(target, tableHeight);
   const sky = { ...at, scale: full * 1.5, rotation: 0 };
   if (stays) {
     const mirror = flip ? -1 : 1;
     const beside = { x: from.x + (HIT.x - across) * full * mirror, y: from.y + (HIT.y - up) * full };
     return { power: { ...beside, flip, scale: full, rotation: 0 }, sky, dash: { x: 0, y: 0 } };
   }
-  const scale = draws ? full : clamp(Math.hypot(x - from.x, y - from.y) / REACH, full * 0.7, full * 1.5);
+  const scale = draws
+    ? Math.min(full, Math.max(x, table.width - x) / BESIDE)
+    : clamp(Math.hypot(x - from.x, y - from.y) / REACH, full * 0.7, full * 1.5);
   const turn =
     upright || draws ? 0 : clamp(Math.atan2(y - from.y, Math.abs(x - from.x)) - DRAWN_TURN, -MOST_TURN, MOST_TURN);
   const far = Math.hypot(HIT.x - across, HIT.y - up) * scale;
   const way = Math.atan2(HIT.y - up, HIT.x - across) + turn;
   const stands = { x: x - Math.cos(way) * far * (flip ? -1 : 1), y: y - Math.sin(way) * far };
   return {
-    power: { ...at, scale, rotation: flip ? -turn : turn },
+    power: { ...at, scale, rotation: flip ? 0 - turn : turn },
     sky,
     dash: { x: from.x - stands.x, y: from.y - stands.y },
   };
 }
 
 /** Lays what a clip leaves on `target`, one of those it hit: upright, or as the figure that printed it. */
-export function placeMarks(clip: PowerClip, from: Point, target: Rect, tableHeight: number): ClipPlace {
-  const { power } = placeClip(clip, from, target, tableHeight);
+export function placeMarks(clip: PowerClip, from: Point, target: Rect, table: Size): ClipPlace {
+  const { power } = placeClip(clip, from, target, table);
   return {
     x: target.x + target.width / 2,
     y: target.y + target.height / 2,
     flip: power.flip,
-    scale: fullScale(target, tableHeight),
+    scale: CLIPS[clip].draws ? power.scale : fullScale(target, table),
     rotation: CLIPS[clip].prints ? power.rotation : 0,
   };
 }

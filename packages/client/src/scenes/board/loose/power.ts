@@ -191,12 +191,11 @@ export function playPower(
   marked: readonly Marked[],
 ): { readonly quads: readonly Phaser.GameObjects.Shader[]; readonly place: (t: number) => void } | null {
   if (!powerReady(scene, clip)) return null;
-  const { height } = scene.scale.gameSize;
-  const { power, sky, dash } = placeClip(clip, from, target, height);
+  const { power, sky, dash } = placeClip(clip, from, target, scene.scale.gameSize);
   const layers = sheetsOf(clip).flatMap((sheet) => {
     const places =
       sheet.layer === "marks"
-        ? marked.map(({ rect, until }) => ({ at: placeMarks(clip, from, rect, height), until }))
+        ? marked.map(({ rect, until }) => ({ at: placeMarks(clip, from, rect, scene.scale.gameSize), until }))
         : [{ at: sheet.layer === "sky" ? sky : power, until: null }];
     return places.flatMap(({ at, until }) => {
       const shown: Shown = { frames: null, alpha: 1 };

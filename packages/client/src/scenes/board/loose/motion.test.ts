@@ -763,22 +763,23 @@ describe("a second deck's card in flight", () => {
       );
     });
 
-    it("has a sheet land before long where a pulsing ring never rests, but not while a finger is down", async () => {
+    it("has sheets land one by one where a pulsing ring never rests, but not while something else moves", async () => {
       const { motion, clock } = table();
       motion.attach();
-      let landed = false;
+      let landed = 0;
       motion.preload({ ...hawkeye, players: [] }, "p1" as never);
       const quiet = powers.readyPowers.mock.lastCall![4] as () => Promise<void>;
-      void quiet().then(() => (landed = true));
-      const frames = async (ms: number, free: boolean): Promise<void> => {
+      for (let sheet = 0; sheet < 2; sheet++) void quiet().then(() => landed++);
+      const after = async (ms: number, free: boolean): Promise<number> => {
         for (const end = clock.now + ms; clock.now < end; clock.now += 33) motion.tick(false, free);
         for (let i = 0; i < 5; i++) await Promise.resolve();
+        return landed;
       };
-      await frames(3000, false);
-      await frames(900, true);
-      expect(landed).toBe(false);
-      await frames(200, true);
-      expect(landed).toBe(true);
+      expect(await after(3000, false)).toBe(0);
+      expect(await after(900, true)).toBe(0);
+      expect(await after(200, true)).toBe(1);
+      expect(await after(800, true)).toBe(1);
+      expect(await after(300, true)).toBe(2);
     });
 
     it("has a sheet land once nothing moves, on a table that closes too", async () => {
