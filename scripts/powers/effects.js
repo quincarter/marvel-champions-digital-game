@@ -328,7 +328,8 @@ function gpu(k, body, t, o = {}) {
     gl.uniform1f(u("uAl"), o.al);
     const v = [];
     for (let i = 0; i < BLUR; i++) {
-      const q = o.at(t - 18 + (18 * i) / (BLUR - 1));
+      // As long as from one frame to the next where most things are fastest, or they would show twice in between
+      const q = o.at(t - (o.blur ?? 18) * (1 - i / (BLUR - 1)));
       v.push(q.x, q.y, q.s, q.r);
     }
     gl.uniform4fv(u("uX[0]"), v);

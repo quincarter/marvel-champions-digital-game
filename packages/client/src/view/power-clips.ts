@@ -32,6 +32,12 @@ const BUSY: Pace = [
   { until: 690, fps: 40 },
   { until: USUAL_AFTER_MS, fps: 15 },
 ];
+/** The same for one whose way there is long too. */
+const STEADY: Pace = [
+  { until: -200, fps: 28 },
+  { until: 690, fps: 44 },
+  { until: USUAL_AFTER_MS, fps: 12 },
+];
 /** In a frame's own pixels: the middle of what is hit, how tall that is, and where the figure stands. */
 export const HIT = { x: 456.6, y: 130.8, height: 174 } as const;
 const FIGURE = { x: 120, y: 250 } as const;
@@ -129,7 +135,7 @@ const SPECS = {
   drax: { marks: true, upright: true, stands: { x: 250, y: 175 }, dash: [-440, -100] },
   drs: {},
   echo: { marks: true },
-  elektra: { marks: true, prints: "figure" },
+  elektra: { marks: true, prints: "figure", pace: STEADY },
   gambit: { marks: true },
   gamora: { marks: true, prints: "figure" },
   groot: {},
@@ -152,16 +158,8 @@ const SPECS = {
   psylocke: {},
   rogue: { marks: true },
   "she-hulk": { marks: true },
-  shuri: {
-    marks: true,
-    prints: "figure",
-    // Her third shot lands 220 ms after the first, and its ring takes as long again.
-    pace: [
-      { until: -200, fps: 28 },
-      { until: 690, fps: 44 },
-      { until: USUAL_AFTER_MS, fps: 12 },
-    ],
-  },
+  // Her third shot lands 220 ms after the first, and its ring takes as long again.
+  shuri: { marks: true, prints: "figure", pace: STEADY },
   spectrum: { marks: true },
   "spider-ham": {},
   "spider-man": { marks: true },
@@ -170,7 +168,7 @@ const SPECS = {
   // His hammer is raised over his card, and only then crosses the table.
   thor: { marks: true, upright: true, stands: { x: 207, y: 185 }, dash: [-260, -40] },
   tigra: { marks: true, prints: "figure", pace: BUSY },
-  valkyrie: { marks: true, prints: "figure" },
+  valkyrie: { marks: true, prints: "figure", pace: STEADY },
   venom: {},
   // Her first sting lands well before the hit.
   wasp: { marks: true, prints: "figure", dash: [-POWER_LEAD_MS, -300], marksFrom: -300 },

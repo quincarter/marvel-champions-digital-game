@@ -369,7 +369,8 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
           G2(
             "nebc",
             CUTS.map(([q, a, c]) => mark(q, a, c, { col: ARC, w: 9, hot: 380 })).join("") +
-              `b+=${ARC}*pow(rdg(p*.05+floor(t/60.)),8.)*exp(-max(t,0.)/420.)*step(0.,t)*1.6;`,
+              `b+=${ARC}*pow(rdg(p*.05+floor(t/60.)),8.)*exp(-max(t,0.)/420.)*step(0.,t)*1.6
+                *smoothstep(245.,120.,length(p-G));`,
             t,
           );
       },
@@ -544,7 +545,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
               b+=vec3(1.,.9,.6)*art(p,NOW,5.).a*.35*uAl;
               figure(b,p,vec3(1.,.95,.8),G,.25);
             }` +
-            slash(0, [-190, 150], [180, -152], { col: "vec3(1.,.85,.5)", w: 15, bow: -52, quick: 95 }) +
+            slash(0, [-190, 150], [180, -152], { col: "vec3(1.,.85,.5)", w: 15, bow: 16, quick: 95 }) +
             SPARKS(0, 1, "vec3(1.,.85,.5)", 290) +
             SPARKS(0, 2, "vec3(.8,.85,1.)", 230) +
             `
@@ -675,9 +676,9 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
       }`;
     o["magik"] = {
       quality: 0.68,
-      // What she hits is seldom just a card's shape: dark inside, the ring shows no edge where its card is left out
+      // What she hits is seldom just a card's shape: the ring goes clear of the card that is left out inside it
       mat(t) {
-        if (t > -260) G2("magm", DISC("G", 172, "1.", "P(-250.,40.)*(1.-P(820.,1240.))", [0.5, 0.95]), t);
+        if (t > -260) G2("magm", DISC("G", 188, "1.", "P(-250.,40.)*(1.-P(820.,1240.))", [0.93, 1]), t);
       },
       card(t) {
         if (t > 0)
@@ -874,7 +875,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
       },
       over(t) {
         const pn = pin("dd", 300, 300),
-          hand = pt("dd", S.at(Math.min(t, 330)), pn, 150, 270),
+          hand = pt("dd", S.at(t), pn, 150, 270),
           path = PATH(hand),
           [cx, cy] = along(t, path, 92),
           [bx, by] = along(t - 26, path, 92);
@@ -902,7 +903,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
               // blurred as it spins: sharp, two frames would show two clubs
               vec4 club=vec4(0);
               for(int i=0;i<=NOW;i++){
-                vec2 d=(p-uX[i].xy)*rot(uX[i].w);
+                vec2 d=(p-uX[i].xy)*rot(uX[i].w)/uX[i].z;
                 float L=35.,w=6.2,e=length(vec2(max(abs(d.x)-L,0.),d.y))-w,y=d.y/w;
                 vec3 m=vec3(.82,.07,.08)*(1.1-.6*y*y-.35*y)+vec3(.9,.6,.6)*exp(-sq((y+.45)*5.))*.6;
                 m=mix(m,vec3(.86,.84,.82)*(1.1-.6*y*y),step(L-7.,abs(d.x))*step(abs(d.x),L-2.)+step(abs(d.x),2.));
@@ -931,7 +932,9 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
             al: 0,
             at: (q) => {
               const [x, y] = along(q, path, 92);
-              return { x, y, s: 1, r: Math.min(330, Math.max(-430, q)) / 34 };
+              // as large as he is, once he has it back
+              const s = S.at(Math.max(q, 330)).s / S.at(330).s;
+              return { x, y, s, r: Math.min(330, Math.max(-430, q)) / 34 };
             },
           },
         );
@@ -1098,6 +1101,7 @@ export function blades({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, st
           {
             art: "shield",
             pin: pin("shield", 268.5, 208),
+            blur: 30,
             at,
             al: on,
             q: [A.x, A.y, B.x, B.y],
