@@ -15,7 +15,7 @@ import { ringLabel, teamUpBlurbFor } from "../../view/team-up-model.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitWrapped } from "../../ui/widgets.js";
 import { badgeLabelRect, type BadgeSlot } from "../../view/team-up-layout.js";
-import { BAKED_SIZE, bakedBadge } from "../../art/baked-badge.js";
+import { addRoundPicture } from "../../art/baked-badge.js";
 import type { Rect } from "../../view/layout.js";
 import { onTap } from "../../ui/tap.js";
 
@@ -71,17 +71,12 @@ export function drawRingImage(
   ground.fillStyle(quiet ? surface.paper.hex : surface.ink.hex, 1).fillCircle(slot.cx, slot.cy, slot.radius);
   const key = ensurePictureLoaded(scene, picture, onReady);
   if (key) {
-    const source = scene.textures.get(key).getSourceImage() as { width: number; height: number };
-    const box: Rect = {
+    const image = addRoundPicture(scene, {
+      key,
       x: slot.cx - slot.radius,
       y: slot.cy - slot.radius,
-      width: slot.radius * 2,
-      height: slot.radius * 2,
-    };
-    // Baked once to a small square with the browser's own smoothing: sampling a large picture straight down to a
-    // chip aliases into noise on the GPU (no mipmaps), and the circle should read as two people.
-    const baked = bakedBadge(scene, key, source, BAKED_SIZE, true);
-    const image = scene.add.image(box.x, box.y, baked).setOrigin(0, 0).setDisplaySize(box.width, box.height);
+      diameter: slot.radius * 2,
+    });
     // The quiet state is greyed and lightly faded, and its ring dashed: shape differs, never color alone. The picture
     // must still read as the pair, so the fade stays light.
     if (quiet) image.setTint(0xd0d0d0).setAlpha(0.8);

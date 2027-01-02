@@ -8,7 +8,7 @@ import type Phaser from "phaser";
 import type { AnyCard } from "@mc/content";
 import { artFor, type CardFace } from "../art/art-source.js";
 import { cardArt } from "../art/card-art.js";
-import { bakedBadge } from "../art/baked-badge.js";
+import { addRoundPicture } from "../art/baked-badge.js";
 import { villainFaceOf } from "../campaign/battle/villain-faces.js";
 import { t } from "../i18n/translate.js";
 import { accent, border, hit, signal, surface, typeRole } from "../tokens.js";
@@ -618,8 +618,7 @@ export function drawPortrait(
   if (key && scene.textures.exists(key)) {
     const source = scene.textures.get(key).getSourceImage() as { width: number; height: number };
     const square = badgeCropRect(source, hero ? HERO_FACE : villainFaceOf(card!, input.speakerFace));
-    const baked = bakedBadge(scene, key, source, 192, true, square);
-    const image = scene.add.image(rect.x, rect.y, baked).setOrigin(0, 0).setDisplaySize(rect.width, rect.height);
+    const image = addRoundPicture(scene, { key, x: rect.x, y: rect.y, diameter: rect.width, square });
     objects.push(image.setDepth(DEPTH));
   } else {
     const initial = scene.add

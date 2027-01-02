@@ -1,57 +1,65 @@
-/** A picture cut to a small square (or disc) texture, for the round portraits: Team-Up rings and the story bubble. */
+/** A picture cut to a disc texture, for the round portraits: Team-Up rings and their panel, the story bubble, the table's round tokens. */
 import type Phaser from "phaser";
 import { badgeCropRect } from "../view/badge-crop.js";
 import type { Rect } from "../view/layout.js";
+import { currentRenderScale } from "../ui/render-scale.js";
+import { averagedSquare } from "./area-average.js";
 import { badgeFocusFor } from "./team-up-art.js";
 
-/** The edge of the baked square: at least twice the largest circle's diameter, so it is only ever scaled down a little. */
-export const BAKED_SIZE = 128;
+export interface RoundPicture {
+  /** The loaded texture the circle is cut from. */
+  readonly key: string;
+  /** The circle's top left corner and diameter, in the scene's own (CSS) pixels. */
+  readonly x: number;
+  readonly y: number;
+  readonly diameter: number;
+  /** The square to cut, in the picture's pixels; the pair's own crop (`art/team-up-art.ts#badgeFocusFor`) when absent. */
+  readonly square?: Rect;
+}
 
 /**
- * The closeup, cropped to a square (the whole picture centered, unless `art/team-up-art.ts#badgeFocusFor` says
- * otherwise for this pair, or `square` when given) and downscaled by halves into its own small texture, once per
+ * A picture in a circle, its copy baked at exactly the screen pixels it covers and laid on whole ones, so the GPU
+ * copies it pixel for pixel. Textures here have no mipmaps: a copy of any fixed size drops pixels where it is drawn at
+ * under half of it (a 44 px ring at 1x) and goes soft where it is drawn larger (the same ring on a dense screen).
+ */
+export function addRoundPicture(scene: Phaser.Scene, picture: RoundPicture): Phaser.GameObjects.Image {
+  const scale = currentRenderScale();
+  const pixels = Math.max(1, Math.round(picture.diameter * scale));
+  const snap = (value: number): number => Math.round(value * scale) / scale;
+  return scene.add
+    .image(snap(picture.x), snap(picture.y), bakedDisc(scene, picture.key, pixels, picture.square))
+    .setOrigin(0, 0)
+    .setDisplaySize(pixels / scale, pixels / scale);
+}
+
+/**
+ * The picture's square shrunk to a disc `bakedSize` pixels across (never larger than the square itself), once per
  * picture, size and crop. Returns that texture's key.
  */
-export function bakedBadge(
-  scene: Phaser.Scene,
-  key: string,
-  source: { width: number; height: number },
-  bakedSize: number = BAKED_SIZE,
-  disc = false,
-  square?: Rect,
-): string {
+function bakedDisc(scene: Phaser.Scene, key: string, bakedSize: number, square?: Rect): string {
   const cropTag = square ? `:${[square.x, square.y, square.width].map(Math.round).join(",")}` : "";
-  const bakedKey = `${key}:badge:${bakedSize}${disc ? ":disc" : ""}${cropTag}`;
+  const bakedKey = `${key}:badge:${bakedSize}${cropTag}`;
   if (scene.textures.exists(bakedKey)) return bakedKey;
-  const image = scene.textures.get(key).getSourceImage() as CanvasImageSource;
-  const crop = square ?? badgeCropRect(source, badgeFocusFor(key));
-  const side = crop.width;
-  let size = Math.round(side);
-  let canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  canvas.getContext("2d")!.drawImage(image, crop.x, crop.y, side, side, 0, 0, size, size);
-  while (size > bakedSize) {
-    const next = Math.max(bakedSize, Math.round(size / 2));
-    const half = document.createElement("canvas");
-    half.width = half.height = next;
-    const context = half.getContext("2d")!;
-    context.imageSmoothingQuality = "high";
-    context.drawImage(canvas, 0, 0, size, size, 0, 0, next, next);
-    canvas = half;
-    size = next;
-  }
-  if (disc) {
-    // Corners cut away in the texture itself: a Mask filter in world space lands in the wrong place at a device
-    // pixel ratio above 1 (a phone), leaving the ring's ink ground showing as a black circle (#365).
-    const round = document.createElement("canvas");
-    round.width = round.height = size;
-    const context = round.getContext("2d")!;
-    context.beginPath();
-    context.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
-    context.clip();
-    context.drawImage(canvas, 0, 0);
-    canvas = round;
-  }
-  scene.textures.addCanvas(bakedKey, canvas);
+  const image = scene.textures.get(key).getSourceImage() as CanvasImageSource & { width: number; height: number };
+  const crop = square ?? badgeCropRect(image, badgeFocusFor(key));
+  const side = Math.max(1, Math.round(crop.width));
+  const size = Math.min(side, bakedSize);
+  const full = squareCanvas(side);
+  full.drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, side, side);
+  const disc = squareCanvas(size);
+  disc.putImageData(new ImageData(averagedSquare(full.getImageData(0, 0, side, side).data, side, size), size), 0, 0);
+  // Corners cut away in the texture itself: a Mask filter in world space lands in the wrong place at a device
+  // pixel ratio above 1 (a phone), leaving the ring's ink ground showing as a black circle (#365).
+  disc.globalCompositeOperation = "destination-in";
+  disc.beginPath();
+  disc.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+  disc.fill();
+  scene.textures.addCanvas(bakedKey, disc.canvas);
   return bakedKey;
+}
+
+function squareCanvas(side: number): CanvasRenderingContext2D {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = side;
+  return canvas.getContext("2d", { willReadFrequently: true })!;
 }
