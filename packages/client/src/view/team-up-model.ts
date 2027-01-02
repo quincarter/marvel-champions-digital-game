@@ -13,6 +13,10 @@
  * a pair is active, both off this model alone.
  */
 import {
+  sameGameArea,
+  areaOfPlayer,
+  teamOf,
+  getInstance,
   heroFacesOf,
   categoriesOf,
   cardOf,
@@ -80,9 +84,22 @@ function nameInGame(game: GameState, name: string): boolean {
   return false;
 }
 
+/**
+ * The seats whose characters count for a Team-Up: for a card of `seat`'s, those on their team and in their game area,
+ * as the engine's `teamUpFault` counts them (Kang splits the table; a Competitive game has two teams). Without a seat,
+ * the whole table.
+ */
+function seatsFor(game: GameState, seat: PlayerId | null): readonly PlayerState[] {
+  const order = playerOrder(game);
+  if (seat === null) return order;
+  const team = teamOf(game, seat).playerIds;
+  const area = areaOfPlayer(game, seat);
+  return order.filter(({ playerId }) => team.includes(playerId) && sameGameArea(area, areaOfPlayer(game, playerId)));
+}
+
 /** The friendly characters in play: every seated identity, and the allies players control (never a captive's). */
-function friendlyCharacters(game: GameState): readonly InstanceId[] {
-  return playerOrder(game).flatMap((player) => [
+function friendlyCharacters(game: GameState, seat: PlayerId | null): readonly InstanceId[] {
+  return seatsFor(game, seat).flatMap((player) => [
     player.identity.instanceId,
     ...player.playArea.filter((id) => categoriesOf(game, id).includes("ally") && controllerOf(game, id) !== null),
   ]);
@@ -127,11 +144,11 @@ function needOf(game: GameState, player: PlayerState, name: string): TeamUpNeed 
 }
 
 /** The names of `pair` in play but not showing the title the keyword names, each with the form that would. */
-export function teamUpNeeds(game: GameState, pair: TeamUpPair): readonly TeamUpNeed[] {
-  const friendly = friendlyCharacters(game);
+export function teamUpNeeds(game: GameState, pair: TeamUpPair, seat: PlayerId | null = null): readonly TeamUpNeed[] {
+  const friendly = friendlyCharacters(game, seat);
   return pair.names.flatMap((name) => {
     if (friendly.some((id) => characterTitledAs(game, id, name))) return [];
-    const need = playerOrder(game)
+    const need = seatsFor(game, seat)
       .map((player) => needOf(game, player, name))
       .find((needed) => needed !== null);
     return need ?? [];
@@ -165,14 +182,19 @@ export interface TeamUpState {
 /**
  * The pairs from `pairs` that are relevant to this game and have both named characters **present**: in play in any form
  * (an identity counts whichever side is up). `playable` is the engine's play check for the pair (RRG 1.8 "Team-Up",
- * p. 43: both showing). The Board draws a ring for every present pair, quiet while it is not playable.
+ * p. 43: both showing). The Board draws a ring for every present pair, quiet while it is not playable. `seat`: only the
+ * characters that count for a card of theirs (`seatsFor`).
  */
-export function presentTeamUps(game: GameState, pairs: readonly TeamUpPair[]): readonly TeamUpState[] {
-  const friendly = friendlyCharacters(game);
+export function presentTeamUps(
+  game: GameState,
+  pairs: readonly TeamUpPair[],
+  seat: PlayerId | null = null,
+): readonly TeamUpState[] {
+  const friendly = friendlyCharacters(game, seat);
   return pairs.flatMap((pair) => {
     if (!pair.names.some((name) => nameInGame(game, name))) return [];
     if (!pair.names.every((name) => friendly.some((id) => characterPresentAs(game, id, name)))) return [];
-    const needs = teamUpNeeds(game, pair);
+    const needs = teamUpNeeds(game, pair, seat);
     return [{ pair, playable: needs.length === 0, needs }];
   });
 }
@@ -490,17 +512,20 @@ export type TeamUpRole =
   | { readonly kind: "completesPair"; readonly pair: TeamUpPair; readonly name: string; readonly partner: string }
   | { readonly kind: "needsPartner"; readonly pair: TeamUpPair; readonly name: string; readonly partner: string };
 
+/** Whose card `id` is: the seat its Team-Up counts characters for. */
+const seatOfCard = (game: GameState, id: InstanceId): PlayerId | null => getInstance(game, id)?.ownerId ?? null;
+
 export function teamUpRoleOf(game: GameState, id: InstanceId, pairs: readonly TeamUpPair[]): TeamUpRole | null {
   const card = cardOf(game, id);
   if (!card) return null;
   const own = pairOfCard(card);
   if (own) {
-    const [state] = presentTeamUps(game, [own]);
+    const [state] = presentTeamUps(game, [own], seatOfCard(game, id));
     return { kind: "teamUpCard", pair: own, active: state?.playable ?? false, present: state !== undefined };
   }
   if (card.type !== "ally") return null;
   if (game.players.some((player) => player.playArea.includes(id))) return null;
-  const friendly = friendlyCharacters(game);
+  const friendly = friendlyCharacters(game, seatOfCard(game, id));
   const inPlay = (name: string): boolean => friendly.some((other) => characterPresentAs(game, other, name));
   for (const pair of pairs) {
     const index = pair.names.findIndex((name) => cardNamed(card, name));
@@ -540,43 +565,49 @@ export interface TeamUpNotice {
 }
 
 /** The names of `pair` with no friendly character in play in any form. */
-const absentNames = (game: GameState, pair: TeamUpPair): readonly string[] => {
-  const friendly = friendlyCharacters(game);
+const absentNames = (game: GameState, pair: TeamUpPair, seat: PlayerId | null): readonly string[] => {
+  const friendly = friendlyCharacters(game, seat);
   return pair.names.filter((name) => !friendly.some((id) => characterPresentAs(game, id, name)));
 };
 
+/** "Team-Up needs Shadowcat in hero form", "... and Colossus in play": what each character still lacks. */
+function lackWords(needs: readonly TeamUpNeed[], absent: readonly string[]): string {
+  const names = shownNames(absent);
+  if (needs.length === 0) return t("teamUp.whyNotInPlay", { names });
+  const form = needWords(needs);
+  return absent.length === 0 ? t("teamUp.whyNot", { form }) : t("teamUp.whyNotFormAndPlay", { form, names });
+}
+
 /**
  * The engine's why-not for a Team-Up card (`teamUpFault`: "Team-Up needs Shadowcat in play") in the language that is
- * on. Which characters are missing is the engine's answer (it counts only the player's own team and game area). When
- * one it names IS in play on another side, the client says "needs Shadowcat in hero form" rather than something that
- * reads as false. Any other message comes back untouched.
+ * on. Which characters are missing is the engine's answer. When one it names IS in play on another side, the client
+ * says "needs Shadowcat in hero form" rather than something that reads as false. Any other message comes back untouched.
  */
 export function teamUpWhyNot(game: GameState, id: InstanceId, message: string): string {
   const needed = /^Team-Up needs (.+) in play$/.exec(message)?.[1]?.split(" and ");
-  if (!needed) return message;
-  const role = teamUpRoleOf(game, id, poolTeamUpPairs(game));
-  if (role?.kind !== "teamUpCard") return message;
-  const needs = teamUpNeeds(game, role.pair).filter(({ name }) => needed.includes(name));
-  const absent = needed.filter((name) => !needs.some((need) => need.name === name));
-  if (needs.length === 0) return t("teamUp.whyNotInPlay", { names: shownNames(absent) });
-  const form = needWords(needs);
-  return absent.length === 0
-    ? t("teamUp.whyNot", { form })
-    : t("teamUp.whyNotFormAndPlay", { form, names: shownNames(absent) });
+  const card = cardOf(game, id);
+  const pair = card ? pairOfCard(card) : null;
+  if (!needed || !pair) return message;
+  const needs = teamUpNeeds(game, pair, seatOfCard(game, id)).filter(({ name }) => needed.includes(name));
+  return lackWords(
+    needs,
+    needed.filter((name) => !needs.some((need) => need.name === name)),
+  );
 }
 
 /**
  * The why-not for a Team-Up card its player's own form bars ("Hero Action"), where their identity must change for the
  * pair too; null for any other card. The engine checks the card's form first, and its "requires hero form" would let
- * Warren flip to Archangel, who is no Angel, and leaves out a partner who must change as well.
+ * Warren flip to Archangel, who is no Angel, and leaves out what the partner lacks.
  */
 export function teamUpFormWhyNot(game: GameState, seat: PlayerId, id: InstanceId): string | null {
-  const role = teamUpRoleOf(game, id, poolTeamUpPairs(game));
+  const card = cardOf(game, id);
+  const pair = card ? pairOfCard(card) : null;
   const player = game.players.find(({ playerId }) => playerId === seat);
-  if (role?.kind !== "teamUpCard" || !role.present || !player) return null;
-  const needs = teamUpNeeds(game, role.pair);
+  if (!pair || !player) return null;
+  const needs = teamUpNeeds(game, pair, seat);
   return needs.some(({ name }) => needOf(game, player, name) !== null)
-    ? t("teamUp.whyNot", { form: needWords(needs) })
+    ? lackWords(needs, absentNames(game, pair, seat))
     : null;
 }
 
@@ -614,11 +645,11 @@ export function teamUpNoticeFor(
       return {
         kind: "needs",
         heading: t("teamUp.word"),
-        text: t("teamUp.notice.needsForm", { form: needWords(teamUpNeeds(game, role.pair)) }),
+        text: t("teamUp.notice.needsForm", { form: needWords(teamUpNeeds(game, role.pair, seatOfCard(game, id))) }),
         lines: [],
       };
     }
-    const missing = absentNames(game, role.pair);
+    const missing = absentNames(game, role.pair, seatOfCard(game, id));
     return {
       kind: "needs",
       heading: t("teamUp.word"),

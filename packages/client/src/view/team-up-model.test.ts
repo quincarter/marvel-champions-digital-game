@@ -12,7 +12,7 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import type { SessionConfig } from "../engine/host.js";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
-import { handRefusalWords } from "./card-refusal.js";
+import { handRefusalWords, wrongFormWords } from "./card-refusal.js";
 import { loadCardText, resetCardTextForTest } from "./card-text.js";
 import { SessionStore } from "../store/session-store.js";
 import {
@@ -54,7 +54,6 @@ async function startGame(...decks: string[]): Promise<GameState> {
   return store.state.game!;
 }
 
-/** Puts the card `cardId` from `player`'s own deck into their play area, as an ally they control. */
 /** Past setup's choices (the mulligans), each answered with its first option. */
 function withoutChoices(game: GameState): GameState {
   let ready = game;
@@ -68,6 +67,7 @@ function withoutChoices(game: GameState): GameState {
   return ready;
 }
 
+/** Puts the card `cardId` from `player`'s own deck into their play area, as an ally they control. */
 function withAllyInPlay(game: GameState, player: PlayerId, cardId: string): GameState {
   const owner = game.players.find((p) => p.playerId === player)!;
   const id = Object.values(game.instances).find((i) => i.cardId === cardId && i.ownerId === player)!
@@ -80,6 +80,17 @@ function withAllyInPlay(game: GameState, player: PlayerId, cardId: string): Game
   );
   const instance = { ...getInstance(game, id)!, controllerId: player };
   return { ...game, players, instances: { ...game.instances, [id]: instance } };
+}
+
+/** What the table says of `cardId` in `seat`'s hand, from the engine's own refusal to play it on their turn. */
+function refusedLine(from: GameState, seat: number, cardId: string, code: string): string {
+  const playerId = from.players[seat]!.playerId;
+  const { game, id } = withCardInHand(from, playerId, cardId);
+  const legal = legalActions(game, playerId, POOL_DEPS);
+  if (legal.kind !== "turn") throw new Error(`expected a turn, got ${legal.kind}`);
+  const refused = legal.illegal.find((e) => e.action.kind === "playCard" && e.action.instanceId === id)!;
+  expect(refused.reason).toBe(code);
+  return handRefusalWords(game, playerId, id, { code: refused.reason, message: refused.message }, "a tag", null);
 }
 
 /** Flips every seat to hero form: a Team-Up names Gambit, not Remy LeBeau, and an identity counts as the face showing. */
@@ -587,16 +598,10 @@ describe("which panels carry the yellow 'needs ... form' blurb", () => {
     expect(teamUpWhyNot(game, card, "Team-Up needs Gwen Stacy in play")).toBe(
       "Team-Up needs Gwen Stacy in alter-ego form",
     );
-    expect(
-      handRefusalWords(
-        game,
-        game.players[0]!.playerId,
-        card,
-        { code: "no_valid_target", message: "Team-Up needs Gwen Stacy in play" },
-        "needs partner",
-        null,
-      ),
-    ).toBe("Team-Up needs Gwen Stacy in alter-ego form.");
+    // Her own form bars the Alter-Ego Action first.
+    expect(refusedLine(withoutChoices(game), 0, "27019", "wrong_form")).toBe(
+      "Team-Up needs Gwen Stacy in alter-ego form.",
+    );
     // One on the wrong side and one not in play at all: each is asked for what it lacks.
     const alone: GameState = { ...game, players: game.players.slice(0, 1) };
     expect(teamUpWhyNot(alone, card, "Team-Up needs Gwen Stacy and Miles Morales in play")).toBe(
@@ -633,17 +638,17 @@ describe("which panels carry the yellow 'needs ... form' blurb", () => {
 
   test("a card the player's own form bars first still names the side the pair needs, as Inspect does", async () => {
     const start = withoutChoices(await startGame("angel-protection", "psylocke-justice"));
-    const said = (from: GameState, seat = 0) => {
-      const playerId = from.players[seat]!.playerId;
-      const { game, id } = withCardInHand(from, playerId, "42021");
-      const legal = legalActions(game, playerId, POOL_DEPS);
-      if (legal.kind !== "turn") throw new Error(`expected a turn, got ${legal.kind}`);
-      const refused = legal.illegal.find((e) => e.action.kind === "playCard" && e.action.instanceId === id)!;
-      expect(refused.reason).toBe("wrong_form");
-      return handRefusalWords(game, playerId, id, { code: refused.reason, message: refused.message }, null, null);
-    };
+    const said = (from: GameState) => refusedLine(from, 0, "42021", "wrong_form");
     expect(said(flip(start, 1, "hero"))).toBe("Team-Up needs the Angel hero form.");
     expect(said(start)).toBe("Team-Up needs the Angel hero form and Psylocke in hero form.");
+    const apart = {
+      ...start,
+      gameAreas: start.players.map((player, i) => ({ areaId: `area-${i}`, playerIds: [player.playerId] })),
+    } as unknown as GameState;
+    const { game, id } = withCardInHand(apart, apart.players[0]!.playerId, "42021");
+    expect(wrongFormWords(game, game.players[0]!.playerId, id)).toBe(
+      "Team-Up needs the Angel hero form and Psylocke in play.",
+    );
   });
 
   test("a hero whose name an ally shows already is not asked to change form (Janet beside Nadia)", async () => {
@@ -733,21 +738,15 @@ describe("Team-Up in Spanish", () => {
   });
 
   test("the line on the table says it too, not the hand tag's word", () => {
-    const alterEgos: GameState = {
-      ...two,
-      players: two.players.map((p) => ({ ...p, identity: { ...p.identity, form: "alterEgo", heroFormIndex: null } })),
-    };
-    const { game, id } = withCardInHand(alterEgos, alterEgos.players[0]!.playerId, BEAUTY);
-    expect(
-      handRefusalWords(
-        game,
-        game.players[0]!.playerId,
-        id,
-        { code: "no_valid_target", message: "Team-Up needs Gambit and Rogue in play" },
-        "falta pareja",
-        null,
+    const turn = withoutChoices(two);
+    const without = (seat: number): GameState => ({
+      ...turn,
+      players: turn.players.map((p, i) =>
+        i === seat ? { ...p, identity: { ...p.identity, form: "alterEgo", heroFormIndex: null } } : p,
       ),
-    ).toBe("Equipo necesita a Gambito y Pícara en forma de héroe.");
+    });
+    expect(refusedLine(without(1), 0, BEAUTY, "no_valid_target")).toBe("Equipo necesita a Pícara en forma de héroe.");
+    expect(refusedLine(without(0), 0, BEAUTY, "wrong_form")).toBe("Equipo necesita a Gambito en forma de héroe.");
   });
 
   test("the panel names the hero form showing in Spanish (Arcángel)", async () => {
@@ -769,5 +768,11 @@ describe("Team-Up in Spanish", () => {
     } as unknown as GameState;
     const { game, id } = withCardInHand(split, split.players[0]!.playerId, BEAUTY);
     expect(teamUpWhyNot(game, id, "Team-Up needs Rogue in play")).toBe("Equipo necesita a Pícara en juego");
+    // On her other side over there, a flip would not help either.
+    const rogue = game.players[1]!;
+    const anna = { ...rogue, identity: { ...rogue.identity, form: "alterEgo" as const, heroFormIndex: null } };
+    const flipped: GameState = { ...game, players: [game.players[0]!, anna] };
+    expect(teamUpWhyNot(flipped, id, "Team-Up needs Rogue in play")).toBe("Equipo necesita a Pícara en juego");
+    expect(teamUpRoleOf(flipped, id, PAIRS)).toMatchObject({ present: false });
   });
 });

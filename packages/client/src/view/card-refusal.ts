@@ -1,6 +1,7 @@
 /**
  * A press on a hand card that cannot be played, on the new tables: the card hops and a line says why
- * (`scenes/board/refusal-note.ts`). The words are the engine's own reason, never a judgement made here.
+ * (`scenes/board/refusal-note.ts`). That it cannot be played is the engine's answer, never a judgement made here; the
+ * form a card or a Team-Up needs is worded here, from the game as it stands.
  */
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import { languageNow, t } from "../i18n/translate.js";
