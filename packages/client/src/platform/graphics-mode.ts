@@ -5,7 +5,7 @@
  */
 import { runningInLinuxDesktopApp } from "./linux-desktop.js";
 
-/** What the shell knows. `on` is the player's choice; `active` is what this launch draws with. */
+/** What the shell knows. `on` is the player's choice, or the default; `active` is what this launch draws with. */
 export interface GraphicsMode {
   readonly on: boolean;
   readonly active: boolean;

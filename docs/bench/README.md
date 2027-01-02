@@ -158,3 +158,13 @@ is drawn and with or without Couch mode. Classic hides it, because a table where
 WSL has no DMA-BUF path, so Settings > Hardware acceleration in the Linux app, which turns that path on, can't be
 measured there, and these numbers are not those of a PC running Linux. Settings > Performance test
 (`scenes/performance-test.ts`) is for that: it runs in the app itself, with a controller too.
+
+The same test on the owner's Bazzite PC (Radeon RX 9070 XT, 3840x2160 at 60 Hz, Couch mode 250%, WebKit 2.50.4,
+2027-01-01), with Hardware acceleration off and on. It starts on since then:
+
+| Table                   | Off, frames a second | Off, longest frame | On, frames a second | On, longest frame |
+| ----------------------- | -------------------- | ------------------ | ------------------- | ----------------- |
+| Playmat                 | 17                   | 61 ms              | 60                  | 28 ms             |
+| Playmat, Couch mode off | 17                   | 64 ms              | 60                  | 18 ms             |
+| Classic                 | 19                   | 71 ms              | 60                  | 18 ms             |
+| Face-off                | 17                   | 65 ms              | 60                  | 19 ms             |

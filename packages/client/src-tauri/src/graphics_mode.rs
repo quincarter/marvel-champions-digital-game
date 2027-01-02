@@ -1,11 +1,14 @@
 //! Linux: whether WebKitGTK may draw with the graphics card's faster path, and the way back when that fails.
 //!
-//! The app has run with `WEBKIT_DISABLE_DMABUF_RENDERER=1` since 2026-10-24, because the DMA-BUF renderer left
-//! canvas-backed textures corrupt or blank on Bazzite and the Steam Deck. The cost is that the web view hands every
-//! frame on through main memory: in WebKitGTK 2.52 the Playmat table held 60 fps in a 1280x720 window and 13 in a
-//! 3840x2160 one (`docs/bench/README.md`). "Hardware acceleration" in Settings leaves the DMA-BUF renderer on, so a
-//! frame stays on the graphics card, and has the page's 2D canvases (every label is one) painted in main memory with
-//! `WEBKIT_SKIA_ENABLE_CPU_RENDERING=1`, since those were what came out broken.
+//! From 2026-10-24 the app ran with `WEBKIT_DISABLE_DMABUF_RENDERER=1`, because the DMA-BUF renderer left canvas-backed
+//! textures corrupt or blank on Bazzite and the Steam Deck. The cost is that the web view hands every frame on through
+//! main memory: the owner's 4K TV on Bazzite got 17 to 19 fps, and 60 with "Hardware acceleration" on
+//! (`docs/bench/README.md`). That leaves the DMA-BUF renderer on, so a frame stays on the graphics card, and has the
+//! page's 2D canvases (every label is one) painted in main memory with `WEBKIT_SKIA_ENABLE_CPU_RENDERING=1`, since those
+//! were what came out broken.
+//!
+//! It is on unless the player turns it off, except with NVIDIA's own driver, where this renderer is known to crash or
+//! show a blank window (https://v2.tauri.app/develop/debug/linux-graphics/): there the player can turn it on.
 //!
 //! WebKit reads these once, before the page exists, so the choice lives in a small file of the app's own rather than
 //! in the page's storage, and a change takes effect at the next launch. A launch that tries the faster path counts
@@ -14,13 +17,15 @@
 //! - Until the player has said the picture looks right (the question over the first table, `graphics_mode_looks_right`),
 //!   only that answer does: a page can run its script behind a blank or broken window.
 //! - After that, going on from the first screen is enough (`graphics_mode_seen`): a player at a blank
-//!   window hardly gets that far, except by a lucky press.
+//!   window hardly gets that far, except by a lucky press. It is enough for the game's own default too: someone who
+//!   never chose this may play for days without opening a table, and must not lose it for that.
 //!
 //! That answer holds for the WebKit it was given for, so a new one is asked about again. Steam's Game Mode, which shows
 //! the window by a path of its own, keeps a choice and an answer of its own, in a file of its own.
 //!
 //! Three launches in a row that never got there send the next one back to the safe path for good. Three, because a player
-//! can also close the game early, or only look at their decks before they have been asked.
+//! can also close the game early, or only look at their decks before they have been asked. Two where the player never
+//! chose this: a new player must not meet a blank window over and over.
 //!
 //! A player who set one of WebKit's variables for this themselves is left alone: nothing is set, marked or changed.
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -43,10 +48,18 @@ const GAME_MODE_FILE: &str = "graphics-mode-gamescope";
 /// Launches in a row that may fail before the next one goes back to the safe path.
 const TRIES: u8 = 3;
 
-/// What the file says. No file, or one that can't be read, is `Off`: the path every version so far has used.
+/// The same for a player who never chose this. One early close is no verdict; a second blank window is one too many.
+const DEFAULT_TRIES: u8 = 2;
+
+/// There while NVIDIA's own driver runs (not for nouveau).
+const NVIDIA_DRIVER: &str = "/proc/driver/nvidia/version";
+
+/// What the file says. No file is the game's own default (`unset`), and one that can't be read is `Off`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Saved {
   Off,
+  /// The player has not chosen, and has not said yet that the picture looks right.
+  Default { tries: u8 },
   /// The player asked for it. `seen`: they have said the picture looks right. `tries`: launches since it last worked.
   On { seen: bool, tries: u8 },
   /// The player asked for it, and the launches with it never worked.
@@ -64,6 +77,7 @@ impl Saved {
       // Seen on another WebKit says nothing about this one, and the count starts again with it.
       Some("on") if words.next() == Some(webkit) => Saved::On { seen: true, tries },
       Some("on") => Saved::On { seen: false, tries: 0 },
+      Some("default") => Saved::Default { tries },
       Some("new") => Saved::On { seen: false, tries },
       Some("failed") => Saved::Failed,
       _ => Saved::Off,
@@ -73,6 +87,7 @@ impl Saved {
   fn text(self, webkit: &str) -> String {
     match self {
       Saved::Off => "off".into(),
+      Saved::Default { tries } => format!("default {tries}"),
       Saved::On { seen: true, tries } => format!("on {tries} {webkit}"),
       Saved::On { seen: false, tries } => format!("new {tries}"),
       Saved::Failed => "failed".into(),
@@ -83,21 +98,29 @@ impl Saved {
   fn launch(self) -> (bool, Saved) {
     match self {
       Saved::On { seen, tries } if tries < TRIES => (true, Saved::On { seen, tries: tries + 1 }),
-      Saved::On { .. } | Saved::Failed => (false, Saved::Failed),
+      Saved::Default { tries } if tries < DEFAULT_TRIES => (true, Saved::Default { tries: tries + 1 }),
+      Saved::Default { .. } | Saved::On { .. } | Saved::Failed => (false, Saved::Failed),
       Saved::Off => (false, Saved::Off),
     }
   }
 
-  /// The player went on from the first screen: enough for a path they have said works, and no news about another.
+  /// The player went on from the first screen: enough for a path they have said works and for the game's own default,
+  /// and no news about one they have just switched on.
   fn seen(self) -> Saved {
     match self {
       Saved::On { seen: true, .. } => Saved::On { seen: true, tries: 0 },
+      Saved::Default { .. } => Saved::Default { tries: 0 },
       other => other,
     }
   }
 }
 
-/// What Settings shows: `on` is the player's choice, `active` what this launch draws with.
+/// What holds while the player has chosen nothing.
+fn unset(nvidia: bool) -> Saved {
+  if nvidia { Saved::Off } else { Saved::Default { tries: 0 } }
+}
+
+/// What Settings shows: `on` is the player's choice or the default, `active` what this launch draws with.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphicsMode {
@@ -116,11 +139,14 @@ pub struct GraphicsMode {
 
 fn mode_of(saved: Saved, active: bool, from_env: Option<&'static str>) -> GraphicsMode {
   GraphicsMode {
-    on: matches!(saved, Saved::On { .. }),
+    on: matches!(saved, Saved::On { .. } | Saved::Default { .. }),
     active,
     failed: saved == Saved::Failed,
     from_env,
-    ask: active && from_env.is_none() && matches!(saved, Saved::On { seen: false, tries } if tries > 0),
+    // Switched on during this launch, it has not been counted yet, and is asked about in the next one.
+    ask: active
+      && from_env.is_none()
+      && matches!(saved, Saved::Default { .. } | Saved::On { seen: false, tries: 1.. }),
     webkit: webkit(),
     game_mode: crate::keep_awake::in_game_mode(),
   }
@@ -161,7 +187,11 @@ fn file() -> Option<PathBuf> {
 }
 
 fn read(path: &Path) -> Saved {
-  std::fs::read_to_string(path).map_or(Saved::Off, |text| Saved::parse(&text, &webkit()))
+  match std::fs::read_to_string(path) {
+    Ok(text) => Saved::parse(&text, &webkit()),
+    Err(error) if error.kind() == std::io::ErrorKind::NotFound => unset(Path::new(NVIDIA_DRIVER).exists()),
+    Err(_) => Saved::Off,
+  }
 }
 
 fn write(path: &Path, saved: Saved) -> std::io::Result<()> {
@@ -171,9 +201,13 @@ fn write(path: &Path, saved: Saved) -> std::io::Result<()> {
   std::fs::write(path, saved.text(&webkit()))
 }
 
-/// Whether a try could be counted: one that can't would leave no way back. Opens the file and changes nothing in it.
-fn can_count(path: &Path) -> bool {
-  std::fs::OpenOptions::new().write(true).open(path).is_ok()
+/// Whether a try could be counted: one that can't would leave no way back. Changes nothing in the file, and makes it
+/// where there is none yet.
+fn can_count(path: &Path, saved: Saved) -> bool {
+  match std::fs::OpenOptions::new().write(true).open(path) {
+    Err(error) if error.kind() == std::io::ErrorKind::NotFound => write(path, saved).is_ok(),
+    opened => opened.is_ok(),
+  }
 }
 
 /// Whether a variable of WebKit's is set to something that turns it on (WebKit reads "0" as off).
@@ -192,8 +226,8 @@ fn set_ours(name: &str) {
   std::env::set_var(OURS_ENV, name);
 }
 
-/// Chooses the web view's path. Called first thing in `main`, and only reads: a second launch that hands itself to the
-/// running game comes through here too, and must not count as a try.
+/// Chooses the web view's path. Called first thing in `main`, and counts nothing: a second launch that hands
+/// itself to the running game comes through here too, and must not be a try.
 #[cfg(target_os = "linux")]
 pub fn choose() {
   if let Some(name) = inherited(std::env::var(OURS_ENV).ok().as_deref()) {
@@ -206,7 +240,8 @@ pub fn choose() {
   let saved = path.as_deref().map_or(Saved::Off, read);
   let (active, next) = match from_env {
     Some(_) => (!turns_on(safe) && !turns_on(shm), saved),
-    None if path.as_deref().is_some_and(can_count) => saved.launch(),
+    None if matches!(saved, Saved::Off | Saved::Failed) => saved.launch(),
+    None if path.as_deref().is_some_and(|path| can_count(path, saved)) => saved.launch(),
     None => (false, saved),
   };
   if active && from_env.is_none() && std::env::var_os(CPU_CANVAS_ENV).is_none() {
@@ -243,8 +278,9 @@ fn launched(launch: Launch, path: &Path) {
 /// Writes what this launch has shown about the path it is trying.
 fn settle(launch: Launch, path: &Path, after: fn(Saved) -> Saved) -> std::io::Result<()> {
   let saved = read(path);
-  // `next` only: the player may have changed the switch since, and that is for the next launch.
-  if !launch.active || launch.from_env.is_some() || saved != launch.next || after(saved) == saved {
+  // What this launch wrote only: the player may have changed the switch since, and that is for the next launch.
+  let ours = saved == launch.next || saved == launch.next.seen();
+  if !launch.active || launch.from_env.is_some() || !ours || after(saved) == saved {
     return Ok(());
   }
   write(path, after(saved))
@@ -288,6 +324,7 @@ mod tests {
 
   const NEW: Saved = Saved::On { seen: false, tries: 0 };
   const SEEN: Saved = Saved::On { seen: true, tries: 0 };
+  const DEFAULT: Saved = Saved::Default { tries: 0 };
 
   /// A launch as the app makes it: choose from the file, then count it in the file.
   fn start(path: &Path) -> Launch {
@@ -349,6 +386,46 @@ mod tests {
   }
 
   #[test]
+  fn with_no_choice_made_it_is_on_except_with_nvidias_driver() {
+    assert_eq!(unset(false), DEFAULT);
+    assert_eq!(unset(true), Saved::Off);
+    in_folder("unset", |path| {
+      assert!(can_count(path, DEFAULT));
+      assert_eq!(read(path), DEFAULT);
+      let launch = start(path);
+      let mode = mode_of(read(path), launch.active, None);
+      assert!(mode.active && mode.on && mode.ask && !mode.failed);
+    });
+  }
+
+  #[test]
+  fn a_default_that_shows_nothing_twice_goes_back_to_the_safe_path() {
+    in_folder("default-blank", |path| {
+      write(path, DEFAULT).unwrap();
+      assert!(start(path).active && start(path).active);
+      assert!(!start(path).active);
+      assert_eq!(read(path), Saved::Failed);
+    });
+  }
+
+  #[test]
+  fn a_default_stays_on_for_a_player_who_gets_around_and_is_asked_until_they_answer() {
+    in_folder("default-seen", |path| {
+      write(path, DEFAULT).unwrap();
+      for _ in 0..5 {
+        let launch = start(path);
+        assert!(launch.active);
+        settle(launch, path, Saved::seen).unwrap();
+        assert!(mode_of(read(path), true, None).ask);
+      }
+      let launch = start(path);
+      settle(launch, path, Saved::seen).unwrap();
+      settle(launch, path, |_| SEEN).unwrap();
+      assert_eq!(read(path), SEEN);
+    });
+  }
+
+  #[test]
   fn another_webkit_is_asked_about_again_and_can_fail_again() {
     let text = Saved::On { seen: true, tries: 1 }.text("2.52.6");
     assert_eq!(Saved::parse(&text, "2.52.6"), Saved::On { seen: true, tries: 1 });
@@ -360,14 +437,13 @@ mod tests {
   #[test]
   fn a_try_that_could_not_be_counted_is_not_made() {
     in_folder("readonly", |path| {
-      assert!(!can_count(path));
       write(path, NEW).unwrap();
-      assert!(can_count(path));
+      assert!(can_count(path, NEW));
       assert_eq!(read(path), NEW);
       let mut rights = std::fs::metadata(path).unwrap().permissions();
       rights.set_readonly(true);
       std::fs::set_permissions(path, rights.clone()).unwrap();
-      assert!(!can_count(path));
+      assert!(!can_count(path, NEW));
       #[allow(clippy::permissions_set_readonly_false)]
       rights.set_readonly(false);
       std::fs::set_permissions(path, rights).unwrap();
@@ -401,17 +477,16 @@ mod tests {
   }
 
   #[test]
-  fn without_a_choice_the_app_draws_the_way_it_always_has() {
+  fn a_file_that_says_nothing_sensible_is_the_safe_path() {
     assert_eq!(Saved::parse("", "2.52.6").launch(), (false, Saved::Off));
     assert_eq!(Saved::parse("something else", "2.52.6"), Saved::Off);
-    assert_eq!(read(Path::new("/no/such/folder/graphics-mode")), Saved::Off);
   }
 
   #[test]
   fn the_file_reads_back_what_was_written() {
     let folder = std::env::temp_dir().join(format!("mc-graphics-mode-{}", std::process::id()));
     let path = folder.join("nested").join(FILE);
-    for saved in [Saved::Off, NEW, SEEN, Saved::On { seen: false, tries: 2 }, Saved::Failed] {
+    for saved in [Saved::Off, DEFAULT, Saved::Default { tries: 1 }, NEW, SEEN, Saved::On { seen: false, tries: 2 }, Saved::Failed] {
       write(&path, saved).unwrap();
       assert_eq!(read(&path), saved);
     }

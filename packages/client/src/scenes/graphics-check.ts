@@ -1,7 +1,7 @@
 /**
- * The question on the first launch with hardware acceleration on in the Linux app: "Does the picture look right?". The
- * shell can't tell (a page runs its script behind a blank window too), so until the player says yes each launch counts
- * as a failed one, and after three the shell goes back to the safe way by itself (`src-tauri/src/graphics_mode.rs`).
+ * The question in the Linux app until it is answered for hardware acceleration: "Does the picture look right?". The
+ * shell can't tell (a page runs its script behind a blank window too), so after a few launches that show no sign of a
+ * picture it goes back to the safe way by itself (`src-tauri/src/graphics_mode.rs`).
  *
  * Asked over the first table, not on Title: what came out broken were the card pictures and labels on the game's
  * canvas, and Title shows none of it.
