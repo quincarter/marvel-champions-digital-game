@@ -1,6 +1,6 @@
 # mc-lesson-list
 
-THE BASICS on the How to play hub: its label over the tutorial's five lessons.
+THE BASICS on the How to play hub: its label over the tutorial's lessons.
 
 ## Usage
 

@@ -3,7 +3,7 @@
  * aspect, each Core Rhino (standard, solo, `bomb_scare`) with that aspect's Core precon (`guide/aspects.ts`'s own
  * `AspectGuide.preconId`) and a stacked opening hand that guarantees the aspect's own "play it" signature card is
  * in hand and affordable from turn one — the same "predictable openings" shape `guide/tutorial-config.ts` (G5a)
- * uses for the five scripted tutorial lessons, generalized to four short one-lesson runs instead of one five-lesson
+ * uses for the scripted tutorial lessons, generalized to four short one-lesson runs instead of one long
  * run. `guide/aspect-lessons.ts` is the lesson data written against these stacks; `aspect-tryit-config.test.ts`
  * proves each stack's own precondition against a real session core.
  *

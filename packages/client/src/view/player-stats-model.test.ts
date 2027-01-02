@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { loadCardNames, resetCardNamesForTest } from "./card-names.js";
 import type { SessionConfig } from "../engine/host.js";
 import { SAVE_SCHEMA, type SaveMeta } from "../engine/game-storage.js";
 import type { GameSummary, SeatSummary } from "../engine/game-summary.js";
@@ -1177,4 +1178,187 @@ describe("the Cards tab's version 8 lists (#1424)", () => {
     expect(row(spanish, "fun:thwart")).toMatchObject({ label: "Amenaza retirada" });
     expect(row(spanish, "fun:damage-source")).toMatchObject({ label: "Daño por fuente" });
   });
+});
+
+describe("games moved to a deck (#1827)", () => {
+  const LOOSE = "loose:spidey:justice";
+  const campaign = (overrides: Partial<SaveMeta> = {}): SaveMeta =>
+    meta({
+      config: {
+        ...CONFIG,
+        players: [{ identityCardId: "spidey", deck: ["aunt", "aunt", "bot"], aspects: ["justice"] }],
+      },
+      summary: summary(),
+      ...overrides,
+    });
+  const own = (): SaveMeta =>
+    meta({
+      status: "lost",
+      config: {
+        ...CONFIG,
+        players: [{ identityCardId: "spidey", deck: ["bot"], aspects: ["justice"], deckId: "d1", deckName: "Mine" }],
+      },
+      summary: summary({ seats: [seat({ deckId: "d1", deckName: "Mine" })] }),
+    });
+
+  test("count in the deck's row, which says where they came from; the loose row is gone", () => {
+    const saves = [own(), campaign(), campaign()];
+    expect(playerStatsOf(saves, NAMES).decks.map((d) => [d.id, d.wins, d.losses])).toEqual([
+      [LOOSE, 2, 0],
+      ["custom:d1", 0, 1],
+    ]);
+    const [deck, ...rest] = playerStatsOf(saves, NAMES, {}, "en", { [LOOSE]: "custom:d1" }).decks;
+    expect(rest).toEqual([]);
+    expect([deck!.id, deck!.wins, deck!.losses, deck!.allGames, deck!.name]).toEqual(["custom:d1", 2, 1, 3, "Mine"]);
+    expect(deck!.assigned).toEqual([{ from: LOOSE, name: "Spider-Man · Justice", games: 2 }]);
+  });
+
+  test("the row's line and its cards' captions are in the language asked for", () => {
+    const [row] = playerStatsOf([campaign(), campaign()], NAMES, {}, "es").decks;
+    expect(row!.detail).toContain("2 partidas · 100\u00a0% de victorias");
+    expect(row!.cards[0]!.detail).toMatch(/^En \d de 2 partidas/);
+    const [english] = playerStatsOf([campaign(), campaign()], NAMES).decks;
+    expect(english!.detail).toContain("2 games · 100% won");
+    expect(english!.cards[0]!.detail).toMatch(/^In \d of 2 games/);
+  });
+
+  test("the row keeps its own games' aspect, not a newer moved game's", () => {
+    const moved = campaign({ updatedAt: 9_000_000_000_000 });
+    const mine = own();
+    const aggression = {
+      ...mine,
+      config: { ...mine.config, players: [{ ...mine.config.players[0]!, aspects: ["aggression"] }] as never },
+      summary: summary({ seats: [seat({ deckId: "d1", deckName: "Mine", aspects: ["aggression"] })] }),
+    };
+    const [deck] = playerStatsOf([aggression, moved], NAMES, {}, "en", { [LOOSE]: "custom:d1" }).decks;
+    expect([deck!.aspects, deck!.movedOnly]).toEqual([["aggression"], false]);
+    expect(deck!.detail).toContain("Aggression");
+    expect(deck!.detail).not.toContain("Justice");
+    const [all] = playerStatsOf([moved], NAMES, {}, "en", { [LOOSE]: "custom:d1" }).decks;
+    expect(all!.movedOnly).toBe(true);
+  });
+
+  test("a deck row names its aspect and hero in the language asked for", async () => {
+    await loadCardNames("es", async () => ({ spidey: "Hombre Araña" }));
+    const named = { ...NAMES, cardName: (id: string) => (id === "spidey" ? "Spider-Man (Peter Parker)" : id) };
+    const [row] = playerStatsOf([campaign()], named, {}, "es").decks;
+    expect(row!.detail).toContain("Hombre Araña (Peter Parker) · Justicia");
+    expect(row!.name).toBe("Hombre Araña (Peter Parker) · Justicia");
+    resetCardNamesForTest();
+  });
+
+  test("each Undo names the deck its games were recorded under", () => {
+    const from = (deckId: string, deckName: string): SaveMeta => ({
+      ...own(),
+      summary: summary({ seats: [seat({ deckId, deckName })] }),
+    });
+    const saves = [from("gone-a", "Tempo"), from("gone-b", "Brawl"), own()];
+    const [deck] = playerStatsOf(saves, NAMES, {}, "en", {
+      "custom:gone-a": "custom:d1",
+      "custom:gone-b": "custom:d1",
+    }).decks;
+    expect(deck!.assigned.map((moved) => moved.name)).toEqual(["Tempo", "Brawl"]);
+    expect(deck!.name).toBe("Mine");
+  });
+
+  test("the number moved is every game, whatever the filter shows", () => {
+    const saves = [campaign({ config: { ...campaign().config, difficulty: "expert" } }), campaign()];
+    const stats = playerStatsOf(saves, NAMES, { difficulty: "expert" });
+    const [row] = stats.decks;
+    expect([row!.games, row!.allGames, stats.recordGames[LOOSE]]).toEqual([1, 2, 2]);
+  });
+
+  test("a loose row carries its newest game's card list; a precon's carries none", () => {
+    const newest = campaign({
+      updatedAt: 999,
+      config: { ...CONFIG, players: [{ identityCardId: "spidey", deck: ["tac"], aspects: ["justice"] }] },
+    });
+    const views = playerStatsOf([campaign(), newest, meta({ summary: summary() })], NAMES).decks;
+    expect(views.find((d) => d.id === LOOSE)!.played).toMatchObject({ at: 999, cards: ["tac"] });
+    expect(playerStatsOf([meta()], NAMES).decks[0]!.played).toBeNull();
+  });
+});
+
+describe("playerStatsOf: the Decks tab's aspects (#1827)", () => {
+  test("are the ones the seat chose, not every aspect in its cards", () => {
+    const cards = ["webs", "aunt"];
+    const [view] = playerStatsOf(
+      [
+        meta({
+          config: {
+            ...CONFIG,
+            players: [{ identityCardId: "spidey", aspects: ["justice"], deck: cards, deckId: "mine" }] as never,
+          },
+          summary: summary({ seats: [seat({ aspects: ["justice", "aggression"], deck: cards })] }),
+        }),
+      ],
+      NAMES,
+    ).decks;
+    expect(view!.id).toBe("custom:mine");
+    expect(view!.aspects).toEqual(["justice"]);
+    expect(view!.played!.aspects).toEqual(["justice"]);
+    expect(view!.detail).not.toContain("Aggression");
+  });
+
+  test("a pack's precon stays one with its pack removed, and keeps the list it was dealt", () => {
+    const [view] = playerStatsOf(
+      [
+        meta({
+          config: {
+            ...CONFIG,
+            players: [{ identityCardId: "spidey", deck: ["webs"], deckId: "mod-precon" }] as never,
+            packs: [{ decks: [{ id: "mod-precon" }], cards: [], abilities: {} }] as never,
+          },
+          summary: summary({ seats: [seat({ deck: ["webs"] })] }),
+        }),
+      ],
+      NAMES,
+    ).decks;
+    expect(view!.id).toBe("starter:mod-precon");
+    expect(view!.played!.cards).toEqual(["webs"]);
+  });
+});
+
+describe("playerStatsOf: the key of games with no deck (#1827)", () => {
+  const players = (more: object) =>
+    ({ ...CONFIG, players: [{ identityCardId: "spidey", deck: ["webs"], ...more }] }) as never;
+  const keyOf = (config: SessionConfig, filled: boolean): string =>
+    playerStatsOf(
+      [
+        meta({
+          config,
+          ...(filled ? { summary: summary({ seats: [seat({ aspects: ["aggression", "justice"] })] }) } : {}),
+        }),
+      ],
+      NAMES,
+    ).decks[0]!.id;
+
+  test("is made of the chosen aspects, the same before and after the summary is filled in", () => {
+    const config = players({ aspects: ["justice"] });
+    expect(keyOf(config, false)).toBe("loose:spidey:justice");
+    expect(keyOf(config, true)).toBe("loose:spidey:justice");
+  });
+
+  test("and of the cards' where none were recorded, still the same both ways", () => {
+    // 01005 is a Justice-less hero card in the base pool; 01060 is Justice.
+    const config = { ...CONFIG, players: [{ identityCardId: "spidey", deck: ["01005", "01060"] }] } as never;
+    expect(keyOf(config, true)).toBe(keyOf(config, false));
+    expect(keyOf(config, false)).toBe("loose:spidey:justice");
+  });
+
+  test("a removed precon's undo goes by the precon's name", () => {
+    const save = meta({
+      config: players({ aspects: ["justice"], deckId: "spidey-justice" }),
+      summary: summary({ seats: [seat({ deck: ["webs"] })] }),
+    });
+    const names: StatsNames = { ...NAMES, starterDeckName: () => "Spider-Man starter" };
+    const [view] = playerStatsOf([save], names, {}, "en", { "starter:spidey-justice": "custom:d2" }).decks;
+    expect(view!.assigned[0]!.name).toBe("Spider-Man starter");
+  });
+});
+
+test("a game with no summary takes its deck's aspects from its cards where none were recorded (#1827)", () => {
+  const config = { ...CONFIG, players: [{ identityCardId: "spidey", deck: ["01060"], deckId: "d9" }] } as never;
+  const [view] = playerStatsOf([meta({ config })], NAMES).decks;
+  expect(view!.aspects).toEqual(["justice"]);
 });

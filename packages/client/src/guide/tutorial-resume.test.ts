@@ -32,22 +32,23 @@ const save = (overrides: Partial<SaveMeta> = {}): SaveMeta => ({
   ...overrides,
 });
 
-const prefs = (overrides: { readonly tutorial?: Partial<TutorialProgress> } = {}): GuidePrefs => ({
+const prefs = (tutorial: Partial<TutorialProgress> = {}): GuidePrefs => ({
   ...defaultGuidePrefs,
-  tutorial: { ...defaultGuidePrefs.tutorial, ...overrides.tutorial },
+  tutorial: { ...defaultGuidePrefs.tutorial, ...tutorial },
 });
+
+const TUTORIAL = save({ guided: { kind: "tutorial" } });
+const ALL = TUTORIAL_LESSONS.map((lesson) => lesson.id);
+const FIRST_THREE = ["how-to-win", "the-table", "paying-for-cards"];
 
 describe("firstUnfinishedTutorialLesson", () => {
   test("skips how-to-win and returns the first lesson not done", () => {
-    expect(firstUnfinishedTutorialLesson(prefs())).toBe("paying-for-cards");
-    expect(
-      firstUnfinishedTutorialLesson(prefs({ tutorial: { lessonsDone: ["how-to-win", "paying-for-cards"] } })),
-    ).toBe("hero-and-alter-ego");
+    expect(firstUnfinishedTutorialLesson([])).toBe("the-table");
+    expect(firstUnfinishedTutorialLesson(FIRST_THREE)).toBe("hero-and-alter-ego");
   });
 
   test("null once every lesson is done", () => {
-    const lessonsDone = TUTORIAL_LESSONS.map((lesson) => lesson.id);
-    expect(firstUnfinishedTutorialLesson(prefs({ tutorial: { lessonsDone } }))).toBeNull();
+    expect(firstUnfinishedTutorialLesson(ALL)).toBeNull();
   });
 });
 
@@ -56,48 +57,39 @@ describe("tutorialResumeDecisionFor", () => {
     expect(tutorialResumeDecisionFor(save(), prefs())).toEqual({ kind: "plain" });
   });
 
-  test("tutorial, naming the first unfinished lesson", () => {
-    const decision = tutorialResumeDecisionFor(
-      save({ guided: { kind: "tutorial" } }),
-      prefs({ tutorial: { lessonsDone: ["how-to-win", "paying-for-cards"] } }),
-    );
-    expect(decision).toEqual({ kind: "tutorial", lessonId: "hero-and-alter-ego", title: "Hero & alter-ego" });
+  test("tutorial, naming the first lesson not done in that game", () => {
+    const run = { gameId: "g1", lessonsDone: FIRST_THREE, over: false };
+    const wanted = { kind: "tutorial", lessonId: "hero-and-alter-ego", title: "Hero & alter-ego" };
+    expect(tutorialResumeDecisionFor(TUTORIAL, prefs({ run }))).toEqual(wanted);
+    // Lessons done in an earlier game, or a tutorial finished before, don't move it on.
+    expect(tutorialResumeDecisionFor(TUTORIAL, prefs({ run, lessonsDone: ALL, finished: true }))).toEqual(wanted);
   });
 
-  test("plain once the tutorial was stopped outright, even with lessons left", () => {
-    expect(
-      tutorialResumeDecisionFor(save({ guided: { kind: "tutorial" } }), prefs({ tutorial: { skipped: true } })),
-    ).toEqual({
+  test("plain once the tutorial was stopped or finished in it", () => {
+    const run = { gameId: "g1", lessonsDone: FIRST_THREE, over: true };
+    expect(tutorialResumeDecisionFor(TUTORIAL, prefs({ run }))).toEqual({ kind: "plain" });
+    expect(tutorialResumeDecisionFor(TUTORIAL, prefs({ run: { ...run, lessonsDone: ALL, over: false } }))).toEqual({
       kind: "plain",
     });
-    expect(
-      tutorialResumeDecisionFor(save({ guided: { kind: "tutorial" } }), prefs({ tutorial: { finished: true } })),
-    ).toEqual({ kind: "plain" });
   });
 
-  test("plain once every lesson is already done", () => {
-    const lessonsDone = TUTORIAL_LESSONS.map((lesson) => lesson.id);
-    expect(
-      tutorialResumeDecisionFor(save({ guided: { kind: "tutorial" } }), prefs({ tutorial: { lessonsDone } })),
-    ).toEqual({
-      kind: "plain",
-    });
+  test("plain for a game older than the newest tutorial, the first tutorial's included", () => {
+    const run = { gameId: "g2", lessonsDone: FIRST_THREE, over: false };
+    expect(tutorialResumeDecisionFor(TUTORIAL, prefs({ run }))).toEqual({ kind: "plain" });
+    expect(tutorialResumeDecisionFor(TUTORIAL, prefs({ finishedFirst: true }))).toEqual({ kind: "plain" });
   });
 
   test("aspect saves always prompt, regardless of tutorial progress", () => {
     const decision = tutorialResumeDecisionFor(
       save({ guided: { kind: "aspect", aspect: "justice" } }),
-      prefs({ tutorial: { finished: true } }),
+      prefs({ finished: true }),
     );
     expect(decision).toEqual({ kind: "aspect", aspect: "justice" });
   });
 
   test("mechanic Try-it saves prompt a restart, and a retired lesson opens plainly", () => {
     expect(
-      tutorialResumeDecisionFor(
-        save({ guided: { kind: "mechanic", mechanic: "storm" } }),
-        prefs({ tutorial: { finished: true } }),
-      ),
+      tutorialResumeDecisionFor(save({ guided: { kind: "mechanic", mechanic: "storm" } }), prefs({ finished: true })),
     ).toEqual({ kind: "mechanic", mechanic: "storm" });
     expect(tutorialResumeDecisionFor(save({ guided: { kind: "mechanic", mechanic: "gone" } }), prefs())).toEqual({
       kind: "plain",

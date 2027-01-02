@@ -70,17 +70,17 @@ import { t } from "../i18n/translate.js";
  * `TableSetupScene`'s own hand-off target, `SCENES.setupDeal`, mid-mulligan.
  */
 /**
- * `?screen=debrief`'s own sample `RoundDebriefData`: the real five tutorial lessons (`TUTORIAL_LESSONS`), the
- * first four marked done and the fifth left `"upcoming"` — `view/round-debrief-model.ts#lessonRowsOf` turns that
+ * `?screen=debrief`'s own sample `RoundDebriefData`: the real tutorial lessons (`TUTORIAL_LESSONS`), round 1's
+ * six marked done and the seventh left `"upcoming"` — `view/round-debrief-model.ts#lessonRowsOf` turns that
  * into the "up next" row — plus a couple of synthetic round-1 events (Black Cat played and declared as a
  * defender) so "Worth remembering" has something to say.
  */
 function devRoundDebriefData(isFinal: boolean): RoundDebriefData {
   // `&final=1` shows every lesson done, matching the tutorial's own last debrief (`scenes/board/guide-mount.ts
-  // #tryShowDebrief`'s `allDone`) — otherwise the usual "lessons 1-4 done, lesson 5 up next" sample below.
+  // #tryShowDebrief`'s `allDone`) — otherwise the usual "round 1's lessons done, the next one up next" sample below.
   const lessons: readonly LessonListEntry[] = TUTORIAL_LESSONS.map((lesson, index) => ({
     lesson,
-    status: isFinal || index < 4 ? "done" : "upcoming",
+    status: isFinal || index < 6 ? "done" : "upcoming",
   }));
   const blackCat = instanceId("dev:black-cat");
   const player = playerId("dev:player");
@@ -303,7 +303,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // `?screen=holdondemo`: the "Hold on!" overlay dev demo (guided mode G9b, `docs/guided-mode.md` §4).
   if (screen === "holdondemo") return { key: SCENES.holdOnDemo, data: {} };
   // `?screen=debrief[&final=1]`: the round debrief dev demo (guided mode G8, `docs/guided-mode.md` §4) — sample
-  // data for round 1, lessons 1-4 done, lesson 5 up next, the same state the real end-of-round-1 debrief shows.
+  // data for round 1, lessons 1-6 done, lesson 7 up next, the same state the real end-of-round-1 debrief shows.
   // `&final=1` shows every lesson done instead, the state the tutorial's own last debrief shows ("Keep playing ▸"
   // in place of "Round N ▸"). No live game underneath: "Round N+1 ▸"/"Keep playing ▸" and "Replay a lesson" both
   // just log to the console here.
