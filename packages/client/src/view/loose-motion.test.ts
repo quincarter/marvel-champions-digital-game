@@ -343,6 +343,15 @@ describe("loose card motion", () => {
     const power = () => "thor" as const;
     const powers = (made: ReturnType<typeof plan>) => actsOf(made?.acts, "power");
 
+    it("lasts as long as what it has to show after the blow", () => {
+      const endOf = (clip: "thor" | "deadpool"): number => {
+        const [act] = powers(plan(events(damage("hero", "villain")), { power: () => clip }));
+        return act!.end - act!.hit;
+      };
+      expect(endOf("thor")).toBe(1100);
+      expect(endOf("deadpool")).toBeGreaterThan(2000);
+    });
+
     it("plays for the damage of a card that first removes threat", () => {
       const list = events(
         played("kick"),

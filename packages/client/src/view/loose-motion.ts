@@ -19,7 +19,7 @@ import {
   SPEND_MS,
 } from "./loose-throw.js";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
-import { POWER_AFTER_MS, POWER_LEAD_MS, type PowerClip } from "./power-clips.js";
+import { POWER_LEAD_MS, powerAfterMs, type PowerClip } from "./power-clips.js";
 import type { CampaignChange } from "./loose-campaign-changes.js";
 import { planCampaignMotion, stillCampaign, type CampaignAct } from "./loose-campaign-motion.js";
 import {
@@ -410,7 +410,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     const [struck, ...also] = act.damaged.filter((target) => card(target).role === "enemy");
     const clip = struck !== undefined ? (input.power?.(act.card) ?? null) : null;
     // One the cap would cut short is left out.
-    if (struck !== undefined && clip && next.hit + POWER_AFTER_MS <= LOOSE_MOTION_CAP_MS) {
+    if (struck !== undefined && clip && next.hit + powerAfterMs(clip) <= LOOSE_MOTION_CAP_MS) {
       out.push({
         kind: "power",
         card: act.card,
@@ -419,7 +419,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
         clip,
         start: Math.max(next.start, next.hit - POWER_LEAD_MS),
         hit: next.hit,
-        end: next.hit + POWER_AFTER_MS,
+        end: next.hit + powerAfterMs(clip),
       });
     }
     for (const target of act.targets) {

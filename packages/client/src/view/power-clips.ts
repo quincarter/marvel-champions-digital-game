@@ -12,18 +12,16 @@ export const SHEET = { frameWidth: 660, frameHeight: 438, columns: 6 } as const;
 export const MARKS_SHARE = 0.5;
 /** How long before the hit the first frame is. */
 export const POWER_LEAD_MS = 560;
-export const POWER_AFTER_MS = 1100;
-/** How many frames a second a sheet holds until each moment: most of them around the strike, where things move fast. */
-const PACE = [
+/** How many a sheet holds, whatever the clip's pace. */
+export const FRAMES = 54;
+/** How many frames a second a clip has until each moment, in ms from the hit; it is over at the last. */
+type Pace = readonly { readonly until: number; readonly fps: number }[];
+/** Most of them are around the strike, where things move fast. */
+const PACE: Pace = [
   { until: -200, fps: 30 },
   { until: 260, fps: 60 },
-  { until: POWER_AFTER_MS, fps: 17 },
-] as const;
-/** When each frame is, in ms from the hit. */
-export const FRAME_TIMES: readonly number[] = PACE.reduce<number[]>((times, { until, fps }) => {
-  for (let t = (times.at(-1) ?? -POWER_LEAD_MS - 1000 / fps) + 1000 / fps; t < until; t += 1000 / fps) times.push(t);
-  return times;
-}, []);
+  { until: 1100, fps: 17 },
+];
 /** In a frame's own pixels: the middle of what is hit, how tall that is, and where the figure stands. */
 export const HIT = { x: 456.6, y: 130.8, height: 174 } as const;
 const FIGURE = { x: 120, y: 250 } as const;
@@ -48,6 +46,8 @@ interface ClipSpec {
   readonly dash?: readonly [number, number];
   /** When its marks can first be seen, if it touches the card before the blow, in ms from the hit. */
   readonly marksFrom?: number;
+  /** One with more to see after the blow than most takes longer over it, with the same number of frames. */
+  readonly pace?: Pace;
   /** Its mark is a print of the figure, so it is turned as that is. */
   readonly prints?: true;
 }
@@ -59,7 +59,16 @@ const SPECS = {
   // The plates close over his card before anything leaves it.
   colossus: { marks: true, dash: [-290, -40] },
   cyclops: { marks: true },
-  deadpool: { marks: true },
+  // He takes his time over a drawing, which then stays up long enough to be read.
+  deadpool: {
+    marks: true,
+    pace: [
+      { until: -200, fps: 25 },
+      { until: 380, fps: 33 },
+      { until: 1690, fps: 18 },
+      { until: 2250, fps: 4 },
+    ],
+  },
   drs: {},
   echo: { marks: true },
   gambit: { marks: true },
@@ -95,6 +104,23 @@ const SPECS = {
 } satisfies Record<string, ClipSpec>;
 export type PowerClip = keyof typeof SPECS;
 export const CLIPS: Readonly<Record<PowerClip, ClipSpec>> = SPECS;
+
+const paceOf = (clip: PowerClip): Pace => CLIPS[clip].pace ?? PACE;
+/** When a clip is over, in ms from the hit. */
+export const powerAfterMs = (clip: PowerClip): number => paceOf(clip).at(-1)!.until;
+
+const timesOf = new Map<Pace, readonly number[]>();
+/** When each frame of a clip is, in ms from the hit. */
+export function frameTimes(clip: PowerClip): readonly number[] {
+  const pace = paceOf(clip);
+  const made = timesOf.get(pace);
+  if (made) return made;
+  const times: number[] = [];
+  for (const { until, fps } of pace)
+    for (let t = (times.at(-1) ?? -POWER_LEAD_MS - 1000 / fps) + 1000 / fps; t < until; t += 1000 / fps) times.push(t);
+  timesOf.set(pace, times);
+  return times;
+}
 
 export interface ClipSheet {
   /** Its file in `art/powers/`. */
@@ -253,13 +279,17 @@ export function clipTime(act: { readonly start: number; readonly hit: number }, 
  * What shows `t` ms from the hit: two frames next to each other and how far it is from the first to the second, so the
  * clip moves as often as the screen draws, 180 times a second where it can. Null outside the clip.
  */
-export function framesAt(t: number): { readonly frame: number; readonly next: number; readonly mix: number } | null {
-  if (t < -POWER_LEAD_MS || t > POWER_AFTER_MS) return null;
-  const after = FRAME_TIMES.findIndex((at) => at > t);
-  const frame = (after < 0 ? FRAME_TIMES.length : after) - 1;
-  const next = Math.min(frame + 1, FRAME_TIMES.length - 1);
-  const gap = FRAME_TIMES[next]! - FRAME_TIMES[frame]!;
-  return { frame, next, mix: gap > 0 ? (t - FRAME_TIMES[frame]!) / gap : 0 };
+export function framesAt(
+  clip: PowerClip,
+  t: number,
+): { readonly frame: number; readonly next: number; readonly mix: number } | null {
+  if (t < -POWER_LEAD_MS || t > powerAfterMs(clip)) return null;
+  const times = frameTimes(clip);
+  const after = times.findIndex((at) => at > t);
+  const frame = (after < 0 ? times.length : after) - 1;
+  const next = Math.min(frame + 1, times.length - 1);
+  const gap = times[next]! - times[frame]!;
+  return { frame, next, mix: gap > 0 ? (t - times[frame]!) / gap : 0 };
 }
 
 export interface ClipPlace {

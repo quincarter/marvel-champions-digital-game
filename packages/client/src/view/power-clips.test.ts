@@ -6,11 +6,12 @@ import {
   clipsOf,
   clipTime,
   dashLeft,
-  FRAME_TIMES,
+  FRAMES,
+  frameTimes,
   framesAt,
   placeClip,
   placeMarks,
-  POWER_AFTER_MS,
+  powerAfterMs,
   POWER_LEAD_MS,
   powerClip,
   SHEET,
@@ -89,25 +90,36 @@ describe("the clip of a power", () => {
   });
 
   it("moves with every draw of the screen, however often that is, and ends on time", () => {
-    for (const hz of [18, 60, 120, 180]) {
+    for (const [clip, hz] of [
+      ["thor", 18],
+      ["thor", 60],
+      ["thor", 120],
+      ["thor", 180],
+      ["deadpool", 60],
+      ["deadpool", 180],
+    ] as const) {
       const shown: number[] = [];
-      for (let t = -POWER_LEAD_MS; t <= POWER_AFTER_MS; t += 1000 / hz) {
-        const { frame, next, mix } = framesAt(t)!;
+      for (let t = -POWER_LEAD_MS; t <= powerAfterMs(clip); t += 1000 / hz) {
+        const { frame, next, mix } = framesAt(clip, t)!;
         expect(next - frame).toBeLessThanOrEqual(1);
         shown.push(frame + mix * (next - frame));
       }
-      const moving = shown.filter((at) => at < FRAME_TIMES.length - 1);
+      const moving = shown.filter((at) => at < FRAMES - 1);
       expect(
         moving.every((at, i) => i === 0 || at > moving[i - 1]!),
-        `${hz} Hz`,
+        `${clip} at ${hz} Hz`,
       ).toBe(true);
+      expect(framesAt(clip, -POWER_LEAD_MS - 1)).toBeNull();
+      expect(framesAt(clip, powerAfterMs(clip) + 1)).toBeNull();
     }
-    expect(framesAt(-POWER_LEAD_MS - 1)).toBeNull();
-    expect(framesAt(POWER_AFTER_MS + 1)).toBeNull();
+  });
+
+  it("has as many frames as its sheet, at every pace", () => {
+    for (const clip of Object.keys(CLIPS) as PowerClip[]) expect(frameTimes(clip), clip).toHaveLength(FRAMES);
   });
 
   it("fits a sheet no side of which passes 4096, the most some phones can draw", () => {
-    expect(Math.ceil(FRAME_TIMES.length / SHEET.columns) * SHEET.frameHeight).toBeLessThanOrEqual(4096);
+    expect(Math.ceil(FRAMES / SHEET.columns) * SHEET.frameHeight).toBeLessThanOrEqual(4096);
   });
 });
 

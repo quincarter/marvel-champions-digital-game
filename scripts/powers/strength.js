@@ -783,13 +783,13 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
 
   // Two cuts, and then out comes the marker pen
   {
-    const FACE = [330, 560],
+    const FACE = [430, 850],
       EYES = [
-        [585, -22],
-        [625, 22],
+        [910, -22],
+        [990, 22],
       ],
-      GRIN = [650, 720],
-      HEART = [745, 810];
+      GRIN = [1040, 1190],
+      HEART = [1250, 1360];
     /** Where the pen is on the card. */
     const pen = (q) => {
       const spot = (x, y) => [G.x + x * 1.35, G.y + y * 1.35],
@@ -802,9 +802,9 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
         [GRIN[0], -27, 26],
         [(GRIN[0] + GRIN[1]) / 2, 0, 35],
         [GRIN[1], 27, 26],
-        [HEART[0], 54, -78],
-        [HEART[1], 60, -72],
-        [1100, 80, -40],
+        [HEART[0], 50, -80],
+        [HEART[1], 56, -72],
+        [1700, 80, -40],
       ];
       const i = Math.max(0, stops.findIndex(([z]) => z >= q) - 1),
         u = cl((q - stops[i][0]) / (stops[i + 1][0] - stops[i][0]));
@@ -812,7 +812,7 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
     };
     const CUTS = [
       [0, -96, -112, 94, 104],
-      [120, 92, -108, -90, 96],
+      [170, 92, -108, -90, 96],
     ];
     o["deadpool"] = {
       card(t) {
@@ -820,7 +820,7 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
           G2(
             "dpc",
             `
-              float fd=1.-P(1000.,1090.);` +
+              float fd=1.-P(2080.,2230.);` +
               CUTS.map(
                 ([q, x, y, z, w]) =>
                   `gouge(b,p,G+vec2(${x}.,${y}.),G+vec2(${z}.,${w}.),8.,P(${q - 30}.,${q + 40}.)*1.1,exp(-max(t-${q}.,0.)/220.),vec3(1.,.5,.4),fd);`,
@@ -841,9 +841,9 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
                   ov(b,vec3(.88,.03,.07),smoothstep(5.2,3.4,d)*fd*(.88+.16*ns(p*.3)));
                   if(t>${EYES[0][0]}.)ov(b,vec3(1.),smoothstep(-7.,-9.,e0)*fd);
                   if(t>${EYES[1][0]}.)ov(b,vec3(1.),smoothstep(-7.,-9.,e1)*fd);
-                  vec2 h=(w-vec2(54.,-78.))/(23.*max(.01,eo(P(${HEART[0]}.,${HEART[1]}.))));
-                  float n=dot(h,h)-.62,q=n*n*n+h.x*h.x*h.y*h.y*h.y*1.3;
-                  ov(b,vec3(.97),smoothstep(.5,.3,q)*step(${HEART[0]}.,t)*fd*.85);
+                  vec2 h=(w-vec2(50.,-80.))/(18.*max(.01,eo(P(${HEART[0]}.,${HEART[1]}.))));
+                  float n=dot(h,h)-1.,q=n*n*n+h.x*h.x*h.y*h.y*h.y;
+                  ov(b,vec3(.97),smoothstep(.75,.45,q)*step(${HEART[0]}.,t)*fd*.85);
                   ov(b,vec3(.95,.06,.25),smoothstep(.05,-.05,q)*step(${HEART[0]}.,t)*fd);
                 }`.replace(/--/g, "+"),
             t,
@@ -854,11 +854,11 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
           at: (q) => {
             const a = stand(430, 385, 0.24, { in: -560, out: 640 }).at(q),
               c = Math.pow(cl((q + 210) / 230), 2),
-              d = Math.sin(Math.PI * cl((q - 30) / 150)),
+              d = Math.sin(Math.PI * cl((q - 80) / 150)),
               dash = Math.sin(Math.PI * cl((q + 210) / 400)) * 90;
             return { ...a, x: a.x + dash, y: a.y - dash * 0.5, r: a.r + 0.45 * Math.sin(Math.PI * c) - 0.3 * d };
           },
-          al: (q) => Math.min(cl((q + 560) / 90), 1 - cl((q - 190) / 110)),
+          al: (q) => Math.min(cl((q + 560) / 90), 1 - cl((q - 250) / 110)),
         };
         G2(
           "dpo",
@@ -884,8 +884,8 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
           { art: "wade", pin: pin("wade", 380, 330), at: S.at, al: S.al(t) },
         );
         const at = (q) => {
-          const u = 1 - Math.pow(1 - cl((q - 210) / 130), 3),
-            b = cl((q - 860) / 240),
+          const u = 1 - Math.pow(1 - cl((q - 290) / 140), 3),
+            b = cl((q - 1420) / 260),
             [X, Y] = pen(Math.max(q, FACE[0]));
           return {
             x: lerpA(G.x - 190, X, u) - b * b * 200,
@@ -894,12 +894,12 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
             r: lerpA(-0.35, 0.05, u),
           };
         };
-        if (t > 200)
+        if (t > 280)
           G2("dpp", `if(uAl>0.)figure(b,p,vec3(1.,.9,.8),G,.1);`, t, {
             art: "pen",
             pin: pin("pen", 155, 177),
             at,
-            al: cl((t - 210) / 90) * (1 - cl((t - 900) / 170)),
+            al: cl((t - 290) / 90) * (1 - cl((t - 1470) / 190)),
           });
       },
     };

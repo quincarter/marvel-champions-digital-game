@@ -16,14 +16,14 @@ import type { Rect } from "../../../view/layout.js";
 import {
   CLIPS,
   clipsOf,
-  POWER_AFTER_MS,
   dashLeft,
-  FRAME_TIMES,
+  FRAMES,
   framesAt,
   hasOwnClip,
   HIT,
   placeClip,
   placeMarks,
+  powerAfterMs,
   SHEET,
   sheetsOf,
   type ClipPlace,
@@ -45,7 +45,7 @@ const FADE_MS = 150;
 const MARKS_FROM_MS = -60;
 /** What is called as a sheet lands, the same function each time a table asks for it. */
 const landed = new WeakMap<Phaser.Scene, () => void>();
-const ROWS = Math.ceil(FRAME_TIMES.length / SHEET.columns);
+const ROWS = Math.ceil(FRAMES / SHEET.columns);
 
 /** A sheet as this device keeps it. */
 interface Kept {
@@ -145,7 +145,9 @@ function warm(scene: Phaser.Scene): void {
   const clip = (Object.keys(CLIPS) as PowerClip[]).find((each) => powerReady(scene, each));
   if (!clip) return;
   const at = { x: 0, y: 0, scale: 0.01, rotation: 0, flip: false };
-  const quad = quadOf(scene, sheetsOf(clip)[0]!, at, { frames: framesAt(0), alpha: 0 }, () => warmed.add(renderer));
+  const quad = quadOf(scene, sheetsOf(clip)[0]!, at, { frames: framesAt(clip, 0), alpha: 0 }, () =>
+    warmed.add(renderer),
+  );
   scene.events.once("render", () => quad?.destroy());
 }
 
@@ -206,10 +208,10 @@ export function playPower(
   return {
     quads: layers.map(({ quad }) => quad),
     place: (t) => {
-      const frames = framesAt(t);
+      const frames = framesAt(clip, t);
       for (const { quad, shown, at, until, layer } of layers) {
         // A sheet's last frame still holds a little smoke.
-        const gone = Math.min(until ?? POWER_AFTER_MS, POWER_AFTER_MS);
+        const gone = Math.min(until ?? Infinity, powerAfterMs(clip));
         shown.alpha = Math.max(0, Math.min(1, (gone - t) / FADE_MS));
         // There are no marks before the blow that leaves them.
         shown.frames =

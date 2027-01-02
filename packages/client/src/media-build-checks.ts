@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CLIPS, FRAME_TIMES, SHEET, sheetsOf, type PowerClip } from "./view/power-clips.js";
+import { CLIPS, FRAMES, SHEET, sheetsOf, type PowerClip } from "./view/power-clips.js";
 
 /**
  * Build-time checks for the installed app's media (#1486), run from `vite.config.ts` (Node, never in the bundle).
@@ -104,7 +104,7 @@ export function powerSheetProblems(root: string): string[] {
   // Its notes are in the repo, its sheets are not.
   if (files.size === 0) return [];
   const sheets = Object.keys(CLIPS).flatMap((clip) => sheetsOf(clip as PowerClip));
-  const rows = Math.ceil(FRAME_TIMES.length / SHEET.columns);
+  const rows = Math.ceil(FRAMES / SHEET.columns);
   return sheets.flatMap(({ name, share }) => {
     if (!files.has(`${name}.webp`)) return [`${name}.webp is missing`];
     const file = readFileSync(join(folder, `${name}.webp`));
