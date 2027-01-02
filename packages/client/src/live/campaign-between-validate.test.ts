@@ -207,7 +207,10 @@ describe("validateBetweenEdit: a guest's deck builder lifts (issue #1443 §1)", 
       validateBetweenEdit(ctxOf({ judge }), "guest", { ...base("h2"), edit: "deck", payload: payload as never });
     const sent = ask({ ...roomDeck("hero2"), deckId: "deck-9" });
     // The id alone: a name on the run marks the host's own decks.
-    expect(sent.ok && "source" in sent.apply && sent.apply.source).toEqual({ deckId: "deck-9" });
+    expect(sent.ok && "source" in sent.apply && sent.apply.source).toEqual({ deckId: "deck-9", printing: null });
+    expect(ask({ ...roomDeck("hero2"), deckId: "deck-9", identityPrinting: "x.lost" })).toMatchObject({
+      apply: { source: { printing: "x.lost" } },
+    });
     expect(ask(roomDeck("hero2"))).toMatchObject({ apply: { source: null } });
     expect(ask({ ...roomDeck("hero2"), deckId: 7 })).toMatchObject({ apply: { source: null } });
   });

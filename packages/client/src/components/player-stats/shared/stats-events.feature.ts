@@ -70,6 +70,16 @@ export const STATS_FEATURE = defineFeature<StatsEventDetail>(STATS_EVENT, {
   unassign: {
     deckKey: ["string"],
   },
+  history: {
+    deckKey: ["string"],
+  },
+  "history-keep": {
+    keep: ["boolean"],
+  },
+  "history-showcase": {
+    version: ["number"],
+  },
+  "history-close": {},
   card: {
     cardId: ["string"],
     face: ["object", "undefined"],

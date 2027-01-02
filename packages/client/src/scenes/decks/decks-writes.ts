@@ -7,10 +7,16 @@
  */
 import type { Deck, DeckId } from "@mc/content";
 import { POOL_VERSION } from "../../content/pool.js";
-import { t } from "../../i18n/translate.js";
+import { artLanguageNow } from "../../art/art-source.js";
+import { t, tPlural } from "../../i18n/translate.js";
 import { deckStorage } from "../../session.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import { duplicateDeck } from "../../view/deck-builder-model.js";
+import { historyKeyOf } from "../../view/deck-history.js";
+import { redated } from "../../view/deck-lineage.js";
+import { deckDisplayName } from "../../view/deck-names.js";
+import { deckKeyToString, shownRecordOf, type DeckRecord } from "../../view/results-history.js";
+import { unnamedDeckTitle } from "../../view/unnamed-deck-title.js";
 import { addCommunityDeck, communityCredit, type CommunityOffer } from "../../view/community-decks-model.js";
 import type { DecksBook } from "./decks-book.js";
 import type { DecksState } from "./decks-state.js";
@@ -21,6 +27,8 @@ export interface DecksWriter {
   readonly book: DecksBook;
   readonly screen: ScreenHost;
   rebuild(): void;
+  /** Counts the games again: a deck that came or went changes whose record they are in (#1827). */
+  recount(): void;
 }
 
 interface Write {
@@ -100,6 +108,7 @@ async function exec(w: DecksWriter, op: Write): Promise<void> {
   }
   if (!screen.alive()) return;
   st.savedDecks = decks;
+  w.recount();
   op.done();
   w.rebuild();
 }
@@ -123,8 +132,25 @@ export function deleteSavedDeck(w: DecksWriter, id: DeckId): Promise<void> {
   });
 }
 
-/** Saves the new deck `copy`, selects it and brings it into view, as an import does, on a list that holds it. */
-function saveNew(w: DecksWriter, copy: Deck, failed: string, status: () => string): Promise<void> {
+/**
+ * Saves the copy `make` gives of `deck`, selects it and brings it into view, as an import does, on a list that holds
+ * it. It is dated after every game `deck` has here, so a count of them on its way comes first (#1827).
+ */
+async function saveCopy(
+  w: DecksWriter,
+  deck: Deck,
+  make: () => Deck,
+  failed: string,
+  status: (copy: Deck) => string,
+): Promise<void> {
+  const { st } = w;
+  if (st.busy) return;
+  if (st.counting) {
+    st.busy = true;
+    w.rebuild();
+    await st.counted();
+  }
+  const copy = redated(make(), recordOf(st, deck)?.newestStart ?? null);
   return write(w, {
     busy: true,
     failed,
@@ -134,31 +160,44 @@ function saveNew(w: DecksWriter, copy: Deck, failed: string, status: () => strin
       w.st.selectedDeckId = copy.id as string;
       w.st.scrollToDeckId = copy.id as string;
       w.book.setList(null);
-      w.st.status = { text: status(), tone: "success" };
+      w.st.status = { text: status(copy), tone: "success" };
     },
   });
 }
 
+const recordOf = (st: DecksState, deck: Deck): DeckRecord | undefined =>
+  st.history?.decks.find((record) => deckKeyToString(record.key) === historyKeyOf(deck));
+
 /** Saves a copy of `deck` under a free name. */
 export function duplicateSavedDeck(w: DecksWriter, deck: Deck): Promise<void> {
   const { st } = w;
-  if (st.busy) return Promise.resolve();
-  const names = st.savedDecks.map((saved) => saved.name);
-  const copy = duplicateDeck(deck, crypto.randomUUID(), new Date().toISOString(), names);
-  return saveNew(w, copy, t("decks.duplicateFailed"), () => `Duplicated as "${copy.name}".`);
+  const make = (): Deck => {
+    const names = st.savedDecks.map((saved) => saved.name);
+    return duplicateDeck(deck, crypto.randomUUID(), new Date().toISOString(), names);
+  };
+  return saveCopy(w, deck, make, t("decks.duplicateFailed"), ({ name }) => {
+    const record = recordOf(st, deck);
+    const shown = record && shownRecordOf(record);
+    const games = shown ? shown.wins + shown.losses : 0;
+    return games > 0
+      ? tPlural("decks.duplicatedKept", games, {
+          name,
+          deck: deckDisplayName(deck, artLanguageNow()).trim() || unnamedDeckTitle(deck),
+        })
+      : t("decks.duplicated", { name });
+  });
 }
 
 /** Adds the player's own editable copy of a community deck. */
 export function addCommunityCopy(w: DecksWriter, offer: CommunityOffer): Promise<void> {
-  const { st } = w;
-  if (st.busy) return Promise.resolve();
-  const copy = addCommunityDeck(offer.entry, {
-    poolVersion: POOL_VERSION,
-    now: () => new Date().toISOString(),
-    newId: () => crypto.randomUUID(),
-    existingNames: st.savedDecks.map((deck) => deck.name),
-  });
-  return saveNew(w, copy, t("decks.addFailed"), () =>
-    t("decks.community.added", { name: copy.name, credit: communityCredit(offer.entry) }),
+  const make = (): Deck =>
+    addCommunityDeck(offer.entry, {
+      poolVersion: POOL_VERSION,
+      now: () => new Date().toISOString(),
+      newId: () => crypto.randomUUID(),
+      existingNames: w.st.savedDecks.map((deck) => deck.name),
+    });
+  return saveCopy(w, offer.option.deck, make, t("decks.addFailed"), ({ name }) =>
+    t("decks.community.added", { name, credit: communityCredit(offer.entry) }),
   );
 }

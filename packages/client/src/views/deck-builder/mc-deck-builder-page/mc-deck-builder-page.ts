@@ -27,6 +27,7 @@ import "../../../components/deck-builder/mc-pool-search/mc-pool-search.js";
 import "../../../components/deck-builder/mc-pool-list/mc-pool-list.js";
 import "../../../components/deck-builder/mc-deck-charts/mc-deck-charts.js";
 import "../../../components/deck-builder/mc-deck-name/mc-deck-name.js";
+import "../../../components/deck-builder/mc-keep-record/mc-keep-record.js";
 import "../../../components/deck-builder/mc-legality-lines/mc-legality-lines.js";
 import "../../../components/deck-builder/mc-rewards-strip/mc-rewards-strip.js";
 import "../../../components/deck-builder/mc-builder-tabs/mc-builder-tabs.js";
@@ -191,7 +192,8 @@ export class McDeckBuilderPage extends BuilderElement {
         }
       </section>
       <aside class="rail-right">
-        ${build.name ? html`<mc-deck-name .model=${build.name}></mc-deck-name>` : nothing}
+        ${build.name ? html`<mc-deck-name on-dark .model=${build.name}></mc-deck-name>` : nothing}
+        ${build.keepRecord ? html`<mc-keep-record on-dark .model=${build.keepRecord}></mc-keep-record>` : nothing}
         <mc-legality-lines on-dark .model=${build.legality}></mc-legality-lines>
         <mc-rewards-strip .model=${build.rewards}></mc-rewards-strip>
         <mc-builder-tabs .model=${build.rail}></mc-builder-tabs>
@@ -231,6 +233,7 @@ export class McDeckBuilderPage extends BuilderElement {
         ${build.printings ? html`<mc-printing-picker .model=${build.printings}></mc-printing-picker>` : nothing}
         <mc-aspect-picker .model=${build.aspects}></mc-aspect-picker>
         ${build.name ? html`<mc-deck-name .model=${build.name}></mc-deck-name>` : nothing}
+        ${build.keepRecord ? html`<mc-keep-record .model=${build.keepRecord}></mc-keep-record>` : nothing}
         <mc-legality-lines .model=${build.legality}></mc-legality-lines>
         <mc-rewards-strip .model=${build.rewards}></mc-rewards-strip>
         <mc-deck-charts mode="stacked" .model=${build.charts}></mc-deck-charts>

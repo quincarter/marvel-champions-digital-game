@@ -50,6 +50,7 @@ vi.mock("../../../view/campaign-roster-model.js", () => ({
 }));
 vi.mock("../../../view/name-conflicts.js", () => ({
   applyDeckSwaps: (deck: unknown) => deck,
+  replacedIn: () => [{ from: "x", to: "y", copies: 1 }],
   nameConflictsOf: () => h.conflicts,
   unresolvedConflicts: (found: unknown[]) => found,
 }));
@@ -242,7 +243,10 @@ describe("the Roster screen", () => {
     expect(h.gates).toEqual([true]);
     await flush();
     expect(h.starts).toHaveLength(1);
-    expect(h.starts[0]!.input).toMatchObject({ campaignId: "trors", poolVersion: "v1", seed: 7 });
+    expect(h.starts[0]!.input).toMatchObject({
+      ...{ campaignId: "trors", poolVersion: "v1", seed: 7 },
+      seats: [{ identityCardId: "a", replaced: [{ from: "x", to: "y", copies: 1 }] }],
+    });
     // A second Sign while signing does nothing.
     press({ type: "cta" });
     h.starts[0]!.resolve({ id: "run-1" });

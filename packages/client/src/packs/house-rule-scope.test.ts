@@ -9,6 +9,7 @@ import type { CampaignChoiceAnswer } from "@mc/engine";
 import type { SessionConfig } from "../engine/host.js";
 import { setOpenRunPacks } from "../campaign/run-packs.js";
 import { CampaignService } from "../campaign/campaign-service.js";
+import { withSeatDecksNamed } from "../campaign/seat-deck-source.js";
 import { MemoryCampaignStorage, type CampaignRecord } from "../engine/campaign-storage.js";
 import { preconDecks } from "../view/deck-list-model.js";
 import { defaultPrintingFor } from "../view/house-rules.js";
@@ -109,7 +110,7 @@ describe("scopedHouseRulePack", () => {
       { starterDeckId: "starter" },
     ];
     const out = withoutCutPrintings(seats, new Set(["x.lost.01001a"]));
-    expect(out[0]).toEqual({ identityCardId: "01001a", deck: [] });
+    expect(out[0]).toEqual({ identityCardId: "01001a", deck: [], ownPrinting: "x.lost.01001a" });
     expect(out[1]).toBe(seats[1]);
     expect(withoutCutPrintings(seats, new Set())).toBe(seats);
   });
@@ -141,7 +142,7 @@ describe("embedding a scoped house rule in a game", () => {
       { ...base, players, houseRules: ["lost"] },
       values({ "spider-man": false, hulk: true }),
     );
-    expect(config.players[0]).toEqual({ identityCardId: "01001a", deck: [] });
+    expect(config.players[0]).toEqual({ identityCardId: "01001a", deck: [], ownPrinting: "x.lost.01001a" });
     expect(config.players[1]).toMatchObject({ identityPrinting: "x.lost.01019a" });
   });
 
@@ -195,7 +196,12 @@ describe("embedding a scoped house rule in a game", () => {
 
 describe("signing a campaign with a scoped house rule", () => {
   const deck = preconDecks(POOL_VERSION).find((candidate) => (candidate.id as string).includes("groot"))!;
-  const spiderDeck = { ...deck, identityCardId: "01001a", identityPrinting: "x.lost.01001a" } as never as typeof deck;
+  const spiderDeck = {
+    ...deck,
+    identityCardId: "01001a",
+    identityPrinting: "x.lost.01001a",
+    source: { kind: "userBuilt", createdAt: "" },
+  } as never as typeof deck;
 
   it("carries the cut copy, drops the rule's printing for a switched-off hero and keeps the others", async () => {
     const pack = lostTraits();
@@ -219,6 +225,10 @@ describe("signing a campaign with a scoped house rule", () => {
     expect(codes(record.houseRulePacks![0]!)).toEqual(["01019a", "01005"]);
     expect(printingIds(record.houseRulePacks![0]!)).toEqual(["x.lost.01019a"]);
     expect(record.seats[0]!.identityPrinting).toBeUndefined();
+    // Its games still say which printing the deck has itself (#1827).
+    expect(withSeatDecksNamed([{ identityCardId: "01001a", deck: [] }], record)[0]).toMatchObject({
+      ownPrinting: "x.lost.01001a",
+    });
   });
 });
 

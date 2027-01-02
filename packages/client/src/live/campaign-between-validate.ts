@@ -242,7 +242,8 @@ export function deckContentsOfRoomDeck(deck: RoomDeck): DeckContents & { readonl
 /** The deck a guest's edit was taken from, as it says: provenance for that player's own stats, never a rule input. */
 const sourceOf = (deck: RoomDeck): SeatDeckSource | null => {
   const id: unknown = deck.deckId;
-  return typeof id === "string" && id.length > 0 && id.length <= 64 ? { deckId: id } : null;
+  const printing = deck.identityPrinting || null;
+  return typeof id === "string" && id.length > 0 && id.length <= 64 ? { deckId: id, printing } : null;
 };
 
 /** What the host applies for an accepted edit. */

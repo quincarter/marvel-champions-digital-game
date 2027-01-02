@@ -9,6 +9,7 @@ import {
   initialChoiceSelection,
   sameChoiceTarget,
   firstPickTarget,
+  openingFocus,
 } from "./choice-focus.js";
 import { stepFocus } from "./focus.js";
 
@@ -106,4 +107,28 @@ test("a pad's first A lands on a card not picked yet", () => {
   const route = choiceFocusOrder(["a", "b"], false);
   expect(firstPickTarget(route, ["a"])).toEqual({ kind: "option", optionId: "b" });
   expect(firstPickTarget(route, ["a", "b"])).toEqual({ kind: "option", optionId: "a" });
+});
+
+describe("where a controller's ring stands as a question opens on the table", () => {
+  const route = choiceFocusOrder(["a", "b"], true);
+  const answers = ["a", "b"];
+
+  test("on Confirm once it can be pressed, else on the first answer not picked", () => {
+    expect(openingFocus(route, ["a"], true, answers)).toEqual({ kind: "confirm" });
+    expect(openingFocus(route, [], false, answers)).toEqual({ kind: "option", optionId: "a" });
+    expect(openingFocus(route, ["a"], false, answers)).toEqual({ kind: "option", optionId: "b" });
+  });
+
+  test("never on the asking card, which only opens it, though the one answer starts picked", () => {
+    const held = [{ kind: "option", optionId: "held" } as const, { kind: "option", optionId: "a" } as const];
+    expect(openingFocus(held, ["a"], true, ["a"])).toEqual({ kind: "option", optionId: "a" });
+    expect(openingFocus(held, [], false, ["a"])).toEqual({ kind: "option", optionId: "a" });
+  });
+
+  test("never on a Confirm the question does not draw, and on whatever there is with no answers", () => {
+    const direct = route.filter((target) => target.kind !== "confirm");
+    expect(openingFocus(direct, [], true, answers)).toEqual({ kind: "option", optionId: "a" });
+    expect(openingFocus([{ kind: "decline" }], [], false, answers)).toEqual({ kind: "decline" });
+    expect(openingFocus([], [], true, answers)).toBeNull();
+  });
 });
