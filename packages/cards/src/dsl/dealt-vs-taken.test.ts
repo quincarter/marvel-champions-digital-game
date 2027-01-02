@@ -77,7 +77,7 @@ describe("on.damage: damage dealt or damage taken", () => {
     expect(byReading.taken).toHaveLength(24);
     expect(byReading.taken).toContain("60113b.mary-walker-forced-response");
     expect(byReading.taken).toContain("45001a.energy-absorption");
-    // Schadenfreude's lasting "each time you deal any amount of damage" is the third dealt reader.
+    // Schadenfreude's lasting "each time you deal any amount of damage" reads dealt too.
     expect(JSON.stringify(PLAYABLE_ABILITIES["16032.schadenfreude-action"]?.effects)).toContain(
       '"eventAtLeast":{"dealt":1}',
     );

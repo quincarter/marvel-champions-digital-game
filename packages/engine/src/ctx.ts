@@ -11,6 +11,7 @@ import {
 } from "./ids.js";
 import { hasKeyword } from "./keywords.js";
 import {
+  cardOf,
   getInstance,
   locateCard,
   mustInstance,
@@ -413,6 +414,16 @@ export function relocateCard(
 
   let instance = mustInstance(ctx.state, id);
   const attachedTo = to.kind === "attachment" ? to.hostInstanceId : null;
+  // What an upgrade was attached to as it left play (`CardInstance.lastHost`), until it moves again.
+  const lastHost =
+    instance.attachedTo !== null && !SHOWS_FACES.has(to.kind) && cardOf(ctx.state, id)?.type === "upgrade"
+      ? instance.attachedTo
+      : undefined;
+  if (instance.lastHost !== lastHost) {
+    const { lastHost: _last, ...rest } = instance;
+    instance = lastHost === undefined ? rest : { ...rest, lastHost };
+    ctx.state = { ...ctx.state, instances: { ...ctx.state.instances, [id]: instance } };
+  }
   if (instance.attachedTo !== attachedTo) {
     instance = { ...instance, attachedTo };
     ctx.state = { ...ctx.state, instances: { ...ctx.state.instances, [id]: instance } };

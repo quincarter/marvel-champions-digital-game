@@ -236,15 +236,25 @@ const TURRET_ABILITY = stubAbility(
   }),
 );
 const TURRET = stubSupport({ id: "turret", cost: 0, abilities: [TURRET_ABILITY.ref] });
+/** "Discard Popgun → deal 1 damage to the villain", attached to an ally (S.H.I.E.L.D. Sidearm's last counter). */
+const POPGUN_ABILITY = stubAbility(
+  "popgun.action",
+  def({
+    trigger: { kind: "action" },
+    cost: { discardSelf: true },
+    effects: [{ kind: "dealDamage", target: { kind: "villain" }, amount: n(1) }],
+  }),
+);
+const POPGUN = stubUpgrade({ id: "popgun", cost: 0, abilities: [POPGUN_ABILITY.ref] });
 
 describe("§3.30 'each time you deal any amount of damage to an enemy' (Schadenfreude)", () => {
-  const deps = depsOf(SCHADENFREUDE_ABILITY, BLAST_ABILITY, TURRET_ABILITY);
-  const cards = [SCHADENFREUDE, BLAST, TURRET];
+  const deps = depsOf(SCHADENFREUDE_ABILITY, BLAST_ABILITY, TURRET_ABILITY, POPGUN_ABILITY);
+  const cards = [SCHADENFREUDE, BLAST, TURRET, POPGUN];
   function start(): { state: GameState; schadenfreude: InstanceId; blast: InstanceId } {
     const base = gameAtFirstTurn({
       cards,
       deps,
-      deck: [SCHADENFREUDE.id, BLAST.id, TURRET.id, ALLY.id],
+      deck: [SCHADENFREUDE.id, BLAST.id, TURRET.id, POPGUN.id, ALLY.id],
     });
     const hurt = patch(base, identityOf(base), { damage: 8 });
     const a = giveCard(hurt, P1, SCHADENFREUDE.id);
@@ -295,6 +305,41 @@ describe("§3.30 'each time you deal any amount of damage to an enemy' (Schadenf
     ]);
     expect(mustInstance(session.state, villainOf(session.state)).damage).toBe(3);
     expect(damage(session.state)).toBe(8);
+  });
+
+  it("an upgrade its own cost discards acts for what it was attached to: an ally, no heal; nothing, a heal", () => {
+    const { state, schadenfreude } = start();
+    const ally = playerCardIntoPlay(state, ALLY.id);
+    const popgun = playerCardIntoPlay(ally.state, POPGUN.id);
+    const attached = patch(
+      patch(
+        {
+          ...popgun.state,
+          players: popgun.state.players.map((p) => ({ ...p, playArea: p.playArea.filter((id) => id !== popgun.id) })),
+        },
+        popgun.id,
+        { attachedTo: ally.id },
+      ),
+      ally.id,
+      { attachments: [popgun.id] },
+    );
+    const shoot: Command = {
+      type: "useAbility",
+      playerId: P1,
+      cardInstanceId: popgun.id,
+      abilityId: POPGUN_ABILITY.ref.id,
+      payment: [],
+    };
+    for (const [from, healed] of [
+      [attached, 0],
+      [popgun.state, 2],
+    ] as const) {
+      const { session } = driveSession(startSession(from), deps, [toHero, play(schadenfreude), shoot]);
+      expect(mustPlayer(session.state, P1).discard).toContain(popgun.id);
+      expect(mustInstance(session.state, villainOf(session.state)).damage).toBe(1);
+      expect(damage(session.state)).toBe(8 - healed);
+      replays(session, deps, session.state);
+    }
   });
 });
 

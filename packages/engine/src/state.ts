@@ -248,6 +248,13 @@ export interface CardInstance {
   readonly statuses: StatusCounts;
   readonly counters: Readonly<Record<string, number>>;
   readonly attachedTo: InstanceId | null;
+  /**
+   * On an upgrade that left play while attached: the card it was attached to, so an ability still resolving from it
+   * (S.H.I.E.L.D. Sidearm, discarded as its last counter pays the cost) is still not its controller's identity's when
+   * that was another friendly character (RRG 1.8 "You, Your", p. 49; `isIdentityExtension`, `actingCharacterOf`).
+   * Removed by its next move (`relocateCard`); absent on every other instance.
+   */
+  readonly lastHost?: InstanceId;
   readonly attachments: readonly InstanceId[];
   /**
    * Facedown boost cards given to this card (RRG "Boost"): an enemy's for its next activation, or a friendly

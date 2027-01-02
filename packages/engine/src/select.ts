@@ -588,7 +588,7 @@ export function isIdentityExtension(state: GameState, id: InstanceId, players: r
   if (card.type !== "upgrade") return false;
   const controller = controllerOf(state, id);
   if (controller === null || !players.includes(controller)) return false;
-  const host = instance.attachedTo;
+  const host = instance.attachedTo ?? instance.lastHost ?? null;
   if (host === null || host === identityOf(controller)) return true;
   // "Unless attached to a different friendly character": an upgrade on an enemy (Death-Glow) is still an extension.
   const hostCategories = categoriesOf(state, host);
@@ -632,7 +632,7 @@ export function actingCharacterOf(state: GameState, id: InstanceId): InstanceId 
     state.players.find((p) => p.playerId === player)?.identity.instanceId ?? null;
   if (card.type === "event" || card.type === "resource") return identityOf(eventPlayerOf(state, id));
   if (card.type !== "upgrade") return null;
-  const host = instance.attachedTo;
+  const host = instance.attachedTo ?? instance.lastHost ?? null;
   const hostCategories = host === null ? [] : categoriesOf(state, host);
   if (host !== null && (hostCategories.includes("ally") || hostCategories.includes("identity"))) return host;
   return identityOf(controllerOf(state, id));
