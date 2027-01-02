@@ -7778,7 +7778,8 @@ export class BoardScene extends Phaser.Scene {
     const asking = this.#controller.selection.kind !== "idle";
     const back = this.#questionRing.follow(asking, { focus: this.#focus, resting: this.#handResting }, Date.now());
     // On one of a card's several payment tiles (Support Staff) the player has gone on to that card: it stays there.
-    if (!back || (this.#focus?.kind === "bar" && this.#barStopCard !== null)) return;
+    const onTile = this.#focus?.kind === "bar" && this.#barHeld?.key?.startsWith("payment:") === true;
+    if (!back || onTile) return;
     this.#focus = back.focus;
     this.#handResting = back.resting;
   }

@@ -3,7 +3,7 @@
  * the table again once it is gone. Each layout's own specs call these with its way of opening the app.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { settle, trackPageErrors, waitFor } from "../helpers.js";
+import { focusRect, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { installPad, PAD, padTap, padWake } from "../pad-e2e-helpers.js";
 import { gameFacts, openApp } from "../wave6-helpers-b.js";
 import { installWave6Helpers } from "../wave6-helpers-a.js";
@@ -11,7 +11,11 @@ import type { Layout } from "./asked-box.js";
 import { focusedKey, padTo, teamUpGone } from "./layout-helpers.js";
 
 interface Hook {
-  __mcBoardDebug: { focusRingShown(): boolean; selectionKind(): string };
+  __mcBoardDebug: {
+    focusRingShown(): boolean;
+    selectionKind(): string;
+    paymentView(): { sources: { optionId: string }[] } | null;
+  };
   __mcChoiceDebug: { focusKey(): string | null; ringShown(): boolean };
 }
 
@@ -35,6 +39,22 @@ const onBoard = async (page: Page) => ({
   ring: await page.evaluate(() => (window as unknown as Hook).__mcBoardDebug.focusRingShown()),
 });
 const selection = (page: Page) => page.evaluate(() => (window as unknown as Hook).__mcBoardDebug.selectionKind());
+
+/** The ring's name for the first card in the yellow box's row of what can pay. */
+async function payerStop(page: Page): Promise<string | null> {
+  const sources = await page.evaluate(() => {
+    const { paymentView } = (window as unknown as Hook).__mcBoardDebug;
+    return (paymentView()?.sources ?? []).map(({ optionId }) => `payer:${optionId}`);
+  });
+  for (const source of sources) {
+    const rect = await focusRect(page, source);
+    for (let index = 0; rect && index < 20; index++) {
+      const stop = await focusRect(page, `bar:${index}`);
+      if (stop && stop.x === rect.x && stop.y === rect.y) return `bar:${index}`;
+    }
+  }
+  return null;
+}
 
 async function open(page: Page, layout: Layout, fixture: string): Promise<void> {
   await installPad(page);
@@ -226,6 +246,18 @@ export function tableRingTests(layout: Layout): void {
     await padTap(page, PAD.b);
     await settle(page);
     expect(await onBoard(page)).toEqual({ at: `card:${card}`, ring: true });
+
+    // From the picture of a card that can pay, in the yellow box of the new tables, B goes back there too.
+    if (layout.name !== "classic") {
+      await padTap(page, PAD.a);
+      await waitFor(async () => (await selection(page)) === "paying" || null, "the payment again");
+      await settle(page);
+      const payer = await waitFor(() => payerStop(page), "a card in the row of what can pay");
+      await padTo(page, payer);
+      await padTap(page, PAD.b);
+      await settle(page);
+      expect(await onBoard(page)).toEqual({ at: `card:${card}`, ring: true });
+    }
     expect(errors).toEqual([]);
   });
 }

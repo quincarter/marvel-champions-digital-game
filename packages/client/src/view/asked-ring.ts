@@ -48,7 +48,7 @@ export class AskedRing {
 
   /** What covered the question went, perhaps by a press of A. */
   uncovered(now: number): void {
-    if (this.placed) this.#placedAt = now;
+    if (this.placed) this.place(now);
   }
 
   /** The question stepped aside to its banner, with the ring on `focus`, one of its own stops or nothing. */

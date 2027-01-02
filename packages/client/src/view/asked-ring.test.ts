@@ -27,6 +27,8 @@ describe("the ring of a question asked on the table", () => {
 
   test("the wait starts again once what covered the question has gone", () => {
     ring.place(0);
+    // A controller picked up by the very press that uncovered it is no exception.
+    ring.pickedUp();
     ring.uncovered(5000);
     expect(ring.press(5001)).toBe("none");
   });
