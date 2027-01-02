@@ -318,6 +318,8 @@ export interface WalkthroughBeat {
   readonly text: string;
   /** Set when this beat is where auto-advance stopped. */
   readonly pause: Pause | null;
+  /** Says nothing that happened (a keyword waiting, `LogEntry.aside`): nothing floats with it, and the recap drops it. */
+  readonly aside?: true;
   /** The activation this beat belongs to, as far as events have described it so far; null outside one. */
   readonly activation: ActivationBeat | null;
   /**
@@ -883,15 +885,15 @@ export function appendWalkthrough(
     event?: GameEvent,
     cards: readonly LogCardMention[] = [],
     friendlyHurt = false,
-    read: Pick<WalkthroughBeat, "ownHit" | "schemeName" | "schemeFace" | "deal" | "cancelled" | "share"> = {},
+    read: Pick<WalkthroughBeat, "ownHit" | "schemeName" | "schemeFace" | "deal" | "cancelled" | "share" | "aside"> = {},
   ): void => {
     if (!inPhase()) return;
     const revealing = activeIndex === VILLAIN_STEPS.indexOf("revealEncounterCards") ? revealed.at(-1) : undefined;
     const leftPlay = event && leftPlayOf(event);
     const change = event && changeOf(event);
     const subject = event && subjectOf(event, change);
-    const floated = floats;
-    floats = [];
+    const floated = read.aside ? [] : floats;
+    if (!read.aside) floats = [];
     const innermost = opening() ? undefined : nested()[0]?.of;
     beats[activeIndex]!.push({
       ...(floated.length > 0 ? { floats: floated } : {}),
@@ -1000,6 +1002,26 @@ export function appendWalkthrough(
       // None of this command's beats was drawn while the hit was open.
       if (took !== null)
         beats = beats.map((step) => step.map((b) => (b.id === beatId ? { ...b, took, closedFrom: beatsAtStart } : b)));
+    }
+    // Everything but a decision reuses the log's wording, so the walkthrough and the log never describe the same beat two
+    // different ways.
+    const described =
+      event.type === "choiceRequested" || event.type === "choiceResolved"
+        ? null
+        : logLine(event, state, viewer, deps, false, undefined, {
+            events,
+            at,
+            surgeDealt: surgeRevealed && event.type === "encounterCardRevealed" ? [event.instanceId] : surgeDealt,
+          });
+    if (described) {
+      // The log's line for a keyword still waiting goes in front of the rail's next beat too (#1827): before this event
+      // is taken in, so its table, floats, activation and card all wait for its own beat.
+      const told = waitLinesBefore(waits, state, events, at);
+      waits = told.waits;
+      for (const { words, context } of told.lines) {
+        const waiting = renderWords(words, wordingNow()).text;
+        push(waiting, null, undefined, cardMentionsOf(waiting, state, context, 0), false, { aside: true });
+      }
     }
     noteTable(at);
     floats.push(...(floating.get(at) ?? []));
@@ -1286,21 +1308,7 @@ export function appendWalkthrough(
 
     if (activation && inHand !== null) held.set(inHand, { kind: "activation", activation });
 
-    // Everything else reuses the log's wording, so the walkthrough and the log
-    // never describe the same beat two different ways.
-    const described = logLine(event, state, viewer, deps, false, undefined, {
-      events,
-      at,
-      surgeDealt: surgeRevealed && event.type === "encounterCardRevealed" ? [event.instanceId] : surgeDealt,
-    });
     if (described) {
-      // The log's line for a keyword still waiting goes in front of the rail's next beat too (#1827).
-      const told = waitLinesBefore(waits, state, events, at);
-      waits = told.waits;
-      for (const { words, context } of told.lines) {
-        const waiting = renderWords(words, wordingNow()).text;
-        push(waiting, null, undefined, inPhase() ? cardMentionsOf(waiting, state, context, 0) : []);
-      }
       const text = beatTextWithStatus(described);
       const cards = inPhase() ? cardMentionsOf(text, state, events, at) : [];
       const schemeId = event.type === "threatPlaced" || event.type === "schemeResolved" ? event.schemeInstanceId : null;

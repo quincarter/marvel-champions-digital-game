@@ -508,9 +508,10 @@ export function appendEvents(
 
 /**
  * The lines to put in front of the one `events[at]` is about to get: one for each keyword still waiting for a reveal to
- * finish and not yet written about (`keyword-waits.ts`), with the list so marked. `context` is what the line's card name
- * is found in: the wait itself, which names the card being revealed however far back it was revealed, then what
- * happened after. Shared by the log and the villain phase's rail.
+ * finish and not yet written about (`keyword-waits.ts`), with the list so marked. `context` is what the line's card is
+ * named and linked from, read at its first event: the wait itself, which names the card being revealed however far back
+ * it was revealed, then `events[at]`, which has not happened yet, and the rest. Shared by the log and the villain
+ * phase's rail.
  */
 export function waitLinesBefore(
   waits: readonly KeywordWait[],
@@ -523,11 +524,12 @@ export function waitLinesBefore(
 } {
   const toSay = waitsToSay(waits);
   if (toSay.due.length === 0) return { waits: toSay.waits, lines: [] };
-  const name = cardNamer(events[at]!, state, undefined, { events, at });
-  const lines = toSay.due.map(({ said: _said, ...wait }) => ({
-    words: t(`logLine.keywordWaits.${wait.keyword}`, { card: name(wait.revealInstanceId) }),
-    context: [{ type: "keywordWaits" as const, ...wait }, ...events.slice(at + 1)],
-  }));
+  const lines = toSay.due.map(({ said: _said, ...wait }) => {
+    const told = { type: "keywordWaits" as const, ...wait };
+    const context = [told, ...events.slice(at)];
+    const name = cardNamer(told, state, undefined, { events: context, at: 0 });
+    return { words: t(`logLine.keywordWaits.${wait.keyword}`, { card: name(wait.revealInstanceId) }), context };
+  });
   return { waits: toSay.waits, lines };
 }
 

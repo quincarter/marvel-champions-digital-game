@@ -8,6 +8,7 @@ import { applyCommand, type Command, type GameEvent, type GameState, type Instan
 import { describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
+import { inVillainPhase } from "../engine/session-core.js";
 import { inLanguage } from "../i18n/translate.js";
 import { playToHeroForm } from "../store/dev-amplify-withheld-game.js";
 import { SessionStore } from "../store/session-store.js";
@@ -15,6 +16,8 @@ import { appendEvents, emptyLog, type LogState } from "./log-lines.js";
 import { logWithShownBeats } from "./log-dock.js";
 import { shownLine } from "./log-words.js";
 import { undoLinesOf } from "./table-log.js";
+import { villainRecapOf } from "./villain-recap.js";
+import { tableAt } from "./villain-replay.js";
 import { appendWalkthrough, emptyWalkthrough } from "./villain-walkthrough.js";
 
 interface Harness {
@@ -89,17 +92,20 @@ async function table(options: Table = {}): Promise<GameState> {
 function endTurn(start: GameState) {
   let state = start;
   let log = emptyLog();
+  let walkthrough = emptyWalkthrough(start.round);
   const events: GameEvent[] = [];
   /** Where each command's events start. */
   const starts: number[] = [];
   const codeOf = (id: InstanceId): string => state.instances[id]!.cardId as string;
   const step = (next: Command): void => {
-    const result = applyCommand(state, next, POOL_DEPS);
+    const result = applyCommand(state, next, POOL_DEPS, { recordStates: inVillainPhase });
     if (!result.ok) throw new Error(`${next.type}: ${JSON.stringify(result)}`);
     state = result.state;
     starts.push(events.length);
     events.push(...result.events);
-    log = appendEvents(log, result.events, state, state.players[0]!.playerId, POOL_DEPS);
+    const you = state.players[0]!.playerId;
+    log = appendEvents(log, result.events, state, you, POOL_DEPS);
+    walkthrough = appendWalkthrough(walkthrough, result.events, state, you, POOL_DEPS, result.states);
   };
   step({ type: "endTurn", playerId: state.players[0]!.playerId });
   for (let guard = 0; guard < 60 && state.pendingChoice && !state.outcome; guard++) {
@@ -117,10 +123,16 @@ function endTurn(start: GameState) {
     });
   }
   const text = (): string[] => log.lines.map(shownLine).map((line) => line.text);
-  return { state, events, starts, log, en: text(), es: inLanguage("es", text) };
+  return { before: start, state, events, starts, log, walkthrough, en: text(), es: inLanguage("es", text) };
 }
 
 const waiting = (lines: readonly string[]): string[] => lines.filter((line) => /waits until|espera a que/.test(line));
+
+/** The rail's beats, and where the waiting one is among them. */
+function railOf({ walkthrough }: ReturnType<typeof endTurn>) {
+  const beats = walkthrough.steps.flatMap((step) => step.beats.map((beat) => ({ ...beat, step: step.number })));
+  return { beats, at: beats.findIndex((beat) => waiting([beat.text]).length > 0) };
+}
 
 describe("a keyword waiting for a reveal to finish (#1827)", () => {
   test("retaliate: said once, before the minion's attack that happens first", async () => {
@@ -134,10 +146,12 @@ describe("a keyword waiting for a reveal to finish (#1827)", () => {
     expect(run.events.filter((e) => e.type === "keywordWaits")).toHaveLength(3);
     expect(waiting(run.en)).toEqual(["Retaliate waits until Gang-Up is fully revealed."]);
     // Its card is a link, though the reveal is many events back by now.
-    const line = run.log.lines.map(shownLine).find((each) => each.text.startsWith("Retaliate waits"))!;
-    expect(line.cards?.map((card) => [line.text.slice(card.start, card.end), card.cardId])).toEqual([
-      ["Gang-Up", GANG_UP],
-    ]);
+    const linked = () => {
+      const line = run.log.lines.map(shownLine).find(({ text }) => waiting([text]).length > 0)!;
+      return line.cards?.map((card) => [line.text.slice(card.start, card.end), card.cardId]);
+    };
+    expect(linked()).toEqual([["Gang-Up", GANG_UP]]);
+    expect(inLanguage("es", linked)).toEqual([["Gang-Up", GANG_UP]]);
   });
 
   test("retaliate: nothing said when it resolves with nothing in between", async () => {
@@ -189,12 +203,7 @@ describe("a keyword waiting for a reveal to finish (#1827)", () => {
       [{ minions: 2 }, "Retaliate waits until Gang-Up is fully revealed.", "took 1 damage from Hydra Mercenary"],
     ] as const) {
       const run = endTurn(await table(options));
-      let walkthrough = emptyWalkthrough(1);
-      run.starts.forEach((start, n) => {
-        const events = run.events.slice(start, run.starts[n + 1]);
-        walkthrough = appendWalkthrough(walkthrough, events, run.state, run.state.players[0]!.playerId, POOL_DEPS);
-      });
-      const beats = walkthrough.steps.flatMap((step) => step.beats.map((beat) => ({ ...beat, step: step.number })));
+      const { beats } = railOf(run);
       const texts = beats.map((beat) => beat.text);
       expect(waiting(texts)).toEqual([said]);
       expect(texts.indexOf(said)).toBeLessThan(texts.map((text) => text.includes(damage)).lastIndexOf(true));
@@ -203,6 +212,62 @@ describe("a keyword waiting for a reveal to finish (#1827)", () => {
       const opened = logWithShownBeats(emptyLog(), 1, beats);
       expect(waiting(opened.lines.map(shownLine).map((line) => line.text))).toEqual([said]);
     }
+  });
+
+  test("nothing floats while the rail says the wait: it floats with the beat it belongs to", async () => {
+    for (const [options, float, next] of [
+      [{ dealt: HELLCAT }, "STUNNED", "is stunned"],
+      [{ minion: HELLCAT, dealt: WASP }, "+1 THREAT", "1 threat placed"],
+    ] as const) {
+      const { beats, at } = railOf(endTurn(await table(options)));
+      expect(beats[at]!.floats).toBeUndefined();
+      expect(beats[at + 1]!.text).toContain(next);
+      expect(beats[at + 1]!.floats?.map((each) => each.text)).toContain(float);
+    }
+  });
+
+  test("the table does not show what comes next while the rail says the wait", async () => {
+    const run = endTurn(await table({ dealt: HELLCAT }));
+    const { at } = railOf(run);
+    const stunned = (revealed: number): boolean => {
+      const game = tableAt(run.walkthrough, revealed)!;
+      return game.instances[game.players[0]!.identity.instanceId]!.statuses.stunned > 0;
+    };
+    expect([stunned(at + 1), stunned(at + 2)]).toEqual([false, true]);
+  });
+
+  test("the waiting beat is no part of the attack that comes next", async () => {
+    const { beats, at } = railOf(endTurn(await table({ minions: 2 })));
+    expect(beats[at + 1]!.text).toBe("Hydra Mercenary attacks you.");
+    expect(beats[at + 1]!.activation).not.toBeNull();
+    expect(beats[at]!.activation?.id).not.toBe(beats[at + 1]!.activation!.id);
+  });
+
+  test("the recap leaves the wait out: nothing happened in it", async () => {
+    for (const options of [{ minions: 2 }, { dealt: HELLCAT }, { colossus: true }] as const) {
+      const { before, state, walkthrough } = endTurn(await table(options));
+      const recap = villainRecapOf(walkthrough, before, state, state.players[0]!.playerId, POOL_DEPS);
+      expect(JSON.stringify(recap)).not.toContain("waits until");
+    }
+  });
+
+  test("a card revealed next does not count as shown while the rail says the wait", async () => {
+    const run = endTurn(await table());
+    const revealedAt = run.events.findIndex((event) => event.type === "encounterCardRevealed");
+    const start = run.starts.filter((from) => from <= revealedAt).at(-1)!;
+    const events = run.events.slice(start, run.starts[run.starts.indexOf(start) + 1]);
+    const at = events.findIndex((event) => event.type === "encounterCardRevealed");
+    const inner = events[at] as Extract<GameEvent, { type: "encounterCardRevealed" }>;
+    // Built by hand: a wait the engine logged right before a reveal.
+    const identity = run.state.players[0]!.identity.instanceId;
+    const wait = { keyword: "retaliate", instanceId: identity, revealInstanceId: identity } as const;
+    const told = [...events.slice(0, at), { type: "keywordWaits", ...wait } as const, ...events.slice(at)];
+    const you = run.state.players[0]!.playerId;
+    let walkthrough = appendWalkthrough(emptyWalkthrough(1), run.events.slice(0, start), run.state, you, POOL_DEPS);
+    walkthrough = appendWalkthrough(walkthrough, told, run.state, you, POOL_DEPS);
+    const rail = railOf({ ...run, walkthrough });
+    expect(rail.beats[rail.at + 1]!.encounterInstanceId).toBe(inner.instanceId);
+    expect(rail.beats[rail.at]!.encounterInstanceId).toBeNull();
   });
 
   test("Go back to here passes over the waiting line to the move it led up to", async () => {
