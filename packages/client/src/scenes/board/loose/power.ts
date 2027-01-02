@@ -76,10 +76,10 @@ function keptSheet({ name, share }: ClipSheet): Kept | null {
 
 /**
  * Has ready everyone's powers and their allies', as far as this device's budget goes, and lets go of any other. What is
- * `playing` comes first, whatever became of who uses it, then what whoever is looked at and whose turn it is can do next
- * (themselves, a card being played, one in hand with a power of its own, their allies in play), then the others, then
- * allies still in hand. One still on its way when it is wanted is simply not played. Each lands once `quiet` resolves,
- * when nothing on the table moves.
+ * `playing` comes first, whatever became of who uses it. Then comes what whoever is looked at and whose turn it is can
+ * do next: themselves, a card being played, one in hand with a power of its own, their allies in play. Then the others,
+ * then allies still in hand. One still on its way when it is wanted is simply not played. Each lands once `quiet`
+ * resolves, when nothing on the table moves.
  */
 export function readyPowers(
   scene: Phaser.Scene,

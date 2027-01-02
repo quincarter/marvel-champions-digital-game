@@ -180,6 +180,13 @@ describe("where a clip lies", () => {
     expect(clipTime({ start: 260, hit: 820 }, 540)).toBe(-280);
   });
 
+  it.each([
+    ["a phone, the villain above", { x: 195, y: 620 }, { x: 190, y: 10, width: 86, height: 120 }],
+    ["a minion across the table", { x: 130, y: 700 }, { x: 800, y: 100, width: 90, height: 130 }],
+  ])("lays who draws by hand just as the drawing, on %s", (_, from, drawnOn) => {
+    expect(placeClip("deadpool", from, drawnOn, 900).power).toEqual(placeMarks("deadpool", from, drawnOn, 900));
+  });
+
   it("leaves its marks upright on the target, and a boot's print as the boot came down", () => {
     const from = { x: 790, y: 320 };
     expect(placeMarks("iron-man", from, target, 900)).toEqual({ ...middle, rotation: 0, scale: 1, flip: true });

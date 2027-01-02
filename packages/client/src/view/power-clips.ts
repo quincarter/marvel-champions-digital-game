@@ -40,6 +40,8 @@ interface ClipSpec {
   readonly sky?: true;
   /** It comes down from above, so it is never turned. */
   readonly upright?: true;
+  /** It draws its marks by hand, so it lies just as they do: upright and at their size, or the pen would miss them. */
+  readonly draws?: true;
   /** Its figure rises from the card and stays there, and its sky does the striking. */
   readonly stays?: true;
   /** Where the figure stands in the frame, if not where most do. */
@@ -50,9 +52,9 @@ interface ClipSpec {
   readonly marksFrom?: number;
   /** One with more to see after the blow than most takes longer over it, with the same number of frames. */
   readonly pace?: Pace;
-  /** Until when a card it defeats stays on the table under what it shows there, in ms from the hit. */
-  readonly holds?: number;
-  /** Its mark is a print of the figure, so it is turned as that is. */
+  /** When what it draws on a card is finished, in ms from the hit: a card it defeats stays until that has been read. */
+  readonly drawnBy?: number;
+  /** Its marks are where the figure touched the card, so they are turned as that is. */
   readonly prints?: true;
 }
 
@@ -66,6 +68,7 @@ const SPECS = {
   // He takes his time over a drawing, which then stays up long enough to be read.
   deadpool: {
     marks: true,
+    draws: true,
     pace: [
       { until: -200, fps: 25 },
       { until: 380, fps: 36 },
@@ -73,7 +76,7 @@ const SPECS = {
       // One finished picture for the rest of it.
       { until: 2250, fps: 3 },
     ],
-    holds: 2100,
+    drawnBy: 1360,
   },
   drs: {},
   echo: { marks: true },
@@ -104,7 +107,7 @@ const SPECS = {
   thor: { marks: true, upright: true, stands: { x: 207, y: 185 }, dash: [-260, -40] },
   venom: {},
   // Her first sting lands well before the hit.
-  wasp: { marks: true, dash: [-POWER_LEAD_MS, -300], marksFrom: -300 },
+  wasp: { marks: true, prints: true, dash: [-POWER_LEAD_MS, -300], marksFrom: -300 },
   "winter-soldier": { marks: true },
   wolverine: { marks: true },
 } satisfies Record<string, ClipSpec>;
@@ -117,6 +120,14 @@ export const powerAfterMs = (clip: PowerClip): number => paceOf(clip).at(-1)!.un
 
 /** How much longer than most a clip takes, which its motion may take longer too. */
 export const powerExtraMs = (clip: PowerClip): number => Math.max(0, powerAfterMs(clip) - USUAL_AFTER_MS);
+
+/** How long a finished drawing is left to be read. */
+const READ_MS = 740;
+/** Until when a card it defeats stays on the table, in ms from the hit: 0 where nothing is drawn on it. */
+export const powerHoldsMs = (clip: PowerClip): number => {
+  const { drawnBy } = CLIPS[clip];
+  return drawnBy === undefined ? 0 : drawnBy + READ_MS;
+};
 
 const timesOf = new Map<Pace, readonly number[]>();
 /** When each frame of a clip is, in ms from the hit. */
@@ -333,7 +344,7 @@ export function placeClip(
   target: Rect,
   tableHeight: number,
 ): { readonly power: ClipPlace; readonly sky: ClipPlace; readonly dash: Point } {
-  const { upright, stays, stands: { x: across, y: up } = FIGURE } = CLIPS[clip];
+  const { upright, stays, draws, stands: { x: across, y: up } = FIGURE } = CLIPS[clip];
   const x = target.x + target.width / 2;
   const y = target.y + target.height / 2;
   const flip = from.x > x;
@@ -345,8 +356,9 @@ export function placeClip(
     const beside = { x: from.x + (HIT.x - across) * full * mirror, y: from.y + (HIT.y - up) * full };
     return { power: { ...beside, flip, scale: full, rotation: 0 }, sky, dash: { x: 0, y: 0 } };
   }
-  const scale = clamp(Math.hypot(x - from.x, y - from.y) / REACH, full * 0.7, full * 1.5);
-  const turn = upright ? 0 : clamp(Math.atan2(y - from.y, Math.abs(x - from.x)) - DRAWN_TURN, -MOST_TURN, MOST_TURN);
+  const scale = draws ? full : clamp(Math.hypot(x - from.x, y - from.y) / REACH, full * 0.7, full * 1.5);
+  const turn =
+    upright || draws ? 0 : clamp(Math.atan2(y - from.y, Math.abs(x - from.x)) - DRAWN_TURN, -MOST_TURN, MOST_TURN);
   const far = Math.hypot(HIT.x - across, HIT.y - up) * scale;
   const way = Math.atan2(HIT.y - up, HIT.x - across) + turn;
   const stands = { x: x - Math.cos(way) * far * (flip ? -1 : 1), y: y - Math.sin(way) * far };

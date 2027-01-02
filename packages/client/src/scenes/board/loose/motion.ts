@@ -108,6 +108,8 @@ const CONTEXT_EVENTS = ["losewebgl", "restorewebgl"] as const;
  * shows, so the one long frame does not read as a press that did nothing.
  */
 const BUILD_AFTER_MS = 120;
+/** How long a picture waits for a still table while nothing but the table's own small effects move. */
+const LONGEST_WAIT_MS = 1000;
 /**
  * How long before its hit a lunge's card is about to set off (`#lunge`): the new table is built by then, whatever the
  * store. A thwart leans sooner than an attack.
@@ -286,11 +288,14 @@ export class LooseMotion {
   }
 
   readonly #untilQuiet: (() => void)[] = [];
+  /** Since when one of them could have gone, had the table been still. */
+  #waitedFrom: number | null = null;
   /** With the table closed no frame comes to wait for. */
   #closed = false;
   /**
    * Resolves on a frame when nothing moves (`tick`), one caller a frame so two large pictures never share
-   * one, or once the table is closed. Actions that cut each other short leave no such frame: a picture that comes in
+   * one, or once the table is closed. Something that never rests, such as the ring round a target, keeps them waiting
+   * `LONGEST_WAIT_MS` at most: on a slow screen it is different in every frame. Actions that cut each other short leave no such frame: a picture that comes in
    * meanwhile waits for the last.
    */
   readonly #quiet = (): Promise<void> =>
@@ -731,13 +736,25 @@ export class LooseMotion {
     this.finish();
   }
 
+  #landOne(still: boolean, free: boolean): void {
+    if (!free || this.#untilQuiet.length === 0) {
+      this.#waitedFrom = null;
+      return;
+    }
+    const { now } = this.#scene.time;
+    this.#waitedFrom ??= now;
+    if (!still && now - this.#waitedFrom < LONGEST_WAIT_MS) return;
+    this.#waitedFrom = null;
+    this.#untilQuiet.shift()!();
+  }
+
   /**
    * Once a frame: moves what is drawn, fires what is due and meets the plan's moments. `still`: nothing else on screen
-   * moves either.
+   * moves either. `free`: neither a finger nor a change of layout is moving the table.
    */
-  tick(still = true): void {
+  tick(still = true, free = true): void {
     this.#pay();
-    if (still && !this.#plan) this.#untilQuiet.shift()?.();
+    this.#landOne(still, free && !this.#plan);
     const plan = this.#plan;
     if (!plan) return;
     const shown = this.#clock.at;

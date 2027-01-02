@@ -763,6 +763,24 @@ describe("a second deck's card in flight", () => {
       );
     });
 
+    it("has a sheet land before long where a pulsing ring never rests, but not while a finger is down", async () => {
+      const { motion, clock } = table();
+      motion.attach();
+      let landed = false;
+      motion.preload({ ...hawkeye, players: [] }, "p1" as never);
+      const quiet = powers.readyPowers.mock.lastCall![4] as () => Promise<void>;
+      void quiet().then(() => (landed = true));
+      const frames = async (ms: number, free: boolean): Promise<void> => {
+        for (const end = clock.now + ms; clock.now < end; clock.now += 33) motion.tick(false, free);
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+      };
+      await frames(3000, false);
+      await frames(900, true);
+      expect(landed).toBe(false);
+      await frames(200, true);
+      expect(landed).toBe(true);
+    });
+
     it("has a sheet land once nothing moves, on a table that closes too", async () => {
       const { motion, close } = table();
       motion.attach();

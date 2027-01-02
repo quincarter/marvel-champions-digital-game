@@ -188,7 +188,7 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
           float e=P(float(i)*95.,float(i)*95.+430.);
           if(e>0.&&e<1.){
             float r=length(p-G)+(ns(vec2(atan(p.y-G.y,p.x-G.x)*9.,t*.03))-.5)*7.;
-            b+=vec3(.8,.92,1.1)*(exp(-sq((r-40.-eo(e)*250.)/4.))+.35*exp(-abs(r-40.-eo(e)*250.)/16.))*pow(1.-e,1.4);
+            b+=vec3(.8,.92,1.1)*(exp(-sq((r-40.-eo(e)*110.)/4.))+.35*exp(-abs(r-40.-eo(e)*110.)/16.))*pow(1.-e,1.4);
           }
         }` +
       SPARKS("vec3(1.,.8,.45)", 3) +
@@ -818,6 +818,7 @@ export function strength({ G, F, G2, SHK, FIG, BOOM, FLASH, cl, lerpA, pin, pt, 
       [170, 92, -108, -90, 96],
     ];
     o["deadpool"] = {
+      drawnBy: HEART[1],
       card(t) {
         if (t > -40)
           G2(

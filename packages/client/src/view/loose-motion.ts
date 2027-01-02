@@ -19,7 +19,7 @@ import {
   SPEND_MS,
 } from "./loose-throw.js";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
-import { CLIPS, POWER_LEAD_MS, powerAfterMs, powerExtraMs, type PowerClip } from "./power-clips.js";
+import { POWER_LEAD_MS, powerAfterMs, powerExtraMs, powerHoldsMs, type PowerClip } from "./power-clips.js";
 import type { CampaignChange } from "./loose-campaign-changes.js";
 import { planCampaignMotion, stillCampaign, type CampaignAct } from "./loose-campaign-motion.js";
 import {
@@ -536,7 +536,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     // What a power draws on it is finished first, or as much of it as there is time for.
     const held = out.flatMap((each) =>
       each.kind === "power" && [each.target, ...each.also].includes(event.instanceId)
-        ? [Math.min(each.hit + (CLIPS[each.clip].holds ?? 0), cap - DEFEAT_MS)]
+        ? [Math.min(each.hit + powerHoldsMs(each.clip), cap - DEFEAT_MS)]
         : [],
     );
     const lift = struck === undefined ? 0 : Math.max(struck + (byDrop ? DEFEAT_AFTER_DROP : DEFEAT_AFTER_HIT), ...held);
