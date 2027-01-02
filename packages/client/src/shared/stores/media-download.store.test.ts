@@ -655,6 +655,21 @@ describe("media download store", () => {
     expect(installs).toEqual([["card-art-core"]]);
   });
 
+  it("downloads nothing when the folder goes while a start waits for a move (#1827)", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, sums, set } = installedBridge(ALL);
+    sums.delete("card-art-core");
+    set({ running: true, moving: true });
+    const store = new MediaDownloadStore(bridge, ALL);
+    const started = store.start("en", new Set(["cards"]));
+    await vi.advanceTimersByTimeAsync(3000);
+    set({ missing: true });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await started).toBe("missing");
+    expect(installs).toEqual([]);
+    expect(store.running.get()).toBe(false);
+  });
+
   it("resumes a repair that waited for Wi-Fi with the same packs, also after another download went first", async () => {
     vi.useFakeTimers();
     for (const between of [false, true]) {

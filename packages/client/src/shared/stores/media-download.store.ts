@@ -537,6 +537,16 @@ export class MediaDownloadStore {
     return this.#wifiOnly || this.#fromFile;
   }
 
+  /** The player's folder is not there (an unplugged drive): nothing is fetched to another one in its place. */
+  #endsMissing(options: StartOptions): boolean {
+    if (!this.#state.get()?.missing) return false;
+    this.#forgetAsked();
+    this.#endRepair();
+    // Nothing is being added, and the folder's own notice says why.
+    if (options.fromFile) this.#file.set(null);
+    return true;
+  }
+
   async #begin(
     bridge: NativeMediaBridge,
     lang: CardLanguage,
@@ -554,14 +564,7 @@ export class MediaDownloadStore {
       listenError = error ?? new Error("could not follow the download");
     }
     await this.refresh();
-    // The player's folder is not there (an unplugged drive): nothing is fetched to another one in its place.
-    if (this.#state.get()?.missing) {
-      this.#forgetAsked();
-      this.#endRepair();
-      // Nothing is being added, and the folder's own notice says why.
-      if (options.fromFile) this.#file.set(null);
-      return 0;
-    }
+    if (this.#endsMissing(options)) return 0;
     // A repair whose packs neither this run nor one behind it carries (the card language changed) is over.
     const carried = [options, ...this.#queued.map((q) => q.options)];
     if (!carried.some((o) => [...this.#damaged].some((name) => o.only?.has(name)))) this.#endRepair();
@@ -576,6 +579,8 @@ export class MediaDownloadStore {
       await new Promise((resolve) => setTimeout(resolve, INSTALL_RETRY_MS));
       await this.refresh();
     }
+    // The drive can go while a move or its cleanup is waited for.
+    if (this.#endsMissing(options)) return 0;
     const alreadyRunning = this.#state.get()?.running === true && !this.#removing.get();
     this.#lang.set(lang);
     this.#parts = parts;
