@@ -5,9 +5,10 @@
  *   python scripts/powers/cut.py
  *   node scripts/powers/render.mjs [names, thor,storm]
  *
- * An effect has up to three layers: `over` (the figure and its power), `sky` (weather over the whole table) and `mat` and
- * `card` (the marks it leaves). It can say how far in from the frame's edge a layer fades out (`fade`, `skyFade`, in the
- * canvas's pixels) and how hard it is compressed (`quality`: the busiest lose nothing to see at 0.62).
+ * An effect has up to three layers: `over` (the figure and its power), `sky` (weather over the whole table) and
+ * `mat` and `card` (the marks it leaves). It can say how far in from the frame's edge a layer fades out (`fade`,
+ * `skyFade`, `marksFade`, in the canvas's pixels) and how hard it is compressed (`quality`: the busiest lose nothing to
+ * see at 0.62).
  *
  * Each frame is drawn over black and over white, and what the two differ by is how see-through it is. The sheets go to
  * `.media/powers/`; copy them to `incoming/art/powers/` for a pull request.
@@ -57,14 +58,14 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 await fs.mkdir(out, { recursive: true });
 
 /** In the page: one layer of an effect as a WebP sheet, and whether solid paint reaches the edge of a frame. */
-async function renderLayer({ name, layer, times, after, sheet, share }) {
+async function renderLayer({ name, layer, times, after, sheet, share, turned }) {
   const { c, x, W, H, G, FX3, loadArt } = await import("/effects.js");
   window.loaded ??= fetch("/cut/meta.json")
     .then((reply) => reply.json())
     .then((meta) => loadArt("", Object.keys(meta)));
   await window.loaded;
   const effect = FX3[name];
-  const fade = (layer === "sky" ? effect.skyFade : layer === "over" ? effect.fade : undefined) ?? 70;
+  const fade = { over: effect.fade, sky: effect.skyFade, marks: effect.marksFade }[layer] ?? 70;
   const card = { x: G.x - 104, y: G.y - 145, width: 208, height: 290 };
   const shot = (background, t) => {
     x.setTransform(1, 0, 0, 1, 0, 0);
@@ -86,7 +87,9 @@ async function renderLayer({ name, layer, times, after, sheet, share }) {
         after.getContext("2d").drawImage(c, 0, 0);
         x.drawImage(before, 0, 0);
         x.beginPath();
-        x.rect(card.x, card.y, card.width, card.height);
+        // One that is turned is cut off at the card's edges on the table: what may lie within those, from close by.
+        if (turned) x.arc(G.x, G.y, Math.hypot(card.width, card.height) / 2 / 0.7, 0, Math.PI * 2);
+        else x.rect(card.x, card.y, card.width, card.height);
         x.clip();
         x.drawImage(after, 0, 0);
       }
@@ -164,6 +167,7 @@ try {
           after: powerAfterMs(name),
           sheet: SHEET,
           share,
+          turned: CLIPS[name].prints !== undefined,
         });
         if ((made !== null) !== sheets.has(layer)) throw new Error(`${name}: CLIPS is wrong about its ${layer}`);
         if (!made) continue;

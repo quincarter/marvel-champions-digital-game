@@ -25,6 +25,21 @@ const PACE: Pace = [
   { until: 260, fps: 60 },
   { until: USUAL_AFTER_MS, fps: 17 },
 ];
+/** For one still on the move long after the hit, where two frames far apart would blend into two ghosts. */
+const BUSY: Pace = [
+  { until: -250, fps: 16 },
+  { until: 60, fps: 50 },
+  { until: 690, fps: 40 },
+  { until: USUAL_AFTER_MS, fps: 15 },
+];
+/** The same for one whose way there is long too. */
+const STEADY: Pace = [
+  { until: -200, fps: 28 },
+  { until: 690, fps: 44 },
+  { until: USUAL_AFTER_MS, fps: 12 },
+];
+/** The way there of one who first shows as they leap (`leap` in `scripts/powers/blades.js`). */
+const LEAP = [-440, -100] as const;
 /** In a frame's own pixels: the middle of what is hit, how tall that is, and where the figure stands. */
 export const HIT = { x: 456.6, y: 130.8, height: 174 } as const;
 const FIGURE = { x: 120, y: 250 } as const;
@@ -42,9 +57,14 @@ interface ClipSpec {
    * however large. The figure has hold of that card, so it lies upright beside it, as one who `draws` does.
    */
   readonly onCard?: true;
+  /**
+   * Its marks go round what it hits and hold the blow itself, so it is not played without them. They are just the size
+   * of that, however large: all but a side of the table.
+   */
+  readonly around?: true;
   /** It has weather over what it hits: a sheet of its own, `<name>-sky`. */
   readonly sky?: true;
-  /** It comes down from above, so it is never turned. */
+  /** It comes down from above, so it is never turned, and just the size of its marks: what it cracks is under it. */
   readonly upright?: true;
   /**
    * It draws its marks by hand, so it lies just as they do: upright and at their size, or the pen would miss them. It
@@ -62,17 +82,46 @@ interface ClipSpec {
   readonly marksFrom?: number;
   /** One with more to see after the blow than most takes longer over it, with the same number of frames. */
   readonly pace?: Pace;
-  /** Its marks are where the figure touched the card, so they are turned as that is: at the card's size or its own. */
+  /**
+   * Its marks are where the figure touched the card, so they are turned as that is, at the card's size or its own, and
+   * end at the card's edges (`playPower`). One that cracks the table too leaves them upright, round the card.
+   */
   readonly prints?: "card" | "figure";
 }
 
 /** Every power there is, by the name of its sheet in `art/powers/`. */
 const SPECS = {
   "ant-man": { marks: true, prints: "card" },
+  "black-panther": { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
+  "black-widow": { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
+  "captain-america": {
+    marks: true,
+    prints: "figure",
+    // He is out of his card at once, waits, and throws.
+    pace: [
+      { until: -340, fps: 46 },
+      { until: -240, fps: 12 },
+      { until: 60, fps: 50 },
+      { until: 690, fps: 35 },
+      { until: USUAL_AFTER_MS, fps: 13 },
+    ],
+  },
   "captain-marvel": { marks: true },
   // The plates close over his card before anything leaves it.
   colossus: { marks: true, dash: [-290, -40] },
   cyclops: { marks: true },
+  // The club leaves his hand then, and what it bounces off holds still.
+  daredevil: {
+    marks: true,
+    prints: "figure",
+    dash: [-POWER_LEAD_MS, -430],
+    // It spins through the air from there until he has it back.
+    pace: [
+      { until: -440, fps: 24 },
+      { until: 345, fps: 51 },
+      { until: USUAL_AFTER_MS, fps: 13 },
+    ],
+  },
   // He takes his time over a drawing, which then stays up long enough to be read.
   deadpool: {
     marks: true,
@@ -85,10 +134,12 @@ const SPECS = {
       { until: 2250, fps: 3 },
     ],
   },
+  drax: { marks: true, upright: true, stands: { x: 250, y: 175 }, dash: LEAP },
   drs: {},
   echo: { marks: true },
+  elektra: { marks: true, prints: "figure", pace: STEADY },
   gambit: { marks: true },
-  gamora: { marks: true },
+  gamora: { marks: true, prints: "figure" },
   groot: {},
   hawkeye: {},
   hercules: { marks: true },
@@ -99,12 +150,18 @@ const SPECS = {
   // She has hold of the card from here on.
   "jessica-jones": { marks: true, onCard: true, dash: [-POWER_LEAD_MS, -340], marksFrom: -310 },
   "luke-cage": { marks: true },
+  // Her portal opens under the card before her sword comes up through it.
+  magik: { marks: true, around: true, marksFrom: -250 },
   magneto: {},
   msm: {},
+  nebula: { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
   "nick-fury": { marks: true },
   phoenix: { marks: true },
+  psylocke: { dash: [-400, -100] },
   rogue: { marks: true },
   "she-hulk": { marks: true },
+  // Her third shot lands 220 ms after the first, and its ring takes as long again.
+  shuri: { marks: true, prints: "figure", pace: STEADY },
   spectrum: { marks: true },
   "spider-ham": {},
   "spider-man": { marks: true },
@@ -112,11 +169,14 @@ const SPECS = {
   storm: { marks: true, sky: true, upright: true, stays: true },
   // His hammer is raised over his card, and only then crosses the table.
   thor: { marks: true, upright: true, stands: { x: 207, y: 185 }, dash: [-260, -40] },
+  tigra: { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
+  valkyrie: { marks: true, prints: "figure", pace: STEADY },
   venom: {},
   // Her first sting lands well before the hit.
   wasp: { marks: true, prints: "figure", dash: [-POWER_LEAD_MS, -300], marksFrom: -300 },
   "winter-soldier": { marks: true },
-  wolverine: { marks: true },
+  wolverine: { marks: true, prints: "figure" },
+  "x-23": { marks: true, prints: "figure", pace: BUSY, dash: LEAP },
 } satisfies Record<string, ClipSpec>;
 export type PowerClip = keyof typeof SPECS;
 export const CLIPS: Readonly<Record<PowerClip, ClipSpec>> = SPECS;
@@ -156,11 +216,11 @@ export interface ClipSheet {
 
 /** The sheets a clip is drawn from. */
 export function sheetsOf(clip: PowerClip): readonly ClipSheet[] {
-  const { sky, marks, draws = false } = CLIPS[clip];
+  const { sky, marks, draws = false, around = false } = CLIPS[clip];
   return [
     { name: clip, layer: "over", share: 1, needed: true },
     ...(sky ? [{ name: `${clip}-sky`, layer: "sky", share: 1, needed: true } as const] : []),
-    ...(marks ? [{ name: `${clip}-marks`, layer: "marks", share: MARKS_SHARE, needed: draws } as const] : []),
+    ...(marks ? [{ name: `${clip}-marks`, layer: "marks", share: MARKS_SHARE, needed: draws || around } as const] : []),
   ];
 }
 
@@ -188,12 +248,18 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "01019a", clip: "she-hulk", allies: ["10013", "62021"] },
   // Iron Man
   { identity: "01029a", clip: "iron-man", allies: ["09039", "23002"] },
+  // Black Panther (T'Challa)
+  { identity: "01040a", clip: "black-panther", allies: ["23012", "51002"] },
+  // Captain America (Steve Rogers)
+  { identity: "03001a", clip: "captain-america", allies: ["21011", "54012"] },
   // Hawkeye (Clint Barton)
   { identity: "04001a", clip: "hawkeye", allies: ["01066", "03012", "58013"] },
   // Ms. Marvel
   { identity: "05001a", clip: "msm", allies: ["28002"] },
   // Thor (Odinson)
   { identity: "06001a", clip: "thor", allies: ["25013", "59020"] },
+  // Black Widow
+  { identity: "08001a", clip: "black-widow", allies: ["01075", "54003"] },
   // Doctor Strange
   { identity: "09001a", clip: "drs" },
   // Hulk
@@ -206,10 +272,16 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "16001a", clip: "groot", allies: ["16047"] },
   // Gamora
   { identity: "18001a", clip: "gamora", allies: ["19020", "22002"] },
+  // Drax
+  { identity: "19001a", clip: "drax", allies: ["18019"] },
   // Venom
   { identity: "20001a", clip: "venom", allies: ["22013", "27190"] },
   // Spectrum
   { identity: "21001a", clip: "spectrum", allies: ["53018"] },
+  // Nebula
+  { identity: "22001a", clip: "nebula", allies: ["18002"] },
+  // Valkyrie
+  { identity: "25001a", clip: "valkyrie", allies: ["06012", "62014"] },
   // Spider-Ham
   { identity: "30001a", clip: "spider-ham", allies: ["31021"] },
   // Colossus
@@ -226,24 +298,38 @@ export const CHARACTERS: readonly Character[] = [
   { identity: "37001a", clip: "gambit", allies: ["38003", "48021"] },
   // Rogue
   { identity: "38001a", clip: "rogue", allies: ["37002", "48012"] },
+  // Psylocke
+  { identity: "41001a", clip: "psylocke", allies: ["35013", "42002"] },
+  // X-23
+  { identity: "43001a", clip: "x-23", allies: ["45012"] },
   // Deadpool
   { identity: "44001a", clip: "deadpool", allies: ["40024"] },
+  // Magik
+  { identity: "45030a", clip: "magik", allies: ["32042"] },
   // Magneto
   { identity: "49001a", clip: "magneto", allies: ["32172b"] },
   // Nick Fury
   { identity: "50034a", clip: "nick-fury", allies: ["01084", "08019", "50002"] },
+  // Black Panther (Shuri)
+  { identity: "51001a", clip: "shuri", allies: ["01041"] },
   // Winter Soldier
   { identity: "54001a", clip: "winter-soldier", allies: ["08002", "53035"] },
+  // Tigra
+  { identity: "56001a", clip: "tigra", allies: ["01051"] },
   // Hulkling
   { identity: "56029a", clip: "hulkling" },
   // Hercules
   { identity: "59001a", clip: "hercules", allies: ["06011"] },
+  // Daredevil (Matt Murdock)
+  { identity: "60001a", clip: "daredevil", allies: ["01058", "31014", "60039", "63005"] },
   // Echo
   { identity: "60037a", clip: "echo", allies: ["61038"] },
   // Jessica Jones
   { identity: "61001a", clip: "jessica-jones", allies: ["01059", "62002"] },
   // Luke Cage
   { identity: "62001a", clip: "luke-cage", allies: ["01076", "61003", "64022"] },
+  // Elektra
+  { identity: "63001a", clip: "elektra", allies: ["04100", "60007"] },
   // Iron Fist (Danny Rand)
   { identity: "64001a", clip: "iron-fist", allies: ["09014", "62012"] },
 ];
@@ -376,7 +462,9 @@ export function placeClip(
   }
   const scale = beside
     ? Math.min(full, Math.max(x, table.width - x) / BODY_BESIDE)
-    : clamp(Math.hypot(x - from.x, y - from.y) / REACH, full * 0.7, full * 1.5);
+    : upright
+      ? full
+      : clamp(Math.hypot(x - from.x, y - from.y) / REACH, full * 0.7, full * 1.5);
   const turn =
     upright || beside ? 0 : clamp(Math.atan2(y - from.y, Math.abs(x - from.x)) - DRAWN_TURN, -MOST_TURN, MOST_TURN);
   const far = Math.hypot(HIT.x - across, HIT.y - up) * scale;
@@ -389,15 +477,19 @@ export function placeClip(
   };
 }
 
-/** Lays what a clip leaves on `target`, one of those it hit: upright, or as the figure that printed it. */
-export function placeMarks(clip: PowerClip, from: Point, target: Rect, table: Size): ClipPlace {
+/**
+ * Lays what a clip leaves on `target`, one of those it hit: upright, or as the figure that printed it. A `side` of the
+ * table is no card, and too large to go round.
+ */
+export function placeMarks(clip: PowerClip, from: Point, target: Rect, table: Size, side = false): ClipPlace {
   const { power } = placeClip(clip, from, target, table);
-  const { draws, prints, onCard } = CLIPS[clip];
+  const { draws, prints, onCard, around } = CLIPS[clip];
+  const whole = onCard || (around && !side);
   return {
     x: target.x + target.width / 2,
     y: target.y + target.height / 2,
     flip: power.flip,
-    scale: draws || prints === "figure" ? power.scale : onCard ? target.height / HIT.height : fullScale(target, table),
+    scale: draws || prints === "figure" ? power.scale : whole ? target.height / HIT.height : fullScale(target, table),
     rotation: prints ? power.rotation : 0,
   };
 }
