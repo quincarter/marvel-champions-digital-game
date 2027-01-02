@@ -37,7 +37,8 @@ import { defeatedAwaitingLeave } from "./defeat.js";
  * RRG 1.8 "Ally Limit" (p. 7): "if a player **ever** controls a number of allies greater than their ally limit in play,
  * they must immediately choose and discard". An ally entering play is only one way over the limit. The
  * limit can also drop with no ally entering: a card that raises it leaves play, or a conditional increase stops
- * applying (Avengers Tower, once one of your allies loses the Avenger trait). `runFlow` runs this between frames, through `checkStateTriggers`. Returns true when it asked a player to discard.
+ * applying (Avengers Tower, once one of your allies loses the Avenger trait). `runFlow` runs this between frames,
+ * through `checkStateTriggers`. Returns true when it asked a player to discard.
  */
 export function checkAllyLimits(ctx: Ctx): boolean {
   if (ctx.state.pendingChoice) return false;
