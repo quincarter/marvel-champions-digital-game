@@ -31,6 +31,7 @@ import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { drawArt, type ArtFit } from "../../art/card-art.js";
 import { tagCard, tagGlow, tagPictureOver, tagStamp, tagDark } from "./loose/card-parts.js";
+import { drawTilePlate } from "./loose/tiles/tile-parts.js";
 import type { ArtSource } from "../../art/art-source.js";
 import {
   CHIP_THUMB_HEIGHTS,
@@ -1356,6 +1357,9 @@ function drawCardShapedPanel(
     const over = scene.add.graphics();
     edge(over, inner);
     tagPictureOver(scene, firstDrawn, edge, over);
+    // Not by its color alone: the sign its tile has too, over its health.
+    const foot = rect.y + rect.height - (panel.hp === null ? 4 : 24);
+    drawTilePlate(scene, { x: rect.x + rect.width - 21, y: foot - 15, width: 18, height: 15 }, "▶", "ability");
   }
 
   // A brief ±4px shake on damage, wrapping everything drawn so far — the

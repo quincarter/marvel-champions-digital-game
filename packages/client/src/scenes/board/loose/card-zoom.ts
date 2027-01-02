@@ -80,6 +80,8 @@ interface Leaf {
   scaleX: number;
   scaleY: number;
   alpha: number;
+  /** Its own turn, while this has it turned further with a card that leans (`Lean`). */
+  upright: number | null;
   /** How this left it, to notice what something else does to it meanwhile (a health bar counting down, a hit's flash). */
   put: Put | null;
 }
@@ -146,7 +148,7 @@ export function readCard(objects: readonly Movable[], rect: Rect): Anatomy {
     // A press zone is where the card ends up from the start.
     if (object.type === "Zone") return;
     const { x, y, scaleX, scaleY, alpha = 1 } = object;
-    leaves.push({ object, lie, behind: false, x, y, scaleX, scaleY, alpha, put: null });
+    leaves.push({ object, lie, behind: false, x, y, scaleX, scaleY, alpha, upright: null, put: null });
   };
   for (const object of objects) read(object, FLAT, []);
   const plates = new Map<string, { rect: Rect; leaves: Leaf[] }>();
@@ -330,8 +332,9 @@ export class CardZoom {
     for (const each of [this.#now, this.#was]) if (each?.picture) yield* partsOf(each.picture);
   }
 
-  /** The card `share` of the way there, as `now`. */
-  pose(now: CardShape, share: number): void {
+  /** The card `share` of the way there, as `now`, and all of it turned by `turn` more about its middle. */
+  pose(now: CardShape, share: number, turn = 0): void {
+    const lean: Lean = { turn, about: middleOf(now.window) };
     const { words, over } = this.#start;
     const [loses, gains] = [WORDS[this.#wholes.was ? "whole" : "cut"], WORDS[this.#wholes.now ? "whole" : "cut"]];
     const goes = this.#was ? words.goes * (1 - clampedProgress(share, loses.gone)) : 0;
@@ -344,7 +347,7 @@ export class CardZoom {
         ? { goes: 0, comes: 1 }
         : { goes: over.goes * (1 - share), comes: over.comes + (1 - over.comes) * share };
     const live = { over: edges, ...this.#pictureAt(share) };
-    if (this.#lens) poseLens(this.#lens, now, live);
+    if (this.#lens) poseLens(this.#lens, { ...now, turn: now.turn + turn }, live);
     const plates = new Map<string, PlateNow>();
     for (const [key, plate] of this.#now.plates) {
       const had = this.#start.plates.get(key);
@@ -352,14 +355,21 @@ export class CardZoom {
       const at = windowAt(from, plate.rect, share);
       const seen = had ? lerp(had.seen, 1, came) : comes;
       plates.set(key, { at, seen });
-      for (const leaf of plate.leaves) putPlate(leaf, plate.rect, at, seen);
+      for (const leaf of plate.leaves) putPlate(leaf, plate.rect, at, seen, lean);
     }
     const carry = this.#carry(this.#now.shape, now, this.#wholes.now);
-    for (const leaf of this.#now.rest) carryLeaf(leaf, carry, comes);
+    for (const leaf of this.#now.rest) carryLeaf(leaf, carry, comes, lean);
     // A flash lies over as much of the card as is seen, as bright as its own tween has it.
-    for (const leaf of this.#now.glows) putPlate(leaf, this.#now.shape.window, now.window, 1);
+    for (const leaf of this.#now.glows) putPlate(leaf, this.#now.shape.window, now.window, 1, lean);
     if (this.#was)
-      for (const [key, plate] of this.#poseWas(this.#was, now, goes, 1 - clampedProgress(share, loses.gone), share))
+      for (const [key, plate] of this.#poseWas(
+        this.#was,
+        now,
+        goes,
+        1 - clampedProgress(share, loses.gone),
+        share,
+        lean,
+      ))
         plates.set(key, plate);
     this.#live = { ...live, plates, words: { goes, comes } };
   }
@@ -382,7 +392,14 @@ export class CardZoom {
   }
 
   /** Gives back the plates only the old look has, as they are by now. `left`: how much of a whole one is left. */
-  #poseWas(was: Anatomy, now: CardShape, goes: number, left: number, share: number): ReadonlyMap<string, PlateNow> {
+  #poseWas(
+    was: Anatomy,
+    now: CardShape,
+    goes: number,
+    left: number,
+    share: number,
+    lean: Lean,
+  ): ReadonlyMap<string, PlateNow> {
     const plates = new Map<string, PlateNow>();
     for (const [key, { rect, leaves }] of was.plates) {
       const kept = this.#now.plates.has(key);
@@ -390,13 +407,13 @@ export class CardZoom {
       const at = windowAt(had?.at ?? rect, plateIn(rect, was.shape.window, this.#now.shape.window), share);
       const seen = had ? had.seen * left : goes;
       if (!kept) plates.set(key, { at, seen });
-      for (const leaf of leaves) putPlate(leaf, rect, at, kept ? 0 : seen);
+      for (const leaf of leaves) putPlate(leaf, rect, at, kept ? 0 : seen, lean);
     }
     const carry = this.#carry(was.shape, now, this.#wholes.was);
     // What lay behind its picture would cover the moving one, which lies under all of the old look.
-    for (const leaf of was.rest) carryLeaf(leaf, carry, leaf.behind ? 0 : goes);
+    for (const leaf of was.rest) carryLeaf(leaf, carry, leaf.behind ? 0 : goes, lean);
     // The new look flashes for both.
-    for (const leaf of was.glows) putPlate(leaf, was.shape.window, now.window, 0);
+    for (const leaf of was.glows) putPlate(leaf, was.shape.window, now.window, 0, lean);
     return plates;
   }
 
@@ -493,9 +510,19 @@ function settle(leaf: Leaf): boolean {
 /** As good as gone, but not 0: what fades out by itself meanwhile (a hit's flash) ends there, and that has to be told. */
 const UNSEEN = 0.001;
 
-/** Puts it at `x`, `y` of what it lies in. */
-function place(leaf: Leaf, { x, y }: Point, scale: Point, alpha: number): void {
-  const { object } = leaf;
+/** How a loose card still leans on its way out of a fan: it has no box that turns all of it. */
+interface Lean {
+  readonly turn: number;
+  readonly about: Point;
+}
+
+/** Puts it at `to` of what it lies in, turned with the card. */
+function place(leaf: Leaf, to: Point, scale: Point, alpha: number, { turn, about }: Lean): void {
+  const { object, lie } = leaf;
+  const at = out(lie, to);
+  const turned = out({ ...about, turn, scale: 1 }, { x: at.x - about.x, y: at.y - about.y });
+  const { x, y } = turn === 0 ? to : into(lie, turned);
+  turnTo(leaf, turn);
   const put: Put = {
     x,
     y,
@@ -507,33 +534,42 @@ function place(leaf: Leaf, { x, y }: Point, scale: Point, alpha: number): void {
   leave(object, put);
 }
 
+/** Turns it by that much in all, on top of any turn of its own. */
+function turnTo(leaf: Leaf, turn: number): void {
+  if (turn === 0 && leaf.upright === null) return;
+  leaf.upright ??= leaf.object.rotation;
+  leaf.object.rotation = leaf.upright + turn;
+  if (turn === 0) leaf.upright = null;
+}
+
 function leave(object: Movable, { alpha, ...place }: Put): void {
   Object.assign(object, place);
   if (object.alpha !== undefined) object.alpha = alpha;
 }
 
-function carryLeaf(leaf: Leaf, { scale, from, to }: ReturnType<typeof carryOf>, alpha: number): void {
+function carryLeaf(leaf: Leaf, { scale, from, to }: ReturnType<typeof carryOf>, alpha: number, lean: Lean): void {
   if (!settle(leaf)) return;
   const at = out(leaf.lie, leaf);
   const there = { x: to.x + (at.x - from.x) * scale, y: to.y + (at.y - from.y) * scale };
-  place(leaf, into(leaf.lie, there), { x: scale, y: scale }, alpha);
+  place(leaf, into(leaf.lie, there), { x: scale, y: scale }, alpha, lean);
 }
 
 /**
  * What a plate is painted with is stretched to it; its words keep their size and their place in its middle. Reckoned
  * as it lies inside the card: a card that leans is stretched along its own sides.
  */
-function putPlate(leaf: Leaf, home: Rect, now: Rect, alpha: number): void {
+function putPlate(leaf: Leaf, home: Rect, now: Rect, alpha: number, lean: Lean): void {
   if (!settle(leaf)) return;
   const [from, to] = [into(leaf.lie, middleOf(home)), into(leaf.lie, middleOf(now))];
   const scale =
     leaf.object.type === "Graphics" ? { x: now.width / home.width, y: now.height / home.height } : { x: 1, y: 1 };
-  place(leaf, { x: to.x + (leaf.x - from.x) * scale.x, y: to.y + (leaf.y - from.y) * scale.y }, scale, alpha);
+  place(leaf, { x: to.x + (leaf.x - from.x) * scale.x, y: to.y + (leaf.y - from.y) * scale.y }, scale, alpha, lean);
 }
 
 function home(leaf: Leaf): void {
   if (!settle(leaf)) return;
   const { object, x, y, scaleX, scaleY, alpha } = leaf;
   leaf.put = null;
+  turnTo(leaf, 0);
   leave(object, { x, y, scaleX, scaleY, alpha });
 }

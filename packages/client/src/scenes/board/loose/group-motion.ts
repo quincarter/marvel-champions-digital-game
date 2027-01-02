@@ -245,7 +245,7 @@ export class GroupMotion {
       this.#starts.set(key, start);
       if (objects.length === 0) continue;
       const at = objects.map(({ x, y }) => ({ x, y }));
-      const zoom = anatomy && this.#zoom(scene, key, start, anatomy, objects, drawn);
+      const zoom = anatomy && this.#zoom(scene, key, start, anatomy, objects, drawn, start.angle !== end.angle);
       this.#moving.set(key, { objects, at, drawn, start, end, zoom, by: { x: 0, y: 0 } });
     }
     this.#losing.clear();
@@ -347,10 +347,12 @@ export class GroupMotion {
     now: Anatomy,
     objects: readonly Movable[],
     drawn: CardBox | null,
+    leans: boolean,
   ): CardZoom | null {
     const from = startShape(start.shape, now.shape);
     const ghost = this.#ghosts.get(key);
-    if (!ghost && onlyMoved(from, now.shape)) return null;
+    // One with no box of its own straightens as a zoom does, whatever its size.
+    if (!ghost && onlyMoved(from, now.shape) && (drawn || !leans)) return null;
     const was = ghost && start.was ? readCard([ghost as unknown as Movable], start.was.rect) : null;
     const cut = { now: this.#looks.get(key)?.cut ?? false, was: start.was?.cut ?? false };
     const zoom = new CardZoom({ ...start, shape: from }, now, was, cut);
@@ -417,9 +419,8 @@ export class GroupMotion {
           if (start.angle !== end.angle) object.angle = angle;
         });
       }
-      // A card in a box leans with that; a loose one's picture with what is left of its lean.
-      const lean = drawn ? 0 : ((angle - end.angle) * Math.PI) / 180;
-      zoom?.pose(lean === 0 ? shape : { ...shape, turn: shape.turn + lean }, share);
+      // A card in a box leans with that; a loose one, piece by piece, with what is left of its lean.
+      zoom?.pose(shape, share, drawn ? 0 : ((angle - end.angle) * Math.PI) / 180);
     }
   }
 

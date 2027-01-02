@@ -35,7 +35,11 @@ vi.mock("./tiles/picture-tile.js", () => ({
 
 beforeEach(() => void drawn.splice(0));
 
-const at = (stackFront?: BoardDrawContext["stackFront"]) => ({ stackFront }) as BoardDrawContext;
+const at = (stackFront?: BoardDrawContext["stackFront"]) =>
+  ({
+    stackFront,
+    controller: { refusedAbilityLines: (id: string) => (id === "refused" ? ["Can't use"] : []) },
+  }) as unknown as BoardDrawContext;
 
 it("draws a scheme's whole card smaller in front of a stack whose player asked for it, unless its tile says more", () => {
   const scheme = (tuckedCount: number) => schemeItem({ instanceId: "s", tuckedCount } as unknown as SchemePanel);
@@ -84,10 +88,12 @@ it("says the Hazard or Crisis of a scheme over its whole card where that is too 
     drawn.splice(0);
     const rect = { x: 0, y: 0, width, height };
     item.whole(at("card"), rect, rect);
-    return drawn.find(([name]) => name === "plate")?.[2];
+    return drawn.filter(([name]) => name === "plate").map((plate) => plate[2]);
   };
-  expect(said(66, 47)).toBe("Crisis");
-  expect(said(200, 143)).toBeUndefined();
+  expect(said(66, 47)).toEqual(["Crisis"]);
+  // And both, where there is room over its threat.
+  expect(said(160, 114)).toEqual(["Crisis", "Hazard"]);
+  expect(said(200, 143)).toEqual([]);
 });
 
 it("keeps the tile of a card whose notes would cover a small whole card", () => {
@@ -97,6 +103,16 @@ it("keeps the tile of a card whose notes would cover a small whole card", () => 
   expect(note({})(small, at())).toBe(false);
   expect(note({ damageNote: "3/8" })(small, at())).toBe(true);
   expect(note({ damageNote: "3/8" })({ ...small, height: 90 }, at())).toBe(false);
+  expect(note({ instanceId: "refused" })(small, at())).toBe(true);
+});
+
+it("keeps the tile of a minion whose counters would be words over a small whole card", () => {
+  const minion = (counters: object[]) =>
+    minionItem(at(), { instanceId: "m", attachments: [], hp: { current: 1, max: 3 }, counters } as never).cramped!;
+  const low = { x: 0, y: 0, width: 50, height: 70 };
+  expect(minion([])(low, at())).toBe(false);
+  expect(minion([{ name: "delay", count: 2 }])(low, at())).toBe(true);
+  expect(minion([{ name: "delay", count: 2 }])({ ...low, height: 90 }, at())).toBe(false);
 });
 
 it("keeps the tile where the whole card is too low to say it can be used", () => {
@@ -106,7 +122,12 @@ it("keeps the tile where the whole card is too low to say it can be used", () =>
 });
 
 it("keeps the tile of a card with health where its whole card is too low to say it", () => {
-  const ally = { instanceId: "p", attachments: [], hp: { current: 1, max: 3 } } as unknown as CharacterPanel;
+  const ally = {
+    instanceId: "p",
+    attachments: [],
+    counters: [],
+    hp: { current: 1, max: 3 },
+  } as unknown as CharacterPanel;
   for (const item of [playItem(ally, undefined), minionItem({} as BoardDrawContext, ally)]) {
     expect(item.cramped!({ x: 0, y: 0, width: 36, height: 50 }, at())).toBe(true);
     expect(item.cramped!({ x: 0, y: 0, width: 53, height: 75 }, at())).toBe(false);

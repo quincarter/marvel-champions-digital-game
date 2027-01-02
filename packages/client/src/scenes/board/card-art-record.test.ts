@@ -38,7 +38,7 @@ vi.mock("../../ui/widgets.js", () => ({
   fitTight: () => undefined,
   fitWrapped: () => undefined,
   hatchRect: () => undefined,
-  label: (scene: { add: { text: () => unknown } }) => scene.add.text(),
+  label: (scene: { add: { text: (...args: unknown[]) => unknown } }, ...args: unknown[]) => scene.add.text(...args),
   paintPanel: () => undefined,
   paintThreatMeter: () => undefined,
   McButton: class {},
@@ -237,16 +237,21 @@ describe("what a card is told apart into, to be moved as one", () => {
   it("says with a gold edge, not with words, that a small whole card in front of a stack can be used", () => {
     const words = (height: number) => {
       const { ctx, list } = table();
+      const { add } = ctx.scene;
+      const said: string[] = [];
+      const text = (...args: Parameters<typeof add.text>) => (said.push(String(args[2])), add.text(...args));
+      const noting = new Proxy(add, { get: (made, key) => (key === "text" ? text : Reflect.get(made, key)) });
+      Object.assign(ctx.scene, { add: noting });
       Object.assign(ctx, { stackFront: "card" });
       Object.assign(ctx.controller, { abilityLine: () => "Use it" });
       drawCharacter(ctx, { ...rect, width: height * 0.7, height }, panel("a"), { shape: "card" });
       const edged = pictureOf(bodies(list)[0] as object)!.over !== undefined;
-      return { edged, drawn: list.length };
+      const signed = list.some((made) => plateOf(made as object)?.key.includes("▶"));
+      return { edged, signed, worded: said.some((each) => /use it/i.test(each)) };
     };
     const [small, large] = [words(58), words(160)];
-    expect(small.edged).toBe(true);
-    expect(large.edged).toBe(false);
-    expect(small.drawn).toBeLessThan(large.drawn);
+    expect(small).toEqual({ edged: true, signed: true, worded: false });
+    expect(large).toEqual({ edged: false, signed: false, worded: true });
   });
 
   it("has the red stripe of a count that loses the game for a plate, to narrow with the card", () => {

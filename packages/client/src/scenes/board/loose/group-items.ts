@@ -40,6 +40,8 @@ const PLATE = 17;
 const MARK = { width: 19, height: 16, step: 20 };
 /** A scheme's card is read whole from here; narrower, its picture with its name and threat says more. */
 export const SCHEME_READ = 170;
+/** What its threat takes of a whole scheme's foot. */
+const THREAT_FOOT = 22;
 
 const covered = (rect: Rect, shown: Rect): boolean => shown.width < rect.width - 1;
 const footOf = (rect: Rect, shown: Rect): Rect => ({
@@ -50,16 +52,17 @@ const footOf = (rect: Rect, shown: Rect): Rect => ({
 });
 
 /** A whole card this low has no room for its health, or for any words (that it can be used), which its tile always shows. */
-const hidesMuch = (panel: CharacterPanel, rect: Rect): boolean =>
+const hidesMuch = (ctx: BoardDrawContext, panel: CharacterPanel, rect: Rect): boolean =>
   rect.height < STRIPS_FROM ||
   (panel.hp !== null && rect.height <= STATS_ABOVE) ||
-  (rect.height < ATTACHMENTS_FROM && hasNotes(panel));
+  (rect.height < ATTACHMENTS_FROM && hasNotes(ctx, panel));
 
 /** What a whole card says in strips of words, which would cover a small one. */
-const hasNotes = (panel: CharacterPanel): boolean =>
+const hasNotes = (ctx: BoardDrawContext, panel: CharacterPanel): boolean =>
   panel.tuckedCount > 0 ||
   panel.threat > 0 ||
-  [panel.ownerName, panel.ownedBy, panel.countNote, panel.damageNote].some((note) => note);
+  [panel.ownerName, panel.ownedBy, panel.countNote, panel.damageNote].some((note) => note) ||
+  ctx.controller.refusedAbilityLines(panel.instanceId).length > 0;
 
 const usableNow = (ctx: BoardDrawContext, id: InstanceId): boolean =>
   ctx.controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(id) ?? false);
@@ -148,7 +151,8 @@ export function minionItem(
   return {
     id,
     hasCard: () => true,
-    cramped: (rect) => hidesMuch(panel, rect),
+    // Its counters are words on the whole card, and a badge on the tile.
+    cramped: (rect, at) => hidesMuch(at, panel, rect) || (panel.counters.length > 0 && rect.height < ATTACHMENTS_FROM),
     ...(held ? { held } : {}),
     whole: (at, rect, shown) => {
       const said: string[] = [];
@@ -212,26 +216,41 @@ export function schemeItem(scheme: SchemePanel): GroupItem {
 export const showsWhole = (ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): boolean =>
   rect.width / rect.height < 2 && (ctx.stackFront === "card" || rect.width >= SCHEME_READ) && !saysMore(ctx, scheme);
 
-/** The most urgent thing a scheme says (Crisis, Hazard), at the top of what shows of it. */
-function drawUrgent(ctx: BoardDrawContext, rect: Rect, shown: Rect, scheme: SchemePanel, whole = false): void {
-  const plates = schemePlates(scheme, { usable: false, locked: null, marks: [] });
-  // The whole card says on its own that it is about to be completed.
-  const said = plates.find(({ words }) => !whole || words !== t("scheme.tile.danger"));
+const urgentPlates = (scheme: SchemePanel) => schemePlates(scheme, { usable: false, locked: null, marks: [] });
+const URGENT = { top: 4, height: 15, step: 17 };
+
+/** The most urgent thing a scheme says (Crisis, Hazard), at the top of what shows of its strip. */
+function drawUrgent(ctx: BoardDrawContext, rect: Rect, shown: Rect, scheme: SchemePanel): void {
+  const said = urgentPlates(scheme)[0];
   if (!said) return;
-  const words = said.short ?? said.words;
+  const at = { x: shown.x + 2, y: rect.y + URGENT.top, width: shown.width - 4, height: URGENT.height };
+  drawTilePlate(ctx.scene, at, said.short ?? said.words, said.tone);
+}
+
+/**
+ * All of that on a whole card too small to read its icons off the print, as far as there is room over its threat. Each
+ * only as wide as its words, down from the corner a tile has them in: the card is what its player asked for.
+ */
+function drawIcons(ctx: BoardDrawContext, rect: Rect, shown: Rect, scheme: SchemePanel): void {
+  // The whole card says on its own that it is about to be completed.
+  const plates = urgentPlates(scheme).filter(({ words }) => words !== t("scheme.tile.danger"));
   const room = shown.width - 4;
-  // On the whole card only as wide as its words, in the corner a tile has it in: the card is what was asked for.
-  const width = whole ? Math.min(room, plateWidth(words)) : room;
-  const at = { x: shown.x + 2 + room - width, y: rect.y + 4, width, height: 15 };
-  drawTilePlate(ctx.scene, at, words, said.tone);
+  const foot = rect.height - THREAT_FOOT;
+  plates.forEach((said, index) => {
+    const top = URGENT.top + index * URGENT.step;
+    if (index > 0 && top + URGENT.height > foot) return;
+    const words = said.short ?? said.words;
+    const width = Math.min(room, plateWidth(words));
+    const at = { x: shown.x + 2 + room - width, y: rect.y + top, width, height: URGENT.height };
+    drawTilePlate(ctx.scene, at, words, said.tone);
+  });
 }
 
 /** A scheme's whole card, or its tile where that says more. */
 export function paintScheme(ctx: BoardDrawContext, rect: Rect, shown: Rect, scheme: SchemePanel): void {
   if (showsWhole(ctx, rect, scheme)) {
     paintWholeScheme(ctx, rect, scheme, shown);
-    // Too small to read its icons off the print.
-    if (rect.width < SCHEME_READ) drawUrgent(ctx, rect, shown, scheme, true);
+    if (rect.width < SCHEME_READ) drawIcons(ctx, rect, shown, scheme);
     return;
   }
   paintSchemeTile(ctx, rect, scheme);
@@ -286,7 +305,7 @@ export function playItem(panel: CharacterPanel, pays: PaymentSourceView | undefi
     id,
     hasCard: () => true,
     // What is attached to a card this low is not drawn on it, and could not be pressed either.
-    cramped: (rect) => hidesMuch(panel, rect) || (holds.length > 0 && rect.height < ATTACHMENTS_FROM),
+    cramped: (rect, at) => hidesMuch(at, panel, rect) || (holds.length > 0 && rect.height < ATTACHMENTS_FROM),
     ...(holds.length > 0 ? { holds } : {}),
     whole: (ctx, rect, shown) => {
       let foot = footed;

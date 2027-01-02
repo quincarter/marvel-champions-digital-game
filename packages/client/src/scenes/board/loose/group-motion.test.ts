@@ -859,14 +859,43 @@ it("lets a loose card come out of a leaning fan leaning, and straightens it on t
   motion.drawn(scene as never, 1, () => undefined, [], true);
   const image = new Made("Image").set({ x: whole.x, y: 0 });
   tagPicture(image, { window: whole, parts: [] });
-  nameForSlide(image, "card");
-  list.splice(0, Infinity, image);
+  const bar = new Made("Graphics");
+  tagPlate([bar], "bar", { ...whole, y: whole.y + whole.height - 20, height: 20 });
+  for (const made of [image, bar]) nameForSlide(made, "card");
+  list.splice(0, Infinity, image, bar);
   motion.drawing();
   motion.looks("card", { look: "whole", cut: false, rect: whole, draw: () => {} }, 2, false);
   motion.drawn(scene as never, 2, () => whole, [], false);
   const moving = list.find((made) => made.list?.some(({ crop }) => crop.length > 0))!;
   expect(moving.rotation).toBeCloseTo((4 * Math.PI) / 180);
+  expect(bar.rotation).toBeCloseTo(moving.rotation);
   frame(FAN_MS / 4);
   expect(moving.rotation).toBeGreaterThan(0);
   expect(moving.rotation).toBeLessThan((4 * Math.PI) / 180);
+  expect(bar.rotation).toBeCloseTo(moving.rotation);
+  frame(FAN_MS);
+  expect(bar).toMatchObject({ x: 0, y: 0, rotation: 0 });
+});
+
+it("leaves an exhausted loose card in its own lean as it comes out of a fan at the same size", () => {
+  const { scene, list } = table();
+  const motion = new GroupMotion();
+  const exhausted = (x: number): Made => {
+    const image = new Made("Image").set({ x: -40, y: -60 });
+    tagPicture(image, { window: { x: -40, y: -60, width: 80, height: 120 }, parts: [] });
+    return new Made("Container").set({ x, y: 100, rotation: 0.2, angle: 11, list: [image] });
+  };
+  const turned = exhausted(100);
+  nameForSlide(turned, "card");
+  const at = { x: 60, y: 40, width: 80, height: 120 };
+  motion.drawing();
+  const card = new Made("Container").set({ x: -240, y: -100, list: [exhausted(240)] });
+  const box = new Made("Container").set({ x: 240, y: 100, list: [card] });
+  motion.put("card", { rect: { ...at, x: 200 }, angle: 4 }, { box, card } as never);
+  motion.drawn(scene as never, 1, () => undefined, [], false);
+  list.push(turned);
+  motion.drawing();
+  motion.drawn(scene as never, 2, () => at, [], false);
+  motion.finish();
+  expect(turned).toMatchObject({ x: 100, y: 100, rotation: 0.2, angle: 11 });
 });
