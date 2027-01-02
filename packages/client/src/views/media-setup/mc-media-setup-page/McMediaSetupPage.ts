@@ -310,7 +310,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     if (!store) return;
     // Looked at first: with the folder the player chose not there (#1827) nothing starts, and this step says so.
     await store.refresh();
-    if (this.step !== "parts" || store.mediaState.get()?.missing) return;
+    // That can take a while (a drive that wakes up), and the player can press Not now meanwhile.
+    if (this.#exited || this.step !== "parts" || store.mediaState.get()?.missing) return;
     this.step = "splash";
     this.#wifiOnly = detail.wifiOnly;
     markPartsAsked(offeredParts(this.lang));

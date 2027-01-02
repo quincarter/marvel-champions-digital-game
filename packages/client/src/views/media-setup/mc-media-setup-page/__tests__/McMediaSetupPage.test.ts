@@ -214,6 +214,21 @@ describe("mc-media-setup-page", () => {
     expect(installs).toEqual([]);
   });
 
+  it("downloads nothing after Not now pressed while Download still looks at the folder", async () => {
+    localStorage.removeItem(MEDIA_SETUP_KEY);
+    const { page, exits, installs } = setup();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    inside(page, "[data-stop=later]").click();
+    await settle(page);
+    expect(exits).toEqual(["later"]);
+    expect(installs).toEqual([]);
+    expect(readMediaSetup().playNow).toBe(false);
+  });
+
   it("shows the splash numbers, and leaves once the cards are in while the music goes on", async () => {
     const { page, exits, emit } = setup();
     document.body.append(page);
