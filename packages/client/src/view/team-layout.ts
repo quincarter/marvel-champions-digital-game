@@ -45,25 +45,25 @@ const CHIP_GAP = 2;
 
 /** The line of chips (View, Act) at a two-line row's foot: this far up from the row's bottom edge. */
 export const SEAT_CHIPS_RISE = 28;
-/** The least a row lends down to, so another can hold its blurb: its chips stay below its detail line (22, 11 tall). */
-const TEAM_ROW_LENDS = 22 + 11 + SEAT_CHIPS_RISE;
+/** The least any row shrinks to, so another can hold its blurb: its chips stay below its detail line (22, 11 tall). */
+export const TEAM_ROW_LENDS = 22 + 11 + SEAT_CHIPS_RISE;
 
 /** What a seat's row asks of the panel beyond an even share. */
 export interface RowAsk {
   /** Height wanted on top of `TEAM_ROW_MAX`. */
   readonly grows: number;
-  /** Whether it may shrink a little for a row that grows (not one picturing a card, which needs its full height). */
-  readonly lends: boolean;
+  /** The height it may shrink to for a row that grows (`TEAM_ROW_LENDS`, or more for what it shows). */
+  readonly least: number;
 }
 
 /**
  * Each row's height when `share` is an even split: up to `TEAM_ROW_MAX`. A row that asks to grow gets all it asks for,
- * from the panel's spare room or from the rows that lend, or nothing; the smallest asks are met first.
+ * from the panel's spare room or from the other rows, or nothing; the smallest asks are met first.
  */
 function rowHeights(share: number, count: number, asks: readonly RowAsk[]): readonly number[] {
   const total = share * count;
   const heights = Array.from({ length: count }, (_row, index) =>
-    Math.min(share, asks[index]?.lends ? TEAM_ROW_LENDS : TEAM_ROW_MAX),
+    Math.min(share, TEAM_ROW_MAX, asks[index]?.least ?? TEAM_ROW_MAX),
   );
   const used = (): number => heights.reduce((sum, height) => sum + height, 0);
   const grown = new Set<number>();
@@ -75,7 +75,9 @@ function rowHeights(share: number, count: number, asks: readonly RowAsk[]): read
   }
   if (grown.size === 0) return heights.map(() => Math.min(TEAM_ROW_MAX, share));
   // What is left goes back to the rows that lent, evenly.
-  const lent = heights.flatMap((height, index) => (!grown.has(index) && height < TEAM_ROW_MAX ? [index] : []));
+  const lent = heights.flatMap((height, index) =>
+    !grown.has(index) && height < Math.min(share, TEAM_ROW_MAX) ? [index] : [],
+  );
   const back = (total - used()) / Math.max(1, lent.length);
   for (const index of lent) heights[index] = Math.min(TEAM_ROW_MAX, heights[index]! + back);
   return heights;
@@ -149,7 +151,7 @@ export interface SeatBlurb {
  * The blurb's width from (`left`, `top`) in `row`: the whole line when it ends above the chips, else what is left
  * beside them and their glyph. `least` is the width of its shortest wording. With less than that, the glyph goes, since
  * the blurb says what the hero must do and the key still works. Null when there is no room for it even so, or it would
- * run out of the row: the pair's dashed ring beside the row says it on hover and in its panel (`ringLabel`).
+ * run out of the row: the pair's dashed ring beside the row says it on hover (`ringLabel`), and so does its panel.
  */
 export function seatBlurb(
   row: Rect,
@@ -160,7 +162,7 @@ export function seatBlurb(
 ): SeatBlurb | null {
   const foot = row.y + row.height;
   const line = row.x + row.width - 6 - left;
-  if (top + SEAT_BLURB_HEIGHT > foot - 1) return null;
+  if (top + SEAT_BLURB_HEIGHT > foot) return null;
   const alone = reserve.all === 0 || top + SEAT_BLURB_HEIGHT <= foot - SEAT_CHIPS_RISE;
   if (line - (alone ? 0 : reserve.all) >= least) return { width: line - (alone ? 0 : reserve.all), hidesGlyph: false };
   if (!alone && line - reserve.chips >= least) return { width: line - reserve.chips, hidesGlyph: true };

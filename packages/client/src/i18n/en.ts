@@ -3956,7 +3956,7 @@ export const en = {
   "beat.power.scheme": "SCH",
   "teamUp.ring": "Team-Up: {pair}",
   "teamUp.ringActive": "Team-Up active: {pair}",
-  "teamUp.ringWaiting": "Team-Up: {pair} (needs hero form)",
+  "teamUp.ringWaiting": "Team-Up: {pair} (needs {form} in hero form)",
   "teamUp.needsHero": "Team-Up: needs hero form",
   "teamUp.needsHeroShort": "Team-Up: hero form",
   "teamUp.heroForm": "Hero form",
